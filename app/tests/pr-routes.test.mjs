@@ -175,9 +175,23 @@ test("diff, rerun, merge and review keep their exact gh contracts", async () => 
   assert.deepEqual(hive.commands.map((call) => call.args), [
     ["pr", "diff", "7", "-R", "arvoreeducacao/hive"],
     ["run", "rerun", "12", "-R", "arvoreeducacao/hive", "--failed"],
+    ["repo", "view", "arvoreeducacao/hive", "--json", "mergeCommitAllowed,squashMergeAllowed,rebaseMergeAllowed"],
     ["pr", "merge", "7", "-R", "arvoreeducacao/hive", "--merge", "--auto", "--admin"],
     ["pr", "review", "7", "-R", "arvoreeducacao/hive", "--request-changes", "-b", "fix this"]
   ]);
+});
+
+test("the merge button squashes or rebases when the repository does not allow merge commits", async () => {
+  for (const [settings, method] of [
+    [{ mergeCommitAllowed: false, squashMergeAllowed: true, rebaseMergeAllowed: false }, "--squash"],
+    [{ mergeCommitAllowed: false, squashMergeAllowed: false, rebaseMergeAllowed: true }, "--rebase"],
+    [{ mergeCommitAllowed: true, squashMergeAllowed: true, rebaseMergeAllowed: true }, "--merge"]
+  ]) {
+    const hive = domainHarness();
+    hive.reply({ ok: true, out: JSON.stringify(settings), error: "" });
+    await hive.call("/api/prs/merge", { body: { key: "arvoreeducacao/hive#7" } });
+    assert.deepEqual(hive.commands.at(-1).args, ["pr", "merge", "7", "-R", "arvoreeducacao/hive", method]);
+  }
 });
 
 test("bad route input answers once without reaching gh", async () => {

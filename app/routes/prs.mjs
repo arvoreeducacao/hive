@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { prKey, readPrRegistry, writePrRegistry, readPrNotes, writePrNotes, retirePrs, readPrLinks, writePrLinks, withLink, withoutLink, ownersWithLinks } from "../lib/prs.mjs";
+import { prKey, MERGE_SETTINGS, allowedMergeMethod, readPrRegistry, writePrRegistry, readPrNotes, writePrNotes, retirePrs, readPrLinks, writePrLinks, withLink, withoutLink, ownersWithLinks } from "../lib/prs.mjs";
 import { addNote, batchText, cleanNote, editNote, openNotes, removeNote } from "../assets/review-notes.mjs";
 import { attributeFiles, linesWrittenIn } from "../lib/attribution.mjs";
 import { existsSync } from "node:fs";
@@ -12,7 +12,7 @@ const PR_FRESH_RUNNING = 20000;
 const PR_FRESH_SETTLED = 6 * 60 * 60 * 1000;
 const PR_RETIRE_AFTER = 24 * 60 * 60 * 1000;
 const PR_LANES = 4;
-const PR_FIELDS = "number,title,url,state,isDraft,author,headRefName,baseRefName,additions,deletions,changedFiles,reviewDecision,mergeable,autoMergeRequest,statusCheckRollup,updatedAt,body,isCrossRepository,labels,reviewRequests";
+const PR_FIELDS = "number,title,url,state,isDraft,author,headRefName,baseRefName,additions,deletions,changedFiles,reviewDecision,mergeable,autoMergeRequest,statusCheckRollup,createdAt,updatedAt,body,isCrossRepository,labels,reviewRequests";
 const PR_NOT_THERE = /could not resolve to (a|an) (repository|pullrequest)|no pull requests found|could not find|\b404\b/i;
 const REVIEW_SAID = { APPROVED: "approved", CHANGES_REQUESTED: "asked for changes", DISMISSED: "review dismissed" };
 const SPEAKS_ALONE = ["APPROVED", "CHANGES_REQUESTED"];
@@ -43,6 +43,13 @@ const prFreshFor = (data) => {
 const clockAt = (ms) => new Date(ms).toTimeString().slice(0, 5);
 const branchRef = (branch) => String(branch).split("/").map(encodeURIComponent).join("/");
 const BRANCH_ALREADY_GONE = /reference does not exist/i;
+
+async function inLanes(items, work) {
+  let taken = 0;
+  await Promise.all(Array.from({ length: Math.min(PR_LANES, items.length) }, async () => {
+    for (let index = taken++; index < items.length; index = taken++) await work(items[index]);
+  }));
+}
 
 function oneCommit(commit) {
   return {
@@ -251,6 +258,7 @@ export function createPrDomain({
       body: String(raw.body || "").slice(0, 8000),
       labels: (raw.labels || []).map((label) => ({ name: label.name || "", color: label.color || "" })),
       reviewers: (raw.reviewRequests || []).map((asked) => asked.login || asked.name || asked.slug || "").filter(Boolean),
+      createdAt: raw.createdAt || "",
       updatedAt: raw.updatedAt
     };
     prCache.set(key, { at: Date.now(), data });
@@ -390,30 +398,51 @@ export function createPrDomain({
     return { name, cwd: cwd && placeExists(cwd) ? cwd : "" };
   }
 
+  const mayBeAnotherPr = (entry, session) => !!entry && Number.isFinite(Date.parse(entry.at)) && !(entry.checkedFor || []).includes(session);
+
+  async function reopenedNumbers(doubtful, retired) {
+    const reopened = new Map();
+    const same = new Map();
+    await inLanes([...doubtful.keys()], async (key) => {
+      prCache.delete(key);
+      const data = await prData(key);
+      if (data.error && !data.missing) return;
+      if (Date.parse(data.createdAt) > Date.parse(retired.get(key).at)) reopened.set(key, doubtful.get(key));
+      else same.set(key, doubtful.get(key));
+    });
+    if (!reopened.size && !same.size) return reopened;
+    const at = new Date(now()).toISOString();
+    const registry = (await readRegistry()).map((entry) => {
+      if (reopened.has(entry.key)) return { key: entry.key, session: reopened.get(entry.key), at };
+      return same.has(entry.key) ? { ...entry, checkedFor: [...new Set([...(entry.checkedFor || []), same.get(entry.key)])] } : entry;
+    });
+    await writeRegistry(registry);
+    return reopened;
+  }
+
   async function collectPrs() {
     const registry = await readRegistry();
-    const retired = new Set(registry.filter((pr) => pr.retired).map((pr) => pr.key));
+    const retired = new Map(registry.filter((pr) => pr.retired).map((pr) => [pr.key, pr]));
     const chosen = new Set(registry.filter((pr) => pr.chosen && !pr.retired).map((pr) => pr.key));
     const fromHive = new Map();
     for (const pr of registry) if (!pr.retired) fromHive.set(pr.key, pr.session || "");
+    const doubtful = new Map();
     for (const session of liveSessions()) {
       for (const link of session.prs) {
         const key = prKey(link);
-        if (key && !retired.has(key) && !fromHive.has(key)) fromHive.set(key, session.name);
+        if (!key || fromHive.has(key) || doubtful.has(key)) continue;
+        if (!retired.has(key)) fromHive.set(key, session.name);
+        else if (mayBeAnotherPr(retired.get(key), session.name)) doubtful.set(key, session.name);
       }
     }
+    for (const [key, session] of await reopenedNumbers(doubtful, retired)) fromHive.set(key, session);
     const links = await readLinks();
     const linked = new Set(links.map((one) => one.key));
     const owners = ownersWithLinks(fromHive, links);
-    const keys = [...owners.keys()];
     const found = [];
-    let taken = 0;
-    await Promise.all(Array.from({ length: Math.min(PR_LANES, keys.length) }, async () => {
-      for (let index = taken++; index < keys.length; index = taken++) {
-        const key = keys[index];
-        found.push({ ...(await prData(key)), session: owners.get(key), ...(linked.has(key) ? { linked: true } : {}) });
-      }
-    }));
+    await inLanes([...owners.keys()], async (key) => {
+      found.push({ ...(await prData(key)), session: owners.get(key), ...(linked.has(key) ? { linked: true } : {}) });
+    });
     const me = await whoAmIOnGithub();
     const borrowed = me ? found.filter((pr) => pr.session && pr.author && pr.author !== me && !chosen.has(pr.key) && !pr.linked) : [];
     const done = found.filter((pr) => !pr.linked && (pr.missing || (prSettled(pr.state) && pr.updatedAt && Date.now() - Date.parse(pr.updatedAt) > PR_RETIRE_AFTER)));
@@ -638,7 +667,8 @@ export function createPrDomain({
       const key = prKey(rawKey);
       if (!key) return json({ error: "missing key" }, 400);
       const [repo, number] = key.split("#");
-      const args = ["pr", "merge", number, "-R", repo, "--merge"];
+      const settings = extractJson(await sh("gh", ["repo", "view", repo, "--json", MERGE_SETTINGS], { timeout: 25000 }));
+      const args = ["pr", "merge", number, "-R", repo, `--${allowedMergeMethod(settings)}`];
       if (whenGreen) args.push("--auto");
       if (force) args.push("--admin");
       const result = await shr("gh", args, { timeout: 60000 });

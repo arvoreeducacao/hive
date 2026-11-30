@@ -433,6 +433,40 @@ function setCodeMode(on) {
   saveConfig({ codeMode: on }).then((r) => adoptCodeMode(r)).catch(() => {});
 }
 
+function rexNote(on, running, installed, held) {
+  if (!installed) return phrase("Rex is not installed on this machine.");
+  if (on && running !== "rex") return phrase("Restart the hive to open chats in Rex.");
+  if (!on && running === "rex" && held) return phrase("Rex still has chats of this hive open, so the hive stays on Rex. Close them and restart the hive to go back to tmux.");
+  if (!on && running === "rex") return phrase("Restart the hive to go back to tmux.");
+  return "";
+}
+
+function paintRex() {
+  const flip = $("t-rex");
+  if (!flip) return;
+  const on = st.multiplexer === "rex";
+  const installed = !!st.multiplexerNow?.rex;
+  flip.textContent = on ? "on" : "off";
+  flip.classList.toggle("on", on);
+  flip.setAttribute("aria-pressed", on ? "true" : "false");
+  flip.disabled = !installed && !on;
+  const note = $("s-rex-note");
+  note.textContent = rexNote(on, st.multiplexerNow?.running || "", installed, st.multiplexerNow?.held || 0);
+  note.hidden = !note.textContent;
+}
+
+function adoptRex(r) {
+  st.multiplexer = r.config?.multiplexer === "rex" ? "rex" : "tmux";
+  st.multiplexerNow = r.multiplexer || null;
+  paintRex();
+}
+
+function setRex(on) {
+  st.multiplexer = on ? "rex" : "tmux";
+  paintRex();
+  saveConfig({ multiplexer: st.multiplexer }).then((r) => adoptRex(r)).catch(() => {});
+}
+
 function paintAutoUpdateAgents() {
   const flip = $("t-agent-updates");
   if (!flip) return;
@@ -526,4 +560,4 @@ function setDiaryDays(raw) {
   saveConfig({ pruneDiariesAfterDays: diaryDays(raw) }).then((r) => adoptDiaryDays(r)).catch(() => {});
 }
 
-export { QUIET_DAYS_DEFAULT, QUIET_DAYS_RANGE, adoptAutoUpdateAgents, paintAutoUpdateAgents, setAutoUpdateAgents, adoptKeepAwake, paintKeepAwake, setKeepAwake, adoptContextUsage, paintContextUsage, setContextUsage, adoptCodeMode, paintCodeMode, setCodeMode, adoptQuietDays, quietDays, setQuietDays, DIARY_DAYS_DEFAULT, adoptDiaryDays, diaryDays, setDiaryDays, AUTOCOMPACT_AUTO, AUTOCOMPACT_RANGE_K, CALM_KEY, visualWorn, whenMotionChanges, DIM_KEY, MENTION, PERSON, SEAT_STATE, adoptAutocompact, adoptCalm, adoptPrefs, autocompactK, calmly, ceilingReachesASeat, nameSlug, hostOf, expandMentions, expandPeople, paintAutocompactReach, paintCalm, paintMachines, paintPhone, paintPrefs, paintShare, palAt, peerChoices, peerHandle, personAwake, personChoices, personHandle, personSays, pickPerson, pickSeat, roomTakesKey, seatHandle, seatLabel, seatSays, seatTakesCeiling, setAutocompact, setAway, setCalm, setPref, shellLineOf, shellModeOf, splitPeerHandle };
+export { QUIET_DAYS_DEFAULT, QUIET_DAYS_RANGE, adoptAutoUpdateAgents, paintAutoUpdateAgents, setAutoUpdateAgents, adoptKeepAwake, paintKeepAwake, setKeepAwake, adoptContextUsage, paintContextUsage, setContextUsage, adoptCodeMode, paintCodeMode, setCodeMode, adoptRex, paintRex, rexNote, setRex, adoptQuietDays, quietDays, setQuietDays, DIARY_DAYS_DEFAULT, adoptDiaryDays, diaryDays, setDiaryDays, AUTOCOMPACT_AUTO, AUTOCOMPACT_RANGE_K, CALM_KEY, visualWorn, whenMotionChanges, DIM_KEY, MENTION, PERSON, SEAT_STATE, adoptAutocompact, adoptCalm, adoptPrefs, autocompactK, calmly, ceilingReachesASeat, nameSlug, hostOf, expandMentions, expandPeople, paintAutocompactReach, paintCalm, paintMachines, paintPhone, paintPrefs, paintShare, palAt, peerChoices, peerHandle, personAwake, personChoices, personHandle, personSays, pickPerson, pickSeat, roomTakesKey, seatHandle, seatLabel, seatSays, seatTakesCeiling, setAutocompact, setAway, setCalm, setPref, shellLineOf, shellModeOf, splitPeerHandle };

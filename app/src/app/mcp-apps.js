@@ -192,6 +192,15 @@ function appCard(app) {
   return card;
 }
 
+const toolInfoOf = (meta) => ({
+  tool: {
+    name: meta.tool,
+    title: meta.title,
+    ...(typeof meta.description === "string" && meta.description ? { description: meta.description } : {}),
+    inputSchema: { type: "object" }
+  }
+});
+
 function appNote(card, text) {
   card.dataset.state = "bad";
   const note = card.querySelector(".sv-mcp-app-note");
@@ -227,7 +236,7 @@ function mountApp(e, card, meta, html) {
     platform: "desktop",
     userAgent: "hive",
     deviceCapabilities: { touch: matchMedia("(pointer: coarse)").matches, hover: matchMedia("(hover: hover)").matches },
-    toolInfo: { tool: { name: meta.tool, title: meta.title } }
+    toolInfo: toolInfoOf(meta)
   });
   live.setMode = (mode) => {
     if (mode === live.mode || !fullscreenWorks) return live.mode;

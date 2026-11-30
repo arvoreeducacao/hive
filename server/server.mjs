@@ -1,6 +1,7 @@
 import { createServer, STATUS_CODES } from "node:http";
 import { randomUUID } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, writeFileSync, chmodSync, rmSync } from "node:fs";
+import { spawn as spawnProcess } from "node:child_process";
+import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync, chmodSync, rmSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { hostname } from "node:os";
@@ -35,6 +36,7 @@ import { isSyncPath, localFetch, serveSync } from "./sync/mount.mjs";
 import { createRunner } from "./sync/runner.mjs";
 import { fileStore } from "./sync/store.mjs";
 import { rawOfSsh } from "./sync/crypto.mjs";
+import { execFileOf, setUpRex } from "./rex-launcher.mjs";
 
 const windowAsked = (query) => { const asked = String(query?.get("window") || ""); return asked === "tail" || asked === "turns" ? asked : "all"; };
 
@@ -122,7 +124,7 @@ export function loadIdentity(file) {
   return fresh;
 }
 
-export function createBroker({ home, stateDir, now = () => Date.now(), log = () => {}, driverPath = "", launch = null, publicUrl: publicUrlAsked = "", name = "", fetchImpl = fetch, phone = true } = {}) {
+export function createBroker({ home, stateDir, now = () => Date.now(), log = () => {}, driverPath = "", launch = null, publicUrl: publicUrlAsked = "", name = "", fetchImpl = fetch, phone = true, mux = null } = {}) {
   const base = home || brokerHome();
   const stateHome = stateDir || home || stateDirOf();
   mkdirSync(base, { recursive: true });
@@ -209,6 +211,7 @@ export function createBroker({ home, stateDir, now = () => Date.now(), log = () 
     base: stateHome,
     driver: driverPath || join(dirname(new URL(import.meta.url).pathname), "../server/engine/driver.mjs"),
     launch,
+    tmux: mux ? (args) => mux.run(args) : null,
     now,
     log,
     onEvent: (name, event) => {
@@ -224,9 +227,9 @@ export function createBroker({ home, stateDir, now = () => Date.now(), log = () 
   });
 
   const files = createFiles();
-  const terminals = createTerminals({ log });
+  const terminals = createTerminals({ log, ...(mux ? { run: execFileOf(mux) } : {}) });
   const seatSession = seatWindowSession(stateHome);
-  const seats = createSeats({ session: seatSession, base: stateHome, owner: myName(), log });
+  const seats = createSeats({ session: seatSession, base: stateHome, owner: myName(), log, ...(mux ? { run: execFileOf(mux) } : {}) });
   const runner = createRun();
   const folders = createFolders();
 
@@ -959,6 +962,27 @@ export function doorOf(env = process.env) {
   return { kind: "port", port: Number(env.PORT || 8791), host: env.HIVE_BROKER_BIND || "127.0.0.1" };
 }
 
+export function multiplexerOf(env = process.env, { setUp = setUpRex, spawn = spawnProcess } = {}) {
+  if (String(env.HIVE_MULTIPLEXER || "").trim().toLowerCase() !== "rex") return { kind: "tmux", why: "HIVE_MULTIPLEXER does not ask for rex", mux: null };
+  try {
+    const set = setUp({ home: stateDirOf(env), env, spawn });
+    if (set.error) return { kind: "tmux", why: `rex was asked for and ${set.error}`, mux: null };
+    return { kind: "rex", why: "HIVE_MULTIPLEXER asks for rex", mux: set.mux };
+  } catch (wrong) {
+    return { kind: "tmux", why: `rex could not be set up: ${wrong?.message || wrong}`, mux: null };
+  }
+}
+
+export function writeDoorFile(file, { port, fingerprint }) {
+  if (!file) return false;
+  mkdirSync(dirname(file), { recursive: true });
+  const fresh = `${file}.${process.pid}`;
+  writeFileSync(fresh, `${port} ${fingerprint}\n`, { mode: 0o600 });
+  chmodSync(fresh, 0o600);
+  renameSync(fresh, file);
+  return true;
+}
+
 export function listenOn(http, door) {
   return new Promise((ready, wrong) => {
     http.once("error", wrong);
@@ -971,7 +995,7 @@ export function listenOn(http, door) {
       });
       return;
     }
-    http.listen(door.port, door.host, () => ready(door));
+    http.listen(door.port, door.host, () => ready({ ...door, port: http.address()?.port || door.port }));
   });
 }
 
@@ -1002,12 +1026,14 @@ const runAsCli = process.argv[1] && basename(process.argv[1]) === "server.mjs";
 if (runAsCli) {
   nameTheServerDir();
   nameTheStateDir();
-  const broker = createBroker({ log: (line) => console.log(line) });
-  const door = doorOf();
-  listenOn(broker.http, door).then(async () => {
+  const multiplexer = multiplexerOf();
+  console.log(`multiplexer: ${multiplexer.kind} (${multiplexer.why})`);
+  const broker = createBroker({ log: (line) => console.log(line), mux: multiplexer.mux });
+  listenOn(broker.http, doorOf()).then(async (door) => {
     console.log(door.kind === "socket"
       ? `server: socket ${door.socket} — key ${broker.identity.fingerprint}`
       : `server: ${door.host}:${door.port} — key ${broker.identity.fingerprint}`);
+    if (door.kind === "port") writeDoorFile(process.env.HIVE_BROKER_DOOR_FILE, { port: door.port, fingerprint: broker.identity.fingerprint });
     console.log(`server: state in ${broker.home}`);
     broker.followSeatsForThePhone().catch((wrong) => console.log(`sync: the phone will not see this pod's chats — ${wrong.message}`));
     if (!seatWindowsWanted()) return;

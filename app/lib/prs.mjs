@@ -11,6 +11,14 @@ function prKey(text) {
   return short ? `${short[1]}#${short[2]}` : "";
 }
 
+const MERGE_SETTINGS = "mergeCommitAllowed,squashMergeAllowed,rebaseMergeAllowed";
+const MERGE_ORDER = [["merge", "mergeCommitAllowed"], ["squash", "squashMergeAllowed"], ["rebase", "rebaseMergeAllowed"]];
+
+function allowedMergeMethod(settings) {
+  const allowed = MERGE_ORDER.find(([, field]) => settings?.[field] === true);
+  return allowed ? allowed[0] : "merge";
+}
+
 async function readPrRegistry() {
   try {
     const raw = JSON.parse(await readFile(PRS_FILE, "utf8"));
@@ -104,4 +112,4 @@ async function retirePrs(keys) {
   if (changed) await writePrRegistry(registry);
 }
 
-export { prKey, readPrRegistry, writePrRegistry, readPrNotes, writePrNotes, storeSessionPrs, retirePrs, readPrLinks, writePrLinks, prLinkOf, withLink, withoutLink, ownersWithLinks };
+export { prKey, MERGE_SETTINGS, allowedMergeMethod, readPrRegistry, writePrRegistry, readPrNotes, writePrNotes, storeSessionPrs, retirePrs, readPrLinks, writePrLinks, prLinkOf, withLink, withoutLink, ownersWithLinks };

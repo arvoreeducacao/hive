@@ -215,6 +215,7 @@ export function createSessions({
   transferValidate = null,
   transferChanged = () => {},
   launch = null,
+  tmux = null,
   windows = seatWindowsWanted(),
   windowSession = null,
   now = () => Date.now(),
@@ -240,10 +241,13 @@ export function createSessions({
     return spawn(process.execPath, [driverFor(driver, engine), ...args], options);
   };
 
-  const windowed = (args, options) => {
+  const windowFor = (args, cwd) => {
     const engine = args[0] === "--agent" ? args[1] : "claude";
-    const name = nameFromArgs(args);
-    const command = windowCommand({ node: process.execPath, driver: driverFor(driver, engine), args, cwd: options.cwd });
+    return { name: nameFromArgs(args), command: windowCommand({ node: process.execPath, driver: driverFor(driver, engine), args, cwd }) };
+  };
+
+  const windowed = (args, options) => {
+    const { name, command } = windowFor(args, options.cwd);
     spawnSync("tmux", ["new-session", "-d", "-s", session, "-n", "hub", HOLD_THE_SESSION], { stdio: "ignore" });
     return spawn("tmux", ["new-window", "-d", "-t", session, "-n", name, command], { ...options, cwd: undefined, stdio: ["ignore", "pipe", "pipe"] });
   };
@@ -331,8 +335,10 @@ export function createSessions({
             else if (running.has(name)) {
               if (!running.get(name).kill("SIGTERM")) throw new Error("the old driver could not receive the shutdown signal");
             } else if (windows) {
-              const signalled = spawnSync("tmux", ["send-keys", "-t", `${session}:=${name}`, "C-c"], { timeout: 5000, encoding: "utf8" });
-              if (signalled.status !== 0) throw new Error("the old driver's window could not receive the shutdown signal");
+              const signalled = tmux
+                ? (await tmux(["send-keys", "-t", `${session}:=${name}`, "C-c"])).code
+                : spawnSync("tmux", ["send-keys", "-t", `${session}:=${name}`, "C-c"], { timeout: 5000, encoding: "utf8" }).status;
+              if (signalled !== 0) throw new Error("the old driver's window could not receive the shutdown signal");
             } else throw new Error("the old driver is not managed by this Hive; reopen this chat before changing providers");
           } catch (error) {
             error.sourceRunning = true;
@@ -422,9 +428,22 @@ export function createSessions({
       if (!engine) return { error: `"${agent}" is not an engine this server knows how to start` };
       if (await alive(name)) return { error: "that session is already running" };
 
+      const args = driverArgs({ name, cwd, model, promptFile, resumeId, sessionId, agent: engine });
+      if (windows && !launch && tmux) {
+        const window = windowFor(args, cwd || undefined);
+        const opened = await tmux(["new-window", "-d", "-t", session, "-n", window.name, "-e", `HIVE_STATE_DIR=${base}`, window.command]);
+        if (opened.code !== 0) {
+          const said = String(opened.err || "").trim() || `tmux exited ${opened.code}`;
+          log(`session ${name} never got a window: ${said}`);
+          return { error: `that session got no window: ${said}` };
+        }
+        watch(name);
+        return { name, started: true };
+      }
+
       let child = null;
       try {
-        child = start(driverArgs({ name, cwd, model, promptFile, resumeId, sessionId, agent: engine }), {
+        child = start(args, {
           cwd: cwd || undefined,
           env: { ...process.env, HIVE_STATE_DIR: base },
           stdio: ["ignore", "pipe", "pipe"]
@@ -512,7 +531,8 @@ export function createSessions({
         running.delete(name);
         try { child.kill(); } catch {}
       }
-      if (windows && !launch) spawn("tmux", ["kill-window", "-t", `${session}:${name}`], { stdio: "ignore" });
+      if (windows && !launch && tmux) await tmux(["kill-window", "-t", `${session}:${name}`]).catch(() => {});
+      else if (windows && !launch) spawn("tmux", ["kill-window", "-t", `${session}:${name}`], { stdio: "ignore" });
       forget(name);
       try { rmSync(sockFileOf(name), { force: true }); } catch {}
       const swept = await reapSeat(name, { hive: base }).catch(() => ({ asked: [], forced: [] }));

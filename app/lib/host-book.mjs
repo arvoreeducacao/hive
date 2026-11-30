@@ -1,11 +1,13 @@
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { hostFolderOf } from "./host-folder.mjs";
+import { isRexHostId, rexHostIdOf } from "./rex-host.mjs";
 import { sshTargetOf } from "./ssh-host.mjs";
 
 export const HOST_CEILING = 24;
 
 export function hostIdOf(text) {
+  if (isRexHostId(String(text || "").trim())) return rexHostIdOf(text);
   const read = sshTargetOf(text);
   if (!read.ok) return { ok: false, error: read.error };
   return { ok: true, id: read.port ? `${read.target}:${read.port}` : read.target, label: read.label };

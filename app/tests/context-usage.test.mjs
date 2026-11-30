@@ -32,7 +32,7 @@ test("the setting reaches every local chat through the environment they inherit,
   assert.match(seatEnv, /catch \{ return tuning; \}/);
   const intoTmux = server.slice(server.indexOf("async function hubEnvIntoTmux()"), server.indexOf("const AUTOPUSH_HERE"));
   assert.match(intoTmux, /for \(const tuned of SEAT_TUNING_ENVS\)/);
-  assert.match(intoTmux, /set-environment -gu \$\{tuned\}/);
+  assert.match(intoTmux, /\["set-environment", "-gu", tuned\]/);
   assert.ok(SEAT_TUNING_ENVS.includes(CONTEXT_USAGE_ENV) && SEAT_TUNING_ENVS.includes(PROMPT_SUGGESTIONS_ENV));
 });
 

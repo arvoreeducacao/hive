@@ -12,7 +12,11 @@ A chat is one agent session in the Hive. The code and the tools call it a seat. 
 
 The name is the chat's address: other chats and the phone reach it by name. A name is lowercase letters, digits, `-` and `_`, starts with a letter or digit, and has at most 80 characters. `hub` is reserved. The Hive refuses a second chat under a name that already runs ("a second window with that name would share its mailbox"). When you open a chat from the app, a taken name gets `-2`, `-3` and so on.
 
-On macOS and Linux, local chats run in the tmux session `hive-local` (env `HIVE_LOCAL_SESSION`), one window per chat, named after the chat. On Windows there is no tmux: the app runs the chats itself. Cloud chats run on the server in the tmux session `hive` (see the "team-and-cloud" topic). Every chat process carries the env vars `HIVE_SEAT=<name>`, `HIVE_SIDE=local|cloud` and `HIVE_STATE_DIR`.
+On macOS and Linux, local chats run in the tmux session `hive-local` (env `HIVE_LOCAL_SESSION`), one window per chat, named after the chat. On Windows there is no tmux: the app runs the chats itself.
+
+Rex (the terminal multiplexer) is an experimental option on a Mac. Turn on **Settings > Experimental > run chats and terminals in Rex**, or write `"multiplexer": "rex"` in `~/.hive/config.jsonc`, and restart the Hive: local chats then run in Rex, and the session `hive-local` and one tab per chat show up in the Rex app. It is off by default (`"tmux"`), even with Rex installed. The switch stays off while Rex is not installed. With the switch off, the Hive still starts on Rex while Rex holds windows of the Hive's session (`hive-local`), so chats opened in Rex never vanish from the rail; the Experimental tab says so, and closing those chats and restarting goes back to tmux. The app finds the `rex` command by itself (in `PATH`, in `~/Library/Application Support/com.superlogical.rex/RexServer/Versions/Current/`, or inside `Rex.app`). The server log says which one it took (`multiplexer: rex (rex is on in Settings, Experimental)`). Rex is reached through a `tmux` command of the Hive's own, in `~/.hive/rex-tmux/bin`, that speaks the part of tmux the Hive uses; anything else goes to the real tmux. Chats that were already open in tmux stay there until they close, and the Hive lists both. The terminal panel of a chat in Rex reads the screen again a few times a second instead of streaming it, because Rex has no public live stream yet; the Rex app shows it live. The same switch lists the hosts you set up in Rex as hosts of a new chat; see "Reach a machine through Rex" in the team and cloud guide.
+
+Cloud chats run on the server in the tmux session `hive` (see the "team-and-cloud" topic). Every chat process carries the env vars `HIVE_SEAT=<name>`, `HIVE_SIDE=local|cloud` and `HIVE_STATE_DIR`.
 
 ## Opening a chat
 
@@ -205,7 +209,7 @@ Compaction sums up a long conversation and carries on from the summary.
 
 Code Mode is an experimental Claude Code feature: Claude writes a piece of JavaScript that makes the tool calls, and the chat shows each call under its usual name.
 
-- **Turn it on**: the `codeMode` key in `~/.hive/config.jsonc`, or Settings, "Code Mode", "start Claude chats in Code Mode". Off by default.
+- **Turn it on**: the `codeMode` key in `~/.hive/config.jsonc`, or Settings, "Experimental", "start Claude chats in Code Mode". Off by default.
 - **Which chats take it**: new native Claude chats on this machine. The driver opens the session with `CLAUDE_CODE_EXPERIMENTAL_CODE_MODE=1` in the `env` of the SDK `settings` option, the only place where `claude -p` and Agent SDK apps read it. Cloud chats, TUI chats and anonymous chats do not take it.
 - **A chat keeps the mode it was born with**: the driver writes `codeMode` to `sessions/<chat>.json` when the session starts and reads it back on every resume. Claude Code refuses to resume a Code Mode session with the mode off, and a session born without it resumes without it. A change in Settings reaches only new chats, `/fresh` included.
 - **No remote control**: Claude Code turns Code Mode off, with no warning, when the session has `--remote-control`. A Code Mode chat opens without it.

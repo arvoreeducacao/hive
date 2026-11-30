@@ -130,16 +130,53 @@ const draftAddsHost = (d) => !!d.addingHost || (!!st.data && !cloudHasServer() &
 
 const draftLacksHost = (d) => d.where === "cloud" && !d.host && !!st.data && !cloudHasServer();
 
-function hostChipsHtml(d) {
+const ADD_HOST = "+add";
+
+const hostPhaseOf = (one) => (HOST_PHASES_DONE.includes(one.phase) ? one.phase : "busy");
+
+const hostStateSaid = (one) => ({ up: phrase("connected"), down: phrase("not answering"), idle: "" }[one.phase] ?? phrase("connecting"));
+
+const hostTitleOf = (one) => (one.rex ? phrase("{host}, a host you set up in Rex", { host: one.label }) : one.id);
+
+function hostItems(d) {
   const adding = draftAddsHost(d);
-  const chip = (id, label, more = "", title = "") => {
-    const on = !adding && d.host === id;
-    return `<button type="button" data-host="${esc(id)}" role="radio" aria-checked="${on}" class="${on ? "on" : ""} ${more}" title="${esc(title)}">${label}</button>`;
-  };
-  const server = cloudHasServer() ? [chip("", `${svgIcon("i-cloud")}<span>${esc(st.data?.pod?.name || phrase("server"))}</span>`)] : [];
-  const hosts = cloudHostsKnown().map((one) => chip(one.id, `<i class="sv-host-dot"></i><span>${esc(one.label)}</span>`, `phase-${HOST_PHASES_DONE.includes(one.phase) ? one.phase : "busy"}`, one.id));
-  const add = `<button type="button" data-host-add role="radio" aria-checked="${adding}" class="${adding ? "on" : ""}" title="${phrase("add a machine you reach over ssh")}">${svgIcon("i-plus")}<span>${phrase("ssh host")}</span></button>`;
-  return [...server, ...hosts, add].join("");
+  const server = cloudHasServer() ? [{ value: "", label: st.data?.pod?.name || phrase("server"), icon: "i-cloud", note: phrase("server"), on: !adding && !d.host }] : [];
+  const hosts = cloudHostsKnown().map((one) => ({ value: one.id, label: one.label, dot: hostPhaseOf(one), tag: one.rex ? "Rex" : "", note: hostStateSaid(one), on: !adding && d.host === one.id }));
+  const listed = [...server, ...hosts];
+  return [...listed, ...(listed.length ? [{ sep: true }] : []), { value: ADD_HOST, label: phrase("add an ssh host"), icon: "i-plus", note: "", on: adding }];
+}
+
+function paintHostPick(d) {
+  const pick = d.e.host.querySelector(".sv-host-pick");
+  const adding = draftAddsHost(d);
+  const one = adding ? null : cloudHostsKnown().find((host) => host.id === d.host);
+  const lead = adding ? svgIcon("i-plus") : one ? `<i class="sv-host-dot" data-phase="${esc(hostPhaseOf(one))}"></i>` : svgIcon("i-cloud");
+  const label = adding ? phrase("ssh host") : one ? one.label : st.data?.pod?.name || phrase("server");
+  const markup = `${lead}|${label}|${one?.rex ? 1 : 0}`;
+  if (pick.dataset.h !== markup) {
+    pick.dataset.h = markup;
+    pick.querySelector(".ic").innerHTML = lead;
+    pick.querySelector(".v").textContent = label;
+    pick.querySelector(".sv-host-via").hidden = !one?.rex;
+  }
+  pick.title = adding ? phrase("add a machine you reach over ssh") : one ? hostTitleOf(one) : phrase("the server");
+  pick.disabled = !!d.sending;
+}
+
+function pickDraftHost(d, value) {
+  d.hostError = "";
+  if (value === ADD_HOST) {
+    d.addingHost = true;
+    paintDraftHost(d);
+    d.e.host.querySelector(".sv-host-target")?.focus();
+    return;
+  }
+  d.addingHost = false;
+  d.host = value;
+  const picked = cloudHostsKnown().find((one) => one.id === d.host);
+  paintDraftHost(d);
+  if (picked && picked.phase !== "up") connectDraftHost(d, picked.id);
+  focusDraftComposer(d);
 }
 
 function hostSaidHtml(d) {
@@ -149,7 +186,7 @@ function hostSaidHtml(d) {
   }
   const one = cloudHostsKnown().find((host) => host.id === d.host);
   if (!one) return "";
-  const forget = !one.seed && !one.seats ? ` <button type="button" data-host-forget>${phrase("forget this host")}</button>` : "";
+  const forget = !one.seed && !one.seats && one.kept !== false ? ` <button type="button" data-host-forget>${phrase("forget this host")}</button>` : "";
   if (d.hostError) return `<span class="bad">${esc(d.hostError)}</span>${forget}`;
   if (one.phase === "up") return `${esc(phrase("{host} is connected", { host: one.label }))}${forget}`;
   if (one.phase === "down") return `<span class="bad">${esc(one.error || phrase("{host} is not connected yet", { host: one.label }))}</span> <button type="button" data-host-retry>${phrase("try again")}</button>${forget}`;
@@ -159,6 +196,7 @@ function hostSaidHtml(d) {
 
 function paintCloudHosts(d) {
   const host = d.e.host;
+  host.querySelector(".sv-host-pick").disabled = !!d.sending;
   if (d.where !== "cloud") return void closeFolderMenuIn(host);
   settleDraftHost(d);
   const adding = draftAddsHost(d);
@@ -167,7 +205,7 @@ function paintCloudHosts(d) {
     el.dataset.h = markup;
     el.innerHTML = markup;
   };
-  paint(host.querySelector(".sv-hosts"), hostChipsHtml(d));
+  paintHostPick(d);
   const picked = adding ? null : cloudHostsKnown().find((one) => one.id === d.host);
   if (picked?.phase === "idle" && d.hostDialled !== picked.id) {
     d.hostDialled = picked.id;
@@ -224,22 +262,12 @@ async function forgetDraftHost(d) {
 
 function wireCloudHosts(host, d) {
   const typed = host.querySelector(".sv-host-target");
-  host.querySelector(".sv-hosts").addEventListener("click", (ev) => {
-    const btn = ev.target.closest("button");
-    if (!btn) return;
+  const hostPick = host.querySelector(".sv-host-pick");
+  hostPick.addEventListener("click", (ev) => {
     ev.stopPropagation();
-    d.hostError = "";
-    if (btn.hasAttribute("data-host-add")) {
-      d.addingHost = true;
-      paintDraftHost(d);
-      typed.focus();
-      return;
-    }
-    d.addingHost = false;
-    d.host = btn.dataset.host || "";
-    const picked = cloudHostsKnown().find((one) => one.id === d.host);
-    paintDraftHost(d);
-    if (picked && picked.phase !== "up") connectDraftHost(d, picked.id);
+    if (hostPick.classList.contains("open")) return closePlaceMenu({ refocus: true });
+    if (hostPick.disabled) return;
+    openPlaceMenu(hostPick, { kind: "host", items: () => hostItems(d), refocus: () => focusDraftComposer(d), onPick: (value) => pickDraftHost(d, value) });
   });
   host.querySelector(".sv-host-said").addEventListener("click", (ev) => {
     const btn = ev.target.closest("button");
@@ -346,7 +374,9 @@ function draftHost(d) {
           </div>
         </div>
         <div class="sv-cloud" hidden>
-          <div class="sv-seg sv-hosts" data-caption="${phrase("which machine")}" role="radiogroup" aria-label="${phrase("which machine runs the chat")}"></div>
+          <div class="sv-cloud-row sv-host-line">
+            <button type="button" class="sv-place-pick sv-host-pick" aria-haspopup="listbox" aria-expanded="false" aria-label="${phrase("which machine runs the chat")}"><span class="ic"></span><span class="v"></span><span class="sv-host-via" hidden>Rex</span>${svgIcon("i-chev")}</button>
+          </div>
           <div class="sv-cloud-row sv-host-new" hidden>
             <input class="sv-host-target" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="user@host" aria-label="${phrase("ssh address of the host")}" />
             <button type="button" class="sv-host-connect">${phrase("connect")}</button>
@@ -463,7 +493,7 @@ function draftHost(d) {
   host.querySelector(".sv-repo").addEventListener("input", (ev) => { d.repo = ev.target.value; paintDraftHost(d); });
   host.querySelector(".sv-branch").addEventListener("input", (ev) => { d.branch = ev.target.value; paintDraftHost(d); });
   for (const input of host.querySelectorAll(".sv-cloud input")) input.addEventListener("keydown", (kev) => kev.stopPropagation());
-  for (const pick of host.querySelectorAll(".sv-place-pick")) {
+  for (const pick of host.querySelectorAll(".sv-place-pick[data-place]")) {
     pick.addEventListener("click", (ev) => {
       ev.stopPropagation();
       if (pick.classList.contains("open")) return closePlaceMenu({ refocus: true });

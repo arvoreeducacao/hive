@@ -3,7 +3,7 @@ export function registerHostRoutes(on, { bodyOf, listHosts, addHost, forgetHost,
 
   on("POST", "/api/hosts", async (req, res, url, json) => {
     const asked = await bodyOf(req);
-    const added = addHost(String(asked.target || ""));
+    const added = await addHost(String(asked.target || ""));
     return added.error ? json({ error: added.error }, 400) : json(added);
   });
 

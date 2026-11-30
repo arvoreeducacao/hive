@@ -144,12 +144,12 @@ A machine you already reach with `ssh` can be the server, with no Docker, no ope
 
 1. Check that `ssh user@host` works from a terminal without asking for a password. The app runs ssh with `BatchMode=yes`, so a key or an agent has to answer, and the host's key has to be in `known_hosts` already.
 2. Open a new chat and pick **remote · server**.
-3. Click **ssh host**, type `user@host` and press **connect**. `user@host:2222` names another port. An alias from `~/.ssh/config` works alone.
+3. Open the machine box under **remote · server**, pick **add an ssh host**, type `user@host` and press **connect**. `user@host:2222` names another port. An alias from `~/.ssh/config` works alone.
 4. Wait for the line under the hosts to say the host is connected.
 5. Click the folder button under that line and pick the folder on the host where the chat opens: your hub there, another project, or the home folder.
 6. Send the first message.
 
-- Nothing is written in `~/.hive/config` and the app does not restart. The app keeps the hosts you added in `~/.hive/hosts.json`, and each one is a button in the next new chat.
+- Nothing is written in `~/.hive/config` and the app does not restart. The app keeps the hosts you added in `~/.hive/hosts.json`, and each one is a row of the machine box in the next new chat. The box opens a list you can search, like the project box of a local chat; each host shows whether it is connected.
 - Several hosts work at the same time, next to the local chats and next to the server at `HIVE_SERVER_URL`. A chat stays on the host it was opened on.
 - A chat on a host shows the host's name on its tile. The list of chats has a **Remote** filter next to **All** and **Local**, for every chat that does not run on this computer.
 - The folder button lists the folders of the host, starting at its home folder. Click a folder to go in, type to filter, or type a whole path and press enter. **open the chat here** takes the folder shown. A folder that holds a git repository is marked `git`.
@@ -173,6 +173,26 @@ A machine you already reach with `ssh` can be the server, with no Docker, no ope
 - The hub on the host is `~/.hive-host/workspace/repos/<name>`, where `<name>` is the name of your hub folder on this computer. With the hub cloned or symlinked there, a chat on a host with no folder picked opens in a worktree of the hub, under `~/.hive-host/workspace/worktrees/<name>/<chat>`. Without that folder and with no folder picked, the chat opens in the home folder of the host.
 - The app was written for the container, where everything is under `/workspace`. For a host reached over SSH it rewrites those paths before they leave: `/workspace/home` becomes the user's home there, and the rest of `/workspace` becomes `~/.hive-host/workspace`. A home folder with spaces or other unusual characters is refused.
 - The server links the tools it found (node, npm, the agent CLIs, gh) into `~/.hive-host/workspace/npm-global/bin`, which is where a `!` line of a cloud chat looks first.
+
+## Reach a machine through Rex
+
+With Rex (the terminal multiplexer) on in **Settings > Experimental**, the hosts you set up in Rex show up as hosts in a new chat, marked **Rex**. The app reaches them through Rex instead of its own ssh, and their chats run in the Rex of that machine. Experimental.
+
+1. Add the machine in Rex first (`rex hosts add`, or the Rex app), and check that `rex -S <host> whoami` answers. The app never adds a host to Rex and never installs Rex on a machine.
+2. Turn on **Settings > Experimental > run chats and terminals in Rex** and restart the Hive.
+3. Open a new chat, pick **remote · server**, open the machine box and pick the host marked **Rex**. Typing `rex` in the box finds them.
+4. Wait for the line under the hosts to say the host is connected, pick the folder and send the first message.
+
+- The app asks Rex for its hosts (`rex hosts list`) when it starts and then once a minute. Two Rex hosts with the same address are one host in the app, under the name of the first one Rex lists. A host that Rex no longer lists can not be added again. **forget this host** drops what the app kept about a Rex host (its folder); while Rex still lists it, it stays in the list.
+- Every call to the host goes through Rex: `rex run` for the scripts, `rex cp` for the server files, and `rex forward new -L` for the tunnel. They live in a session of their own on the host, `hive-door`, with one window, `server-log`, that follows `~/.hive-host/server.log`.
+- The server on the host listens on a free port of `127.0.0.1` of the host, not on a unix socket, because `rex forward` carries TCP only. It writes the port and its key to `~/.hive-host/server.door` (mode 600). Requests through the tunnel are signed as on any other server.
+- The key the server started with comes back through Rex, and the app keeps it for that connection. A server behind the tunnel that answers with another key is refused.
+- Rex ends the processes of a window when its command ends, so the server starts in a session of its own and outlives the script that started it.
+- The chats on the host run in Rex there, in the session `hive`, so the Rex app shows them live. The server uses the same layer as the local Hive (`server/rex-tmux.mjs`): it installs a `tmux` of its own in `~/.hive-host/workspace/hive/rex-tmux/bin` and puts it first on the PATH of its chats. Chats that were already in the host's tmux stay there, and the server lists both.
+- The terminal of a chat on the host reads the screen a few times a second, because Rex does not stream it yet.
+- A host from Rex needs node 22 or newer, npm, git, tar and the `rex` command. tmux is optional there.
+- `rex forward` reconnects by itself when the network drops. A check that fails marks the host as down but keeps the tunnel; the next connection uses it again while the server keeps its port.
+- The same host reached over ssh and through Rex shares `~/.hive-host`. The server restarts when the other path asks for the other door, so use one path per host.
 - The team panel, "Who gets in", the phone and the conversation history talk to one server only: the one at `HIVE_SERVER_URL`, or the first connected host when there is none.
 - The phone and team invites need an address other devices can reach. A server reached only over SSH has none, so they stay off until you also publish it (see "Reach the server from somewhere else").
 - The host runs chats as cloud chats: they register the Hive's tools in that user's Claude Code settings. Do not use a host where the same user also runs the Hive desktop app.
@@ -437,7 +457,7 @@ The welcome screen runs the same script when you press **Create my key**.
 - "that request is Ns off the clock": the clocks differ by more than 60 s. Fix the clock on the computer or the server.
 - "that key was revoked": revocation is permanent for that key. Use a new key, or remove the device's entry from `roster.json` with the server stopped.
 - "this hive has no server address — put one in HIVE_SERVER_URL": add the address to `~/.hive/config` and restart the app.
-- "no server answers on <host> over ssh — …": the words after the dash are the reason. "ssh does not trust … yet": run `ssh user@host` once in a terminal and accept the host's key. "refused this machine's key": install your key there (`ssh-copy-id user@host`). "the host has no node on the PATH": install node 22 or newer for that user. "npm ci failed on the host": read `~/.hive-host/install.log` there. "the server did not start": read `~/.hive-host/server.log` there.
+- "no server answers on <host> over ssh — …" (or "over Rex"): the words after the dash are the reason. "answered with a key it did not start with": something else listens on that port of the host; restart the server there. "ssh does not trust … yet": run `ssh user@host` once in a terminal and accept the host's key. "refused this machine's key": install your key there (`ssh-copy-id user@host`). "the host has no node on the PATH": install node 22 or newer for that user. "npm ci failed on the host": read `~/.hive-host/install.log` there. "the server did not start": read `~/.hive-host/server.log` there.
 - "no server answers at <address> — <reason>": the address is wrong, the server is down, or TLS in front of it is broken. Check `<address>/health`.
 - "this server has no address to invite anyone to — set HIVE_SERVER_URL": restart the server with `HIVE_SERVER_URL`.
 - "that server answered with a key the link did not promise": the invite link does not match the server that answered. Ask for a new link.
@@ -478,6 +498,9 @@ The welcome screen runs the same script when you press **Create my key**.
 - `app/lib/cloud-door.mjs`
 - `app/lib/cloud-reach.mjs`
 - `app/lib/ssh-host.mjs`
+- `app/lib/rex-host.mjs`
+- `server/rex-tmux.mjs`
+- `server/rex-launcher.mjs`
 - `app/lib/host-book.mjs`
 - `app/lib/host-folder.mjs`
 - `app/src/app/host-folders.js`

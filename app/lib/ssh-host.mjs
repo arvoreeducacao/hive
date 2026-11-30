@@ -17,9 +17,9 @@ export const NEEDED_ON_THE_HOST = ["tmux", "git", "tar"];
 
 const USER = /^[A-Za-z_][A-Za-z0-9._-]{0,63}$/;
 const HOST = /^[A-Za-z0-9][A-Za-z0-9._-]{0,252}$/;
-const PUBLIC_KEY = /^ssh-ed25519 [A-Za-z0-9+/=]+$/;
+export const PUBLIC_KEY = /^ssh-ed25519 [A-Za-z0-9+/=]+$/;
 const FOLDER_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]{0,120}$/;
-const SAFE_HOME = /^\/[A-Za-z0-9._\/-]+$/;
+export const SAFE_HOME = /^\/[A-Za-z0-9._\/-]+$/;
 const NOT_A_PATH_BEFORE = "(^|[^A-Za-z0-9._/~})-])";
 const NOT_A_NAME_AFTER = "(?=$|[^A-Za-z0-9._-])";
 const BOX_HOME = new RegExp(NOT_A_PATH_BEFORE + "/workspace/home" + NOT_A_NAME_AFTER, "g");
@@ -62,7 +62,7 @@ export function tunnelArgs(host, { localPort, socket }) {
 
 export function remoteLayout(home, folder = ROOT_FOLDER) {
   const root = String(home).replace(/\/+$/, "") + "/" + folder;
-  return { root, server: root + "/server", incoming: root + "/server.new", socket: root + "/server.sock", log: root + "/server.log" };
+  return { root, server: root + "/server", incoming: root + "/server.new", socket: root + "/server.sock", log: root + "/server.log", door: root + "/server.door", pack: root + "/server.tgz" };
 }
 
 export function hostPathsIn(text, home, folder = ROOT_FOLDER) {
@@ -127,11 +127,12 @@ export function readFacts(out) {
   return facts;
 }
 
-export function whatTheHostLacks(facts, { installing = false } = {}) {
+export function whatTheHostLacks(facts, { installing = false, rex = false } = {}) {
   const major = Number(String(facts.node || "").split(".")[0]) || 0;
   if (!major) return "the host has no node on the PATH its shell gives — the server needs node " + NODE_FLOOR + " or newer";
   if (major < NODE_FLOOR) return "the host has node " + facts.node + " and the server needs " + NODE_FLOOR + " or newer";
-  const missing = [...NEEDED_ON_THE_HOST, ...(installing ? ["npm"] : [])].filter((tool) => facts[tool] !== "1");
+  const needed = NEEDED_ON_THE_HOST.filter((tool) => !(rex && tool === "tmux" && facts.rex === "1"));
+  const missing = [...needed, ...(installing ? ["npm"] : [])].filter((tool) => facts[tool] !== "1");
   if (missing.length) return "the host is missing " + missing.join(", ");
   return "";
 }
@@ -152,16 +153,25 @@ case "$(basename "$shell")" in
       [ -n "$seen" ] && PATH="$seen"
     fi ;;
 esac
-for extra in "$HOME/.local/bin" "$HOME/.local/share/mise/shims" "$HOME/.volta/bin" /opt/homebrew/bin /usr/local/bin; do
+for extra in "$HOME/.local/bin" "$HOME/.local/share/mise/shims" "$HOME/.volta/bin" /opt/homebrew/bin /usr/local/bin "$HOME/Library/Application Support/com.superlogical.rex/RexServer/Versions/Current/Rex Server.app/Contents/MacOS" "/Applications/Rex.app/Contents/Helpers/Rex Server.rex/Contents/MacOS"; do
   case ":$PATH:" in
     *":$extra:"*) ;;
     *) [ -d "$extra" ] && PATH="$PATH:$extra" ;;
   esac
 done
 export PATH
-unset HIVE_STATE_DIR HIVE_HOME HIVE_SEAT HIVE_SIDE HIVE_BROKER_HOME HIVE_HUB HIVE_MCP_HUB HIVE_ALLOWED_SIGNERS HIVE_TMUX_SESSION
+unset HIVE_STATE_DIR HIVE_HOME HIVE_SEAT HIVE_SIDE HIVE_BROKER_HOME HIVE_HUB HIVE_MCP_HUB HIVE_ALLOWED_SIGNERS HIVE_TMUX_SESSION HIVE_MULTIPLEXER HIVE_BROKER_SOCKET HIVE_BROKER_BIND HIVE_BROKER_DOOR_FILE PORT
 root="$HOME/$FOLDER"
 pidfile="$root/server.pid"
+door_ready() {
+  if [ "$DOOR" = port ]; then [ -s "$root/server.door" ]; else [ -S "$root/server.sock" ]; fi
+}
+say_door() {
+  [ "$DOOR" = port ] || return 0
+  read -r door_port door_key < "$root/server.door"
+  say port "$door_port"
+  say key "$door_key"
+}
 alive() {
   pid="$(cat "$pidfile" 2>/dev/null)"
   [ -n "$pid" ] && ps -ww -p "$pid" -o args= 2>/dev/null | grep -qF "$root/server/server.mjs"
@@ -193,26 +203,35 @@ start_server() {
   if [ -n "$HUBNAME" ] && [ -d "$root/workspace/repos/$HUBNAME" ]; then hub="$root/workspace/repos/$HUBNAME"; fi
   if [ -n "$hub" ]; then say hub 1; else say hub 0; fi
   if [ "$hub" != "$(cat "$root/server.hub" 2>/dev/null)" ]; then stop_server; fi
-  if [ "$RESTART" != 1 ] && alive && [ -S "$root/server.sock" ]; then say started 1; return 0; fi
+  if [ "$MUX" != "$(cat "$root/server.mux" 2>/dev/null)" ]; then stop_server; fi
+  if [ "$RESTART" != 1 ] && alive && door_ready; then say started 1; say_door; return 0; fi
   stop_server
-  rm -f "$root/server.sock"
+  rm -f "$root/server.sock" "$root/server.door"
   printf '%s' "$hub" > "$root/server.hub"
+  printf '%s' "$MUX" > "$root/server.mux"
   (
     cd "$root/workspace" || exit 1
     if [ -n "$hub" ]; then HIVE_HUB="$hub"; export HIVE_HUB; fi
-    HIVE_WORKSPACE="$root/workspace" HIVE_BROKER_SOCKET="$root/server.sock" HIVE_SERVER_NAME="$NAME" HIVE_SEAT_WINDOWS=1 \
-      nohup node "$root/server/server.mjs" </dev/null >>"$root/server.log" 2>&1 &
-    echo $! > "$pidfile"
+    if [ "$DOOR" = port ]; then
+      if [ "$MUX" = rex ]; then HIVE_MULTIPLEXER=rex; export HIVE_MULTIPLEXER; fi
+      HIVE_WORKSPACE="$root/workspace" PORT=0 HIVE_BROKER_BIND=127.0.0.1 HIVE_BROKER_DOOR_FILE="$root/server.door" HIVE_SERVER_NAME="$NAME" HIVE_SEAT_WINDOWS=1 \
+        node -e "$DETACH" "$root/server.log" node "$root/server/server.mjs" > "$pidfile"
+    else
+      HIVE_WORKSPACE="$root/workspace" HIVE_BROKER_SOCKET="$root/server.sock" HIVE_SERVER_NAME="$NAME" HIVE_SEAT_WINDOWS=1 \
+        nohup node "$root/server/server.mjs" </dev/null >>"$root/server.log" 2>&1 &
+      echo $! > "$pidfile"
+    fi
   )
   n=0
   while [ "$n" -lt 80 ]; do
-    [ -S "$root/server.sock" ] && break
+    door_ready && break
     alive || break
     sleep 0.25
     n=$((n + 1))
   done
-  if [ -S "$root/server.sock" ]; then
+  if door_ready; then
     say started 1
+    say_door
   else
     say started 0
     say log "$(tail -n 4 "$root/server.log" 2>/dev/null | tr '\n' ' ')"
@@ -223,12 +242,16 @@ start_server() {
 const LOOK = String.raw`
 say home "$HOME"
 say node "$(node -p 'process.versions.node' 2>/dev/null)"
-for tool in npm tmux git tar claude; do
+for tool in npm tmux git tar claude rex; do
   if command -v "$tool" >/dev/null 2>&1; then say "$tool" 1; else say "$tool" 0; fi
 done
 have="$(cat "$root/server.stamp" 2>/dev/null)"
 say stamp "$have"
-if [ "$have" = "$STAMP" ] && [ -f "$root/server/server.mjs" ] && command -v node >/dev/null 2>&1 && command -v tmux >/dev/null 2>&1; then
+runs_seats() {
+  command -v tmux >/dev/null 2>&1 && return 0
+  [ "$MUX" = rex ] && command -v rex >/dev/null 2>&1
+}
+if [ "$have" = "$STAMP" ] && [ -f "$root/server/server.mjs" ] && command -v node >/dev/null 2>&1 && runs_seats; then
   say ready 1
   start_server
 else
@@ -263,20 +286,43 @@ RESTART=1
 start_server
 `;
 
-export function remoteScript(body, { folder = ROOT_FOLDER, key, name, stamp, restart = false, hubFolder = "" }) {
+const UNPACK = String.raw`
+mkdir -p "$root"
+chmod 700 "$root"
+if ! (rm -rf "$root/server.new" && mkdir -p "$root/server.new" && tar -xzf "$root/server.tgz" -C "$root/server.new"); then
+  rm -f "$root/server.tgz"
+  say error "the server files did not unpack on the host"
+  exit 0
+fi
+rm -f "$root/server.tgz"
+`;
+
+const MAKE_ROOM = String.raw`
+mkdir -p "$root"
+chmod 700 "$root"
+`;
+
+export const DETACH = 'const fs=require("fs"),cp=require("child_process");const [log,...cmd]=process.argv.slice(1);const out=fs.openSync(log,"a");const env=Object.fromEntries(Object.entries(process.env).filter(([k])=>!k.startsWith("REX_")||k==="REX_SERVER"));const child=cp.spawn(cmd[0],cmd.slice(1),{detached:true,stdio:["ignore",out,out],env});child.unref();process.stdout.write(String(child.pid));';
+
+export function remoteScript(body, { folder = ROOT_FOLDER, key, name, stamp, restart = false, hubFolder = "", door = "socket", mux = "" }) {
   const head = [
     "FOLDER=" + quoted(folder),
     "KEY=" + quoted(key),
     "NAME=" + quoted(name),
     "STAMP=" + quoted(stamp),
     "RESTART=" + quoted(restart ? "1" : "0"),
-    "HUBNAME=" + quoted(FOLDER_NAME.test(String(hubFolder || "")) ? hubFolder : "")
+    "HUBNAME=" + quoted(FOLDER_NAME.test(String(hubFolder || "")) ? hubFolder : ""),
+    "DOOR=" + quoted(door === "port" ? "port" : "socket"),
+    "MUX=" + quoted(mux === "rex" ? "rex" : ""),
+    "DETACH=" + quoted(DETACH)
   ].join("\n");
   return head + "\n" + PRELUDE + body;
 }
 
 export const lookScript = (asked) => remoteScript(LOOK, asked);
 export const installScript = (asked) => remoteScript(INSTALL, asked);
+export const roomyLookScript = (asked) => remoteScript(MAKE_ROOM + LOOK, asked);
+export const unpackInstallScript = (asked) => remoteScript(UNPACK + INSTALL, asked);
 
 export function freePort() {
   return new Promise((done, fail) => {
