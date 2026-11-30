@@ -1,6 +1,7 @@
 import { readFile, writeFile, mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import { HUB } from "./env.mjs";
+import { readVaultValue } from "./hub-vault.mjs";
 
 const SLACK_LINK = /https:\/\/[\w.-]+\.slack\.com\/archives\/[A-Z0-9]+\/p\d{16}(?:\?[\w=&.%-]*)?/g;
 
@@ -18,21 +19,35 @@ const slackChannels = new Map();
 const slackRead = new Map();
 const slackFiles = new Map();
 let slackToken = null;
+let slackTokenAsk = null;
+let slackTokenWhy = "";
 let slackWho = null;
 let storingThreads = false;
 
-async function tokenForSlack() {
-  if (slackToken !== null) return slackToken;
-  slackToken = String(process.env.SLACK_USER_TOKEN || "").trim();
-  if (!slackToken) {
-    try {
-      const env = await readFile(join(HUB, ".env"), "utf8");
-      const line = env.split("\n").find((l) => l.trim().startsWith("SLACK_USER_TOKEN="));
-      slackToken = (line || "").split("=").slice(1).join("=").trim().replace(/^["']|["']$/g, "");
-    } catch { slackToken = ""; }
+async function slackTokenAsWritten() {
+  const fromEnv = String(process.env.SLACK_USER_TOKEN || "").trim();
+  if (fromEnv) return fromEnv;
+  try {
+    const env = await readFile(join(HUB, ".env"), "utf8");
+    const line = env.split("\n").find((l) => l.trim().startsWith("SLACK_USER_TOKEN="));
+    return (line || "").split("=").slice(1).join("=").trim().replace(/^["']|["']$/g, "");
+  } catch {
+    return "";
   }
-  return slackToken;
 }
+
+async function tokenForSlack({ read = readVaultValue } = {}) {
+  if (slackToken !== null) return slackToken;
+  slackTokenAsk ||= (async () => {
+    const found = await read(await slackTokenAsWritten());
+    slackTokenWhy = found.error ? `could not read SLACK_USER_TOKEN from 1Password: ${found.error}` : "";
+    if (!found.error) slackToken = found.value;
+    return found.value;
+  })().finally(() => { slackTokenAsk = null; });
+  return slackTokenAsk;
+}
+
+const noSlackToken = () => slackTokenWhy || "no SLACK_USER_TOKEN in the hub .env";
 
 function slackRefused(answer) {
   const wrong = new Error(answer?.error || "slack refused");
@@ -42,7 +57,7 @@ function slackRefused(answer) {
 
 async function askSlack(method, params) {
   const token = await tokenForSlack();
-  if (!token) throw new Error("no SLACK_USER_TOKEN — put it in the hub .env");
+  if (!token) throw new Error(noSlackToken());
   const url = `https://slack.com/api/${method}?${new URLSearchParams(params)}`;
   const r = await fetch(url, { headers: { authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(15000) });
   const d = await r.json();
@@ -52,7 +67,7 @@ async function askSlack(method, params) {
 
 async function tellSlack(method, payload) {
   const token = await tokenForSlack();
-  if (!token) throw new Error("no SLACK_USER_TOKEN — put it in the hub .env");
+  if (!token) throw new Error(noSlackToken());
   const r = await fetch(`https://slack.com/api/${method}`, {
     method: "POST",
     headers: { authorization: `Bearer ${token}`, "content-type": "application/json; charset=utf-8" },
@@ -69,7 +84,7 @@ const slackWhy = (wrong) => String(wrong?.slack || wrong?.message || wrong || "s
 async function whoOnSlack() {
   if (slackWho) return slackWho;
   const token = await tokenForSlack();
-  if (!token) return { ok: false, why: "no SLACK_USER_TOKEN in the hub .env" };
+  if (!token) return { ok: false, why: noSlackToken() };
   try {
     const r = await fetch("https://slack.com/api/auth.test", { headers: { authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(12000) });
     const scopes = String(r.headers.get("x-oauth-scopes") || "").split(",").map((s) => s.trim());
@@ -390,7 +405,7 @@ async function slackFileOut(id, whole) {
   const found = slackFiles.get(String(id || ""));
   if (!found) return { error: "that file is not in any thread the hive read" };
   const token = await tokenForSlack();
-  if (!token) return { error: "no SLACK_USER_TOKEN in the hub .env" };
+  if (!token) return { error: noSlackToken() };
   const want = whole ? found.url : (found.thumb || found.url);
   if (!/^https:\/\/files\.slack\.com\//.test(String(want))) return { error: "that file does not live on slack" };
   const r = await fetch(want, { headers: { authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(20000) });
@@ -401,6 +416,7 @@ async function slackFileOut(id, whole) {
 export {
   SLACK_LINK,
   threadKey,
+  tokenForSlack,
   threadCache,
   storeSessionThreads,
   collectThreads,

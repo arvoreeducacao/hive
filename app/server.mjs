@@ -139,6 +139,7 @@ import { codexLimitsPerAccount, createPlanMemory, dryAccounts, kimiFileStore, ki
 import { KEEP_AWAKE_TICK_MS, createKeepAwake, createKeepAwakeTick, inhibitorCommand, keepAwakeRunsHere } from "./lib/keep-awake.mjs";
 import { createServers } from "./lib/servers.mjs";
 import { createSshHost } from "./lib/ssh-host.mjs";
+import { HOSTS_FRESH, createRexHost, isRexHostId, rexHostIdOf, rexHostsOf } from "./lib/rex-host.mjs";
 import { createHostBook, hostIdOf } from "./lib/host-book.mjs";
 import { hostFolderOf, placeOnHost, shellOnHost } from "./lib/host-folder.mjs";
 import { createReachContext } from "./lib/reach-context.mjs";
@@ -166,11 +167,16 @@ import { DEFAULT_GATEWAY_PORT, workspaceOf, readManifest } from "./lib/hub-works
 import { HUB_MARKERS, cloudRepoOfTheHub, hubLookOf, hubPathFrom, makeHub } from "./lib/hub-path.mjs";
 import { FIRST_FLIGHT, firstFlightAgentOf, firstFlightMission } from "./lib/first-flight.mjs";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { EventEmitter } from "node:events";
 import { basename, delimiter, dirname, isAbsolute, join, posix } from "node:path";
 import { homedir, hostname, tmpdir, userInfo } from "node:os";
 import { WebSocket, WebSocketServer } from "ws";
 import pty from "node-pty";
 import { KEY_BYTES, createNativeRoom, whereExe, pickWhere, throughCmd } from "./lib/native-room.mjs";
+import { chooseMultiplexer, cleanMultiplexer, findOnPath, multiplexerSetting, rexSeatsHeld } from "./lib/multiplexer.mjs";
+import { rexCliEnv } from "../server/rex-tmux.mjs";
+import { watchBlock } from "../server/rex-tmux-main.mjs";
+import { setUpRex } from "../server/rex-launcher.mjs";
 import { bashOnWindows } from "./doctor/fix-shell.mjs";
 import { installCommand } from "./doctor/installer.mjs";
 import { HighlightJS as hljs } from "highlight.js/lib/core";
@@ -204,7 +210,8 @@ if (IS_WINDOWS) process.env.MSYS2_ARG_CONV_EXCL = "*";
    a Git installed for one user only (under LOCALAPPDATA) is found by both,
    and no BASH || "bash" below ever falls through to the WSL launcher */
 const BASH = IS_WINDOWS ? bashOnWindows() : "bash";
-const TMUX = "tmux";
+let TMUX = "tmux";
+let rexMux = null;
 /* on Windows a seat is a pty this server holds, with a screen of its own, instead of a
    window of the tmux session — tmux never enters that side, and neither does bash for
    anything a seat does. */
@@ -265,6 +272,31 @@ async function canopyStateOf() {
   }
 }
 const CONFIG_FILE = process.env.HIVE_CONFIG || join(HIVE_HOME, "config.jsonc");
+const MULTIPLEXER = startMultiplexer();
+console.log(`multiplexer: ${MULTIPLEXER.kind} (${MULTIPLEXER.why})`);
+
+function startMultiplexer() {
+  const asked = multiplexerSetting(CONFIG_FILE);
+  const rexFound = IS_WINDOWS ? "" : findOnPath("rex", process.env.PATH);
+  const held = asked === "rex" ? 0 : rexSeatsHeld({ rex: rexFound, session: process.env.HIVE_LOCAL_SESSION || "hive-local", env: rexCliEnv(process.env) });
+  const choice = chooseMultiplexer({ asked, rex: rexFound, held });
+  if (choice.kind !== "rex") return choice;
+  try {
+    const set = setUpRex({ home: HIVE_HOME, env: process.env });
+    if (set.error) return { kind: "tmux", why: `rex could not be set up: ${set.error}` };
+    TMUX = set.tmux;
+    rexMux = set.mux;
+    return choice;
+  } catch (wrong) {
+    return { kind: "tmux", why: `rex could not be set up: ${wrong?.message || wrong}` };
+  }
+}
+
+function viaRex(args) {
+  return rexMux.run(args.map(String)).then((said) => (said.attach
+    ? { ok: false, out: "", error: "attaching needs a terminal" }
+    : { ok: said.code === 0, out: said.out || "", error: said.code === 0 ? "" : String(said.err || "").trim() }));
+}
 let extensions = createExtensionRegistry();
 const LEGACY_KEYS_FILE = process.env.HIVE_KEYBINDINGS || join(homedir(), ".hive/keybindings.jsonc");
 const PORT = Number(process.env.PORT || 8790);
@@ -404,6 +436,7 @@ async function readConfig() {
     screenReaderWindowTitle: cleanFlag(raw.screenReaderWindowTitle, "screenReaderWindowTitle", tilde(CONFIG_FILE), problems, false),
     promptSuggestions: cleanFlag(raw.promptSuggestions, "promptSuggestions", tilde(CONFIG_FILE), problems, false),
     codeMode: cleanFlag(raw.codeMode, "codeMode", tilde(CONFIG_FILE), problems, false),
+    multiplexer: cleanMultiplexer(raw.multiplexer, tilde(CONFIG_FILE), problems),
     autoUpdateAgents: cleanFlag(raw.autoUpdateAgents, "autoUpdateAgents", tilde(CONFIG_FILE), problems, true),
     keepAwakeWhileAgentsWork: cleanFlag(raw.keepAwakeWhileAgentsWork, "keepAwakeWhileAgentsWork", tilde(CONFIG_FILE), problems, true),
     closeQuietAfterDays: cleanQuietDays(raw.closeQuietAfterDays, tilde(CONFIG_FILE), problems),
@@ -453,9 +486,13 @@ async function readConfig() {
     ...cleanBehavior(raw, tilde(CONFIG_FILE), problems)
   };
   if (!config.avatar) config.avatar = avatarKey(avatarFor(DEV || ""));
-  const has = { terminal: raw.terminal !== undefined, terminalShell: raw.terminalShell !== undefined, experience: raw.experience !== undefined, experienceOff: raw.experienceOff !== undefined, infoWidth: raw.infoWidth !== undefined, infoHeight: raw.infoHeight !== undefined, threadWidth: raw.threadWidth !== undefined, splitsLearned: raw.splitsLearned !== undefined, font: raw.font !== undefined, sound: raw.sound !== undefined, answered: raw.answered !== undefined, sounds: raw.sounds !== undefined, volume: raw.volume !== undefined, look: raw.look !== undefined, layout: raw.layout !== undefined, blockSize: raw.blockSize !== undefined, theme: raw.theme !== undefined, themes: raw.themes !== undefined, dim: raw.dim !== undefined, visual: raw.visual !== undefined, share: raw.share !== undefined, knocks: raw.knocks !== undefined, phone: raw.phone !== undefined, stt: raw.stt !== undefined, sttLanguage: raw.sttLanguage !== undefined, sttModel: raw.sttModel !== undefined, meetings: raw.meetings !== undefined, machines: raw.machines !== undefined, machine: raw.machine !== undefined, shelf: raw.shelf !== undefined, avatar: raw.avatar !== undefined, wear: raw.wear !== undefined, providers: raw.providers !== undefined, extensions: raw.extensions !== undefined, brandFace: raw.brandFace !== undefined, gaze: raw.gaze !== undefined, autocompact: raw.autocompact !== undefined, contextUsage: raw.contextUsage !== undefined, toolCalls: raw.toolCalls !== undefined, titleInstructions: raw.titleInstructions !== undefined, quitShortcut: raw.quitShortcut !== undefined, autoUpdateAgents: raw.autoUpdateAgents !== undefined, closeQuietAfterDays: raw.closeQuietAfterDays !== undefined, pruneDiariesAfterDays: raw.pruneDiariesAfterDays !== undefined, threads: raw.threads !== undefined, keys: raw.keys !== undefined || fromLegacy, screenReaderAnnouncements: raw.screenReaderAnnouncements !== undefined, screenReaderWindowTitle: raw.screenReaderWindowTitle !== undefined, keepAwakeWhileAgentsWork: raw.keepAwakeWhileAgentsWork !== undefined, prViews: raw.prViews !== undefined, appearance: raw.appearance !== undefined, themeLight: raw.themeLight !== undefined, contrast: raw.contrast !== undefined, glass: raw.glass !== undefined, panelMotion: raw.panelMotion !== undefined, chatWidth: raw.chatWidth !== undefined, ...behaviorHas(raw), promptSuggestions: raw.promptSuggestions !== undefined, codeMode: raw.codeMode !== undefined, sendShortcut: raw.sendShortcut !== undefined, followUp: raw.followUp !== undefined };
+  const has = { terminal: raw.terminal !== undefined, terminalShell: raw.terminalShell !== undefined, experience: raw.experience !== undefined, experienceOff: raw.experienceOff !== undefined, infoWidth: raw.infoWidth !== undefined, infoHeight: raw.infoHeight !== undefined, threadWidth: raw.threadWidth !== undefined, splitsLearned: raw.splitsLearned !== undefined, font: raw.font !== undefined, sound: raw.sound !== undefined, answered: raw.answered !== undefined, sounds: raw.sounds !== undefined, volume: raw.volume !== undefined, look: raw.look !== undefined, layout: raw.layout !== undefined, blockSize: raw.blockSize !== undefined, theme: raw.theme !== undefined, themes: raw.themes !== undefined, dim: raw.dim !== undefined, visual: raw.visual !== undefined, share: raw.share !== undefined, knocks: raw.knocks !== undefined, phone: raw.phone !== undefined, stt: raw.stt !== undefined, sttLanguage: raw.sttLanguage !== undefined, sttModel: raw.sttModel !== undefined, meetings: raw.meetings !== undefined, machines: raw.machines !== undefined, machine: raw.machine !== undefined, shelf: raw.shelf !== undefined, avatar: raw.avatar !== undefined, wear: raw.wear !== undefined, providers: raw.providers !== undefined, extensions: raw.extensions !== undefined, brandFace: raw.brandFace !== undefined, gaze: raw.gaze !== undefined, autocompact: raw.autocompact !== undefined, contextUsage: raw.contextUsage !== undefined, toolCalls: raw.toolCalls !== undefined, titleInstructions: raw.titleInstructions !== undefined, quitShortcut: raw.quitShortcut !== undefined, autoUpdateAgents: raw.autoUpdateAgents !== undefined, closeQuietAfterDays: raw.closeQuietAfterDays !== undefined, pruneDiariesAfterDays: raw.pruneDiariesAfterDays !== undefined, threads: raw.threads !== undefined, keys: raw.keys !== undefined || fromLegacy, screenReaderAnnouncements: raw.screenReaderAnnouncements !== undefined, screenReaderWindowTitle: raw.screenReaderWindowTitle !== undefined, keepAwakeWhileAgentsWork: raw.keepAwakeWhileAgentsWork !== undefined, prViews: raw.prViews !== undefined, appearance: raw.appearance !== undefined, themeLight: raw.themeLight !== undefined, contrast: raw.contrast !== undefined, glass: raw.glass !== undefined, panelMotion: raw.panelMotion !== undefined, chatWidth: raw.chatWidth !== undefined, ...behaviorHas(raw), promptSuggestions: raw.promptSuggestions !== undefined, codeMode: raw.codeMode !== undefined, multiplexer: raw.multiplexer !== undefined, sendShortcut: raw.sendShortcut !== undefined, followUp: raw.followUp !== undefined };
   shareAgentTools(HIVE_HOME, config);
-  return { config, defaults: { font: FONT_DEFAULTS, terminalShell: loginShell() }, file: tilde(CONFIG_FILE), has, fromLegacy, error: unreadable.join(" · "), ignored: problems.join(" · ") };
+  return { config, defaults: { font: FONT_DEFAULTS, terminalShell: loginShell() }, file: tilde(CONFIG_FILE), has, fromLegacy, multiplexer: multiplexerNow(), error: unreadable.join(" · "), ignored: problems.join(" · ") };
+}
+
+function multiplexerNow() {
+  return { running: MULTIPLEXER.kind, rex: !IS_WINDOWS && Boolean(findOnPath("rex", process.env.PATH)), held: MULTIPLEXER.held || 0 };
 }
 
 async function cleanUpSettled(keys) {
@@ -577,6 +614,7 @@ function shOwned(cmd, args, opts) {
 }
 
 function shr(cmd, args, opts = {}) {
+  if (rexMux && (cmd === TMUX || cmd === "tmux")) return viaRex(args);
   const argv = args;
   if (opts.own) return shOwned(cmd, argv, opts);
   const run = IS_WINDOWS ? throughCmd(cmd, argv) : { file: cmd, args: argv, verbatim: false };
@@ -626,38 +664,45 @@ const quoted = (text) => `'${String(text).replace(/'/g, `'\\''`)}'`;
 
 const nextView = (name) => `mirror-${name}-${++viewSeq}`;
 
+async function tmuxSteps(steps, timeout) {
+  if (rexMux) {
+    for (const step of steps) await rexMux.run(step);
+    return;
+  }
+  await sh(...inBash(`${steps.map((step) => `tmux ${step.map(quoted).join(" ")} 2>/dev/null`).join("; ")}; true`), { timeout });
+}
+
 async function openMirror(session, name) {
-  const group = LOCAL_SESSION;
-  const seat = quoted(session);
-  const target = quoted(`${session}:${name}`);
-  const prep = `tmux new-session -d -s ${seat} -t ${group} 2>/dev/null; ` +
-    `tmux set-option -t ${seat} status off; ` +
-    `tmux set-option -t ${seat} mouse off; ` +
-    `tmux set-option -s set-clipboard on; ` +
-    `tmux set-option -t ${seat} history-limit 20000; ` +
-    `tmux set-window-option -t ${target} aggressive-resize on; ` +
-    `tmux set-window-option -t ${target} window-size latest; ` +
-    `tmux select-window -t ${quoted(`${session}:=${name}`)}; true`;
-  await sh(...inBash(prep), { timeout: 6000 });
+  const target = `${session}:${name}`;
+  await tmuxSteps([
+    ["new-session", "-d", "-s", session, "-t", LOCAL_SESSION],
+    ["set-option", "-t", session, "status", "off"],
+    ["set-option", "-t", session, "mouse", "off"],
+    ["set-option", "-s", "set-clipboard", "on"],
+    ["set-option", "-t", session, "history-limit", "20000"],
+    ["set-window-option", "-t", target, "aggressive-resize", "on"],
+    ["set-window-option", "-t", target, "window-size", "latest"],
+    ["select-window", "-t", `${session}:=${name}`]
+  ], 6000);
   mirrors.add(session);
 }
 
 async function closeMirror(session) {
   if (!mirrors.delete(session)) return;
-  await sh(...inBash(`tmux kill-session -t ${quoted(session)} 2>/dev/null; true`), { timeout: 5000 });
+  await tmuxSteps([["kill-session", "-t", session]], 5000);
 }
 
 async function openAuthMirror(session, id) {
   const target = AUTH_SESSION(id);
   const has = await shr(TMUX, ["has-session", "-t", target], { timeout: 4000 }).catch(() => ({ ok: false }));
   if (!has.ok) return false;
-  const view = quoted(session);
-  const prep = `tmux new-session -d -s ${view} -t ${quoted(target)} 2>/dev/null; ` +
-    `tmux set-option -t ${view} status off; ` +
-    `tmux set-option -t ${view} mouse off; ` +
-    `tmux set-window-option -t ${view} aggressive-resize on; ` +
-    `tmux set-window-option -t ${view} window-size latest; true`;
-  await sh(...inBash(prep), { timeout: 6000 });
+  await tmuxSteps([
+    ["new-session", "-d", "-s", session, "-t", target],
+    ["set-option", "-t", session, "status", "off"],
+    ["set-option", "-t", session, "mouse", "off"],
+    ["set-window-option", "-t", session, "aggressive-resize", "on"],
+    ["set-window-option", "-t", session, "window-size", "latest"]
+  ], 6000);
   mirrors.add(session);
   return true;
 }
@@ -692,6 +737,59 @@ function pipeNative(ws, name, cols, rows, gone = `there is no seat called ${name
 }
 
 function pipeTmux(ws, session, cols, rows, name = "") {
+  if (rexMux) return pipeRex(ws, session, cols, rows, name);
+  return pipeThroughPty(ws, session, cols, rows, name);
+}
+
+async function pipeRex(ws, session, cols, rows, name) {
+  const said = await rexMux.run(["attach-session", "-t", session]);
+  if (said.attach?.real) return pipeThroughPty(ws, session, cols, rows, name);
+  if (!said.attach) {
+    if (ws.readyState === 1) ws.send(`\r\n\x1b[31mcould not open the terminal: ${String(said.err || "").trim()}\x1b[0m\r\n`);
+    ws.close();
+    closeMirror(session);
+    return;
+  }
+  const input = new EventEmitter();
+  input.isTTY = false;
+  input.pause = () => {};
+  const output = new EventEmitter();
+  output.columns = cols;
+  output.rows = rows;
+  output.write = (text) => { if (text && ws.readyState === 1) ws.send(text); };
+  ws.on("message", (raw) => {
+    const txt = raw.toString();
+    if (txt[0] === "\x01") {
+      try {
+        const { c, r } = JSON.parse(txt.slice(1));
+        if (c > 0 && r > 0) { output.columns = c; output.rows = r; output.emit("resize"); }
+      } catch {}
+      return;
+    }
+    input.emit("data", Buffer.from(txt));
+  });
+  const handle = {
+    end(why) {
+      if (ws.readyState === 1) {
+        if (why) ws.send(`\r\n\x1b[2m─ ${why} ─\x1b[0m\r\n`);
+        ws.close();
+      }
+    }
+  };
+  if (name) holdTerminal(name, handle);
+  ws.on("close", () => {
+    if (name) releaseTerminal(name, handle);
+    input.emit("end");
+    closeMirror(session);
+  });
+  await watchBlock(rexMux, said.attach, { input, output }).catch(() => {});
+  if (ws.readyState === 1) {
+    ws.send(`\r\n\x1b[2m─ disconnected · reconnecting · ${RECONNECT_KEY} forces it ─\x1b[0m\r\n`);
+    ws.close();
+  }
+}
+
+function pipeThroughPty(ws, session, cols, rows, name = "") {
   let child;
   try {
     child = pty.spawn(TMUX, ["attach", "-t", session], {
@@ -794,25 +892,42 @@ async function hubEnvIntoTmux() {
     const at = line.indexOf("=");
     if (at > 0) already.set(line.slice(0, at), line.slice(at + 1));
   }
-  const lines = [];
+  const steps = [];
   for (const [key, value] of Object.entries(found)) {
     if (already.get(key) === value) continue;
-    lines.push(`tmux set-environment -g ${key} ${quoted(value)} 2>/dev/null`);
-    lines.push(`tmux set-environment -t ${LOCAL_SESSION} ${key} ${quoted(value)} 2>/dev/null`);
+    steps.push(["set-environment", "-g", key, value]);
+    steps.push(["set-environment", "-t", LOCAL_SESSION, key, value]);
   }
   for (const [key, value] of already) {
     if (found[key] || !isVaultRef(value)) continue;
-    lines.push(`tmux set-environment -gu ${key} 2>/dev/null`);
-    lines.push(`tmux set-environment -t ${LOCAL_SESSION} -u ${key} 2>/dev/null`);
+    steps.push(["set-environment", "-gu", key]);
+    steps.push(["set-environment", "-t", LOCAL_SESSION, "-u", key]);
   }
   for (const tuned of SEAT_TUNING_ENVS) {
     if (found[tuned] || !already.has(tuned)) continue;
-    lines.push(`tmux set-environment -gu ${tuned} 2>/dev/null`);
-    lines.push(`tmux set-environment -t ${LOCAL_SESSION} -u ${tuned} 2>/dev/null`);
+    steps.push(["set-environment", "-gu", tuned]);
+    steps.push(["set-environment", "-t", LOCAL_SESSION, "-u", tuned]);
   }
-  if (!lines.length) return 0;
+  if (!steps.length) return 0;
+  if (rexMux) {
+    await localSessionInRex();
+    for (const step of steps) await rexMux.run(step);
+    return steps.length / 2;
+  }
+  const lines = steps.map((step) => `tmux ${step.map(quoted).join(" ")} 2>/dev/null`);
   await sh(...inBash(`tmux has-session -t ${LOCAL_SESSION} 2>/dev/null || tmux new-session -d -s ${LOCAL_SESSION} -c "$HOME" -n hub "sleep 999999"; ${lines.join("; ")}; true`), { timeout: 20000, cwd: HOME });
-  return lines.length / 2;
+  return steps.length / 2;
+}
+
+async function localSessionInRex() {
+  if ((await rexMux.run(["has-session", "-t", LOCAL_SESSION])).code === 0) return;
+  await rexMux.run(["new-session", "-d", "-s", LOCAL_SESSION, "-c", HOME, "-n", "hub", "sleep 999999"]);
+}
+
+async function shellWordAsTmuxSees(word) {
+  const said = await shr("bash", ["-c", `printf '%s' ${word}`], { timeout: 5000, cwd: HOME });
+  if (!said.ok) throw new Error(said.error.slice(0, 200) || "the terminal command did not build");
+  return said.out;
 }
 
 const AUTOPUSH_HERE = join(HERE, "autopush.mjs");
@@ -928,7 +1043,7 @@ async function wakeAndWait(onStep = () => {}, timeout = WAKE_TIMEOUT) {
   const ssh = currentSsh();
   if (ssh) {
     if (ssh.url() && (await ssh.alive())) return { ok: true, woke: false };
-    onStep(`reaching ${ssh.label} over ssh`);
+    onStep(`reaching ${ssh.label} over ${ssh.via === "rex" ? "Rex" : "ssh"}`);
     for (let knock = 0; knock < SSH_KNOCKS; knock += 1) {
       ssh.again();
       if (await ssh.reach(timeout)) {
@@ -4382,13 +4497,22 @@ async function openShell({ where, name, of, cwd }) {
       await hubEnvIntoTmux();
       writeHiveShellRc(HIVE_HOME);
       const exec = hiveShellExec(await terminalShell(), HIVE_HOME);
-      const script = `tmux has-session -t ${LOCAL_SESSION} 2>/dev/null || tmux new-session -d -s ${LOCAL_SESSION} -c "$HOME" -n hub "sleep 999999"
+      const hubWord = `"cd ${HUB ? quoted(HUB) : '\\\"$HOME\\\"'} && ${exec}"`;
+      if (rexMux) {
+        await localSessionInRex();
+        const command = await shellWordAsTmuxSees(tied.of ? `"${exec}"` : hubWord);
+        const made = await rexMux.run(["new-window", "-d", "-t", LOCAL_SESSION, "-n", seat, ...(tied.of ? ["-c", tied.home] : []), command]);
+        if (made.code !== 0) throw new Error(String(made.err || "").trim().slice(0, 200) || "rex refused");
+        await rexMux.run(["set-window-option", "-t", `${LOCAL_SESSION}:=${seat}`, "remain-on-exit", "on"]);
+      } else {
+        const script = `tmux has-session -t ${LOCAL_SESSION} 2>/dev/null || tmux new-session -d -s ${LOCAL_SESSION} -c "$HOME" -n hub "sleep 999999"
 ${tied.of
   ? tiedShellWindow({ session: LOCAL_SESSION, seat, home: tied.home, exec })
-  : `tmux new-window -d -t ${LOCAL_SESSION} -n ${quoted(seat)} "cd ${HUB ? quoted(HUB) : '\\\"$HOME\\\"'} && ${exec}"`}
+  : `tmux new-window -d -t ${LOCAL_SESSION} -n ${quoted(seat)} ${hubWord}`}
 tmux set-window-option -t ${quoted(`${LOCAL_SESSION}:=${seat}`)} remain-on-exit on`;
-      const r = await shr(...viaBash("bash", ["-c", script]), { timeout: 15000 });
-      if (!r.ok) throw new Error(r.error.slice(0, 200) || "tmux refused");
+        const r = await shr(...viaBash("bash", ["-c", script]), { timeout: 15000 });
+        if (!r.ok) throw new Error(r.error.slice(0, 200) || "tmux refused");
+      }
     }
   }
   } catch (wrong) {
@@ -6890,7 +7014,7 @@ node -e 'const fs=require("fs");const p=process.env.HOME+"/.claude/settings.json
 async function podAction(action, data) {
   const ssh = currentSsh();
   if (ssh && action === "env") {
-    return { error: `the server is ${ssh.label}, reached over ssh — its .env is a file on that machine, and nothing here writes it` };
+    return { error: `the server is ${ssh.label}, reached over ${ssh.via === "rex" ? "Rex" : "ssh"} — its .env is a file on that machine, and nothing here writes it` };
   }
   if (ssh && (action === "wake" || action === "restart")) {
     ssh.again();
@@ -7745,14 +7869,46 @@ const servers = createServers({
   log: (line) => console.log(line)
 });
 
+const rexHostsSeen = { at: 0, hosts: [], asking: null, wanted: false };
+
+function rexHostsWanted() {
+  return !IS_WINDOWS && multiplexerSetting(CONFIG_FILE) === "rex" && Boolean(findOnPath("rex", process.env.PATH));
+}
+
+function refreshRexHosts() {
+  if (rexHostsSeen.asking) return rexHostsSeen.asking;
+  rexHostsSeen.wanted = rexHostsWanted();
+  if (!rexHostsSeen.wanted) {
+    rexHostsSeen.hosts = [];
+    rexHostsSeen.at = Date.now();
+    return Promise.resolve(rexHostsSeen.hosts);
+  }
+  rexHostsSeen.asking = shr(findOnPath("rex", process.env.PATH), ["hosts", "list", "--json"], { timeout: 15000, env: rexCliEnv(process.env) })
+    .then((said) => {
+      if (said.ok) rexHostsSeen.hosts = rexHostsOf(said.out);
+      rexHostsSeen.at = Date.now();
+      return rexHostsSeen.hosts;
+    })
+    .catch(() => rexHostsSeen.hosts)
+    .finally(() => { rexHostsSeen.asking = null; });
+  return rexHostsSeen.asking;
+}
+
+function rexHostsKnown() {
+  if (Date.now() - rexHostsSeen.at > HOSTS_FRESH) refreshRexHosts().catch(() => {});
+  return rexHostsSeen.wanted ? rexHostsSeen.hosts : [];
+}
+
 function hostHandle(id) {
   if (sshHosts.has(id)) return sshHosts.get(id);
-  const handle = createSshHost({
+  const make = isRexHostId(id) ? createRexHost : createSshHost;
+  const handle = make({
     asked: id,
     publicKey: servers.identity.publicSsh,
     serverDir: SERVER_DIR,
     name: DEV || userInfo().username,
     hubFolder: HUB_FOLDER,
+    ...(isRexHostId(id) ? { rexBin: findOnPath("rex", process.env.PATH) || "rex" } : {}),
     log: (line) => console.log(`hive: ${line}`),
     onUp: () => {
       doorCaches.delete(id);
@@ -7789,13 +7945,23 @@ function seatsOnHost(id) {
 }
 
 function hostList() {
-  return hostBook.list().map((one) => {
+  const kept = hostBook.list().map((one) => {
     const seen = sshHosts.get(one.id)?.status();
-    return { id: one.id, label: one.label, seed: one.seed, active: activeHosts.has(one.id), phase: seen?.phase || "idle", error: seen?.error || "", seats: seatsOnHost(one.id), usedAt: one.usedAt, folder: one.folder || "", home: seen?.home || "", hub: !!seen?.hub };
+    return { id: one.id, label: one.label, seed: one.seed, rex: isRexHostId(one.id), kept: true, active: activeHosts.has(one.id), phase: seen?.phase || "idle", error: seen?.error || "", seats: seatsOnHost(one.id), usedAt: one.usedAt, folder: one.folder || "", home: seen?.home || "", hub: !!seen?.hub };
   });
+  const known = new Set(kept.map((one) => one.id));
+  const fromRex = rexHostsKnown().filter((one) => !known.has(one.id)).map((one) => ({ id: one.id, label: one.label, seed: false, rex: true, kept: false, active: false, phase: "idle", error: "", seats: 0, usedAt: 0, folder: "", home: "", hub: false }));
+  return [...kept, ...fromRex];
 }
 
-function addHost(target) {
+async function addHost(target) {
+  if (isRexHostId(String(target || "").trim())) {
+    const read = rexHostIdOf(target);
+    if (!read.ok) return { error: read.error };
+    if (!rexHostsWanted()) return { error: "Rex hosts need Rex on in Settings, Experimental" };
+    const listed = await refreshRexHosts();
+    if (!listed.some((one) => one.id === read.id)) return { error: `Rex has no host called ${read.label} — add it in Rex first` };
+  }
   const added = hostBook.add(target);
   if (added.error) return added;
   const id = added.host.id;
@@ -7847,6 +8013,7 @@ function forgetHost(asked) {
 }
 
 for (const one of hostBook.list()) hostHandle(one.id);
+refreshRexHosts().catch(() => {});
 if (SSH_ASKED) {
   const seeded = hostBook.list().find((one) => one.seed);
   if (seeded) activateHost(seeded.id);
@@ -7856,6 +8023,7 @@ process.once("exit", () => { for (const handle of sshHosts.values()) handle.stop
 
 const seats = createSessions({
   base: HIVE_HOME,
+  tmux: rexMux ? (args) => rexMux.run(args) : null,
   driver: join(ENGINE_DIR, "driver.mjs"),
   onEvent: (name, event) => desk.deliver(name, event),
   transferValidate: async (agent, model) => {
@@ -8022,7 +8190,7 @@ function cloudDoorTrouble() {
   const ssh = currentSsh();
   if (ssh) {
     const seen = ssh.status();
-    return `no server answers on ${seen.label} over ssh — ${seen.error || seen.phase}`;
+    return `no server answers on ${seen.label} over ${seen.via === "rex" ? "Rex" : "ssh"} — ${seen.error || seen.phase}`;
   }
   const where = readHiveEnvConfig().HIVE_SERVER_URL || process.env.HIVE_SERVER_URL || "";
   if (!where) return NO_ADDRESS;
@@ -8056,12 +8224,14 @@ async function serverFor() {
   if (kept?.server && Date.now() - kept.at < DOOR_FRESH && (!ssh || kept.server.url === tunnel)) {
     return { ...kept.server, stream: streamFor(kept.server) };
   }
-  const found = ssh ? await findCloudServer({ env: { HIVE_SERVER_URL: tunnel, HIVE_SERVER_NAME: ssh.label } }) : await findCloudServer({
+  const pinned = ssh?.key?.() || "";
+  const found = ssh ? await findCloudServer({ env: { HIVE_SERVER_URL: tunnel, HIVE_SERVER_NAME: ssh.label, ...(pinned ? { HIVE_SERVER_KEY: pinned } : {}) } }) : await findCloudServer({
     env: { ...readHiveEnvConfig(), ...(process.env.HIVE_SERVER_URL ? { HIVE_SERVER_URL: process.env.HIVE_SERVER_URL } : {}) },
     read: () => (existsSync(HIVE_ENV_CONFIG) ? readFileSync(HIVE_ENV_CONFIG, "utf8") : ""),
     write: (text) => writeFileSync(HIVE_ENV_CONFIG, text)
   });
   if (found.error) { doorCaches.delete(host); cloudDoorSaid(found.error, host); return null; }
+  if (pinned && (found.key !== pinned || found.stale)) { doorCaches.delete(host); cloudDoorSaid(`${found.url} answered with a key that is not the one ${ssh.label} started its server with`, host); return null; }
   const key = host ? `cloud:${host}` : "cloud";
   const reached = await servers.remote(key, { url: found.url, audience: found.key });
   if (!reached) { doorCaches.delete(host); cloudDoorSaid(`${found.url || "the door"} named no key I can sign for`, host); return null; }

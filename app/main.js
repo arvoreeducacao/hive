@@ -15,6 +15,7 @@ const zoom = require("./main/zoom.js");
 const { watchAway } = require("./main/away.js");
 const { badgeText } = require("./main/dock-badge.js");
 const nodeLookup = require("./main/node-lookup.js");
+const { rexCliDirs } = require("./main/rex-cli.js");
 const { quitShortcut } = require("./main/quit-hold.js");
 const { bindingHits, cleanBinding, hiveAppMenu } = require("./main/app-menu.js");
 const { fileDragHandler, hubOf } = require("./main/file-drag.js");
@@ -34,7 +35,7 @@ const PATH_SEP = IS_WINDOWS ? ";" : ":";
 const START_TIMEOUT = 12000;
 const CANDIDATES = IS_WINDOWS
   ? String(process.env.PATH || "").split(";").filter(Boolean)
-  : ["/opt/homebrew/bin", "/usr/local/bin", join(HOME, ".local/bin"), "/usr/bin", "/bin", "/usr/sbin", "/sbin"];
+  : ["/opt/homebrew/bin", "/usr/local/bin", join(HOME, ".local/bin"), "/usr/bin", "/bin", "/usr/sbin", "/sbin", ...rexCliDirs({ home: HOME })];
 
 const APP_CSS = `
   html { -webkit-app-region: no-drag; }

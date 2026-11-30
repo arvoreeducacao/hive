@@ -100,7 +100,7 @@ const PR_TOOLS = [
       properties: {
         ...PR_TARGET,
         expectedHeadSha: { type: "string" },
-        method: { type: "string", enum: ["merge", "squash", "rebase", "fast-forward"], description: "Default: merge. GitHub has no fast-forward." },
+        method: { type: "string", enum: ["merge", "squash", "rebase", "fast-forward"], description: "Default: the first one the repository allows, in the order merge, squash, rebase. GitHub has no fast-forward." },
         auto: { type: "boolean", description: "Merge when required checks pass, including later pushes." },
       },
       required: ["expectedHeadSha"],

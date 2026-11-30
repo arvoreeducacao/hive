@@ -57,7 +57,9 @@ test("everything the host keeps sits in one folder under its home", () => {
     server: "/home/rita/.hive-host/server",
     incoming: "/home/rita/.hive-host/server.new",
     socket: "/home/rita/.hive-host/server.sock",
-    log: "/home/rita/.hive-host/server.log"
+    log: "/home/rita/.hive-host/server.log",
+    door: "/home/rita/.hive-host/server.door",
+    pack: "/home/rita/.hive-host/server.tgz"
   });
   assert.equal(ROOT_FOLDER, ".hive-host");
 });

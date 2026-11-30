@@ -19,7 +19,7 @@ const visibleRows = () => rows().filter((row) => !row.classList.contains("miss")
 
 test("every pane is made of groups of cards, and every control row names its title and its controls", () => {
   const panes = [...$("pref-body").querySelectorAll(".pref-pane")];
-  assert.equal(panes.length, 13);
+  assert.equal(panes.length, 14);
   for (const pane of panes) assert.ok(pane.querySelector(".set-group .set-card .set-row"), `${pane.dataset.pane} has no card`);
   for (const row of $("pref-body").querySelectorAll(".set-row[data-control]")) {
     assert.ok(row.querySelector(".set-title")?.textContent.trim(), `${row.dataset.control} has no title`);

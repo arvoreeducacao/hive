@@ -17,7 +17,7 @@ The app does not carry everything. Check these before the first run:
 
 - **Node.js** on the machine. The app starts its server with the `node` it finds. It looks on the PATH of your login shell, then in the mise, asdf, nvm and Volta install folders. On Windows it reads no shell profile: it looks on the PATH that Windows keeps for the machine and the user, then in `NVM_SYMLINK`, `Program Files\nodejs`, and the version folders of fnm, mise, Volta, Scoop and nvm-windows. The folder of the `node` it found joins the PATH of the server and of every chat, so `node` and `npm` work in the chats too. The release builds are made and tested with Node 22. The path it found is saved in `node.json` in the app's own folder (see "The app's own folder").
 - **git** and the **GitHub CLI** (`gh`), signed in with `gh auth login`. The app uses `gh` for updates, the PR panel, reviews and merges.
-- **tmux** on macOS and Linux. Every local seat lives in a tmux window. Windows needs no tmux.
+- **tmux** on macOS and Linux. Every local seat lives in a tmux window. Windows needs no tmux. On a Mac with Rex, local seats can live in Rex instead, turned on in Settings > Experimental (see the "seats" topic).
 - **Git for Windows** on Windows. Every shell script the app runs on Windows goes through its `bash.exe`. Set `HIVE_BASH` to a `bash.exe` path to choose another one.
 - **At least one agent CLI**, signed in. The welcome suggests `npm install -g @anthropic-ai/claude-code` for Claude. Any of the other agents is enough (see the "providers" topic).
 - `kubectl` and `aws` only when your server is hosted on a Kubernetes cluster.
@@ -82,7 +82,7 @@ Finishing writes `~/.hive/onboarded`, and the welcome does not open again. "skip
 ## Local only or with a server
 
 - With nothing set, every chat runs on this machine and the app needs no server.
-- To use a server, put `HIVE_SERVER_URL=https://…` in `~/.hive/config`, then follow the server steps of the welcome. For a machine you reach with ssh, no config is needed: open a new chat, pick **remote · server**, click **ssh host** and type `user@host`. The app installs the server there. Start, trust, pairing and the phone are in the "team-and-cloud" topic.
+- To use a server, put `HIVE_SERVER_URL=https://…` in `~/.hive/config`, then follow the server steps of the welcome. For a machine you reach with ssh, no config is needed: open a new chat, pick **remote · server**, open the machine box, pick **add an ssh host** and type `user@host`. The app installs the server there. Start, trust, pairing and the phone are in the "team-and-cloud" topic.
 
 ## Where the state lives
 

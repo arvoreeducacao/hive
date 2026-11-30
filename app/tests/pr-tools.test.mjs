@@ -270,6 +270,19 @@ test("pull_request_merge pins GitHub to the head it read, never as admin, and te
   assert.equal([...hive.gh(), ...auto.gh()].some((line) => line.includes("--admin")), false);
 });
 
+test("pull_request_merge without a method uses the first one the repository allows", async () => {
+  const hive = harness(chain((kind, line) => {
+    if (line === "repo view o/r --json mergeCommitAllowed,squashMergeAllowed,rebaseMergeAllowed") return ok({ mergeCommitAllowed: false, squashMergeAllowed: true, rebaseMergeAllowed: false });
+    return null;
+  }, merging()));
+  const { result } = await hive.call("pull_request_merge", { expectedHeadSha: SHA });
+  assert.equal(result.state, "merged");
+  assert.deepEqual(hive.calls.find((one) => one.line.startsWith("pr merge")).args, ["pr", "merge", "12", "-R", "o/r", "--squash", "--match-head-commit", SHA]);
+  const named = harness(merging());
+  await named.call("pull_request_merge", { expectedHeadSha: SHA, method: "rebase" });
+  assert.equal(named.gh().some((line) => line.startsWith("repo view o/r")), false);
+});
+
 test("a merge GitHub blocks comes back without the hint to force it as admin", async () => {
   const hive = harness(merging("X Pull request o/r#12 is not mergeable: the base branch policy prohibits the merge.\nTo have the pull request merged after all the requirements have been met, add the `--auto` flag.\nTo use administrator privileges to immediately merge the pull request, add the `--admin` flag."));
   const { error } = await hive.call("pull_request_merge", { expectedHeadSha: SHA });

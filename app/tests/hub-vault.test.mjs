@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert";
-import { envWithValue, itemWithField, moveToVault, pickVault, vaultSetupOf } from "../lib/hub-vault.mjs";
+import { envWithValue, itemWithField, moveToVault, pickVault, readVaultValue, vaultSetupOf } from "../lib/hub-vault.mjs";
 
 function fakeOp(answers) {
   const calls = [];
@@ -108,4 +108,24 @@ test("vaultSetupOf separa sem op, sem integração e conectado", async () => {
   assert.equal((await vaultSetupOf({ op: semConta.op })).integration, false);
   const ok = fakeOp({ "--version": { ok: true, out: "2.42.0" }, "account list": { ok: true, out: JSON.stringify([{ email: "pessoa@exemplo.com" }]) }, "vault list": { ok: true, out: JSON.stringify([{ name: "Employee" }]) } });
   assert.deepEqual(await vaultSetupOf({ op: ok.op }), { installed: true, integration: true, signedIn: true, account: "pessoa@exemplo.com", vault: "Employee" });
+});
+
+test("readVaultValue hands back a plain value without asking 1Password", async () => {
+  const { op, calls } = fakeOp({});
+  assert.deepEqual(await readVaultValue("  xoxp-plain ", { op }), { value: "xoxp-plain" });
+  assert.deepEqual(await readVaultValue(undefined, { op }), { value: "" });
+  assert.equal(calls.length, 0);
+});
+
+test("readVaultValue reads an op:// reference from 1Password", async () => {
+  const { op, calls } = fakeOp({ "read --no-newline": { ok: true, out: "xoxp-from-vault" } });
+  assert.deepEqual(await readVaultValue("op://Employee/hub-env/SLACK_USER_TOKEN", { op }), { value: "xoxp-from-vault" });
+  assert.deepEqual(calls[0].args, ["read", "--no-newline", "op://Employee/hub-env/SLACK_USER_TOKEN"]);
+});
+
+test("readVaultValue says why when 1Password cannot answer, and never hands back the reference", async () => {
+  const missing = fakeOp({ "read --no-newline": { ok: false, out: "", error: "ENOENT" } });
+  assert.deepEqual(await readVaultValue("op://V/hub-env/K", { op: missing.op }), { value: "", error: "the op command is not installed" });
+  const locked = fakeOp({ "read --no-newline": { ok: false, out: "", error: "authorization prompt dismissed" } });
+  assert.deepEqual(await readVaultValue("op://V/hub-env/K", { op: locked.op }), { value: "", error: "authorization prompt dismissed" });
 });

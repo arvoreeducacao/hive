@@ -12,7 +12,7 @@ const { createAppHost } = await app("mcp-apps");
 const { appPolicy } = await app("page-dress");
 
 const APP = "7c2f4e1a-5b3d-4e8f-9a6c-2d1b0e3f4a5b";
-const META = { id: APP, server: "metabase", tool: "sales_by_region", title: "Vendas por região", resourceUri: "ui://sales/app.html", csp: { connectDomains: ["https://api.example.com"], resourceDomains: ["https://cdn.example.com"] }, prefersBorder: true, toolUseId: "toolu_app", input: { month: "2026-10" }, result: { content: [{ type: "text", text: "rows" }], structuredContent: { rows: [1] } } };
+const META = { id: APP, server: "metabase", tool: "sales_by_region", title: "Vendas por região", description: "Sales per region in a month", resourceUri: "ui://sales/app.html", csp: { connectDomains: ["https://api.example.com"], resourceDomains: ["https://cdn.example.com"] }, prefersBorder: true, toolUseId: "toolu_app", input: { month: "2026-10" }, result: { content: [{ type: "text", text: "rows" }], structuredContent: { rows: [1] } } };
 const fetched = [];
 const realFetch = globalThis.fetch;
 globalThis.fetch = async (url) => {
@@ -130,6 +130,17 @@ test("the app lands under its tool call, sandboxed away from the app and held to
   assert.equal(frame.getAttribute("referrerpolicy"), "no-referrer");
   assert.ok(frame.srcdoc.indexOf("<p>app</p>") > frame.srcdoc.indexOf("MutationObserver"), "the shield runs before the app");
   assert.match(card.querySelector(".sv-mcp-app-server").textContent, /metabase/);
+});
+
+test("the app learns its tool as a whole MCP tool, input schema included, so a strict app accepts the host context", async () => {
+  const e = seatOf("apps-tool-info", () => ({ ok: true, data: {} }));
+  const { frame } = await appOnScreen(e);
+  frame.dispatchEvent(new window.Event("load"));
+  const said = [];
+  frame.contentWindow.postMessage = (message) => said.push(message);
+  fromApp(frame, { jsonrpc: "2.0", id: 1, method: "ui/initialize", params: { protocolVersion: "2026-01-26", appCapabilities: {} } });
+  await settle();
+  assert.deepEqual(said.at(-1).result.hostContext.toolInfo, { tool: { name: "sales_by_region", title: "Vendas por região", description: "Sales per region in a month", inputSchema: { type: "object" } } });
 });
 
 test("a tool that changes things waits for the person, and a refusal never reaches the chat", async () => {

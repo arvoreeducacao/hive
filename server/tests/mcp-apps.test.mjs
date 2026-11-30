@@ -26,7 +26,7 @@ function fakeSession({ statuses, html = APP_HTML, meta = { ui: { prefersBorder: 
 }
 
 const metabase = (tools) => ({ name: "metabase", status: "connected", tools });
-const loans = { name: "sales_by_region", title: "Vendas por região", annotations: { readOnly: true }, _meta: { ui: { resourceUri: "ui://sales/app.html" } } };
+const loans = { name: "sales_by_region", title: "Vendas por região", description: "Sales per region in a month", annotations: { readOnly: true }, _meta: { ui: { resourceUri: "ui://sales/app.html" } } };
 const save = { name: "save_card", annotations: {}, _meta: { ui: { visibility: ["app"] } } };
 const hidden = { name: "drop_table", annotations: {}, _meta: { ui: { visibility: ["model"] } } };
 
@@ -90,6 +90,7 @@ test("an app tool call is captured into the chat's own folder, and the event nam
     assert.equal(await readFile(join(base, "mcp-apps", "loans-chat", `${event.app.id}.html`), "utf8"), APP_HTML);
     const meta = JSON.parse(await readFile(join(base, "mcp-apps", "loans-chat", `${event.app.id}.json`), "utf8"));
     assert.equal(meta.server, "metabase");
+    assert.equal(meta.description, "Sales per region in a month");
     assert.deepEqual(meta.input, { month: "2026-10" });
     assert.deepEqual(meta.result.structuredContent, { rows: [] });
     assert.equal(await captureMcpApp({ session, base, seat: "loans-chat", toolUse: { id: "t2", name: "mcp__metabase__save_card", input: {} }, result: {} }), null, "a tool without a ui resource has no app");

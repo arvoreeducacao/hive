@@ -184,6 +184,47 @@ test("a retired PR still on a chat's screen is not asked about again", async () 
   assert.deepEqual(h.viewsAsked(), []);
 });
 
+test("a PR opened under a number the hive retired for an older PR comes back, on the chat that shows it", async () => {
+  const h = hive();
+  const days = (count) => new Date(Date.now() - count * 24 * 60 * 60 * 1000).toISOString();
+  h.seed([{ key: "o/r#1", session: "old-chat", retired: true, at: days(50) }]);
+  h.onScreen([{ name: "new-chat", prs: ["https://github.com/o/r/pull/1"] }]);
+  h.reply(() => ({ ok: true, out: prJson({ createdAt: days(0) }), error: "" }));
+  const list = await h.collectPrs();
+  assert.deepEqual(list.map((pr) => [pr.key, pr.session]), [["o/r#1", "new-chat"]]);
+  assert.deepEqual(h.registry().map(({ key, session, retired }) => ({ key, session, retired })), [{ key: "o/r#1", session: "new-chat", retired: undefined }]);
+  assert.equal(h.viewsAsked().length, 1);
+});
+
+test("a retired PR still on a chat's screen is asked about once for that chat, and again only when another chat shows it", async () => {
+  const h = hive();
+  const days = (count) => new Date(Date.now() - count * 24 * 60 * 60 * 1000).toISOString();
+  h.seed([{ key: "o/r#1", session: "a-chat", retired: true, at: days(3) }]);
+  h.onScreen([{ name: "a-chat", prs: ["https://github.com/o/r/pull/1"] }]);
+  h.reply(() => ({ ok: true, out: prJson({ state: "MERGED", createdAt: days(4), updatedAt: days(2) }), error: "" }));
+  assert.deepEqual(await h.collectPrs(), []);
+  h.prCache.clear();
+  assert.deepEqual(await h.collectPrs(), []);
+  assert.equal(h.viewsAsked().length, 1);
+  assert.deepEqual(h.registry()[0].checkedFor, ["a-chat"]);
+  assert.equal(h.registry()[0].retired, true);
+  h.onScreen([{ name: "a-chat", prs: ["https://github.com/o/r/pull/1"] }, { name: "b-chat", prs: ["https://github.com/o/r/pull/1"] }]);
+  assert.deepEqual(await h.collectPrs(), []);
+  assert.equal(h.viewsAsked().length, 2);
+  assert.deepEqual(h.registry()[0].checkedFor, ["a-chat", "b-chat"]);
+});
+
+test("the old PR still in the cache does not decide whether a newer PR took its number", async () => {
+  const h = hive();
+  const days = (count) => new Date(Date.now() - count * 24 * 60 * 60 * 1000).toISOString();
+  h.seed([{ key: "o/r#1", session: "old-chat", retired: true, at: days(10) }]);
+  h.prCache.set("o/r#1", { at: Date.now(), data: { key: "o/r#1", state: "merged", createdAt: days(12), updatedAt: days(11) } });
+  h.onScreen([{ name: "new-chat", prs: ["https://github.com/o/r/pull/1"] }]);
+  h.reply(() => ({ ok: true, out: prJson({ createdAt: days(0) }), error: "" }));
+  const list = await h.collectPrs();
+  assert.deepEqual(list.map((pr) => [pr.key, pr.session]), [["o/r#1", "new-chat"]]);
+});
+
 test("a PR someone else opened, seen on a chat's screen, does not become that chat's", async () => {
   const h = hive();
   h.onScreen([{ name: "a-chat", prs: ["https://github.com/o/r/pull/1"] }]);

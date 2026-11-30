@@ -170,8 +170,9 @@ function openPlaceMenu(anchor, { kind, items, onPick, refocus, loading = false }
   const el = document.createElement("div");
   el.className = "sv-place-menu";
   el.dataset.kind = kind;
-  el.innerHTML = `<label class="q">${svgIcon("i-mag")}<input spellcheck="false" autocomplete="off" aria-label="${esc(kind === "project" ? phrase("search a project") : phrase("search a branch"))}" placeholder="${esc(kind === "project" ? phrase("search a project") : phrase("search a branch"))}" /></label><div class="list" role="listbox"></div>`;
-  const box = anchor.closest(".sv-place");
+  const search = { project: phrase("search a project"), host: phrase("search a machine") }[kind] || phrase("search a branch");
+  el.innerHTML = `<label class="q">${svgIcon("i-mag")}<input spellcheck="false" autocomplete="off" aria-label="${esc(search)}" placeholder="${esc(search)}" /></label><div class="list" role="listbox"></div>`;
+  const box = anchor.closest(".sv-place, .sv-host-line");
   box.appendChild(el);
   el.style.left = `${Math.max(0, Math.min(anchor.offsetLeft, box.clientWidth - el.offsetWidth))}px`;
   el.style.top = `${anchor.offsetTop + anchor.offsetHeight + 6}px`;
@@ -187,12 +188,14 @@ function openPlaceMenu(anchor, { kind, items, onPick, refocus, loading = false }
   const paint = () => {
     const query = fold(input.value.trim());
     const all = state.items();
-    state.shown = all.filter((one) => !one.sep && (!query || fold(one.label).includes(query) || fold(one.note).includes(query)));
+    state.shown = all.filter((one) => !one.sep && (!query || fold(one.label).includes(query) || fold(one.note).includes(query) || fold(one.tag).includes(query)));
     if (state.at >= state.shown.length) state.at = Math.max(0, state.shown.length - 1);
     const rows = query ? state.shown : all;
     list.innerHTML = rows.length ? rows.map((one) => one.sep ? '<div class="sep" role="separator"></div>' : (() => {
       const at = state.shown.indexOf(one);
-      return `<button type="button" role="option" data-at="${at}" aria-selected="${at === state.at}" class="${at === state.at ? "at" : ""}${one.on ? " on" : ""}">${svgIcon(one.icon)}<span class="l">${esc(one.label)}</span>${one.note ? `<small>${esc(one.note)}</small>` : ""}${one.on ? `<span class="ck">${svgIcon("i-check")}</span>` : ""}</button>`;
+      const lead = one.dot ? `<i class="sv-host-dot" data-phase="${esc(one.dot)}"></i>` : svgIcon(one.icon);
+      const tag = one.tag ? `<span class="sv-host-via">${esc(one.tag)}</span>` : "";
+      return `<button type="button" role="option" data-at="${at}" aria-selected="${at === state.at}" class="${at === state.at ? "at" : ""}${one.on ? " on" : ""}">${lead}<span class="l">${esc(one.label)}</span>${tag}${one.note ? `<small>${esc(one.note)}</small>` : ""}${one.on ? `<span class="ck">${svgIcon("i-check")}</span>` : ""}</button>`;
     })()).join("") : `<div class="none">${esc(state.loading ? phrase("loading…") : phrase("nothing with that name"))}</div>`;
     list.querySelector("button.at")?.scrollIntoView?.({ block: "nearest" });
   };

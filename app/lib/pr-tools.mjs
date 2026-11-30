@@ -1,4 +1,5 @@
 import { checkStatus, checksSummary, isFailing, jobInUrl, oneLogLine } from "./pr-checks.mjs";
+import { MERGE_SETTINGS, allowedMergeMethod } from "./prs.mjs";
 
 const HOST = "github.com";
 const REPO = /^[\w.-]+\/[\w.-]+$/;
@@ -514,13 +515,18 @@ export function createPrTools({ gh, git, readRegistry, writeRegistry, readLinks 
     return { result: { ...identity(target), replied: body !== undefined, resolved: input.resolved ?? null } };
   }
 
+  async function allowedMethodIn(repository) {
+    const said = await gh(["repo", "view", repository, "--json", MERGE_SETTINGS], { timeout: GH_WAIT });
+    return allowedMergeMethod(said.ok ? parse(said.out) : null);
+  }
+
   async function merge(input, chat) {
     const expected = words(input.expectedHeadSha);
     if (!expected) return { error: "expectedHeadSha is required: pass headSha from pull_request_read." };
     if (!COMMIT.test(expected)) return { error: "expectedHeadSha should be a commit SHA, as headSha in pull_request_read." };
-    const method = input.method === undefined ? "merge" : input.method;
-    if (!MERGE_METHODS.includes(method)) return { error: `method should be ${MERGE_METHODS.join(", ")}` };
-    if (method === "fast-forward") return { error: "GitHub has no fast-forward-only merge. Use merge, squash or rebase." };
+    const asked = input.method;
+    if (asked !== undefined && !MERGE_METHODS.includes(asked)) return { error: `method should be ${MERGE_METHODS.join(", ")}` };
+    if (asked === "fast-forward") return { error: "GitHub has no fast-forward-only merge. Use merge, squash or rebase." };
     if (input.auto !== undefined && typeof input.auto !== "boolean") return { error: "auto should be true or false" };
     const located = await locate(input, chat);
     if (located.error) return located;
@@ -532,6 +538,7 @@ export function createPrTools({ gh, git, readRegistry, writeRegistry, readLinks 
     if (!head || !head.toLowerCase().startsWith(expected.toLowerCase())) {
       return { error: `The head moved: it is ${head || "unknown"} now, not ${expected}. Read the PR again with pull_request_read and decide on the new head.` };
     }
+    const method = asked ?? await allowedMethodIn(target.repository);
     const args = ["pr", "merge", String(target.number), "-R", target.repository, `--${method}`, "--match-head-commit", head];
     if (input.auto === true) args.push("--auto");
     const said = await gh(args, { timeout: GH_SLOW });

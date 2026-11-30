@@ -24,7 +24,7 @@ import { capsOf, dressHost, followRaycast, leavePanel, registerPanel, undressHos
 import { togglePlane } from "./plane.js";
 import { ask } from "./pod.js";
 import { setLanguage, setPet } from "./preferences.js";
-import { paintAutocompactReach, paintContextUsage, setAutoUpdateAgents, setAutocompact, setCalm, setCodeMode, setContextUsage, setDiaryDays, setKeepAwake, setPref, setQuietDays } from "./pure-helpers.js";
+import { paintAutocompactReach, paintContextUsage, setAutoUpdateAgents, setAutocompact, setCalm, setCodeMode, setContextUsage, setRex, setDiaryDays, setKeepAwake, setPref, setQuietDays } from "./pure-helpers.js";
 import { askNewChat, discardDraft, draftInFocus } from "./draft-seat.js";
 import { setBlockSize, setFocusMode, setLayout } from "./seat-layout.js";
 import { closePrPop, placePrPop, prOfChat, prPopOpen, togglePrPop } from "./seat-menu.js";
@@ -481,9 +481,9 @@ function paintShotsUsage() {
 
 let helpPane = "keyboard";
 
-const PANE_TITLES = { keyboard: "Keyboard", look: "Appearance", performance: "Performance", dictation: "Dictation", meetings: "Meetings", character: "Your character", notices: "Notices", screen: "The screen", conversation: "The conversation", threads: "Settle and snooze", slack: "Slack", machines: "Machines", devices: "Devices" };
+const PANE_TITLES = { keyboard: "Keyboard", look: "Appearance", performance: "Performance", dictation: "Dictation", meetings: "Meetings", character: "Your character", notices: "Notices", screen: "The screen", conversation: "The conversation", threads: "Settle and snooze", slack: "Slack", machines: "Machines", devices: "Devices", labs: "Experimental" };
 
-const PANE_ICONS = { keyboard: "i-keys", look: "i-image", performance: "i-bolt", dictation: "i-mic", meetings: "i-quote", character: "i-user", notices: "i-sound", screen: "i-grid", conversation: "i-quote", threads: "i-check", slack: "i-hash", machines: "i-local", devices: "i-phone" };
+const PANE_ICONS = { keyboard: "i-keys", look: "i-image", performance: "i-bolt", dictation: "i-mic", meetings: "i-quote", character: "i-user", notices: "i-sound", screen: "i-grid", conversation: "i-quote", threads: "i-check", slack: "i-hash", machines: "i-local", devices: "i-phone", labs: "i-flask" };
 
 function helpActions() {
   if (helpPane !== "look") {
@@ -750,6 +750,8 @@ $("f-compact").addEventListener("change", (e) => setAutocompact(e.target.value))
 $("t-context-usage").addEventListener("click", () => setContextUsage(!st.contextUsage));
 
 $("t-code-mode").addEventListener("click", () => setCodeMode(!st.codeMode));
+
+$("t-rex").addEventListener("click", () => setRex(st.multiplexer !== "rex"));
 
 $("t-agent-updates").addEventListener("click", () => setAutoUpdateAgents(st.autoUpdateAgents === false));
 

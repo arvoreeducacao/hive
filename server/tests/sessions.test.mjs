@@ -674,3 +674,29 @@ test("every note a driver writes is told apart as turn or no turn, so a new one 
   const unsorted = [...notes].filter((subtype) => marksTurn({ type: "driver", subtype }) && !NOTES_THAT_MARK_A_TURN.has(subtype));
   assert.deepEqual(unsorted, [], "put each one in TURNLESS_DRIVER_NOTES in sessions.mjs, or here when it really opens or closes a turn");
 });
+
+test("with a tmux of the server's own, a chat window opens and closes through it, without a tmux process", async () => {
+  const base = mkdtempSync(join(tmpdir(), "hive-sess-"));
+  const asked = [];
+  let answer = { code: 0, out: "", err: "" };
+  const tmux = async (args) => { asked.push(args); return answer; };
+  const sessions = createSessions({ base, driver: "/drv/driver.mjs", windows: true, windowSession: "hive-test", tmux });
+  try {
+    assert.deepEqual(await sessions.open({ name: "rex-seat", cwd: base, model: "opus" }), { name: "rex-seat", started: true });
+    const [opened] = asked;
+    assert.deepEqual(opened.slice(0, 8), ["new-window", "-d", "-t", "hive-test", "-n", "rex-seat", "-e", `HIVE_STATE_DIR=${base}`]);
+    assert.match(opened[8], /driver\.mjs/);
+    assert.match(opened[8], /--name rex-seat/);
+    assert.equal(asked.length, 1);
+
+    answer = { code: 1, out: "", err: "can't find session: hive-test" };
+    assert.deepEqual(await sessions.open({ name: "other-seat", cwd: base, model: "opus" }), { error: "that session got no window: can't find session: hive-test" });
+
+    answer = { code: 0, out: "", err: "" };
+    await sessions.close("rex-seat");
+    assert.deepEqual(asked.at(-1), ["kill-window", "-t", "hive-test:rex-seat"]);
+  } finally {
+    sessions.stop();
+    rmSync(base, { recursive: true, force: true });
+  }
+});

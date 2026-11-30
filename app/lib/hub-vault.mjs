@@ -93,6 +93,14 @@ async function hubItemOf(vault, op) {
   return item ? { item } : { error: current.error || `1Password did not return the ${VAULT_ITEM} item`, reason: "vault-failed" };
 }
 
+export async function readVaultValue(value, { op = runOp } = {}) {
+  const text = String(value ?? "").trim();
+  if (!text.startsWith("op://")) return { value: text };
+  const back = await op(["read", "--no-newline", text]);
+  if (back.ok) return { value: back.out };
+  return { value: "", error: back.error === "ENOENT" ? "the op command is not installed" : back.error || "1Password did not answer" };
+}
+
 export async function moveToVault({ key, value, op = runOp }) {
   if (!value) return { error: `${key} has no value in the .env to move` };
   if (value.startsWith("op://")) return { error: `${key} is already in 1Password` };

@@ -7,6 +7,7 @@ export const APP_DOCUMENT_MAX_BYTES = 5 << 20;
 const APP_RESULT_MAX_CHARS = 2_000_000;
 const APP_CAPTURE_MS = 20000;
 const RESOURCE_URI_MAX = 4096;
+const TOOL_DESCRIPTION_MAX = 4000;
 const DOMAINS_MAX = 32;
 const DOMAIN = /^(?:https|wss):\/\/(?:\*\.)?[a-z0-9-]+(?:\.[a-z0-9-]+)*(?::\d{1,5})?$/i;
 const PERMISSIONS = ["camera", "microphone", "geolocation", "clipboardWrite"];
@@ -133,8 +134,9 @@ export async function captureMcpApp({ session, base, seat, toolUse, result, ms =
     if (!document) return null;
     const id = randomUUID();
     const title = String(match.tool.title || match.tool.annotations?.title || documentTitleOf(document.html) || match.tool.name).slice(0, 200);
+    const description = typeof match.tool.description === "string" ? match.tool.description.slice(0, TOOL_DESCRIPTION_MAX) : "";
     const meta = {
-      id, server: match.server, tool: match.tool.name, title, resourceUri,
+      id, server: match.server, tool: match.tool.name, title, ...(description ? { description } : {}), resourceUri,
       csp: document.csp, permissions: document.permissions, prefersBorder: document.prefersBorder,
       toolUseId: String(toolUse.id || ""), input: bounded(toolUse.input || {}), result: bounded(result)
     };

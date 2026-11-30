@@ -3900,12 +3900,16 @@
   .sv-cloud[hidden] { display: none; }
   .sv-cloud-row { display: flex; gap: 6px; justify-content: center; }
   .sv-cloud-row[hidden] { display: none; }
-  .sv-hosts { flex-wrap: wrap; justify-content: center; max-width: 100%; }
-  .sv-hosts button { white-space: nowrap; }
+  .sv-host-line { position: relative; max-width: 100%; }
+  .sv-place-pick.sv-host-pick { max-width: min(48ch, 100%); }
+  .sv-host-pick .ic { display: inline-flex; align-items: center; justify-content: center; width: 12px; }
   .sv-host-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--txt-3); flex: none; }
-  .sv-hosts button.phase-up .sv-host-dot { background: var(--green); }
-  .sv-hosts button.phase-down .sv-host-dot { background: var(--red); }
-  .sv-hosts button.phase-busy .sv-host-dot { background: var(--yellow); }
+  .sv-host-dot[data-phase="up"] { background: var(--green); }
+  .sv-host-dot[data-phase="down"] { background: var(--red); }
+  .sv-host-dot[data-phase="busy"] { background: var(--yellow); }
+  .sv-place-menu .list button .sv-host-dot { margin: 0 3.5px; }
+  .sv-host-via { flex: none; font-size: 10px; color: var(--txt-3); letter-spacing: .02em; }
+  .sv-host-via[hidden] { display: none; }
   .sv-cloud .sv-host-target { width: 26ch; }
   .sv-host-connect { all: unset; cursor: pointer; font-size: 11px; padding: 3px 10px; border-radius: 5px; border: 1px solid var(--line-2); color: var(--txt-2); background: var(--panel-3); }
   .sv-host-connect:hover:not(:disabled) { color: var(--txt); border-color: var(--accent); }
@@ -4783,6 +4787,7 @@ try {
   <symbol id="i-more" viewBox="0 0 16 16"><circle cx="3.5" cy="8" r="1.25" fill="currentColor"/><circle cx="8" cy="8" r="1.25" fill="currentColor"/><circle cx="12.5" cy="8" r="1.25" fill="currentColor"/></symbol>
   <symbol id="i-mag" viewBox="0 0 16 16"><circle cx="7" cy="7" r="4.4" fill="none" stroke="currentColor" stroke-width="1.3"/><path d="M10.4 10.4 14 14" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></symbol>
   <symbol id="i-bolt" viewBox="0 0 16 16"><path d="M8.8 1.4 3.6 9h3.4l-.8 5.6L12.4 7H9l-.2-5.6Z" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"/></symbol>
+  <symbol id="i-flask" viewBox="0 0 16 16"><path d="M6.2 1.6h3.6M6.8 1.6v4.3L3 12.6a1.2 1.2 0 0 0 1 1.8h8a1.2 1.2 0 0 0 1-1.8L9.2 5.9V1.6M4.6 10h6.8" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
   <symbol id="i-term" viewBox="0 0 16 16"><rect x="1.8" y="2.6" width="12.4" height="10.8" rx="1.4" fill="none" stroke="currentColor" stroke-width="1.2"/><path d="M4.4 6.2 6.6 8l-2.2 1.8M8.2 10.2h3.4" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
   <symbol id="i-heart" viewBox="0 0 16 16"><path d="M8 13.2 2.9 8.3a3.1 3.1 0 1 1 4.4-4.4L8 4.6l.7-.7a3.1 3.1 0 1 1 4.4 4.4Z" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"/></symbol>
   <symbol id="i-clock" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6.2" fill="none" stroke="currentColor" stroke-width="1.2"/><path d="M8 4.4V8l2.4 1.6" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/></symbol>
@@ -5092,6 +5097,7 @@ try {
       <button type="button" data-pane="slack">Slack</button>
       <button type="button" data-pane="machines">Machines</button>
       <button type="button" data-pane="devices">Devices</button>
+      <button type="button" data-pane="labs">Experimental</button>
     </nav>
     <div class="pref-body" id="pref-body">
     <p class="pref-none" id="pref-none" role="status" hidden>No setting matches your search.</p>
@@ -5428,12 +5434,6 @@ try {
     </div>
     </div>
     <div class="set-group">
-      <h3 class="set-head">Code Mode</h3>
-      <div class="set-card">
-        <div class="set-row" data-control="t-code-mode"><div class="set-text"><label class="set-title" for="t-code-mode">start Claude chats in Code Mode</label><p class="set-says">A new Claude chat on this machine writes JavaScript that makes several tool calls at once. Experimental.</p><details class="set-more"><summary>More about this</summary><p class="hint">On, a new Claude chat on this machine starts with <code>CLAUDE_CODE_EXPERIMENTAL_CODE_MODE=1</code> and Claude writes a piece of JavaScript that makes the tool calls; the chat shows each call as usual. It needs Claude Code 2.1.323 or newer and Opus 5.5, Sonnet 5.5, Haiku 5.5 or Fable 5.2. A chat in Code Mode opens without remote control. A chat keeps the mode it was born with, so a change here reaches only new chats. If Claude Code refuses the mode, the chat says why and starts with the ordinary tools. Off unless you turn it on.</p></details></div><div class="set-ctl"><div class="sound-row"><span class="fixed" id="s-code-mode-say"></span><button class="ghost flip" id="t-code-mode" type="button"></button></div></div></div>
-      </div>
-    </div>
-    <div class="set-group">
       <h3 class="set-head">Agent updates</h3>
       <div class="set-card">
         <div class="set-row" data-control="t-agent-updates"><div class="set-text"><label class="set-title" for="t-agent-updates">update the agents on their own</label><p class="set-says">The hive installs a newer Claude, Codex or other agent as soon as it is out.</p><details class="set-more"><summary>More about this</summary><p class="hint">On, the hive looks for a newer Claude, Codex or other agent every hour and installs it as soon as it is out, the same as the update button at the top. A chat that is open keeps its version until it comes back; a new chat starts on the newest one. An agent the hive cannot update for you still shows at the top, with the command to run.</p></details></div><div class="set-ctl"><div class="sound-row"><span class="fixed" id="s-agent-updates-say"></span><button class="ghost flip" id="t-agent-updates" type="button"></button></div></div></div>
@@ -5539,6 +5539,20 @@ try {
           <p class="hint">Send this code to the bot in a direct message on Slack. It is good for ten minutes, and this box closes on its own once the bot takes it.</p>
           <code class="slack-code-say" id="slack-code" data-no-t></code>
         </div>
+      </div>
+    </div>
+    </section>
+    <section class="pref-pane" data-pane="labs" hidden>
+    <div class="set-group">
+      <h3 class="set-head">Rex</h3>
+      <div class="set-card">
+        <div class="set-row" data-control="t-rex"><div class="set-text"><label class="set-title" for="t-rex">run chats and terminals in Rex</label><p class="set-says">Chats and terminals on this machine open in the Rex app instead of tmux. Experimental.</p><p class="set-says" id="s-rex-note" role="status" hidden></p><details class="set-more"><summary>More about this</summary><p class="hint">On, the hive opens the chats and terminals of this machine in Rex, so you also see them in the Rex app. It needs the Rex app on a Mac.</p><p class="hint">A change takes effect the next time the hive starts. The terminal panel reads the screen a few times a second, because Rex does not stream it yet. Off unless you turn it on.</p><p class="hint">On, the hosts you set up in Rex also show up as hosts for a new chat. The Hive reaches them through Rex instead of its own ssh, and their chats run in the Rex of that machine.</p></details></div><div class="set-ctl"><div class="sound-row"><button class="ghost flip" id="t-rex" type="button"></button></div></div></div>
+      </div>
+    </div>
+    <div class="set-group">
+      <h3 class="set-head">Code Mode</h3>
+      <div class="set-card">
+        <div class="set-row" data-control="t-code-mode"><div class="set-text"><label class="set-title" for="t-code-mode">start Claude chats in Code Mode</label><p class="set-says">A new Claude chat on this machine writes JavaScript that makes several tool calls at once. Experimental.</p><details class="set-more"><summary>More about this</summary><p class="hint">On, a new Claude chat on this machine starts with <code>CLAUDE_CODE_EXPERIMENTAL_CODE_MODE=1</code> and Claude writes a piece of JavaScript that makes the tool calls; the chat shows each call as usual. It needs Claude Code 2.1.323 or newer and Opus 5.5, Sonnet 5.5, Haiku 5.5 or Fable 5.2. A chat in Code Mode opens without remote control. A chat keeps the mode it was born with, so a change here reaches only new chats. If Claude Code refuses the mode, the chat says why and starts with the ordinary tools. Off unless you turn it on.</p></details></div><div class="set-ctl"><div class="sound-row"><span class="fixed" id="s-code-mode-say"></span><button class="ghost flip" id="t-code-mode" type="button"></button></div></div></div>
       </div>
     </div>
     </section>

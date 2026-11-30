@@ -9,6 +9,7 @@ import { cleanThreads } from "../assets/thread-rules.mjs";
 import { PR_VIEWS_MAX, PR_VIEW_FILTERS, PR_VIEW_NAME_MAX, PR_VIEW_QUERY_MAX, cleanPrView } from "../assets/pr-views.mjs";
 import { cleanBehaviorPatch } from "./behavior-config.mjs";
 import { themeCssProblem } from "../assets/theme-css.mjs";
+import { cleanMultiplexer } from "./multiplexer.mjs";
 
 export const isPlainObject = (v) => !!v && typeof v === "object" && !Array.isArray(v);
 
@@ -731,6 +732,7 @@ export function cleanPatch(patch) {
   if (patch.screenReaderWindowTitle !== undefined) clean.screenReaderWindowTitle = cleanFlag(patch.screenReaderWindowTitle, "screenReaderWindowTitle", "patch", problems, false);
   if (patch.promptSuggestions !== undefined) clean.promptSuggestions = cleanFlag(patch.promptSuggestions, "promptSuggestions", "patch", problems, false);
   if (patch.codeMode !== undefined) clean.codeMode = cleanFlag(patch.codeMode, "codeMode", "patch", problems, false);
+  if (patch.multiplexer !== undefined) clean.multiplexer = cleanMultiplexer(patch.multiplexer, "patch", problems);
   if (patch.autoUpdateAgents !== undefined) clean.autoUpdateAgents = cleanFlag(patch.autoUpdateAgents, "autoUpdateAgents", "patch", problems, true);
   if (patch.keepAwakeWhileAgentsWork !== undefined) clean.keepAwakeWhileAgentsWork = cleanFlag(patch.keepAwakeWhileAgentsWork, "keepAwakeWhileAgentsWork", "patch", problems, true);
   if (patch.closeQuietAfterDays !== undefined) clean.closeQuietAfterDays = cleanQuietDays(patch.closeQuietAfterDays, "patch", problems);
