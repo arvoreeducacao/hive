@@ -1,10 +1,9 @@
 import { checkStatus, checksSummary, isFailing, jobInUrl, oneLogLine } from "./pr-checks.mjs";
-import { MERGE_SETTINGS, allowedMergeMethod } from "./prs.mjs";
+import { MERGE_SETTINGS, allowedMergeMethod, headIs, isCommitSha, mergeArgs } from "./prs.mjs";
 
 const HOST = "github.com";
 const REPO = /^[\w.-]+\/[\w.-]+$/;
 const PR_URL = /https:\/\/github\.com\/([\w.-]+\/[\w.-]+)\/pull\/(\d+)/;
-const COMMIT = /^[0-9a-f]{7,40}$/i;
 const TRUNK = /^(main|master)$/;
 const READ_SECTIONS = ["body", "checks", "threads", "comments", "diff"];
 const LIST_STATES = ["all", "open", "closed", "merged"];
@@ -523,7 +522,7 @@ export function createPrTools({ gh, git, readRegistry, writeRegistry, readLinks 
   async function merge(input, chat) {
     const expected = words(input.expectedHeadSha);
     if (!expected) return { error: "expectedHeadSha is required: pass headSha from pull_request_read." };
-    if (!COMMIT.test(expected)) return { error: "expectedHeadSha should be a commit SHA, as headSha in pull_request_read." };
+    if (!isCommitSha(expected)) return { error: "expectedHeadSha should be a commit SHA, as headSha in pull_request_read." };
     const asked = input.method;
     if (asked !== undefined && !MERGE_METHODS.includes(asked)) return { error: `method should be ${MERGE_METHODS.join(", ")}` };
     if (asked === "fast-forward") return { error: "GitHub has no fast-forward-only merge. Use merge, squash or rebase." };
@@ -535,13 +534,11 @@ export function createPrTools({ gh, git, readRegistry, writeRegistry, readLinks 
     if (view.error) return view;
     const head = String(view.raw.headRefOid || "");
     if (view.raw.state !== "OPEN") return { error: `This PR is already ${stateOf(view.raw)}, so there is nothing to merge.` };
-    if (!head || !head.toLowerCase().startsWith(expected.toLowerCase())) {
+    if (!headIs(head, expected)) {
       return { error: `The head moved: it is ${head || "unknown"} now, not ${expected}. Read the PR again with pull_request_read and decide on the new head.` };
     }
     const method = asked ?? await allowedMethodIn(target.repository);
-    const args = ["pr", "merge", String(target.number), "-R", target.repository, `--${method}`, "--match-head-commit", head];
-    if (input.auto === true) args.push("--auto");
-    const said = await gh(args, { timeout: GH_SLOW });
+    const said = await gh(mergeArgs({ number: target.number, repository: target.repository, method, head, auto: input.auto === true }), { timeout: GH_SLOW });
     if (!said.ok) return { error: trouble(said, "gh refused the merge") };
     const after = await viewPr(target, "state");
     return { result: { ...identity(target), state: after.raw ? stateOf(after.raw) : input.auto === true ? "open" : "merged" } };
@@ -643,3 +640,5 @@ export function createPrTools({ gh, git, readRegistry, writeRegistry, readLinks 
 
   return { call };
 }
+
+export { THREADS_PAGE, THREAD_COMMENTS, REPLY_MUTATION, RESOLVE_MUTATION, UNRESOLVE_MUTATION };

@@ -3,11 +3,13 @@ import { readdir, readFile, stat, writeFile, mkdir } from "node:fs/promises";
 import { createInterface } from "node:readline";
 import { homedir, hostname } from "node:os";
 import { join, basename, dirname } from "node:path";
+import { firstHourOf, localDate } from "./cost-history.mjs";
 
 const PROJECTS_ROOT = join(homedir(), ".claude", "projects");
 const HIVE_ROOT = process.env.HIVE_HOME || join(homedir(), ".hive");
 const OWN_AGENT = /^(codex|kimi|kiro|cursor|gemini|antigravity|opencode)$/;
 const BUCKET_MS = 60_000;
+const HOUR_MS = 3_600_000;
 
 const RE_TIMESTAMP = /"timestamp":"([^"]{20,30})"/;
 
@@ -42,6 +44,26 @@ function add(target, part) {
 
 function totalOf(t) {
   return t.input + t.output + t.cache_read + t.cache_write;
+}
+
+function addToBucket(buckets, key, model, usage) {
+  let models = buckets.get(key);
+  if (!models) {
+    models = new Map();
+    buckets.set(key, models);
+  }
+  let tokens = models.get(model);
+  if (!tokens) {
+    tokens = zeroTokens();
+    models.set(model, tokens);
+  }
+  add(tokens, usage);
+}
+
+function addSpend(s, at, model, usage) {
+  if (!Number.isFinite(at) || totalOf(usage) === 0) return;
+  addToBucket(s.spendByDay, localDate(at), model, usage);
+  addToBucket(s.spendByHour, Math.floor(at / HOUR_MS) * HOUR_MS, model, usage);
 }
 
 async function listSessions(root) {
@@ -135,6 +157,8 @@ async function readOwnSession(item) {
     first: null,
     last: null,
     tokens: zeroTokens(),
+    spendByDay: new Map(),
+    spendByHour: new Map(),
     subagents: { total: 0, kinds: {} },
   };
   let model = item.meta.model || "";
@@ -177,6 +201,7 @@ async function readOwnSession(item) {
         if (usage) {
           add(s.tokens, usage);
           s.models.set(model || "unknown", (s.models.get(model || "unknown") ?? 0) + 1);
+          addSpend(s, Date.parse(o.ts || ""), model || "unknown", usage);
         }
       }
     }
@@ -208,6 +233,8 @@ async function readSession(item) {
     first: null,
     last: null,
     tokens: zeroTokens(),
+    spendByDay: new Map(),
+    spendByHour: new Map(),
   };
 
   const usageByRequest = new Map();
@@ -264,7 +291,7 @@ async function readSession(item) {
 
     if (usage && key) {
       const previous = usageByRequest.get(key);
-      const current = { usage, model: msg.model ?? "unknown" };
+      const current = { usage, model: msg.model ?? "unknown", at: Date.parse(o.timestamp ?? "") };
       if (!previous || totalOf(usage) > totalOf(previous.usage)) usageByRequest.set(key, current);
     }
 
@@ -278,9 +305,10 @@ async function readSession(item) {
   }
 
   s.replies = usageByRequest.size;
-  for (const { usage, model } of usageByRequest.values()) {
+  for (const { usage, model, at } of usageByRequest.values()) {
     add(s.tokens, usage);
     s.models.set(model, (s.models.get(model) ?? 0) + 1);
+    addSpend(s, at, model, usage);
   }
 
   s.subagents = await countSubagents(item.path);
@@ -573,6 +601,51 @@ function hourProfile(byMinute) {
   }));
 }
 
+function bucketOf(map, key) {
+  let bucket = map.get(key);
+  if (!bucket) {
+    bucket = { sessions: new Set(), models: new Map() };
+    map.set(key, bucket);
+  }
+  return bucket;
+}
+
+function mergeModels(into, models) {
+  for (const [model, tokens] of models) {
+    const held = into.get(model);
+    if (held) add(held, tokens);
+    else into.set(model, { ...tokens });
+  }
+}
+
+function bucketRows(map, keyName, keyOf) {
+  return [...map.entries()]
+    .sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0))
+    .map(([key, bucket]) => ({ [keyName]: keyOf(key), sessions: [...bucket.sessions].sort(), models: Object.fromEntries(bucket.models) }));
+}
+
+function spendBuckets(active, chats, now) {
+  const firstHour = firstHourOf(now);
+  const days = new Map();
+  const hours = new Map();
+  for (const s of active) {
+    for (const [date, models] of s.spendByDay) mergeModels(bucketOf(days, date).models, models);
+    for (const [hour, models] of s.spendByHour) if (hour >= firstHour && hour <= now) mergeModels(bucketOf(hours, hour).models, models);
+  }
+  for (const s of chats) {
+    for (const min of s.minutes) {
+      const at = min * BUCKET_MS;
+      bucketOf(days, localDate(at)).sessions.add(s.session);
+      const hour = Math.floor(at / HOUR_MS) * HOUR_MS;
+      if (hour >= firstHour && hour <= now) bucketOf(hours, hour).sessions.add(s.session);
+    }
+  }
+  return {
+    days: bucketRows(days, "date", (date) => date),
+    hours: bucketRows(hours, "at", (hour) => new Date(hour).toISOString()),
+  };
+}
+
 function defaultPerson() {
   return (process.env.HIVE_PERSON || basename(homedir()) || "unknown")
     .normalize("NFD")
@@ -596,7 +669,7 @@ function parseArgs(argv) {
   return options;
 }
 
-export async function extract({ since = null, person = defaultPerson(), limit = 0, root = PROJECTS_ROOT, hiveRoot = null } = {}) {
+export async function extract({ since = null, person = defaultPerson(), limit = 0, root = PROJECTS_ROOT, hiveRoot = null, now = Date.now() } = {}) {
   const items = await listSessions(root);
   const own = hiveRoot ? await listOwnSessions(hiveRoot) : [];
   const cutoff = since ? Date.parse(`${since}T00:00:00Z`) : null;
@@ -737,6 +810,7 @@ export async function extract({ since = null, person = defaultPerson(), limit = 
     limits_insights: await limitsInsights(root),
     heatmap,
     hour_of_day: hourProfile(byMinute),
+    cost_buckets: spendBuckets(active, withActivity, now),
     sessions: withActivity
       .map((s) => ({
         session: s.session,

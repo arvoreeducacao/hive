@@ -8,6 +8,8 @@ import { TITLE_INSTRUCTIONS_CEILING, TITLE_PROJECTS_CEILING, TITLE_PROJECT_NAME_
 import { cleanThreads } from "../assets/thread-rules.mjs";
 import { PR_VIEWS_MAX, PR_VIEW_FILTERS, PR_VIEW_NAME_MAX, PR_VIEW_QUERY_MAX, cleanPrView } from "../assets/pr-views.mjs";
 import { cleanBehaviorPatch } from "./behavior-config.mjs";
+import { CONTINUE_ENV } from "../../server/engine/restart-continuation.mjs";
+import { START_OVER_ENV, START_OVER_RANGE_K } from "../../server/engine/start-over.mjs";
 import { themeCssProblem } from "../assets/theme-css.mjs";
 import { cleanMultiplexer } from "./multiplexer.mjs";
 
@@ -202,13 +204,27 @@ export const LIMITS_FOOT_DEFAULT = false;
 
 export { PROMPT_SUGGESTIONS_ENV, CODE_MODE_ENV };
 
-export const SEAT_TUNING_ENVS = [CONTEXT_USAGE_ENV, PROMPT_SUGGESTIONS_ENV, CODE_MODE_ENV];
+export const SEAT_TUNING_ENVS = [CONTEXT_USAGE_ENV, PROMPT_SUGGESTIONS_ENV, CODE_MODE_ENV, START_OVER_ENV, CONTINUE_ENV];
+
+export const START_OVER_DEFAULT_K = 48;
+
+export function cleanStartOver(raw, where, problems) {
+  if (raw === undefined) return START_OVER_DEFAULT_K;
+  const k = typeof raw === "number" ? raw : typeof raw === "string" && raw.trim() ? Number(raw) : Number.NaN;
+  const [low, high] = START_OVER_RANGE_K;
+  if (Number.isInteger(k) && (k === 0 || (k >= low && k <= high))) return k;
+  problems.push(`${where}: startOver should be 0 (sum up instead) or ${low} to ${high}, in thousands of characters`);
+  return START_OVER_DEFAULT_K;
+}
 
 export function seatTuningEnv(config) {
+  const startOver = config?.startOver ?? START_OVER_DEFAULT_K;
   return {
     ...contextUsageEnv(config),
     ...(config?.promptSuggestions ? { [PROMPT_SUGGESTIONS_ENV]: "1" } : {}),
-    ...(config?.codeMode ? { [CODE_MODE_ENV]: "1" } : {})
+    ...(config?.codeMode ? { [CODE_MODE_ENV]: "1" } : {}),
+    ...(startOver !== START_OVER_DEFAULT_K ? { [START_OVER_ENV]: String(startOver * 1000) } : {}),
+    ...(config?.continueAfterRestart === false ? { [CONTINUE_ENV]: "0" } : {})
   };
 }
 
@@ -722,6 +738,7 @@ export function cleanPatch(patch) {
   if (patch.dim !== undefined) clean.dim = cleanFlag(patch.dim, "dim", "patch", problems);
   if (patch.visual !== undefined) clean.visual = cleanVisual(patch.visual, "patch", problems);
   if (patch.autocompact !== undefined) clean.autocompact = cleanAutocompact(patch.autocompact, "patch", problems);
+  if (patch.startOver !== undefined) clean.startOver = cleanStartOver(patch.startOver, "patch", problems);
   if (patch.contextUsage !== undefined) clean.contextUsage = cleanFlag(patch.contextUsage, "contextUsage", "patch", problems, false);
   if (patch.limitsFoot !== undefined) clean.limitsFoot = cleanFlag(patch.limitsFoot, "limitsFoot", "patch", problems, LIMITS_FOOT_DEFAULT);
   if (patch.toolCalls !== undefined) clean.toolCalls = cleanToolCalls(patch.toolCalls, "patch", problems);
@@ -732,6 +749,7 @@ export function cleanPatch(patch) {
   if (patch.screenReaderWindowTitle !== undefined) clean.screenReaderWindowTitle = cleanFlag(patch.screenReaderWindowTitle, "screenReaderWindowTitle", "patch", problems, false);
   if (patch.promptSuggestions !== undefined) clean.promptSuggestions = cleanFlag(patch.promptSuggestions, "promptSuggestions", "patch", problems, false);
   if (patch.codeMode !== undefined) clean.codeMode = cleanFlag(patch.codeMode, "codeMode", "patch", problems, false);
+  if (patch.continueAfterRestart !== undefined) clean.continueAfterRestart = cleanFlag(patch.continueAfterRestart, "continueAfterRestart", "patch", problems, true);
   if (patch.multiplexer !== undefined) clean.multiplexer = cleanMultiplexer(patch.multiplexer, "patch", problems);
   if (patch.autoUpdateAgents !== undefined) clean.autoUpdateAgents = cleanFlag(patch.autoUpdateAgents, "autoUpdateAgents", "patch", problems, true);
   if (patch.keepAwakeWhileAgentsWork !== undefined) clean.keepAwakeWhileAgentsWork = cleanFlag(patch.keepAwakeWhileAgentsWork, "keepAwakeWhileAgentsWork", "patch", problems, true);

@@ -3,7 +3,9 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { slug } from "./naming.mjs";
 
-export const TRIGGERS = ["hourly", "daily", "weekdays", "weekly", "cron", "webhook"];
+export const TRIGGERS = ["once", "hourly", "daily", "weekdays", "weekly", "cron", "webhook"];
+export const CHAT_MODES = ["new", "continue", "fresh"];
+export const FRESH_SESSION_WAIT_MS = 10 * 60 * 1000;
 export const HOOK_BODY_MAX = 64 * 1024;
 export const HOOK_RATE_PER_MINUTE = 60;
 export const HOOK_DELIVERIES_KEPT = 50;
@@ -42,6 +44,19 @@ export function cleanTime(text) {
   return `${String(h).padStart(2, "0")}:${String(min).padStart(2, "0")}`;
 }
 
+export function cleanDate(text) {
+  const m = String(text || "").trim().match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (!m) return "";
+  const at = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+  if (at.getFullYear() !== Number(m[1]) || at.getMonth() !== Number(m[2]) - 1 || at.getDate() !== Number(m[3])) return "";
+  return `${m[1]}-${m[2]}-${m[3]}`;
+}
+
+const cleanSeat = (text) => {
+  const name = String(text || "").trim();
+  return /^[\w][\w.-]{0,79}$/.test(name) ? name : "";
+};
+
 function cronField(text, low, high) {
   const out = new Set();
   for (const part of String(text).split(",")) {
@@ -78,16 +93,21 @@ export function cleanRoutine(body = {}) {
   const trigger = TRIGGERS.includes(body.trigger) ? body.trigger : "";
   if (!name) return { error: "give the routine a name — it is what the chat will be called" };
   if (!prompt) return { error: "write what the chat should do when it opens" };
-  if (!trigger) return { error: "pick when it runs: hourly, daily, weekdays, weekly, a cron line or a webhook" };
+  if (!trigger) return { error: "pick when it runs: once, hourly, daily, weekdays, weekly, a cron line or a webhook" };
   const time = trigger === "hourly" || trigger === "webhook" ? "" : cleanTime(body.time || "09:00");
   if (trigger !== "hourly" && trigger !== "cron" && trigger !== "webhook" && !time) return { error: "the time reads HH:MM, like 09:00" };
   const cron = trigger === "cron" ? String(body.cron || "").trim() : "";
   if (trigger === "cron" && !parseCron(cron)) return { error: "a cron line is five fields: minute hour day month weekday" };
+  const date = trigger === "once" ? cleanDate(body.date) : "";
+  if (trigger === "once" && !date) return { error: "pick the day it runs" };
   const weekday = trigger === "weekly" ? Math.min(6, Math.max(0, Math.floor(Number(body.weekday ?? 1)) || 0)) : 0;
   const where = body.where === "cloud" ? "cloud" : "local";
+  const chat = CHAT_MODES.includes(body.chat) ? body.chat : "new";
+  if (where === "cloud" && chat !== "new") return { error: "a remote routine opens a new chat every round" };
   const agent = ROUTINE_AGENTS.includes(body.agent) ? body.agent : "claude";
   return {
-    name, prompt, trigger, time, cron, weekday, where,
+    name, prompt, trigger, time, date, cron, weekday, where, chat,
+    seat: chat === "new" ? "" : cleanSeat(body.seat),
     precheck: String(body.precheck || "").trim().slice(0, PRECHECK_MAX),
     repo: oneLine(body.repo, 120),
     model: oneLine(body.model, 80),
@@ -106,6 +126,14 @@ const atClock = (date, time) => {
 
 export function nextRunAt(routine, from = Date.now()) {
   if (routine.trigger === "webhook") return 0;
+  if (routine.trigger === "once") {
+    const day = cleanDate(routine.date);
+    const time = cleanTime(routine.time);
+    if (!day || !time) return 0;
+    const [y, m, d] = day.split("-").map(Number);
+    const at = atClock(new Date(y, m - 1, d), time).getTime();
+    return at > from ? at : 0;
+  }
   const start = new Date(from);
   if (routine.trigger === "hourly") {
     const next = new Date(start);
@@ -144,6 +172,7 @@ export function nextRunAt(routine, from = Date.now()) {
 
 export function scheduleSay(routine) {
   const time = routine.time || "";
+  if (routine.trigger === "once") return `once on ${routine.date} at ${time}`;
   if (routine.trigger === "hourly") return "every hour, on the hour";
   if (routine.trigger === "daily") return `every day at ${time}`;
   if (routine.trigger === "weekdays") return `weekdays at ${time}`;
@@ -171,9 +200,12 @@ export function missedRoutine(routine, now = Date.now()) {
   return !!routine.nextAt && now - routine.nextAt > MISSED_GRACE_MS;
 }
 
-export function recordRun(routine, run, { now }) {
+export const keepsItsChat = (routine) => routine.chat === "continue" || routine.chat === "fresh";
+
+export function recordRun(routine, { bind = "", ...run }, { now }) {
   const runs = [{ at: now, ...run }, ...(routine.runs || [])].slice(0, RUNS_KEPT);
-  return { ...routine, runs, lastRunAt: now, nextAt: nextRunAt(routine, now) };
+  const spent = routine.trigger === "once" && !run.byHand;
+  return { ...routine, ...(bind ? { seat: bind } : {}), ...(spent ? { enabled: false } : {}), runs, lastRunAt: now, nextAt: nextRunAt(routine, now) };
 }
 
 export function seatNameFor(routine, now = Date.now()) {
@@ -185,7 +217,7 @@ export function seatNameFor(routine, now = Date.now()) {
 export function spawnBodyOf(routine, now = Date.now()) {
   return {
     prompt: routine.prompt,
-    name: seatNameFor(routine, now),
+    name: keepsItsChat(routine) ? slug(routine.name).slice(0, 40) || "routine" : seatNameFor(routine, now),
     title: routine.name,
     errand: routine.name,
     where: routine.where || "local",
@@ -238,4 +270,18 @@ export function hookAllows(routine, { token, delivery = "", now = Date.now(), re
 export function noteDelivery(routine, delivery) {
   if (!delivery) return routine;
   return { ...routine, deliveries: [delivery, ...(routine.deliveries || [])].slice(0, HOOK_DELIVERIES_KEPT) };
+}
+
+export async function startFreshSession(name, { command, wait = (ms) => new Promise((done) => setTimeout(done, ms)), now = Date.now, timeoutMs = FRESH_SESSION_WAIT_MS, everyMs = 1000 }) {
+  const began = await command(name, { type: "control", op: "startFresh", clean: true });
+  if (!began?.ok) return { ok: false, error: began?.error || "the chat did not start a fresh session" };
+  const until = now() + timeoutMs;
+  while (now() < until) {
+    await wait(everyMs);
+    const said = await command(name, { type: "control", op: "transferStatus" });
+    const phase = said?.data?.phase;
+    if (phase === "done") return { ok: true };
+    if (phase === "failed") return { ok: false, error: said.data.error || "the fresh session failed" };
+  }
+  return { ok: false, error: "the fresh session did not start in time" };
 }

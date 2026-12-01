@@ -182,7 +182,7 @@ A routine is a chat that opens itself on a schedule, with the same mission every
 - Actions: "Run now" (it still runs the precheck when there is one), "Turn off" / "Turn on", "Edit", "Remove". Removing stops the routine; the chats it opened stay.
 - Routines are stored in `~/.hive/routines.json`.
 
-Limits: a routine fires only while the Hive is open on this machine, checked every 30 seconds. A round more than 30 minutes late is marked missed and is not run.
+Limits: a routine fires while the Hive server runs on this machine, checked every 30 seconds. By default the server stops when you quit the app. "Background server", at the foot of the routines panel (macOS and Linux, off by default), keeps it running with the app closed and starts it at login: a launchd agent (`~/Library/LaunchAgents/dev.hive.background-server.plist`) or a `systemd --user` unit (`hive-server.service`), with its log in `~/.hive/logs/background-server.log`. The unit holds only PATH, the Hive home, the socket and the log path; the server reads the GitHub token itself when it starts. It removes itself if the app is gone, and restarts itself when the app or its js package changes. A round that ran with no window open says "with the Hive closed". A round more than 30 minutes late is marked missed and is not run.
 
 ## Routine webhooks
 
@@ -277,6 +277,7 @@ The PR panel follows the pull requests of the Hive's chats, with CI, diff, revie
 - Review notes: "leave a note on this line", then "send the notes" to a chat you pick ("which chat gets the notes"), or "copy the batch". "Review in the chat" opens the review inside the chat.
 - "Comment, approve or ask for changes" posts a GitHub review. GitHub does not let you approve your own PR.
 - Merge: "Merge" (a merge commit, or a squash or rebase when the repository does not allow merge commits), "merge when CI passes" (auto-merge) or "Force merge" (admin, over red or running CI). After the PR closes, "Delete the branch" removes it, except for a branch in a fork.
+- A merge, an approval, a comment or a change request applies to the commit the panel showed when you opened the PR, in every merge mode. If commits arrive after that, the panel says "New commits arrived on this PR. See the changes before you merge." and offers "Load new commits"; until you load them, GitHub is never asked to merge or review the newer commits.
 - Views: "Views" in the panel's top bar keeps the filter and the search of the list under a name. "Save current view…" asks for the name (up to 80 characters, one name per view). Choosing a saved view brings back its filter and search. After a change the button shows `*` and the menu adds "Update saved view"; "Rename view…" and "Delete view" act on the chosen view. Enter or Space opens the menu, the arrows move in it, and Esc or Tab closes it and puts the focus back on the button.
 - The views live in the settings file under `prViews`, so every window of the Hive on this machine sees them.
 - The list is kept in `<hub>/.hive/prs.json` and the notes in `<hub>/.hive/pr-notes.json`.
@@ -296,7 +297,9 @@ The tools:
 - `pull_request_read(number?, repository?, include?, includeResolved?, cursor?)`: title, state, draft, author, branches, `headSha`, mergeability, how far behind the base it is, auto-merge, check counts (passed, pending, failed names) and the count of unresolved review threads. `include` adds `body`, `checks` (every check run), `threads` (unresolved review threads with their comments and ids; `includeResolved:true` adds the resolved ones), `comments` (comments and reviews) and `diff`. Long conversations and diffs come in pages of about 32,000 characters; pass `nextCursor` as `cursor` for the next page of the same section.
 - `pull_request_list(repository?, state?, involvement?, query?, limit?, cursor?)`: the repository's PRs, recently updated first. `state` is `open` (default), `closed`, `merged` or `all`; `involvement` is `all`, `reviewing` (asks for your review) or `authored` (yours); `query` takes GitHub search words; `limit` is 1 to 100 (30). The rows carry no PR link, so listing does not add PRs to the PR list.
 - `pull_request_create(title, body, base?, draft?)`: pushes the chat's branch to `origin`, then opens its PR, or returns the PR already open for that branch (`created:false`). The PR is linked to the chat on the PR list. It refuses a detached HEAD and the repository's default branch. `private:true` fails: GitHub has no private PRs.
-- `pull_request_update(number?, repository?, title?, body?, ready?, state?, addLabels?, removeLabels?, requestReviewers?)`: edits the title, body, labels and reviewers (`org/team` for a team), `ready:false` turns it back into a draft, `state` closes or reopens it.
+- `pull_request_update(number?, repository?, title?, body?, ready?, state?, addLabels?, removeLabels?, requestReviewers?, watch?)`: edits the title, body, labels and reviewers (`org/team` for a team), `ready:false` turns it back into a draft, `state` closes or reopens it.
+  - `watch:true` makes the Hive watch every open PR of the chat, not only the one named. Every 2 minutes it reads each one and wakes the chat with one message when a check fails, all checks pass, someone else comments or reviews, someone approves or asks for changes, the branch starts to conflict with the base, or a PR merges or closes. Comments and reviews from the person's own GitHub login do not count. With only `watch`, no PR is edited, and a chat with no PR yet can start: each PR it opens later joins the watch. Only a chat on this machine can watch.
+  - The watch ends after 12 wakes, when the last watched PR merges or closes, after 8 failed reads in a row of one PR, when the chat is closed for good, or with `watch:false`. A GitHub rate limit only pauses it. A watching chat is never closed for being quiet. The watches are kept in `~/.hive/pr-watch.json`.
 - `pull_request_respond(number?, repository?, reviewThreadId?, body?, resolved?)`: without `reviewThreadId`, a comment on the PR. With it, a reply in that review thread and, with `resolved`, resolving or reopening the thread. If the reply lands and the resolve fails, the error says so: retry without `body`.
 - `pull_request_merge(number?, repository?, expectedHeadSha, method?, auto?)`: merges with `method` (`merge`, `squash` or `rebase`). Without it, the first one the repository allows, in that order. It refuses when the PR's head is no longer `expectedHeadSha` (the `headSha` from `pull_request_read`), and GitHub checks the same head again at the merge. `auto:true` turns on auto-merge, so the answer says `state: "open"` until GitHub merges it. It never uses admin rights, so branch protection and required checks hold; a blocked merge comes back as an error.
 - `ci_logs(number?, repository?, check?, tailLines?)`: the last `tailLines` lines (200 by default, at most 2000) of each failing or cancelled check's log, timestamps and colours removed. Only the first 5 failing checks are read; the rest say "Ask for this check by name". `check` reads that one check by name, failed or not. A check that is not a GitHub Actions job has no log here.
@@ -307,6 +310,7 @@ The answers are JSON. In the conversation each call shows as one line, such as "
 ## Usage and plan limits
 
 - The usage panel (⋯ menu, "usage", ⌥U by default) shows "Usage and concurrency": active minutes by day and hour, and how many chats ran at once. It reads the Claude Code transcripts on this machine: about ten seconds the first time, then cached for 10 minutes; "Recompute" reads again.
+- "Cost and tokens", the first item under "This machine", estimates what this machine spent at the public API list prices (not the invoice) over 24 h, 7, 30 or 90 days: cost, tokens and how much of them came from the cache, what the cache saved against the full input price, the number of conversations, the cost per day (per hour for 24 h) by model, and a table by model. A model with no known price is priced as a Sonnet and named under the table. Claude Code deletes transcripts after 30 days, so the daily totals per model are kept in `~/.hive/usage-history.json` for 120 days.
 - "Plan limits" come straight from each signed-in Claude, Codex, Kimi and Kiro account: the whole account on every machine, with the reset time. They refresh at most every 5 minutes.
 - The limit chip in the top bar ("how much of each plan is spent") shows the same numbers. An account found spent is recorded until its reset (see the "providers" topic).
 
@@ -395,6 +399,8 @@ An MCP tool can come with an app: a `ui://` page its server declares in the tool
 - `app/routes/usage.mjs`
 - `app/src/app/usage.js`
 - `app/usage/extract-metrics.mjs`
+- `app/usage/pricing.mjs`
+- `app/usage/cost-history.mjs`
 - `app/routes/doctor.mjs`
 - `app/lib/doctor-client.mjs`
 - `app/assets/drops.mjs`

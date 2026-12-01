@@ -37,6 +37,7 @@ import { closeQuestion, dropQuestion, questionCard } from "./question-card.js";
 import { ARTIFACT_LINK, toolSays, trimBody } from "./tool-face.js";
 import { svMcpApp } from "./mcp-apps.js";
 import { putHidden, putText } from "./dom-writes.js";
+import { readWake } from "/assets/pr-wake.mjs";
 
 const PR_LINK = /^https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/pull\/\d+(?:[/?#]\S*)?$/;
 
@@ -2434,7 +2435,9 @@ function svUser(e, ev) {
     if (!ev.from) rememberSent(e, text, ev.seq);
     if (ev.cid && e.said?.has(ev.cid)) return void (e.saidSeqs ||= new Map()).set(ev.cid, Number(ev.seq) || 0);
     if (ev.from) svPeerFrom(e, ev.from, ev.consumed);
-    const bubble = svLine(e, ev.from ? "sv-user peer" : "sv-user", splitPeerHandle(text).body || "(image)");
+    const wake = ev.from ? null : readWake(text);
+    const bubble = svLine(e, ev.from ? "sv-user peer" : "sv-user", (wake ? text : splitPeerHandle(text).body) || "(image)");
+    if (wake) bubble.wake = wake;
     paintMentions(bubble);
     if (ev.cid) bubble.dataset.cid = ev.cid;
     if (ev.uuid && !ev.from) bubble.dataset.uuid = ev.uuid;
@@ -2631,6 +2634,10 @@ function svEvent(e, ev) {
       paintPills(e);
       return void svLine(e, "sv-meta", phrase("continued with {agent} · {model}", { agent: providerName(ev.agent), model: ev.model }));
     }
+    if (ev.subtype === "started_fresh" && ev.auto) {
+      if (live) refreshContext(e);
+      return void svLine(e, "sv-meta sv-started-over", phrase("New session: the context did not fit. It took {n} messages of the history and your whole message", { n: ev.carried ?? 0 }));
+    }
     if (ev.subtype === "started_fresh") {
       e.turnOpen = false;
       if (live) refreshContext(e);
@@ -2682,6 +2689,17 @@ function svEvent(e, ev) {
     }
     if (ev.subtype === "resume_planned") {
       return void svLine(e, "sv-meta", phrase("it picks the turn up again by itself at {when}", { when: artClock(ev.at) }));
+    }
+    if (ev.subtype === "restart_continued") {
+      return void svLine(e, "sv-meta sv-restarted", ev.reason === "waiting"
+        ? phrase("The Hive restarted and the background work stopped — the chat was told and carries on")
+        : phrase("The Hive restarted in the middle of this turn — it started again by itself"));
+    }
+    if (ev.subtype === "restart_gave_up") {
+      return void svLine(e, "sv-meta warn", phrase("The Hive restarted in the middle of this turn {n} times in a row — the chat waits for your next message", { n: ev.tries || 3 }));
+    }
+    if (ev.subtype === "resume_cancelled") {
+      return void svLine(e, "sv-meta", phrase("it will not pick the turn up by itself — send it again when the limit is back"));
     }
     if (ev.subtype === "resumed_after_limit") {
       e.limitedUntil = 0;

@@ -103,8 +103,11 @@ const logins = accountFailover({
   persist: (patch) => persistSession(patch),
   apply: ({ dir }) => childTakesLogin(dir),
   redo: () => { if (lastSaid) dispatchSay(lastSaid); return !!lastSaid; },
+  keep: () => (lastSaid ? { text: lastSaid.text, images: lastSaid.images || [] } : null),
   busy: () => gate.busy || gate.queued || !!turning,
 });
+const plannedResume = sessionStore.meta.resume_after_limit;
+if (plannedResume?.said?.text && logins.restoreResume(plannedResume)) lastSaid = { text: plannedResume.said.text, images: plannedResume.said.images || [], providerContext: true };
 persistSession({ home: logins.home });
 
 function childTakesLogin(dir) {
@@ -519,6 +522,8 @@ function handleCommand(cmd, reply) {
     const ops = {
       models: async () => { await openAcp(); return catalog.map((m) => ({ value: m.value, displayName: m.label, description: m.description })); },
       catalog: async () => { await openAcp(); return { agent: AGENT, models: catalog, current: { model, effort, account: logins.name } }; },
+      cancelResume: () => ({ cancelled: logins.cancelResume() }),
+      planResume: async () => ({ at: await logins.replanResume() }),
       setAccount: async () => {
         if (gate.busy) throw new Error("this chat is mid-turn — stop it or let it finish, and the login changes after that");
         return { account: logins.moveTo(String(cmd.account || "").trim()) };

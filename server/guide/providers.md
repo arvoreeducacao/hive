@@ -67,6 +67,23 @@ Limits on more than one login:
 
 On those, the screen shows "One login for {name} on this machine, with the limit that comes with it." instead of the add field.
 
+## A Claude login with an API key
+
+A Claude login can hold an Anthropic API key in place of a plan sign-in. The key pays from the API credits of its Console organization, for example the monthly credits that come with a Max or Ultra plan once a Console organization is linked to it.
+
+1. On the "Accounts" tab of Claude, type a nickname in "another login — its nickname".
+2. Paste the key in "or an API key, paid from the API credits".
+3. Set "limit per month, in dollars" and "renews on day" (1 to 28, the day the credits arrive). Then click "save the API key".
+
+The Hive asks Anthropic once whether the key works, and refuses a key that Anthropic refuses. The key is kept in `api-login.json` inside the login's folder, readable only by you, and is handed to the chat as `ANTHROPIC_API_KEY` only while the chat runs on that login.
+
+- The new login goes to the end of the order, so chats move to it only when the logins before it run out of room (see "Failover").
+- Each turn on the key writes what it cost to `api-spend-<year>-<month>.ndjson` in the same folder, one file per month. If that write fails, the chat stops using the key. The cost is the estimate Claude Code reports at list price, not the invoice.
+- A chat on the key starts with the money left as its spend cap, so Claude Code stops a turn that would cross the limit. Before each new turn the Hive checks the limit too.
+- At the limit, the key is out of room until the renewal day: the chat moves to the next login with room, or waits for the earliest reset. The row shows "monthly limit reached, back on {date}".
+- To change the limit, type the nickname of the key, leave the key empty, set the new limit and save. A higher limit brings the key back at once.
+- The plan chip shows the key as "API key this month · {spent} of {limit}".
+
 ## Where logins live on disk
 
 - `default` is the CLI's own home: `~/.claude`, `~/.codex`, `~/.kimi-code`, `~/.local/share` for Kiro (`~/Library/Application Support` on macOS), `~/.config` for Cursor (`~/.cursor` on macOS), `~/.gemini`, `~/.gemini/antigravity-cli`, `~/.local/share` for OpenCode.
@@ -205,6 +222,7 @@ A chat can run any command its CLI can run, on everything the machine reaches.
 - Driven through the Claude Agent SDK. It has every feature: question cards, plan mode, `/config`, `/agents`, `/compact`, `/context`, `/mcp`.
 - Sign in with `claude auth login`, or run `claude` once in a terminal.
 - Plan limits are shown, and logins fail over on "usage limit reached", spend limits and a low credit balance. "please run /login", an expired OAuth session or an invalid API key counts as signed out.
+- A login can hold an API key with a monthly limit (see "A Claude login with an API key").
 
 ## Codex
 
@@ -276,6 +294,7 @@ A chat can run any command its CLI can run, on everything the machine reaches.
 ## In the code
 
 - `server/engine/providers.mjs`
+- `server/engine/api-login.mjs`
 - `server/engine/agents.mjs`
 - `server/engine/accounts.mjs`
 - `server/engine/failover.mjs`

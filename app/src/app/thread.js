@@ -5,6 +5,7 @@ import { closeBrowser, closeCockpit, closeDevice, wireLinks } from "./chat-and-p
 import { $, IS_MAC, LABEL, apiGet, emojiOf, esc, every, messageHtml, phrase, previewOf, raycastOn, solidMounts, st, svgIcon } from "./core.js";
 import { dismissHud, hud } from "./hud.js";
 import { sendToSeat } from "./seat-layout.js";
+import { openWorkChat, workBusy, workSay, workTrouble } from "./pr-work.js";
 import { goTo, openTile, pull, releaseKeyboard, takeKeyboard } from "./focus-navigation.js";
 import { pool } from "./leader-key.js";
 import { closeMore } from "./new-chat.js";
@@ -12,9 +13,11 @@ import { ago, ask, closePortaria, portariaOnScreen } from "./pod.js";
 import { CI_LABEL, LINE_CAP, MINUTE_CAP, REVIEW_LABEL, pullThreads } from "./prs.js";
 import { capsOf, copyWithWord, dressHost, followRaycast, footModel, keysHtml, leavePanel, openActions, panelOf, registerPanel, runAction, undressHost } from "./panel-window.js";
 import { CHANNEL_GLYPH, MERGE_ARMED_LONG, branchTrouble, MERGE_BUSY, MERGE_LANDING_WAIT, SPINNER, chatOfPr, freshOf, markThreadSeen, mergeTrouble, merging, paintPrButton, paintPrPop, prIsGone, prOfChat, prPopOpen, prsOfChat, prsWorthShowing, threadOfChat, threadsOfChat } from "./seat-menu.js";
+import { firstToRead, flipSeen, lastSeenOf, readSeen, saveSeen, seen, seenOf, seenTally, stepThrough, wasSeen } from "./seen-files.js";
 import { run } from "./themes.js";
 import { closePrViews, onPrViews, paintPrViewsTrigger, togglePrViews } from "./pr-views.js";
 import { closeWorktrees, worktreesOnScreen } from "./worktrees.js";
+import { MOVED_BEFORE_MERGE, MOVED_BEFORE_REVIEW, STILL_ON, forgetHead, headMoved, headOf, holdHead, releaseHead, shortHead } from "./seen-head.js";
 
 st.threadChat = null;
 
@@ -291,18 +294,7 @@ let lastPainted = null;
 
 const diffs = new Map();
 
-function readSeen() {
-  try { return JSON.parse(localStorage.getItem("hive.seen") || "{}"); }
-  catch { return {}; }
-}
-
-const seen = readSeen();
-
-const saveSeen = () => localStorage.setItem("hive.seen", JSON.stringify(seen));
-
-const seenOf = (key) => seen[key] || [];
-
-const wasSeen = (key, path) => seenOf(key).includes(path);
+const reviewTrouble = new Map();
 
 const prsOnScreen = () => !$("prs").hidden;
 
@@ -773,7 +765,7 @@ function prFileModel(p, f) {
 
 function prQueueModel(p) {
   const files = filesOfPr();
-  const alreadySeen = files ? files.filter((f) => wasSeen(p.key, f.path)).length : 0;
+  const alreadySeen = files ? seenTally(p.key, files) : 0;
   return {
     caption: `files ${files ? `· ${alreadySeen} of ${files.length} seen` : ""}`,
     reading: phrase("reading the diff…"),
@@ -813,7 +805,7 @@ function prMidViewModel() {
     };
   }
   const files = filesOfPr();
-  const alreadySeen = files ? files.filter((f) => wasSeen(p.key, f.path)).length : 0;
+  const alreadySeen = files ? seenTally(p.key, files) : 0;
   return {
     blank: "", trouble: "",
     head: {
@@ -885,8 +877,10 @@ function prMidWindowModel() {
       }
     };
   }
+  const conflicted = (p.state === "open" || p.state === "draft") && p.mergeable === "conflicting";
   return {
-    raycast: true, blank: "", trouble: "", empty: null, inChat: !!st.reviewChat,
+    raycast: true, blank: "", trouble: workTrouble(p), empty: null, inChat: !!st.reviewChat,
+    conflict: conflicted ? { say: phrase("Conflicts with {base}", { base: p.base || "main" }), act: workBusy(p) ? workSay() : phrase("Resolve the conflict with the agent"), busy: workBusy(p) } : null,
     head: {
       title: p.title || p.key, where,
       link: { href: p.url || "#", say: where },
@@ -913,7 +907,11 @@ solidMounts.push((hive) => {
     actions: {
       openFile: (path) => { st.openFile = path; paintPrs(); },
       copy: (button, text) => copyWithWord(button, text),
-      paste: (link) => registerPr(link)
+      paste: (link) => registerPr(link),
+      resolveConflict: () => {
+        const p = st.prs.find((x) => x.key === st.openPr);
+        if (p) resolveConflict(p, !p.error && chatOfPr(p) ? p.session : "");
+      }
     }
   });
 });
@@ -929,7 +927,7 @@ function prKvHtml(p) {
     : `<span class="mono">${esc(phrase("no chat"))}</span>`;
   const m = mergeState(p);
   const mergeSay = merging.has(p.key) ? phrase(MERGE_BUSY[merging.get(p.key)].says) : m ? m.label : phrase(p.state);
-  const trouble = mergeTrouble.get(p.key);
+  const trouble = headMoved(p) ? phrase(MOVED_BEFORE_MERGE) : mergeTrouble.get(p.key);
   return `<dl class="pw-kv pr-kv">
       <dt>${esc(phrase("Seat"))}</dt><dd>${seatSay}</dd>
       <dt>${esc(phrase("Review status"))}</dt><dd>${esc(p.review ? phrase(REVIEW_LABEL[p.review] || p.review) : phrase("no review"))}${p.mine ? `<span class="mono">${esc(phrase("your PR: GitHub will not let you approve your own"))}</span>` : ""}</dd>
@@ -939,9 +937,11 @@ function prKvHtml(p) {
 
 function paintFile() {
   const p = st.prs.find((x) => x.key === st.openPr);
+  if (!p || p.error) releaseHead("window");
   if (!p && raycastOn()) { $("pr-detail").innerHTML = st.reviewChat ? `<div class="pr-blank">${phrase("Pick a PR.")}</div>` : ""; return; }
   if (!p) { $("pr-detail").innerHTML = `<div class="pr-blank">${phrase("Pick a PR.")}</div>`; return; }
   if (p.error) return paintPrTrouble(p);
+  holdHead("window", p);
   if (!prTabs().some((t) => t.id === st.prTab)) st.prTab = "diff";
 
   const body = st.prTab === "about" ? aboutHtml(p)
@@ -1037,6 +1037,13 @@ function wirePrTabs(p) {
   }));
 }
 
+function reviewNotice(p) {
+  if (headMoved(p)) return `<span class="notice warn" title="${esc(phrase(STILL_ON, { sha: shortHead(p) }))}">${svgIcon("i-warn")}${esc(phrase(MOVED_BEFORE_REVIEW))}</span><button class="btn" data-action="new-commits">${esc(phrase("Load new commits"))}</button>`;
+  const trouble = reviewTrouble.get(p.key);
+  if (trouble) return `<span class="notice warn">${svgIcon("i-warn")}${esc(trouble)}</span>`;
+  return `<span class="notice">${p.mine ? phrase("your PR: GitHub will not let you approve your own") : ""}</span>`;
+}
+
 function reviewHtml(p, { short = false } = {}) {
   return `<div class="pr-review">
       ${notesBarHtml(p)}
@@ -1049,7 +1056,7 @@ function reviewHtml(p, { short = false } = {}) {
         ${p.branchLeft ? `<button class="btn" data-action="branch">${phrase("delete branch")}</button>` : ""}
         <a class="btn" href="${esc(p.url || "#")}" target="_blank" rel="noreferrer">${phrase("open on GitHub")}</a>
         <button class="btn" data-action="forget">${phrase("take off the list")}</button>`}
-        <span class="notice">${p.mine ? phrase("your PR: GitHub will not let you approve your own") : ""}</span>
+        ${reviewNotice(p)}
       </div>
     </div>`;
 }
@@ -1061,6 +1068,7 @@ function wireReview(p) {
     if (b.dataset.action === "merge") return mergePr(p, b);
     if (b.dataset.action === "force") return mergePr(p, b, true);
     if (b.dataset.action === "branch") return deleteBranch(p, b);
+    if (b.dataset.action === "new-commits") return loadNewCommits(p.key);
     reviewPr(p, b.dataset.action);
   }));
   wireNotesBar(p);
@@ -1088,7 +1096,7 @@ function diffHtml(p) {
   if (!files.length) return `<div class="pr-blank">${phrase("This PR has no diff to show.")}</div>`;
 
   if (!st.openFile || !files.some((f) => f.path === st.openFile)) {
-    st.openFile = (files.find((f) => !f.noise && !wasSeen(p.key, f.path)) || files[0]).path;
+    st.openFile = (firstToRead(p.key, files) || files[0]).path;
   }
   const f = files.find((x) => x.path === st.openFile);
   const isSeen = wasSeen(p.key, f.path);
@@ -1438,6 +1446,7 @@ function mergeAsk(p, m, force) {
 async function mergePr(p, button, force) {
   const m = mergeState(p);
   if (!m || m.locked || (m.armed && !force) || merging.has(p.key)) return;
+  const head = headOf(p);
   if (raycastOn()) {
     const asked = mergeAsk(p, m, force);
     if (!(await ask(asked.title, asked.say, phrase("Merge #{number}", { number: p.number }), { at: button?.getBoundingClientRect?.() || null }))) return;
@@ -1453,12 +1462,14 @@ async function mergePr(p, button, force) {
   mergeTrouble.delete(p.key);
   merging.set(p.key, now ? "now" : "auto");
   paintMerging();
+  let moved = false;
   try {
     const r = await fetch("/api/prs/merge", {
       method: "POST", headers: { "content-type": "application/json" },
-      body: JSON.stringify({ key: p.key, whenGreen: !now, force: !!force })
+      body: JSON.stringify({ key: p.key, head, whenGreen: !now, force: !!force })
     });
     const d = await r.json();
+    moved = !!d.moved;
     if (!d.ok) {
       mergeTrouble.set(p.key, d.error || phrase("the merge did not go through"));
       return;
@@ -1469,9 +1480,26 @@ async function mergePr(p, button, force) {
     mergeTrouble.set(p.key, String(e.message || e));
   } finally {
     merging.delete(p.key);
+    if (moved) dropWhatWasShown(p.key);
     await pullPrs();
+    if (moved) mergeTrouble.set(p.key, phrase(MOVED_BEFORE_MERGE));
     paintMerging();
   }
+}
+
+function dropWhatWasShown(key) {
+  diffs.delete(key);
+  commits.delete(key);
+  talks.delete(key);
+}
+
+function loadNewCommits(key) {
+  forgetHead(key);
+  mergeTrouble.delete(key);
+  reviewTrouble.delete(key);
+  dropWhatWasShown(key);
+  if (prVisible()) paintPrs();
+  return pullPrs();
 }
 
 const deletingBranch = new Set();
@@ -1505,20 +1533,12 @@ async function deleteBranch(p, button) {
 }
 
 function toggleSeen(p, f) {
-  const list = seen[p.key] || (seen[p.key] = []);
-  const i = list.indexOf(f.path);
   const weight = f.added + f.removed;
-  if (i >= 0) {
-    list.splice(i, 1);
-    linesThisSession = Math.max(0, linesThisSession - weight);
-  } else {
-    list.push(f.path);
+  if (flipSeen(p.key, f.path)) {
     if (!f.noise) linesThisSession += weight;
-    const files = filesOfPr() || [];
-    const next = files.find((x) => !x.noise && !wasSeen(p.key, x.path)) || files.find((x) => !wasSeen(p.key, x.path));
+    const next = firstToRead(p.key, filesOfPr() || []);
     if (next) st.openFile = next.path;
-  }
-  saveSeen();
+  } else linesThisSession = Math.max(0, linesThisSession - weight);
   paintPrs();
 }
 
@@ -1581,12 +1601,19 @@ async function hidePr(p) {
 async function reviewPr(p, action) {
   if (action === "forget") return hidePr(p);
   const text = $("pr-text").value.trim();
+  reviewTrouble.delete(p.key);
   const r = await fetch("/api/prs/review", {
     method: "POST", headers: { "content-type": "application/json" },
-    body: JSON.stringify({ key: p.key, action, text })
+    body: JSON.stringify({ key: p.key, action, text, head: headOf(p) })
   });
   const d = await r.json();
-  if (!d.ok) return;
+  if (!d.ok) {
+    reviewTrouble.set(p.key, d.moved ? phrase(MOVED_BEFORE_REVIEW) : d.error || phrase("GitHub refused the review"));
+    if (d.moved) dropWhatWasShown(p.key);
+    if (prVisible()) paintPrs();
+    if (d.moved) pullPrs();
+    return;
+  }
   st.draft = "";
   $("pr-text").value = "";
   pullPrs();
@@ -1595,11 +1622,8 @@ async function reviewPr(p, action) {
 function stepFile(step) {
   if (st.prTab === "about") return $("pr-about")?.scrollBy({ top: step * 64 });
   if (st.prTab === "checks") return stepCheck(step);
-  const files = filesOfPr();
-  if (!files?.length) return;
-  const i = files.findIndex((f) => f.path === st.openFile);
-  const target = files[Math.min(files.length - 1, Math.max(0, i + step))];
-  if (target && target.path !== st.openFile) { st.openFile = target.path; paintPrs(); }
+  const target = stepThrough(filesOfPr(), st.openFile, step);
+  if (target && target !== st.openFile) { st.openFile = target; paintPrs(); }
 }
 
 function stepCheck(step) {
@@ -1645,7 +1669,7 @@ function markCurrent() {
 function unmarkLast() {
   const p = st.prs.find((x) => x.key === st.openPr);
   const files = filesOfPr() || [];
-  const path = p && [...seenOf(p.key)].reverse().find((x) => files.some((f) => f.path === x));
+  const path = p && lastSeenOf(p.key, files);
   if (!path) return;
   st.openFile = path;
   toggleSeen(p, files.find((f) => f.path === path));
@@ -1666,6 +1690,7 @@ function openPrs() {
 }
 
 function forgetPrPanels() {
+  releaseHead("window");
   prListSolid?.dispose();
   if (st.reviewChat) return;
   prMidSolid?.dispose();
@@ -1763,6 +1788,33 @@ function openPrOnGithub(p) {
   if (p?.url) window.open(p.url, "_blank", "noreferrer");
 }
 
+function repaintPrs() {
+  paintPrs();
+  render();
+}
+
+async function workHere(p) {
+  const repo = p.repo.split("/").pop();
+  if (!(await ask(phrase("Switch {repo} in the hub to this PR's branch?", { repo }), phrase("The hub's checkout of {repo} moves to {branch}. Chats that work in that folder see the switch.", { repo: `<code>${esc(repo)}</code>`, branch: `<code>${esc(p.branch || "")}</code>` }), phrase("Switch the branch")))) return;
+  openWorkChat(p, "work", "here", repaintPrs);
+}
+
+function conflictText(p) {
+  return `${p.url} conflicts with ${p.base || "main"}. Bring origin/${p.base || "main"} into the branch ${p.branch || ""} with a merge, resolve the conflicts keeping what both sides meant, run the checks you can, commit and push to the PR branch, then say what you resolved and how.`;
+}
+
+function resolveConflict(p, chat) {
+  const seat = chat ? (st.data?.sessions || []).find((one) => one.name === chat) : null;
+  if (seat && sendToSeat(seat, conflictText(p))) return goToSeatOf(chat);
+  openWorkChat(p, "conflict", "worktree", repaintPrs);
+}
+
+function goToSeatOf(name) {
+  closePrs();
+  st.open = name;
+  render();
+}
+
 function prPanelActions() {
   const p = st.prs.find((x) => x.key === st.openPr);
   const typed = prLinkOf(st.prQuery);
@@ -1773,11 +1825,21 @@ function prPanelActions() {
   const failedRuns = (p.checks || []).some((c) => c.state === "failed" && c.run);
   const anyRuns = (p.checks || []).some((c) => c.run);
   const chat = !p.error && chatOfPr(p) ? p.session : "";
+  const open = !p.error && (p.state === "open" || p.state === "draft");
+  const busy = workBusy(p);
+  const conflicted = open && p.mergeable === "conflicting";
   return [
     chat
       ? { key: "review", say: phrase("Review in the chat"), icon: "i-agent", primary: true, go: () => reviewInChat(chat, p.key) }
-      : { key: "github", say: phrase("Open on GitHub"), icon: "i-globe", primary: true, go: () => openPrOnGithub(p) },
+      : open
+        ? { key: "work", say: busy ? workSay() : phrase("Work on this PR"), icon: "i-fork", primary: true, go: () => openWorkChat(p, "work", "worktree", repaintPrs) }
+        : { key: "github", say: phrase("Open on GitHub"), icon: "i-globe", primary: true, go: () => openPrOnGithub(p) },
+    !chat && !p.error ? { key: "explain", say: phrase("Explain the PR"), icon: "i-agent", foot: true, go: () => openWorkChat(p, "explain", "worktree", repaintPrs) } : null,
+    conflicted ? { key: "conflict", say: phrase("Resolve the conflict with the agent"), icon: "i-warn", group: phrase("Work on this PR"), go: () => resolveConflict(p, chat) } : null,
+    !chat && open ? { key: "workHere", say: phrase("Work on this PR here, in the hub's checkout"), icon: "i-folder", group: phrase("Work on this PR"), go: () => workHere(p) } : null,
+    !chat && open ? { key: "github", say: phrase("Open on GitHub"), icon: "i-globe", group: phrase("Work on this PR"), go: () => openPrOnGithub(p) } : null,
     failedRuns ? { key: "rerun", say: phrase("Rerun the failed ones"), icon: "i-reload", combo: { alt: true, shift: true, code: "KeyF" }, foot: true, go: () => rerunChecks(p, true, null) } : null,
+    headMoved(p) ? { key: "newCommits", say: phrase("Load new commits"), icon: "i-reload", go: () => loadNewCommits(p.key) } : null,
     m && !m.locked && !merging.has(p.key) ? { key: "merge", say: m.ready ? phrase("Merge") : m.label, icon: "i-pr", combo: MERGE_KEY, go: () => mergePr(p, null, false) } : null,
     m?.force && !merging.has(p.key) ? { key: "force", say: phrase("Force merge"), icon: "i-bolt", go: () => mergePr(p, null, true) } : null,
     chat ? { key: "github", say: phrase("Open on GitHub"), icon: "i-globe", combo: { meta: true, shift: true, code: "KeyG" }, go: () => openPrOnGithub(p) } : null,
@@ -1903,4 +1965,4 @@ followRaycast((on) => {
   if (prListSolid && prsOnScreen()) paintPrs();
 });
 
-export { applyPrView, deleteBranch, MERGE_KEY, PR_FILTERS, prFilterSay, PR_SECTIONS, mergeAsk, paintPrChrome, pickPr, prEmptyModel, prKvHtml, prLinkOf, prListWindowModel, prMidWindowModel, prPanelActions, prQueueModel, prSection, prStatus, prsShown, refreshPrs, registerPr, CHECK_MARK, CI_DOT, CLOCK, DAY_NAME, HANDY, MODE, PR_BEAT_AWAY, PR_BEAT_OPEN, PR_BEAT_RUNNING, PR_TABS, SHOT_SIDES, VERDICT_CLASS, askForTab, checksHtml, chosenCheck, closePrs, closeThreadPanel, commits, commitsHtml, diffHtml, diffs, exitReview, faceOf, filesHtml, filesOfPr, forceButton, forgetPrPanels, forgetWhatMoved, hidePr, keepPrBeat, lastPainted, linesThisSession, logHtml, logKey, logs, markCurrent, markMd, mergeButton, mergePr, mergeState, messageRow, movePrPanel, moveThreadPanel, openPrs, openShell, openThreadOf, paintDiff, paintFile, paintMerging, paintPrList, paintPrMid, paintPrTrouble, paintPrs, paintThread, paintThreadActions, passToChat, pickPrTab, pickerHtml, pinToEnd, prDetailPanel, prFileModel, prGaugeModel, prListSolid, prListViewModel, prMidPanel, prMidSolid, prMidViewModel, prMoved, prRowModel, prSeatModel, prVisible, prsOnScreen, pullCommits, pullDiff, pullLog, pullPrs, pullTalk, react, reactionsHtml, readSeen, rerunChecks, reviewHtml, reviewInChat, reviewPr, saveSeen, seen, seenOf, sendToThread, shotSrc, shotsHtml, stepCheck, stepFile, stepPr, tabCount, tabsHtml, talkHtml, talks, tellHive, threadDrafts, threadPanel, threadVisible, toggleSeen, tookSays, toolsHtml, unmarkLast, waitForLanding, wasSeen, whole, wireChecks, wireDiff, wirePrTabs, wireReview, wireTalk, notes, notesOf, pullNotes, noteTargets, notesBarHtml, noteRowHtml, sendNotes, attribution, attributionSay, pullAttribution };
+export { applyPrView, deleteBranch, loadNewCommits, MERGE_KEY, PR_FILTERS, prFilterSay, PR_SECTIONS, mergeAsk, paintPrChrome, pickPr, prEmptyModel, prKvHtml, prLinkOf, prListWindowModel, prMidWindowModel, prPanelActions, prQueueModel, prSection, prStatus, prsShown, refreshPrs, registerPr, CHECK_MARK, CI_DOT, CLOCK, DAY_NAME, HANDY, MODE, PR_BEAT_AWAY, PR_BEAT_OPEN, PR_BEAT_RUNNING, PR_TABS, SHOT_SIDES, VERDICT_CLASS, askForTab, checksHtml, chosenCheck, closePrs, closeThreadPanel, commits, commitsHtml, diffHtml, diffs, exitReview, faceOf, filesHtml, filesOfPr, forceButton, forgetPrPanels, forgetWhatMoved, hidePr, keepPrBeat, lastPainted, linesThisSession, logHtml, logKey, logs, markCurrent, markMd, mergeButton, mergePr, mergeState, messageRow, movePrPanel, moveThreadPanel, openPrs, openShell, openThreadOf, paintDiff, paintFile, paintMerging, paintPrList, paintPrMid, paintPrTrouble, paintPrs, paintThread, paintThreadActions, passToChat, pickPrTab, pickerHtml, pinToEnd, prDetailPanel, prFileModel, prGaugeModel, prListSolid, prListViewModel, prMidPanel, prMidSolid, prMidViewModel, prMoved, prRowModel, prSeatModel, prVisible, prsOnScreen, pullCommits, pullDiff, pullLog, pullPrs, pullTalk, react, reactionsHtml, readSeen, rerunChecks, reviewHtml, reviewInChat, reviewPr, saveSeen, seen, seenOf, sendToThread, shotSrc, shotsHtml, stepCheck, stepFile, stepPr, tabCount, tabsHtml, talkHtml, talks, tellHive, threadDrafts, threadPanel, threadVisible, toggleSeen, tookSays, toolsHtml, unmarkLast, waitForLanding, wasSeen, whole, wireChecks, wireDiff, wirePrTabs, wireReview, wireTalk, notes, notesOf, pullNotes, noteTargets, notesBarHtml, noteRowHtml, sendNotes, attribution, attributionSay, pullAttribution };

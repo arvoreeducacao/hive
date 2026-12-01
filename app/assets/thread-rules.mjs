@@ -24,6 +24,7 @@ export const THREADS_DEFAULT = {
   workingSection: true,
   groupByProject: false,
   listClick: "main",
+  limitReached: "resume",
   snoozeOptions: SNOOZE_OPTIONS_DEFAULT,
   stopServersOnSettle: false,
   settleCommands: {}
@@ -73,6 +74,10 @@ export function cleanThreads(raw, where = "config", problems = [], { partial = f
   if (raw.listClick !== undefined) {
     if (raw.listClick === "main" || raw.listClick === "beside") threads.listClick = raw.listClick;
     else problems.push(`${where}: threads.listClick should be main or beside`);
+  }
+  if (raw.limitReached !== undefined) {
+    if (raw.limitReached === "resume" || raw.limitReached === "snooze") threads.limitReached = raw.limitReached;
+    else problems.push(`${where}: threads.limitReached should be resume or snooze`);
   }
   if (raw.snoozeOptions !== undefined) {
     if (!Array.isArray(raw.snoozeOptions)) problems.push(`${where}: threads.snoozeOptions should be a list`);

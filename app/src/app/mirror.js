@@ -360,6 +360,12 @@ function raycastDraftItems() {
   }));
 }
 
+function resumeTag(s, now) {
+  if (!(s.resumeAt > now) || WORKING_STATES.has(s.state)) return null;
+  const when = new Date(s.resumeAt).toTimeString().slice(0, 5);
+  return { say: when, hint: phrase("out of usage — resumes by itself at {when}", { when }) };
+}
+
 function seatRailItem(s, now) {
   const away = detached.has(s.name);
   const said = stateSaid(s, now);
@@ -367,7 +373,7 @@ function seatRailItem(s, now) {
   return {
     key: s.name, name: s.name, where: s.where, state: s.state, title: s.anon ? phrase("anonymous") : s.title || s.name, naming: !!s.naming, anon: !!s.anon, regenerating: retitlingNow(s),
     hint: `${s.anon ? phrase("anonymous") : s.title || s.name} — ${away ? phrase("in a window of its own — click to bring it back") : said}${live ? ` · ${live}` : ""}`,
-    said, meta: workingFor(s, now), away
+    said, meta: workingFor(s, now), away, resume: resumeTag(s, now)
   };
 }
 
@@ -410,6 +416,13 @@ function prBadgeOf(name) {
   };
 }
 
+function watchBadgeOf(name) {
+  const watch = (st.data?.sessions || []).find((one) => one.name === name)?.watch;
+  const keys = watch?.keys || [];
+  if (!watch) return null;
+  return { say: keys.length === 1 ? phrase("Watching {pr}", { pr: keys[0].split("/").pop() }) : phrase("Watching {n} PRs", { n: keys.length }) };
+}
+
 function terminalBadgeOf(name) {
   const say = runningTerminalSay(name);
   return say ? { say } : null;
@@ -419,7 +432,7 @@ function markedRow(row) {
   const pinned = seatSection(row.key) === "pinned";
   return {
     ...row, tag: markTag(row.key), pinned, pinSay: pinned ? phrase("Unpin") : "", picked: isPicked(row.key),
-    pr: prBadgeOf(row.key), draft: hasDraft(row.key), draftSay: phrase("Discard draft"), term: terminalBadgeOf(row.key)
+    pr: prBadgeOf(row.key), watch: watchBadgeOf(row.key), draft: hasDraft(row.key), draftSay: phrase("Discard draft"), term: terminalBadgeOf(row.key)
   };
 }
 
@@ -1489,4 +1502,4 @@ function openTrade(i, tab, { beside = false } = {}) {
   });
 }
 
-export { ARCH_OPEN_KEY, ARCH_SHOWN, HIDDEN_OPEN_KEY, MIRROR_LIVE_TICK, RAIL_SHOWS, RAIL_SHOWS_KEY, archKey, archNoteTimer, archiveSeatNow, cancelParking, parkWhen, wakeParkedNow, armMirrorLive, blockKey, blockTab, blocksSolid, blocksViewModel, closeMirrorChat, closeRailSearch, closeTrade, focusedSeat, forgetMirrorChats, mirrorChat, mirrorChatKey, mirrorReading, mirrorWait, openMirrorChat, openRailCursor, openRailSearch, openTrade, paintBlocks, paintRail, paintTeamRail, pullMirrorLive, railKeys, railSolid, railViewModel, reviveArchived, reviving, sayOnRail, searchRail, setArchOpen, setHiddenOpen, toggleSubchats, showOnRail, spanOf, stepRailCursor, sweepMirrorChats, teamChatPrefix, teamRailSolid, teamRailViewModel, teamSeatKey, tradeBox, seatsSaid };
+export { resumeTag, ARCH_OPEN_KEY, ARCH_SHOWN, HIDDEN_OPEN_KEY, MIRROR_LIVE_TICK, RAIL_SHOWS, RAIL_SHOWS_KEY, archKey, archNoteTimer, archiveSeatNow, cancelParking, parkWhen, wakeParkedNow, armMirrorLive, blockKey, blockTab, blocksSolid, blocksViewModel, closeMirrorChat, closeRailSearch, closeTrade, focusedSeat, forgetMirrorChats, mirrorChat, mirrorChatKey, mirrorReading, mirrorWait, openMirrorChat, openRailCursor, openRailSearch, openTrade, paintBlocks, paintRail, paintTeamRail, pullMirrorLive, railKeys, railSolid, railViewModel, reviveArchived, reviving, sayOnRail, searchRail, setArchOpen, setHiddenOpen, toggleSubchats, showOnRail, spanOf, stepRailCursor, sweepMirrorChats, teamChatPrefix, teamRailSolid, teamRailViewModel, teamSeatKey, tradeBox, seatsSaid };

@@ -76,3 +76,52 @@ test("the editor disables the fields the trigger does not use, and keeps what wa
   assert.match(box.querySelector("#rt-error").textContent, /HH:MM/);
   assert.ok(box.querySelector("#rt-error").classList.contains("armed"));
 });
+
+test("the routines window shows the background server switch in place of the note, and a round run with the Hive closed says so", async () => {
+  const { routinesWindowModel } = await app("routines");
+  st.routines = [{ ...NIGHTLY, runs: [{ at: at(9), outcome: "ran", seat: "nightly-0900", closed: true }] }];
+  st.routineService = { supported: true, on: true, here: true };
+  const model = routinesWindowModel();
+  assert.equal(model.service.on, true);
+  assert.equal(model.foot, "");
+  assert.match(model.labels.local, /also with the Hive closed/);
+  assert.match(lastRunModel(st.routines[0]).closed, /with the Hive closed/);
+  st.routineService = { supported: false };
+  assert.equal(routinesWindowModel().service, null);
+  assert.notEqual(routinesWindowModel().foot, "", "where there is no service, the note stays");
+  st.routines = null;
+  st.routineService = null;
+});
+
+test("a one-time routine reads its day, and the editor swaps the weekday for a date", () => {
+  const once = { ...NIGHTLY, where: "local", trigger: "once", date: "2026-12-05", time: "14:00" };
+  assert.equal(routineRowModel(once, at(10)).schedule, "once · sat 05/12 at 14:00");
+  const box = document.createElement("div");
+  box.innerHTML = routineFormHtml({ id: "r1", error: "", draft: once });
+  assert.equal(box.querySelector("#rt-weekday"), null);
+  assert.equal(box.querySelector("#rt-date").value, "2026-12-05");
+  assert.equal(box.querySelector("#rt-time").disabled, false);
+  assert.equal(box.querySelector("#rt-trigger option").value, "once", "one time leads the list");
+});
+
+test("the conversation block picks a new chat or the same one, and a remote routine cannot keep one", () => {
+  st.data = { sessions: [{ name: "deploy", title: "Deploy check", where: "local", structured: true }, { name: "far", where: "cloud", structured: true }] };
+  const box = document.createElement("div");
+  box.innerHTML = routineFormHtml({ id: "r1", error: "", draft: { ...NIGHTLY, where: "local", chat: "fresh", seat: "deploy" } });
+  assert.equal(box.querySelector('input[name="rt-chat"]:checked').value, "same");
+  assert.equal(box.querySelector('input[name="rt-context"]:checked').value, "fresh");
+  assert.equal(box.querySelector("#rt-seat").value, "deploy");
+  assert.deepEqual([...box.querySelectorAll("#rt-seat option")].map((o) => o.value), ["", "deploy"], "only chats on this machine");
+  assert.equal(box.querySelector(".rt-seg").hidden, false);
+
+  box.innerHTML = routineFormHtml({ id: "r1", error: "", draft: { ...NIGHTLY, chat: "continue", seat: "deploy" } });
+  assert.equal(box.querySelector('input[name="rt-chat"]:checked').value, "new", "a remote routine opens a new chat");
+  assert.equal(box.querySelector('input[name="rt-chat"][value="same"]').disabled, true);
+  assert.equal(box.querySelector(".rt-seg").hidden, true);
+
+  const row = routineRowModel({ ...NIGHTLY, chat: "continue", seat: "deploy", runs: [{ at: at(9), outcome: "ran", seat: "deploy", kept: true }] }, at(10));
+  assert.equal(row.conversation, "always the same chat, with the earlier rounds");
+  assert.equal(row.chatSeat, "deploy");
+  assert.match(row.last.say, /sent to$/);
+  st.data = null;
+});

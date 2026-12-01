@@ -30,6 +30,7 @@ import { IMAGE_MARK_RE, imageTray, inlineImageList, outboundImageMarks } from ".
 import { foldPastes, insertMark, isLongPaste, outboundPastes, pasteAt, pasteMark, pastePeek, pasteSpots, pasteStore } from "./pasted-text.js";
 import { seatHandle, shellLineOf, shellModeOf, splitPeerHandle } from "./pure-helpers.js";
 import { commandTray } from "./said-command.js";
+import { DIFF_COMMENT, diffCommentLabel } from "./diff-comment.js";
 import { listMarks } from "/assets/said-lists.mjs";
 import { paintActivity, paintStamp, refreshContext, refreshDriverState, splitLeadingQuotes, structPool, svDequeue, svLine, svQueueRefused, svRunTail, svWasDequeuedEarly } from "./structured-seats.js";
 import { wireTalkButton } from "./stt.js";
@@ -53,7 +54,7 @@ function quoteTray(tray, onChange) {
       const chip = document.createElement("div");
       chip.className = "att quote";
       chip.innerHTML = `<span class="qi"><svg aria-hidden="true"><use href="#i-quote"/></svg></span><span class="qt"></span><button type="button" class="ax" title="${phrase("drop this quote")}">×</button>`;
-      chip.querySelector(".qt").textContent = said;
+      chip.querySelector(".qt").textContent = one.kind === DIFF_COMMENT ? diffCommentLabel(said) : said;
       if (one.comment) {
         const note = document.createElement("span");
         note.className = "qc";

@@ -7,7 +7,7 @@ import { lucide } from "./lucide.js";
 const withKey = (said, action) => (keyHint(action) ? `${said} (${keyHint(action)})` : said);
 import { paneShownFor } from "./plane.js";
 import { ART_WEBVIEW } from "./subagents-dock.js";
-import { openPrSide, prSideAct, prSideDraft, prSideHtml, prSideKey, prSideTyped } from "./pr-side.js";
+import { openPrSide, prSideAct, prSideDraft, prSideHtml, prSideKey, prSideKeys, prSideTyped } from "./pr-side.js";
 import { openTile } from "./focus-navigation.js";
 import { prOf as prOfLink } from "./context-chips.js";
 
@@ -375,14 +375,51 @@ function paintScrim(el, on, name) {
   scrim.hidden = false;
 }
 
+function keptScrolls(host) {
+  return new Map([...host.querySelectorAll("[data-keep-scroll]")].map((el) => [el.dataset.keepScroll, el.scrollTop]));
+}
+
+function giveBackScrolls(host, kept) {
+  for (const el of host.querySelectorAll("[data-keep-scroll]")) if (kept.has(el.dataset.keepScroll)) el.scrollTop = kept.get(el.dataset.keepScroll);
+}
+
+const FOCUS_HOMES = { "pr-pick": ".tp-qi.here", "pr-switch": ".tp-prc.on" };
+
+function focusSpotOf(host) {
+  const el = document.activeElement;
+  if (!el || !host.contains(el)) return null;
+  if (el.matches?.(".tt-text")) return `.tt-text[data-thread="${CSS.escape(el.dataset.thread || "")}"]`;
+  if (el.matches?.(".dr-text")) return ".dr-text";
+  const act = el.dataset?.act || "";
+  if (FOCUS_HOMES[act]) return FOCUS_HOMES[act];
+  if (!act) return "";
+  const by = ["path", "tab", "fold"].find((field) => el.dataset[field]);
+  return by ? `[data-act="${CSS.escape(act)}"][data-${by}="${CSS.escape(el.dataset[by])}"]` : `[data-act="${CSS.escape(act)}"]`;
+}
+
+function giveBackFocus(host, spot, caret = null) {
+  if (spot === null) return;
+  if (host.contains(document.activeElement) && document.activeElement !== host) return;
+  const target = spot ? host.querySelector(spot) : null;
+  (target || host).focus({ preventScroll: true });
+  if (target && caret && target.setSelectionRange) target.setSelectionRange(...caret);
+}
+
+function showOpenFile(host) {
+  const here = host.querySelector(".tp-qi.here");
+  if (!here || here.dataset.path === host.dataset.here) return;
+  host.dataset.here = here.dataset.path;
+  here.scrollIntoView?.({ block: "nearest" });
+}
+
 function paintPrPane(pane, key, name) {
   if (prSideKey() !== key) openPrSide(key);
-  const { main, compose, bar } = prSideHtml(lucide, () => render());
+  const { main, compose, bar } = prSideHtml(lucide, () => render(), name);
   let mainHost = pane.querySelector(":scope > .tp > .tp-main");
   let composeHost = pane.querySelector(":scope > .tp > .tp-composehost");
   let barHost = pane.querySelector(":scope > .tp > .tp-barhost");
   if (!mainHost) {
-    pane.innerHTML = '<div class="tp"><div class="tp-main"></div><div class="tp-barhost"></div><div class="tp-composehost"></div></div>';
+    pane.innerHTML = '<div class="tp"><div class="tp-main" tabindex="-1"></div><div class="tp-barhost"></div><div class="tp-composehost"></div></div>';
     mainHost = pane.querySelector(".tp-main");
     barHost = pane.querySelector(".tp-barhost");
     composeHost = pane.querySelector(".tp-composehost");
@@ -394,10 +431,17 @@ function paintPrPane(pane, key, name) {
   }
   const kept = mainHost.querySelector(".tp-body")?.scrollTop || 0;
   if (mainHost.dataset.h !== main) {
+    const scrolls = keptScrolls(mainHost);
+    const spot = focusSpotOf(mainHost);
+    const typing = document.activeElement?.matches?.(".tt-text, .dr-text") ? document.activeElement : null;
+    const caret = typing ? [typing.selectionStart, typing.selectionEnd] : null;
     mainHost.innerHTML = main;
     mainHost.dataset.h = main;
     const now = mainHost.querySelector(".tp-body");
     if (now) now.scrollTop = kept;
+    giveBackScrolls(mainHost, scrolls);
+    giveBackFocus(mainHost, spot, caret);
+    showOpenFile(mainHost);
   }
   if (composeHost.dataset.h !== compose) {
     composeHost.innerHTML = compose;
@@ -485,6 +529,15 @@ function toggleSurface(id, name = targetName()) {
 function openPrTab(name, key) {
   if (!name || !key || !seatOf(name)) return false;
   return activate(name, prTabOf(key));
+}
+
+function switchPrTab(name, key) {
+  const s = stateOf(name);
+  if (!s || !key || !seatOf(name)) return false;
+  const to = prTabOf(key);
+  if (!s.tabs.includes(to) && kindOf(s.active) === "pr") s.tabs[s.tabs.indexOf(s.active)] = to;
+  openPrSide(key, true);
+  return activate(name, to, { focus: false });
 }
 
 function closeTab(name, id) {
@@ -611,6 +664,7 @@ function clicked(event, name) {
   if (act.startsWith("pr-")) {
     if (act === "pr-close") return closeTab(name, stateOf(name)?.active);
     if (act === "pr-open") return;
+    if (act === "pr-switch") return switchPrTab(name, hit.dataset.pr);
     event.preventDefault();
     return prSideAct(hit, () => render());
   }
@@ -663,11 +717,17 @@ function launcherKey(event, node) {
   return true;
 }
 
+function prKeys(event, name) {
+  if (kindOf(stateOf(name)?.active) !== "pr") return false;
+  return prSideKeys(event, name, (key) => switchPrTab(name, key), () => render());
+}
+
 function keysInside(event, name) {
   const node = panel.nodes.get(name);
   if (!node) return;
   if (tabKeys(event, node)) return;
-  launcherKey(event, node);
+  if (launcherKey(event, node)) return;
+  if (prKeys(event, name)) event.preventDefault();
 }
 
 function inPanelOf(el) {
@@ -679,6 +739,14 @@ function tabChords(event, name) {
   if (!name || !modOf(event) || event.altKey) return false;
   if (event.key === "Enter" && !event.shiftKey && document.activeElement?.classList?.contains("tp-text")) {
     prSideAct({ dataset: { act: "pr-send" } }, () => render());
+    return true;
+  }
+  if (event.key === "Enter" && !event.shiftKey && document.activeElement?.classList?.contains("dr-text")) {
+    prSideAct({ dataset: { act: "pr-draft-save", id: document.querySelector(".dr-text")?.closest(".tt-draft-edit")?.querySelector('[data-act="pr-draft-save"]')?.dataset.id || "" } }, () => render());
+    return true;
+  }
+  if (event.key === "Enter" && !event.shiftKey && document.activeElement?.classList?.contains("tt-text")) {
+    prSideAct({ dataset: { act: "pr-thread-reply", thread: document.activeElement.dataset.thread } }, () => render());
     return true;
   }
   if (!event.shiftKey && event.code === "KeyW") {

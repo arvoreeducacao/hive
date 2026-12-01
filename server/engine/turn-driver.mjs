@@ -137,8 +137,11 @@ const logins = accountFailover({
   persist: (patch) => persistSession(patch),
   apply: ({ dir }) => { turnEnv = envForTurns(dir); },
   redo: () => { if (!lastTurn) return false; queue.unshift(lastTurn); pump(); return true; },
+  keep: () => (lastTurn ? { text: lastTurn.text, images: lastTurn.images || [] } : null),
   busy: () => !!current || queue.length > 0,
 });
+const plannedResume = sessionStore.meta.resume_after_limit;
+if (plannedResume?.said?.text && logins.restoreResume(plannedResume)) lastTurn = { text: plannedResume.said.text, images: plannedResume.said.images || [], providerContext: true };
 persistSession({ home: logins.home });
 const goingHome = setInterval(() => { logins.goHome().catch(() => {}); }, 60000);
 goingHome.unref?.();
@@ -422,6 +425,8 @@ function handleCommand(cmd, reply) {
         models: await loadCatalog(cmd.refresh),
         current: { model, effort, account: logins.name },
       }),
+      cancelResume: () => ({ cancelled: logins.cancelResume() }),
+      planResume: async () => ({ at: await logins.replanResume() }),
       setAccount: async () => {
         if (current || queue.length) throw new Error("this chat is mid-turn — stop it or let it finish, and the login changes after that");
         return { account: logins.moveTo(String(cmd.account || "").trim()) };

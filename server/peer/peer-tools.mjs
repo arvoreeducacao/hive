@@ -1,4 +1,4 @@
-import { ASK_WAIT_MAX_SECONDS, listSeats, me, spendBirths, seatRoster, resolveSeat, sendSay, peekSeat, readChat, socketCommand, awaitReply, askPerson, buzzPhone, noteTask, publishPage, publishProposal, answerOnPage, browserNavigate, browserShoot, pagePreview, browserEval, browserConsole, browserResize, browserProfile, browserCookies, browserSetCookie, browserMap, browserClick, browserHover, browserType, browserKey, browserWait, browserChoose, browserTabs, browserStep, browserUpload, browserNetwork, deviceCall, DEVICE_OPEN_WAIT, openSeat, closeSeat, renameSeat, linkPr, unlinkPr, parkSeat, sayOnSlack, requestSecret, SECRET_WAIT_MAX_SECONDS, prTool, readAppThemes, setAppTheme } from "./peer.mjs";
+import { ASK_WAIT_MAX_SECONDS, listSeats, me, spendBirths, seatRoster, resolveSeat, sendSay, peekSeat, readChat, socketCommand, awaitReply, askPerson, buzzPhone, noteTask, publishPage, publishProposal, answerOnPage, browserNavigate, browserShoot, pagePreview, browserEval, browserConsole, browserResize, browserProfile, browserCookies, browserSetCookie, browserMap, browserClick, browserHover, browserType, browserKey, browserWait, browserChoose, browserTabs, browserStep, browserUpload, browserNetwork, deviceCall, DEVICE_OPEN_WAIT, openSeat, closeSeat, renameSeat, linkPr, unlinkPr, parkSeat, watchPrs, sayOnSlack, requestSecret, SECRET_WAIT_MAX_SECONDS, prTool, readAppThemes, setAppTheme } from "./peer.mjs";
 import { BIRTHS_MAX } from "../engine/protocol.mjs";
 import { allows, readCeiling } from "./ceilings.mjs";
 import { isDeviceTool, readAgentTools } from "./agent-tools.mjs";
@@ -62,7 +62,7 @@ const PR_TOOLS = [
   },
   {
     name: "pull_request_update",
-    description: "Edit a PR's title, body, labels, or reviewers, close or reopen it, or set ready (false: back to draft).",
+    description: "Edit a PR's title, body, labels, or reviewers, close or reopen it, or set ready (false: back to draft). watch: wake this chat when its open PRs change.",
     inputSchema: {
       type: "object",
       properties: {
@@ -74,6 +74,7 @@ const PR_TOOLS = [
         addLabels: PR_NAMES,
         removeLabels: PR_NAMES,
         requestReviewers: { ...PR_NAMES, description: "Logins, or org/team for a team." },
+        watch: { type: "boolean", description: "true: the hive watches every open PR of this chat, not just this one, and wakes you when a check fails or all pass, someone else comments or reviews, the branch conflicts, or a PR merges or closes, up to 12 wakes. false: stop. Alone, it edits nothing." },
       },
       additionalProperties: false,
     },
@@ -697,6 +698,31 @@ async function prAnswer(tool, args, env) {
   return text(JSON.stringify(done.result));
 }
 
+const PR_WHERE = ["number", "repository"];
+
+function watchLine(watched) {
+  if (watched.stopped) return "Stopped watching this chat's pull requests.";
+  const { keys = [], wakes = 0, cap = 0 } = watched.watch;
+  const what = keys.length ? `Watching ${keys.join(", ")}` : "Watching this chat's pull requests; none is open yet, so each new one joins when it appears";
+  const used = wakes ? ` (${wakes} used)` : "";
+  return `${what}. The hive wakes you when one changes, up to ${cap} wakes${used}. End your turn now and do not poll; pull_request_update with watch false stops it.`;
+}
+
+async function updateOrWatch(args, env) {
+  const { watch, ...edit } = args || {};
+  if (watch === undefined) return prAnswer("pull_request_update", edit, env);
+  if (typeof watch !== "boolean") return failure("watch should be true or false");
+  let edited = null;
+  if (Object.keys(edit).some((field) => !PR_WHERE.includes(field))) {
+    const done = await prTool({ tool: "pull_request_update", args: edit, env });
+    if (done.error) return failure(done.error);
+    edited = JSON.stringify(done.result);
+  }
+  const watched = await watchPrs({ on: watch, env });
+  if (watched.error) return failure(edited ? `${edited}\nThe edit landed, but the watch did not change: ${watched.error}` : watched.error);
+  return text(edited ? `${edited}\n${watchLine(watched)}` : watchLine(watched));
+}
+
 function rawCalls(env) {
   const calls = {
     async guide(args) {
@@ -1105,5 +1131,6 @@ function rawCalls(env) {
     },
   };
   for (const tool of PR_TOOLS) calls[tool.name] = (args) => prAnswer(tool.name, args, env);
+  calls.pull_request_update = (args) => updateOrWatch(args, env);
   return calls;
 }

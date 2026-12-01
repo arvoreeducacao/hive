@@ -35,6 +35,8 @@ const TL_ICONS = {
   refresh: '<path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/>',
   alert: '<circle cx="12" cy="12" r="10"/><line x1="12" x2="12" y1="8" y2="12"/><line x1="12" x2="12.01" y1="16" y2="16"/>',
   stop: '<circle cx="12" cy="12" r="10"/><rect x="9" y="9" width="6" height="6" rx="1"/>',
+  message: '<path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z"/>',
+  merge: '<circle cx="18" cy="18" r="3"/><circle cx="6" cy="6" r="3"/><path d="M6 21V9a9 9 0 0 0 9 9"/>',
   working: '<path d="M10.1 2.182a10 10 0 0 1 3.8 0"/><path d="M13.9 21.818a10 10 0 0 1-3.8 0"/><path d="M17.609 3.721a10 10 0 0 1 2.69 2.7"/><path d="M2.182 13.9a10 10 0 0 1 0-3.8"/><path d="M20.279 17.609a10 10 0 0 1-2.7 2.69"/><path d="M21.818 10.1a10 10 0 0 1 0 3.8"/><path d="M3.721 6.391a10 10 0 0 1 2.7-2.69"/><path d="M6.391 20.279a10 10 0 0 1-2.69-2.7"/>'
 };
 
@@ -190,6 +192,50 @@ function PeerBubble(props) {
   );
 }
 
+const WAKE_LOOK = {
+  "check-failed": { icon: "alert", tone: "bad", says: "check failed" },
+  "checks-passed": { icon: "check", tone: "ok", says: "checks passed" },
+  approved: { icon: "check", tone: "ok", says: "approved" },
+  "changes-requested": { icon: "alert", tone: "warn", says: "changes requested" },
+  comment: { icon: "message", tone: "talk", says: "new comment" },
+  conflict: { icon: "alert", tone: "warn", says: "conflicts with the base" },
+  merged: { icon: "merge", tone: "merged", says: "merged" },
+  closed: { icon: "stop", tone: "", says: "closed" }
+};
+
+const shortPr = (key) => String(key).split("/").pop();
+
+function wakeTitle(event) {
+  if (event.kind === "comment") {
+    const who = String(event.detail || "").split(":")[0].trim();
+    if (who) return phrase("{who} commented", { who });
+  }
+  if (event.kind === "checks-passed" && event.detail === "approved") return phrase("checks passed and approved");
+  return phrase(WAKE_LOOK[event.kind]?.says || "changed");
+}
+
+function wakeDetail(event) {
+  if (event.kind === "comment") return String(event.detail || "").replace(/^[^:]*:\s*/, "");
+  if (event.kind === "checks-passed") return "";
+  return event.detail || "";
+}
+
+function WakeNote(props) {
+  return (
+    <div class="tl-wakes" role="note" aria-label={phrase("The chat woke up because a pull request changed")} data-at={props.block.at || undefined} data-seq={props.block.seq || undefined}>
+      <For each={props.row.wake.events}>{(event) => (
+        <div class={`tl-wake ${WAKE_LOOK[event.kind]?.tone || ""}`}>
+          <TlIcon name={WAKE_LOOK[event.kind]?.icon || "eye"} class="tl-wake-i" />
+          <span class="tl-wake-what"><b>{`${shortPr(event.key)} · ${wakeTitle(event)}`}</b>
+            <span class="tl-wake-detail">{[wakeDetail(event), phrase("the chat woke up")].filter(Boolean).join(" · ")}</span>
+          </span>
+          <TlTime at={props.block.at} />
+        </div>
+      )}</For>
+    </div>
+  );
+}
+
 function Switched(props) {
   return (
     <div class="tl-switch tl-quiet" role="note">
@@ -202,6 +248,7 @@ function Switched(props) {
 
 function Bubble(props) {
   return (
+    <Show when={!props.row?.wake} fallback={<WakeNote block={props.block} row={props.row} />}>
     <Show when={!props.row?.from || props.block.editing} fallback={<PeerBubble block={props.block} row={props.row} actions={props.actions} />}>
     <Show when={props.block.editing} fallback={
       <div
@@ -247,6 +294,7 @@ function Bubble(props) {
       </div>
     }>
       <EditBubble block={props.block} actions={props.actions} />
+    </Show>
     </Show>
     </Show>
   );

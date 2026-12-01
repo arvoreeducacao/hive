@@ -330,6 +330,30 @@ test("a PR with CI still running is asked about again sooner than a settled one"
   assert.equal(h.viewsAsked().length, 1);
 });
 
+test("the PR says which commit it is at, and only a new commit drops the diff read for the old one", async () => {
+  const h = hive();
+  let head = "a".repeat(40);
+  h.reply((args) => (args[1] === "diff" ? { ok: true, out: "", error: "" } : { ok: true, out: prJson({ headRefOid: head }), error: "" }));
+  const routes = new Map();
+  h.register((method, path, handler) => routes.set(path, handler), async () => ({}));
+  const readDiff = () => routes.get("/api/prs/diff")({}, {}, new URL("http://hive/api/prs/diff?key=o%2Fr%231"), () => {});
+  const diffsAsked = () => h.asked.filter((request) => request.startsWith("pr diff")).length;
+  const askAgain = () => { h.prCache.get("o/r#1").at = 0; };
+
+  assert.equal((await h.prData("o/r#1")).head, head);
+  await readDiff();
+  askAgain();
+  await h.prData("o/r#1");
+  await readDiff();
+  assert.equal(diffsAsked(), 1, "the same commit keeps the diff already read");
+
+  head = "b".repeat(40);
+  askAgain();
+  assert.equal((await h.prData("o/r#1")).head, head);
+  await readDiff();
+  assert.equal(diffsAsked(), 2, "the PR moved, so its diff is read again");
+});
+
 const ESC = String.fromCharCode(27);
 const BOM = String.fromCharCode(0xfeff);
 const LOG = [

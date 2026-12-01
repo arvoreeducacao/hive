@@ -10,7 +10,17 @@ import { clockOptions } from "./clock-format.js";
 
 const RT_BEAT = 30000;
 
+const DAYS_SHORT = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"];
+
+function onceDaySay(date) {
+  const m = String(date || "").match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (!m) return "";
+  const day = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+  return `${phrase(DAYS_SHORT[day.getDay()])} ${m[3]}/${m[2]}`;
+}
+
 const TRIGGER_SAY = {
+  once: (r) => phrase("once · {day} at {time}", { day: onceDaySay(r.date), time: r.time }),
   hourly: () => phrase("every hour, on the hour"),
   daily: (r) => phrase("every day at {time}", { time: r.time }),
   weekdays: (r) => phrase("weekdays at {time}", { time: r.time }),
@@ -39,6 +49,8 @@ st.routinePick = "";
 
 st.routineQuery = "";
 
+st.routineService = null;
+
 const routinesOnScreen = () => !$("routines").hidden;
 
 function inSay(ms) {
@@ -54,10 +66,16 @@ function lastRunModel(r) {
   const run = (r.runs || [])[0];
   if (!run) return null;
   const clock = new Date(run.at).toLocaleString(undefined, clockOptions({ day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }));
-  if (run.outcome === "ran") return { cls: "ran", seat: run.seat || "", say: phrase("{when} · opened", { when: clock }), hint: phrase("open that chat") };
+  const closed = run.closed ? ` · ${phrase("with the Hive closed")}` : "";
+  if (run.outcome === "ran") return { cls: "ran", seat: run.seat || "", say: run.kept ? phrase("{when} · sent to", { when: clock }) : phrase("{when} · opened", { when: clock }), closed, hint: phrase("open that chat") };
   if (run.outcome === "skipped") return { cls: "skipped", seat: "", say: phrase("{when} · skipped — {why}", { when: clock, why: run.why || phrase("the check said no") }), hint: phrase("the precheck returned non-zero, so no chat was opened") };
   if (run.outcome === "missed") return { cls: "missed", seat: "", say: phrase("{when} · missed — the app was not up", { when: clock }), hint: phrase("a run more than 30 minutes late is not run at all") };
   return { cls: "failed", seat: "", say: phrase("{when} · failed — {why}", { when: clock, why: run.why || "" }), hint: "" };
+}
+
+function conversationSay(r) {
+  if (r.chat !== "continue" && r.chat !== "fresh") return phrase("a new chat every round");
+  return r.chat === "fresh" ? phrase("always the same chat, in a fresh session") : phrase("always the same chat, with the earlier rounds");
 }
 
 function routineRowModel(r, now) {
@@ -66,6 +84,7 @@ function routineRowModel(r, now) {
     state: r.enabled ? phrase("on") : phrase("off"),
     where: r.where === "cloud" ? phrase("remote") : "",
     schedule: (TRIGGER_SAY[r.trigger] || (() => ""))(r),
+    conversation: conversationSay(r), chatSeat: r.chat === "continue" || r.chat === "fresh" ? r.seat || "" : "",
     next: r.enabled && r.nextAt ? phrase("next {when}", { when: inSay(r.nextAt - now) }) : "",
     precheck: r.precheck || "", precheckHint: phrase("runs first — a non-zero exit skips the round"),
     hook: hookLine(r), hookHint: phrase("call this to open the chat; the mission can quote the call with {{body.field}}, {{query.field}} and {{headers.name}}"),
@@ -112,7 +131,7 @@ function routineChrome(title, rows) {
     },
     rows: rows.map((row) => ({ ...row, here: row.id === st.routinePick })),
     picked, editing: !!st.routineEdit, loaded: !!st.routines,
-    labels: { where: phrase("Where it runs"), local: phrase("local · your machine"), agent: phrase("Agent"), precheck: phrase("Precheck"), last: phrase("Last round"), never: phrase("never ran"), mission: phrase("The mission") },
+    labels: { where: phrase("Where it runs"), local: st.routineService?.on ? phrase("local · your machine, also with the Hive closed") : phrase("local · your machine"), conversation: phrase("Conversation"), agent: phrase("Agent"), precheck: phrase("Precheck"), last: phrase("Last round"), never: phrase("never ran"), mission: phrase("The mission") },
     bar: footModel(panelOf("routines"), { icon: "i-clock", title, trail: [picked?.name || ""] })
   };
 }
@@ -128,9 +147,14 @@ function routinesWindowModel() {
   const list = st.routines || [];
   const now = st.routinesNow || Date.now();
   const rows = routineShown().map((r) => routineWindowRow(r, now));
+  const service = st.routineService?.supported
+    ? { on: !!st.routineService.on, title: phrase("Background server"), say: phrase("stays on with the Hive closed and starts at login, so routines fire on time"), toggleSay: st.routineService.on ? phrase("turn the background server off") : phrase("turn the background server on") }
+    : null;
   return {
     ...routinesViewModel(),
     ...routineChrome(title, rows),
+    service,
+    ...(service ? { foot: "" } : {}),
     blank: list.length
       ? { icon: "i-clock", head: phrase("Nothing matches"), say: phrase("No routine by that name.") }
       : { icon: "i-clock", head: phrase("No routine yet"), say: phrase("The first one is a mission you keep typing by hand — weekday triage, a nightly summary, a check on the inbox.") }
@@ -145,7 +169,24 @@ function paintRoutines() {
   paintRoutineForm();
 }
 
+async function pullService() {
+  try {
+    st.routineService = await (await fetch("/api/background-service")).json();
+  } catch {
+    st.routineService = null;
+  }
+}
+
+async function turnService(on) {
+  const d = await fetch("/api/background-service", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ on }) })
+    .then((r) => r.json()).catch((e) => ({ error: e.message }));
+  if (d.error) st.routineTrouble = d.error;
+  else st.routineService = { ...(st.routineService || {}), ...d };
+  if (routinesOnScreen()) paintRoutines();
+}
+
 async function pullRoutines() {
+  pullService().then(() => { if (routinesOnScreen()) paintRoutines(); });
   try {
     const r = await fetch("/api/routines");
     const d = await r.json();
@@ -162,20 +203,52 @@ const ROUTINE_AGENTS = ["claude", "codex", "kimi", "kiro", "cursor", "gemini", "
 
 const FIELD = (id, label, control) => `<label class="rt-field" for="${id}"><span>${label}</span>${control}</label>`;
 
+const TRIGGERS = ["once", "hourly", "daily", "weekdays", "weekly", "cron", "webhook"];
+
+const sameChat = (r) => r.chat === "continue" || r.chat === "fresh";
+
+function chatChoices(r) {
+  const live = (st.data?.sessions || []).filter((s) => s.where === "local" && s.structured && s.kind !== "shell");
+  const picked = r.seat && !live.some((s) => s.name === r.seat) ? [{ name: r.seat, title: r.seat }] : [];
+  return [{ name: "", title: phrase("the chat the first round opens") }, ...picked, ...live.map((s) => ({ name: s.name, title: s.title || s.name }))];
+}
+
+function conversationHtml(r) {
+  const remote = r.where === "cloud";
+  const same = sameChat(r) && !remote;
+  const option = (value, say, on) => `<option value="${esc(value)}" ${on ? "selected" : ""}>${esc(say)}</option>`;
+  const radio = (name, value, say, on, off = false) => `<label class="rt-radio${off ? " off" : ""}"><input type="radio" name="${name}" value="${value}" ${on ? "checked" : ""} ${off ? "disabled" : ""}><span>${say}</span></label>`;
+  return `<fieldset class="rt-conv" id="rt-conv">
+    <legend>${phrase("conversation")}</legend>
+    ${radio("rt-chat", "new", phrase("a new chat every round"), !same)}
+    <div class="rt-conv-same">${radio("rt-chat", "same", phrase("always the same chat"), same, remote)}
+      <select id="rt-seat" aria-label="${esc(phrase("the chat it continues"))}" ${same ? "" : "disabled"}>${chatChoices(r).map((c) => option(c.name, c.title, (r.seat || "") === c.name)).join("")}</select></div>
+    <div class="rt-seg" role="radiogroup" aria-label="${esc(phrase("what the agent sees"))}" ${same ? "" : "hidden"}>
+      ${radio("rt-context", "continue", phrase("with the context of the earlier rounds"), r.chat !== "fresh")}
+      ${radio("rt-context", "fresh", phrase("fresh session"), r.chat === "fresh")}
+    </div>
+  </fieldset>`;
+}
+
+const todayDate = (at = new Date()) => `${at.getFullYear()}-${String(at.getMonth() + 1).padStart(2, "0")}-${String(at.getDate()).padStart(2, "0")}`;
+
 function routineFormHtml(edit) {
   const r = edit.draft;
   const option = (value, say, on) => `<option value="${esc(value)}" ${on ? "selected" : ""}>${say}</option>`;
   return `<form class="rt-editor" id="rt-editor">
     <div class="rt-grid">
       ${FIELD("rt-name", phrase("name — also the name of the chat"), `<input id="rt-name" maxlength="60" value="${esc(r.name)}" placeholder="${phrase("weekday triage")}">`)}
-      ${FIELD("rt-trigger", phrase("when"), `<select id="rt-trigger">${["hourly", "daily", "weekdays", "weekly", "cron", "webhook"].map((t) => option(t, phrase(t), r.trigger === t)).join("")}</select>`)}
+      ${FIELD("rt-trigger", phrase("when"), `<select id="rt-trigger">${TRIGGERS.map((t) => option(t, phrase(t === "once" ? "one time" : t), r.trigger === t)).join("")}</select>`)}
       ${FIELD("rt-time", phrase("time"), `<input id="rt-time" value="${esc(r.time)}" placeholder="09:00" ${r.trigger === "hourly" || r.trigger === "cron" || r.trigger === "webhook" ? "disabled" : ""}>`)}
-      ${FIELD("rt-weekday", phrase("day of the week"), `<select id="rt-weekday" ${r.trigger === "weekly" ? "" : "disabled"}>${WEEKDAYS.map((d, i) => option(String(i), weekdaySay(i), Number(r.weekday) === i)).join("")}</select>`)}
+      ${r.trigger === "once"
+    ? FIELD("rt-date", phrase("date"), `<input id="rt-date" type="date" value="${esc(r.date || todayDate())}" min="${todayDate()}">`)
+    : FIELD("rt-weekday", phrase("day of the week"), `<select id="rt-weekday" ${r.trigger === "weekly" ? "" : "disabled"}>${WEEKDAYS.map((d, i) => option(String(i), weekdaySay(i), Number(r.weekday) === i)).join("")}</select>`)}
       ${FIELD("rt-cron", phrase("cron line"), `<input id="rt-cron" value="${esc(r.cron)}" placeholder="0 18 * * 1-5" ${r.trigger === "cron" ? "" : "disabled"}>`)}
       ${FIELD("rt-where", phrase("where it runs"), `<select id="rt-where">${option("local", phrase("local · your machine"), r.where !== "cloud")}${option("cloud", phrase("remote · server"), r.where === "cloud")}</select>`)}
       ${FIELD("rt-agent", phrase("agent"), `<select id="rt-agent">${ROUTINE_AGENTS.filter((a) => readyAgents(r.agent).includes(a)).map((a) => option(a, providerName(a), r.agent === a)).join("")}</select>`)}
       ${FIELD("rt-repo", phrase("repo (remote)"), `<input id="rt-repo" value="${esc(r.repo)}" placeholder="${phrase("the repo the remote chat clones")}" ${r.where === "cloud" ? "" : "disabled"}>`)}
     </div>
+    ${conversationHtml(r)}
     ${FIELD("rt-prompt", phrase("the mission, the same every time"), `<textarea id="rt-prompt" rows="4" spellcheck="false" placeholder="${phrase("what it solves, with a definition of done and the status protocol")}">${esc(r.prompt)}</textarea>`)}
     ${FIELD("rt-precheck", phrase("precheck — a shell line; exit non-zero and the round is skipped"), `<input id="rt-precheck" value="${esc(r.precheck)}" placeholder="gh pr list --search 'review-requested:@me' --json number -q '.[0].number'" spellcheck="false">`)}
     <div class="pr-actions">
@@ -186,11 +259,20 @@ function routineFormHtml(edit) {
   </form>`;
 }
 
+function readChat() {
+  const form = $("rt-editor");
+  if (form?.querySelector('input[name="rt-chat"]:checked')?.value !== "same") return "new";
+  return form.querySelector('input[name="rt-context"]:checked')?.value === "fresh" ? "fresh" : "continue";
+}
+
 function readRoutineForm() {
   return {
     name: $("rt-name").value, prompt: $("rt-prompt").value, trigger: $("rt-trigger").value, time: $("rt-time").value,
-    weekday: Number($("rt-weekday").value), cron: $("rt-cron").value, where: $("rt-where").value, agent: $("rt-agent").value,
-    repo: $("rt-repo").value, precheck: $("rt-precheck").value
+    ...($("rt-weekday") ? { weekday: Number($("rt-weekday").value) } : {}),
+    ...($("rt-date") ? { date: $("rt-date").value } : {}),
+    cron: $("rt-cron").value, where: $("rt-where").value, agent: $("rt-agent").value,
+    repo: $("rt-repo").value, precheck: $("rt-precheck").value,
+    chat: readChat(), seat: $("rt-seat")?.value || ""
   };
 }
 
@@ -199,13 +281,15 @@ function paintRoutineForm() {
   if (!host) return;
   if (!st.routineEdit) { host.innerHTML = ""; host.hidden = true; return; }
   host.hidden = false;
+  const held = host.contains(document.activeElement) ? document.activeElement : null;
+  const heldAt = held ? (held.id ? `#${CSS.escape(held.id)}` : held.name ? `input[name="${held.name}"][value="${held.value}"]` : "") : "";
   host.innerHTML = routineFormHtml(st.routineEdit);
   const form = $("rt-editor");
   const remember = () => { st.routineEdit.draft = { ...st.routineEdit.draft, ...readRoutineForm() }; };
   form.addEventListener("input", remember);
   form.addEventListener("change", (ev) => {
     remember();
-    if (ev.target.id === "rt-trigger" || ev.target.id === "rt-where") paintRoutineForm();
+    if (ev.target.id === "rt-trigger" || ev.target.id === "rt-where" || ev.target.name === "rt-chat") paintRoutineForm();
   });
   form.addEventListener("submit", (ev) => { ev.preventDefault(); saveRoutine(); });
   form.addEventListener("keydown", (ev) => {
@@ -214,10 +298,10 @@ function paintRoutineForm() {
     if (ev.key === "Enter" && (ev.metaKey || ev.ctrlKey)) { ev.preventDefault(); saveRoutine(); }
   });
   $("rt-cancel").addEventListener("click", closeRoutineForm);
-  (st.routineEdit.id ? $("rt-prompt") : $("rt-name")).focus();
+  ((heldAt && form.querySelector(heldAt)) || (st.routineEdit.id ? $("rt-prompt") : $("rt-name"))).focus();
 }
 
-const BLANK = { name: "", prompt: "", trigger: "weekdays", time: "09:00", weekday: 1, cron: "", where: "local", agent: "claude", repo: "", precheck: "" };
+const BLANK = { name: "", prompt: "", trigger: "weekdays", time: "09:00", weekday: 1, date: "", cron: "", where: "local", agent: "claude", repo: "", precheck: "", chat: "new", seat: "" };
 
 function openRoutineForm(routine) {
   st.routineEdit = { id: routine?.id || "", error: "", draft: { ...BLANK, ...(routine || {}) } };
@@ -329,6 +413,7 @@ solidMounts.push((hive) => {
       close: () => closeRoutines(),
       pick: (id) => { pickRoutine(id); $("routines").querySelector("[data-pw-search]")?.focus(); },
       search: (text) => { st.routineQuery = text; paintRoutines(); },
+      service: (on) => turnService(on),
       act: (key) => runAction(panelOf("routines"), key),
       more: () => openActions(panelOf("routines"))
     }
@@ -342,4 +427,4 @@ followRaycast((on) => {
 
 $("btn-routines")?.addEventListener("click", () => (routinesOnScreen() ? closeRoutines() : openRoutines()));
 
-export { pickRoutine, routineActions, routinesWindowModel, stepRoutine, RT_BEAT, closeRoutines, inSay, lastRunModel, openRoutineForm, openRoutines, paintRoutines, pullRoutines, routineFormHtml, routineRowModel, routinesOnScreen, routinesViewModel, saveRoutine };
+export { turnService, pickRoutine, routineActions, routinesWindowModel, stepRoutine, RT_BEAT, closeRoutines, inSay, lastRunModel, openRoutineForm, openRoutines, paintRoutines, pullRoutines, routineFormHtml, routineRowModel, routinesOnScreen, routinesViewModel, saveRoutine };

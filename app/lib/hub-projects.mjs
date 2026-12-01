@@ -77,7 +77,7 @@ export function worktreePathsFrom(porcelain) {
 
 const lastLine = (text) => String(text || "").trim().split("\n").filter(Boolean).pop() || "";
 
-function freeFolder(home, name) {
+export function freeFolder(home, name) {
   for (let n = 1; ; n++) {
     const path = join(home, n === 1 ? name : `${name}-${n}`);
     if (!existsSync(path)) return path;

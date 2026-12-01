@@ -55,7 +55,7 @@ test("with the flag on, usage opens in the window: accounts on the left, the pic
     $("usage").hidden = false;
     paintUsage({});
     assert.ok($("usage").classList.contains("pw"));
-    assert.equal($("usage").querySelectorAll(".pw-row").length, 5);
+    assert.equal($("usage").querySelectorAll(".pw-row").length, 6);
     assert.ok($("usage").querySelector(".us-meter"));
     $("usage").hidden = true;
   });

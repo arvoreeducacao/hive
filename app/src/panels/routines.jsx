@@ -69,7 +69,20 @@ function RtRun(props) {
       <Show when={props.run.seat} fallback={props.run.say}>
         {props.run.say}{" "}<a data-goto={props.run.seat} onClick={(ev) => { ev.preventDefault(); props.actions.goto(props.run.seat); }} href="#">{props.run.seat}</a>
       </Show>
+      <Show when={props.run.closed}><span class="rt-closed">{props.run.closed}</span></Show>
     </span>
+  );
+}
+
+function RtService(props) {
+  const s = () => props.service;
+  return (
+    <div class="rt-svc" data-rt-service>
+      <Icon id="i-server" />
+      <span class="rt-svc-txt"><b>{s().title}</b><span>{s().say}</span></span>
+      <button type="button" class="rt-svc-flip" classList={{ on: s().on }} role="switch" aria-checked={s().on ? "true" : "false"} aria-label={s().toggleSay} title={s().toggleSay}
+        onClick={() => props.actions.service(!s().on)}><i aria-hidden="true" /></button>
+    </div>
   );
 }
 
@@ -93,6 +106,7 @@ function RtDetail(props) {
       <div class="pw-strip"><span>{d().schedule}</span><Show when={d().next}><span>{d().next}</span></Show><span>{d().state}</span></div>
       <dl class="pw-kv">
         <dt>{props.labels.where}</dt><dd>{d().where || props.labels.local}</dd>
+        <dt>{props.labels.conversation}</dt><dd>{d().conversation}<Show when={d().chatSeat}>{" · "}<a class="rt-seat-link" data-goto={d().chatSeat} href="#" onClick={(ev) => { ev.preventDefault(); props.actions.goto(d().chatSeat); }}>{d().chatSeat}</a></Show></dd>
         <dt>{props.labels.agent}</dt><dd><span class="pw-mono">{d().agent}</span></dd>
         <Show when={d().precheck}><dt>{props.labels.precheck}</dt><dd><code class="pw-mono rt-pre" title={d().precheckHint}>{d().precheck}</code></dd></Show>
         <Show when={d().hook}><dt>webhook</dt><dd><code class="pw-mono rt-pre rt-hook" title={d().hookHint}>{d().hook}</code></dd></Show>
@@ -123,7 +137,8 @@ function RoutinesWindow(props) {
               <RtDetail row={m().picked} labels={m().labels} actions={props.actions} />
             </Show>
           </Show>
-          <Show when={!m().editing}><p class="usage-note" innerHTML={m().foot} /></Show>
+          <Show when={!m().editing && m().foot}><p class="usage-note" innerHTML={m().foot} /></Show>
+          <Show when={!m().editing && m().service}>{(service) => <RtService service={service()} actions={props.actions} />}</Show>
         </div>
       </div>
       <Foot foot={m().bar} actions={props.actions} />

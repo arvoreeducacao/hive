@@ -12,7 +12,8 @@ const domainHarness = ({ chats = ["retry"], slowLinks = false, ceilingOfChat } =
   const command = async (kind, name, args, options) => {
     commands.push({ kind, name, args, options });
     if (args.join(" ") === "api user -q .login") return kind === "sh" ? "renato" : { ok: true, out: "renato", error: "" };
-    return kind === "sh" ? response.out : response;
+    const answer = typeof response === "function" ? response(args) : response;
+    return kind === "sh" ? answer.out : answer;
   };
   const readRegistry = async () => structuredClone(registry);
   const writeRegistry = async (list) => { registry = structuredClone(list); };
@@ -165,20 +166,105 @@ test("links made at the same time all stay: each one reads what the one before i
   assert.deepEqual(hive.links().map((one) => `${one.session} ${one.key}`).sort(), ["b o/r#4", "c o/r#3"]);
 });
 
+const SEEN = "3f2c9a1b7d4e5f60718293a4b5c6d7e8f9012345";
+const NEWER = "9e8d7c6b5a4f3e2d1c0b9a8f7e6d5c4b3a291807";
+
+const headAt = (head, rest = { ok: true, out: "", error: "" }) => (args) => (args[0] === "pr" && args[1] === "view" ? { ok: true, out: JSON.stringify({ headRefOid: head }), error: "" } : rest);
+
 test("diff, rerun, merge and review keep their exact gh contracts", async () => {
   const hive = domainHarness();
-  hive.reply({ ok: true, out: "", error: "" });
+  hive.reply(headAt(SEEN));
   await hive.call("/api/prs/diff", { query: "?key=arvoreeducacao%2Fhive%237" });
   await hive.call("/api/prs/rerun", { body: { key: "arvoreeducacao/hive#7", run: 12, failedOnly: true } });
-  await hive.call("/api/prs/merge", { body: { key: "arvoreeducacao/hive#7", whenGreen: true, force: true } });
-  await hive.call("/api/prs/review", { body: { key: "arvoreeducacao/hive#7", action: "changes", text: "fix this" } });
+  await hive.call("/api/prs/merge", { body: { key: "arvoreeducacao/hive#7", head: SEEN, whenGreen: true, force: true } });
+  await hive.call("/api/prs/review", { body: { key: "arvoreeducacao/hive#7", head: SEEN, action: "changes", text: "fix this" } });
   assert.deepEqual(hive.commands.map((call) => call.args), [
     ["pr", "diff", "7", "-R", "arvoreeducacao/hive"],
     ["run", "rerun", "12", "-R", "arvoreeducacao/hive", "--failed"],
+    ["pr", "view", "7", "-R", "arvoreeducacao/hive", "--json", "headRefOid"],
     ["repo", "view", "arvoreeducacao/hive", "--json", "mergeCommitAllowed,squashMergeAllowed,rebaseMergeAllowed"],
-    ["pr", "merge", "7", "-R", "arvoreeducacao/hive", "--merge", "--auto", "--admin"],
-    ["pr", "review", "7", "-R", "arvoreeducacao/hive", "--request-changes", "-b", "fix this"]
+    ["pr", "merge", "7", "-R", "arvoreeducacao/hive", "--merge", "--match-head-commit", SEEN, "--auto", "--admin"],
+    ["pr", "view", "7", "-R", "arvoreeducacao/hive", "--json", "headRefOid"],
+    ["api", "-X", "POST", "repos/arvoreeducacao/hive/pulls/7/reviews", "-f", "event=REQUEST_CHANGES", "-f", `commit_id=${SEEN}`, "-f", "body=fix this"]
   ]);
+});
+
+test("a merge without the commit the person saw is refused before gh is asked anything", async () => {
+  const hive = domainHarness();
+  hive.reply(headAt(SEEN));
+  for (const head of [undefined, "", "not-a-sha", "abc12"]) {
+    const merged = await hive.call("/api/prs/merge", { body: { key: "arvoreeducacao/hive#7", head } });
+    assert.equal(merged.answers[0].status, 400);
+    assert.equal(merged.answers[0].value.moved, undefined);
+  }
+  assert.deepEqual(hive.commands, []);
+});
+
+test("a merge on a commit the PR already moved past is refused and says the PR moved, in every mode", async () => {
+  for (const body of [{}, { whenGreen: true }, { force: true }]) {
+    const hive = domainHarness();
+    hive.reply(headAt(NEWER));
+    const merged = await hive.call("/api/prs/merge", { body: { key: "arvoreeducacao/hive#7", head: SEEN, ...body } });
+    assert.equal(merged.answers[0].status, 409);
+    assert.equal(merged.answers[0].value.moved, true);
+    assert.deepEqual(hive.commands.map((call) => call.args.slice(0, 2)), [["pr", "view"]], "nothing reaches gh pr merge");
+  }
+});
+
+test("a merge on the commit the PR is still at goes in pinned to that full commit, in every mode", async () => {
+  for (const [body, tail] of [[{}, []], [{ whenGreen: true }, ["--auto"]], [{ force: true }, ["--admin"]]]) {
+    const hive = domainHarness();
+    hive.reply(headAt(SEEN));
+    const merged = await hive.call("/api/prs/merge", { body: { key: "arvoreeducacao/hive#7", head: SEEN.slice(0, 12).toUpperCase(), ...body } });
+    assert.deepEqual(merged.answers, [{ value: { ok: true, scheduled: !!body.whenGreen }, status: 200 }]);
+    assert.deepEqual(hive.commands.at(-1).args, ["pr", "merge", "7", "-R", "arvoreeducacao/hive", "--merge", "--match-head-commit", SEEN, ...tail]);
+  }
+});
+
+test("a push that lands between the check and the merge is refused by GitHub and still reads as the PR moving", async () => {
+  const hive = domainHarness();
+  hive.reply(headAt(SEEN, { ok: false, out: "", error: "GraphQL: Head branch was modified. Review and try the merge again. (mergePullRequest)" }));
+  const merged = await hive.call("/api/prs/merge", { body: { key: "arvoreeducacao/hive#7", head: SEEN } });
+  assert.equal(merged.answers[0].status, 409);
+  assert.equal(merged.answers[0].value.moved, true);
+});
+
+test("an approval, a comment or a change request without the commit the person saw is refused before gh", async () => {
+  const hive = domainHarness();
+  hive.reply(headAt(SEEN));
+  for (const action of ["approve", "comment", "changes"]) {
+    const review = await hive.call("/api/prs/review", { body: { key: "arvoreeducacao/hive#7", action, text: "ok" } });
+    assert.equal(review.answers[0].status, 400);
+  }
+  assert.deepEqual(hive.commands, []);
+});
+
+test("a review on a commit the PR already moved past is refused and says the PR moved", async () => {
+  for (const action of ["approve", "comment", "changes"]) {
+    const hive = domainHarness();
+    hive.reply(headAt(NEWER));
+    const review = await hive.call("/api/prs/review", { body: { key: "arvoreeducacao/hive#7", head: SEEN, action, text: "looks good" } });
+    assert.equal(review.answers[0].status, 409);
+    assert.equal(review.answers[0].value.moved, true);
+    assert.deepEqual(hive.commands.map((call) => call.args.slice(0, 2)), [["pr", "view"]], "nothing reaches the reviews API");
+  }
+});
+
+test("an approval on the commit the PR is still at is recorded against that commit", async () => {
+  const hive = domainHarness();
+  hive.reply(headAt(SEEN));
+  const approved = await hive.call("/api/prs/review", { body: { key: "arvoreeducacao/hive#7", head: SEEN, action: "approve", text: "" } });
+  assert.deepEqual(approved.answers, [{ value: { ok: true }, status: 200 }]);
+  assert.deepEqual(hive.commands.at(-1).args, ["api", "-X", "POST", "repos/arvoreeducacao/hive/pulls/7/reviews", "-f", "event=APPROVE", "-f", `commit_id=${SEEN}`]);
+});
+
+test("a review action that is not one of the three is refused, inherited names included", async () => {
+  const hive = domainHarness();
+  for (const action of ["merge", "constructor", "__proto__", "toString"]) {
+    const review = await hive.call("/api/prs/review", { body: { key: "arvoreeducacao/hive#7", head: SEEN, action, text: "x" } });
+    assert.deepEqual(review.answers, [{ value: { error: "unknown action" }, status: 400 }]);
+  }
+  assert.deepEqual(hive.commands, []);
 });
 
 test("the merge button squashes or rebases when the repository does not allow merge commits", async () => {
@@ -188,9 +274,9 @@ test("the merge button squashes or rebases when the repository does not allow me
     [{ mergeCommitAllowed: true, squashMergeAllowed: true, rebaseMergeAllowed: true }, "--merge"]
   ]) {
     const hive = domainHarness();
-    hive.reply({ ok: true, out: JSON.stringify(settings), error: "" });
-    await hive.call("/api/prs/merge", { body: { key: "arvoreeducacao/hive#7" } });
-    assert.deepEqual(hive.commands.at(-1).args, ["pr", "merge", "7", "-R", "arvoreeducacao/hive", method]);
+    hive.reply(headAt(SEEN, { ok: true, out: JSON.stringify(settings), error: "" }));
+    await hive.call("/api/prs/merge", { body: { key: "arvoreeducacao/hive#7", head: SEEN } });
+    assert.deepEqual(hive.commands.at(-1).args, ["pr", "merge", "7", "-R", "arvoreeducacao/hive", method, "--match-head-commit", SEEN]);
   }
 });
 
@@ -232,4 +318,28 @@ test("a domain built without a ceiling reader lets chats only read PRs", async (
   const merge = await hive.call("/api/prs/tool", { body: { name: "any", tool: "pull_request_merge", args: { number: 7, expectedHeadSha: "abc1234" } } });
   assert.equal(merge.answers[0].status, 403);
   assert.match(merge.answers[0].value.error, /needs full access/);
+});
+
+test("a review with line comments goes as one review on the seen commit, with the comments in the body gh reads", async () => {
+  const hive = domainHarness();
+  hive.reply(headAt(SEEN));
+  const comments = [
+    { path: "src/classes/classes.service.ts", line: 48, side: "RIGHT", body: "Falta teste para turma sem aluno: o total tem que vir zero." },
+    { path: "src/a \"b\".ts", line: 3, side: "LEFT", body: "linha removida" }
+  ];
+  const sent = await hive.call("/api/prs/review", { body: { key: "arvoreeducacao/hive#7", head: SEEN, action: "comment", text: "", comments } });
+  assert.deepEqual(sent.answers, [{ value: { ok: true }, status: 200 }]);
+  const last = hive.commands.at(-1);
+  assert.deepEqual(last.args, ["api", "-X", "POST", "repos/arvoreeducacao/hive/pulls/7/reviews", "--input", "-"]);
+  assert.deepEqual(JSON.parse(last.options.input), { event: "COMMENT", commit_id: SEEN, comments });
+});
+
+test("line comments that are not usable are refused before gh is asked anything", async () => {
+  for (const comments of ["x", [{ path: "", line: 1, body: "a" }], [{ path: "a", line: 0, body: "a" }], [{ path: "a", line: 2, side: "UP", body: "a" }], [{ path: "a", line: 2, body: "  " }], Array.from({ length: 101 }, () => ({ path: "a", line: 1, body: "a" }))]) {
+    const hive = domainHarness();
+    hive.reply(headAt(SEEN));
+    const sent = await hive.call("/api/prs/review", { body: { key: "arvoreeducacao/hive#7", head: SEEN, action: "changes", text: "", comments } });
+    assert.equal(sent.answers[0].status, 400);
+    assert.deepEqual(hive.commands, []);
+  }
 });

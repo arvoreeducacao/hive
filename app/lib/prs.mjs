@@ -19,6 +19,16 @@ function allowedMergeMethod(settings) {
   return allowed ? allowed[0] : "merge";
 }
 
+const COMMIT_SHA = /^[0-9a-f]{7,40}$/i;
+
+const isCommitSha = (text) => typeof text === "string" && COMMIT_SHA.test(text);
+
+const headIs = (head, seen) => !!head && isCommitSha(seen) && String(head).toLowerCase().startsWith(seen.toLowerCase());
+
+function mergeArgs({ number, repository, method, head, auto = false, admin = false }) {
+  return ["pr", "merge", String(number), "-R", repository, `--${method}`, "--match-head-commit", head, ...(auto ? ["--auto"] : []), ...(admin ? ["--admin"] : [])];
+}
+
 async function readPrRegistry() {
   try {
     const raw = JSON.parse(await readFile(PRS_FILE, "utf8"));
@@ -112,4 +122,4 @@ async function retirePrs(keys) {
   if (changed) await writePrRegistry(registry);
 }
 
-export { prKey, MERGE_SETTINGS, allowedMergeMethod, readPrRegistry, writePrRegistry, readPrNotes, writePrNotes, storeSessionPrs, retirePrs, readPrLinks, writePrLinks, prLinkOf, withLink, withoutLink, ownersWithLinks };
+export { prKey, MERGE_SETTINGS, allowedMergeMethod, isCommitSha, headIs, mergeArgs, readPrRegistry, writePrRegistry, readPrNotes, writePrNotes, storeSessionPrs, retirePrs, readPrLinks, writePrLinks, prLinkOf, withLink, withoutLink, ownersWithLinks };
