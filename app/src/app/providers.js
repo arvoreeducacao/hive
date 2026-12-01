@@ -116,6 +116,19 @@ function accountRoomSay(one) {
   return phrase("out of room until {when}", { when: artClock(spent.until) });
 }
 
+const dollars = (usd) => `$${(Number(usd) || 0).toFixed(2)}`;
+
+const dayOf = (ms) => new Date(ms).toLocaleDateString([], { day: "numeric", month: "short" });
+
+function apiKeySay(a) {
+  return phrase("API key · {spent} of {budget} this month · renews {when}", { spent: dollars(a.spentUsd), budget: dollars(a.budgetUsd), when: dayOf(a.renewsAt) });
+}
+
+function apiKeyRoomSay(a) {
+  if (Number(a.spentUsd) < Number(a.budgetUsd)) return "";
+  return phrase("monthly limit reached, back on {when}", { when: dayOf(a.renewsAt) });
+}
+
 function whoSay(a) {
   if (!a?.loggedIn) return "";
   return [a.email, a.tier].filter(Boolean).join(" · ") || phrase("signed in");
@@ -164,8 +177,8 @@ function accountRows(one) {
   const sorted = one.accounts.slice().sort((a, b) => order.indexOf(a.name) - order.indexOf(b.name));
   return sorted.map((a, i) => ({
     key: a.name, name: a.name, loggedIn: !!a.loggedIn, isDefault: a.name === "default",
-    said: a.loggedIn ? whoSay(a) : accountSaid(a),
-    room: accountRoomSay(a),
+    said: a.apiKey ? apiKeySay(a) : a.loggedIn ? whoSay(a) : accountSaid(a),
+    room: a.apiKey ? apiKeyRoomSay(a) : accountRoomSay(a),
     first: i === 0 && sorted.length > 1, firstSay: phrase("first"),
     inUse: seatsOnAccount(one.id, a.name) > 0, inUseSay: phrase("in use"),
     canUp: i > 0, canDown: i < sorted.length - 1,
@@ -346,6 +359,31 @@ function nicknameTrouble(name, id = st.providerOpen) {
   return "";
 }
 
+function apiKeyHtml(one) {
+  if (one.id !== "claude") return "";
+  return `<div class="pair pv-add-row pv-api-row">
+    <div>
+      <label for="pv-key">${phrase("or an API key, paid from the API credits")}</label>
+      <input id="pv-key" type="password" autocomplete="off" spellcheck="false" placeholder="sk-ant-…" aria-describedby="pv-key-err" />
+      <p class="field-err" id="pv-key-err" hidden></p>
+    </div>
+    <div class="pair">
+      <div>
+        <label for="pv-budget">${phrase("limit per month, in dollars")}</label>
+        <input id="pv-budget" type="number" min="1" step="1" value="180" />
+      </div>
+      <div>
+        <label for="pv-renews">${phrase("renews on day")}</label>
+        <input id="pv-renews" type="number" min="1" max="28" step="1" value="1" />
+      </div>
+    </div>
+  </div>
+  <div class="pair pv-add-row">
+    <p class="hint">${phrase("Uses the nickname above. Chats move to the key only when the logins before it run out, and the Hive stops using it at the limit until the renewal day. To change the limit, type the nickname of a key you added and leave the key empty.")}</p>
+    <div><button class="btn" id="pv-apikey" ${one.installed ? "" : "disabled"}>${phrase("save the API key")}</button></div>
+  </div>`;
+}
+
 function addAccountHtml(one) {
   if (one.oneLogin) return `<p class="hint">${esc(one.oneLogin)}</p>`;
   return `<div class="pair pv-add-row">
@@ -355,7 +393,7 @@ function addAccountHtml(one) {
       <p class="field-err" id="pv-name-err" hidden></p>
     </div>
     <div><label>&nbsp;</label><button class="btn" id="pv-signin" ${one.installed ? "" : "disabled"}>${phrase("sign in to {name} with another login", { name: esc(one.name) })}</button></div>
-  </div>`;
+  </div>${apiKeyHtml(one)}`;
 }
 
 function paintLoginBox(one) {
@@ -558,6 +596,39 @@ async function signIn(name) {
   if (d.url) openOutside(d.url);
 }
 
+function sayApiKey(text) {
+  const err = $("pv-key-err");
+  if (!err) return;
+  err.textContent = text;
+  err.hidden = !text;
+  $("pv-key")?.classList.toggle("wrong", !!text);
+}
+
+async function saveApiKey() {
+  const one = providerOf(st.providerOpen);
+  if (!one) return;
+  const name = ($("pv-name")?.value || "").trim().toLowerCase();
+  const held = providerAccounts(one.id).find((a) => a.name === name);
+  const trouble = held?.apiKey ? "" : nicknameTrouble(name);
+  sayNickname(trouble);
+  if (trouble) return $("pv-name")?.focus();
+  const key = ($("pv-key")?.value || "").trim();
+  if (!key && !held?.apiKey) {
+    sayApiKey(phrase("paste the key from the Console, the one that starts with sk-ant-"));
+    return $("pv-key")?.focus();
+  }
+  sayApiKey("");
+  const button = $("pv-apikey");
+  if (button) { button.disabled = true; button.textContent = phrase("checking the key…"); }
+  const d = await tellProvider("api-key", { provider: one.id, name, key, budgetUsd: Number($("pv-budget")?.value), renewsOn: Number($("pv-renews")?.value) });
+  if (button) { button.disabled = false; button.textContent = phrase("save the API key"); }
+  if (d.error) return sayApiKey(d.error);
+  if ($("pv-key")) $("pv-key").value = "";
+  if ($("pv-name")) $("pv-name").value = "";
+  await pullProviders(true);
+  paintProviders();
+}
+
 async function addAccount() {
   const name = ($("pv-name")?.value || "").trim().toLowerCase();
   const trouble = nicknameTrouble(name);
@@ -680,6 +751,7 @@ $("providers").addEventListener("click", (ev) => {
   const t = ev.target.closest("button, a");
   if (!t) return;
   if (t.id === "pv-signin") return void addAccount();
+  if (t.id === "pv-apikey") return void saveApiKey();
   if (t.id === "pv-login-close") return void closeLogin();
   if (t.id === "pv-env-add") return void $("pv-env")?.insertAdjacentHTML("beforeend", envRowHtml());
   if (t.classList.contains("pv-env-drop")) return void t.closest(".pv-env-row")?.remove();
@@ -698,6 +770,7 @@ $("providers").addEventListener("submit", (ev) => {
 
 $("providers").addEventListener("keydown", (ev) => {
   if (ev.key === "Enter" && ev.target.id === "pv-name") { ev.preventDefault(); addAccount(); }
+  if (ev.key === "Enter" && ev.target.id === "pv-key") { ev.preventDefault(); saveApiKey(); }
   ev.stopPropagation();
 });
 
@@ -711,4 +784,4 @@ $("providers").addEventListener("input", (ev) => {
 });
 
 
-export { agentsAtRisk, agentsBehind, compatSay, updateAgentNow, versionSay, LOOKS_LIKE_EMAIL, NICKNAME_OK, PV_BEAT, accountRoomSay, accountSaid, checkedSay, closeLogin, closeProviders, configFormHtml, nicknameTrouble, openProviders, paintProviders, providerAccounts, providerColor, providerName, providerOf, providerReady, providerWhyNot, providersOnScreen, providersViewModel, pullAccounts, pullProviders, readyAgents, statusOf, whoSay };
+export { apiKeyRoomSay, apiKeySay, saveApiKey, agentsAtRisk, agentsBehind, compatSay, updateAgentNow, versionSay, LOOKS_LIKE_EMAIL, NICKNAME_OK, PV_BEAT, accountRoomSay, accountSaid, checkedSay, closeLogin, closeProviders, configFormHtml, nicknameTrouble, openProviders, paintProviders, providerAccounts, providerColor, providerName, providerOf, providerReady, providerWhyNot, providersOnScreen, providersViewModel, pullAccounts, pullProviders, readyAgents, statusOf, whoSay };

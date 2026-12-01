@@ -2,6 +2,7 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, symlinkSync, writeFil
 import { join } from "node:path";
 import { HELD_BY_EVERY_ACCOUNT } from "../../server/engine/seat-command.mjs";
 import { planName } from "../../server/engine/accounts.mjs";
+import { apiRoom } from "../../server/engine/api-login.mjs";
 
 export const DEFAULT_ACCOUNT = "default";
 
@@ -38,9 +39,15 @@ export function shapeAccount(home, dir) {
   return dir;
 }
 
+export function apiKeyAccount(name, room) {
+  return { name, email: "", tier: "api key", loggedIn: true, blind: false, apiKey: true, budgetUsd: room.budgetUsd, spentUsd: room.spentUsd, renewsOn: room.renewsOn, renewsAt: room.until };
+}
+
 export async function readAccounts(home, status) {
   const held = [{ name: DEFAULT_ACCOUNT, dir: "" }, ...accountNames(home).map((name) => ({ name, dir: join(accountsDir(home), name) }))];
   return Promise.all(held.map(async ({ name, dir }) => {
+    const room = apiRoom(dir);
+    if (room) return apiKeyAccount(name, room);
     let said = null;
     try { said = JSON.parse((await status(dir)) || ""); } catch { said = null; }
     if (!said || typeof said !== "object") return { name, email: "", tier: "", loggedIn: false, blind: true };

@@ -263,6 +263,13 @@ test("a clean fresh session marks the chat with a new session divider", () => {
   assert.ok(lines.includes("New session"));
 });
 
+test("a chat that started over because the context was full says how much of the history went along", () => {
+  const { e } = seat();
+  svEvent(e, { type: "driver", subtype: "started_fresh", history: "/tmp/conversation.md", auto: true, carried: 42 });
+  const line = (svConvFlushAll(), e.scroll).querySelector(".sv-meta.sv-started-over");
+  assert.equal(line?.textContent, "New session: the context did not fit. It took 42 messages of the history and your whole message");
+});
+
 test("a signed out provider puts a banner over the composer that leads to its setup", () => {
   const was = st.providers;
   st.providers = [{ id: "claude", name: "Claude", installed: true, enabled: true, ready: false, accounts: [{ name: "default", loggedIn: false }] }];

@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { extract } from "../extract-metrics.mjs";
+import { localDate } from "../cost-history.mjs";
 
 const stamp = new Date().toISOString();
 
@@ -119,6 +120,74 @@ test("a hive folder that is not there is no reason to fail the claude count", as
     const data = await extract({ root, hiveRoot: join(root, "no-such-hive") });
     assert.equal(data.totals.sessions_with_activity, 1);
     assert.deepEqual(data.totals.agents, { claude: 1 });
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+const NOW = Date.parse("2026-11-30T15:30:00Z");
+
+function line(fields) {
+  return JSON.stringify(fields);
+}
+
+function reply({ request, model, at, input = 0, output = 0, cacheRead = 0, cacheWrite = 0 }) {
+  return line({ type: "assistant", requestId: request, timestamp: at, message: { model, usage: { input_tokens: input, output_tokens: output, cache_read_input_tokens: cacheRead, cache_creation_input_tokens: cacheWrite } } });
+}
+
+async function spendCorpus() {
+  const root = await mkdtemp(join(tmpdir(), "hive-spend-"));
+  const project = join(root, "-home-me-work");
+  await mkdir(project, { recursive: true });
+  await writeFile(join(project, "chat-one.jsonl"), [
+    line({ type: "user", entrypoint: "cli", promptSource: "typed", timestamp: "2026-11-20T12:00:00.000Z", message: { role: "user", content: "hi" } }),
+    reply({ request: "req_a", model: "claude-opus-5-5", at: "2026-11-20T12:00:30.000Z", input: 10, output: 5, cacheRead: 100 }),
+    reply({ request: "req_a", model: "claude-opus-5-5", at: "2026-11-20T12:00:40.000Z", input: 10, output: 50, cacheRead: 100 }),
+    reply({ request: "req_b", model: "claude-haiku-4-5-20251001", at: "2026-11-20T12:01:00.000Z", input: 7, output: 3, cacheWrite: 20 }),
+    reply({ request: "req_c", model: "claude-opus-5-5", at: "2026-11-30T13:10:00.000Z", input: 1, output: 2, cacheRead: 300, cacheWrite: 4 })
+  ].join("\n"));
+  await writeFile(join(project, "headless.jsonl"), [
+    line({ type: "user", entrypoint: "sdk-cli", promptSource: "sdk", timestamp: "2026-11-30T13:20:00.000Z", message: { role: "user", content: "title" } }),
+    reply({ request: "req_d", model: "claude-sonnet-5-5", at: "2026-11-30T13:20:10.000Z", input: 40, output: 8 })
+  ].join("\n"));
+  return root;
+}
+
+test("every reply lands in a bucket of its day and model, a streamed reply once, and the chats of each day are named", async () => {
+  const root = await spendCorpus();
+  try {
+    const { cost_buckets: buckets } = await extract({ root, now: NOW });
+    const first = localDate(Date.parse("2026-11-20T12:00:30.000Z"));
+    const last = localDate(Date.parse("2026-11-30T13:10:00.000Z"));
+    assert.deepEqual(buckets.days.map((day) => day.date), [first, last]);
+    const [early, late] = buckets.days;
+    assert.deepEqual(early.models, {
+      "claude-opus-5-5": { input: 10, output: 50, cache_read: 100, cache_write: 0 },
+      "claude-haiku-4-5-20251001": { input: 7, output: 3, cache_read: 0, cache_write: 20 }
+    });
+    assert.deepEqual(late.models, {
+      "claude-opus-5-5": { input: 1, output: 2, cache_read: 300, cache_write: 4 },
+      "claude-sonnet-5-5": { input: 40, output: 8, cache_read: 0, cache_write: 0 }
+    }, "a background run spends too, so its tokens are in the day");
+    assert.deepEqual(early.sessions, ["chat-one"]);
+    assert.deepEqual(late.sessions, ["chat-one"], "a background run is no conversation");
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("the last 24 hours come by the hour, and an older reply stays out of them", async () => {
+  const root = await spendCorpus();
+  try {
+    const { cost_buckets: buckets } = await extract({ root, now: NOW });
+    assert.deepEqual(buckets.hours, [{
+      at: "2026-11-30T13:00:00.000Z",
+      sessions: ["chat-one"],
+      models: {
+        "claude-opus-5-5": { input: 1, output: 2, cache_read: 300, cache_write: 4 },
+        "claude-sonnet-5-5": { input: 40, output: 8, cache_read: 0, cache_write: 0 }
+      }
+    }]);
   } finally {
     await rm(root, { recursive: true, force: true });
   }

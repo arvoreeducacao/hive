@@ -23,6 +23,7 @@ export function accountFailover({
   persist = () => {},
   apply = () => {},
   redo = () => false,
+  keep = () => null,
   busy = () => false,
   guessedWait = GUESSED_WAIT_MS,
   later = (fn, ms) => { const timer = setTimeout(fn, ms); timer.unref?.(); return timer; },
@@ -34,20 +35,57 @@ export function accountFailover({
   let homeAccount = home || accountName || DEFAULT_ACCOUNT;
   let handoffs = 0;
   let wake = null;
+  let wakeAt = 0;
   let reread = false;
 
   /* the T3 idea of "continue where you left off": with every login spent, the seat
      waits for the earliest reset and runs the refused turn again by itself, instead
      of sitting there until somebody notices the limit came back. */
-  function planResume(until) {
+  function armResume(at) {
     if (wake) forget(wake);
-    const at = (until || now() + guessedWait) + RESUME_SLACK_MS;
+    wakeAt = at;
     wake = later(() => { wake = null; resumeAfterSpent(); }, Math.max(RESUME_SLACK_MS, at - now()));
+  }
+
+  function planResume(until) {
+    const at = (until || now() + guessedWait) + RESUME_SLACK_MS;
+    armResume(at);
+    persist({ resume_after_limit: { at, said: keep() } });
     emit({ type: "driver", subtype: "resume_planned", at: new Date(at).toISOString() });
   }
 
+  function dropResume() {
+    if (wake) forget(wake);
+    wake = null;
+    wakeAt = 0;
+    persist({ resume_after_limit: null });
+  }
+
+  function restoreResume(plan) {
+    const at = Number(plan?.at) || 0;
+    if (!at || accountName === null) return false;
+    armResume(at);
+    return true;
+  }
+
+  async function replanResume() {
+    if (accountName === null) return 0;
+    const ledger = await readLedger(base, provider).catch(() => ({}));
+    const order = await accountOrder(base, homeAccount, provider).catch(() => []);
+    planResume(earliestReset(ledger, order, 0));
+    return wakeAt;
+  }
+
+  function cancelResume() {
+    if (!wake) return false;
+    dropResume();
+    emit({ type: "driver", subtype: "resume_cancelled" });
+    return true;
+  }
+
   async function resumeAfterSpent() {
-    if (accountName === null || busy()) return;
+    if (accountName === null) return;
+    if (busy()) return dropResume();
     const mine = accountName || DEFAULT_ACCOUNT;
     const ledger = await readLedger(base, provider).catch(() => ({}));
     if (!hasRoom(ledger, mine)) {
@@ -59,6 +97,7 @@ export function accountFailover({
       await noteBack(base, mine, provider).catch(() => {});
     }
     handoffs = 0;
+    dropResume();
     if (redo()) emit({ type: "driver", subtype: "resumed_after_limit", account: accountName || DEFAULT_ACCOUNT });
   }
 
@@ -100,7 +139,7 @@ export function accountFailover({
     const next = pickAccount({ order, current: mine, ledger });
     if (!next) {
       emit({ type: "driver", subtype: "every_account_spent", account: mine, until: until || null, why: spent.why, says: spent.says });
-      if (spent.why === "spent") planResume(earliestReset(ledger, order, until));
+      if (spent.why === "spent" || spent.why === "budget") planResume(earliestReset(ledger, order, until));
       return false;
     }
     handoffs += 1;
@@ -120,7 +159,7 @@ export function accountFailover({
     if (!spent) {
       handoffs = 0;
       reread = false;
-      if (wake) { forget(wake); wake = null; }
+      if (wake) dropResume();
     }
     return false;
   }
@@ -148,7 +187,11 @@ export function accountFailover({
     get home() { return homeAccount; },
     get handoffs() { return handoffs; },
     get resumeArmed() { return !!wake; },
+    get resumeAt() { return wake ? wakeAt : 0; },
     resumeAfterSpent,
+    restoreResume,
+    replanResume,
+    cancelResume,
     setHome(name) { if (name) homeAccount = name; },
     moveTo,
     passTheTurnOn,

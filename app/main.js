@@ -27,6 +27,7 @@ const HIVE_HOME = process.env.HIVE_HOME || join(homedir(), ".hive");
 const SOCK = process.env.HIVE_SOCK || relay.socketPathFor({ home: HIVE_HOME, hub: process.env.HIVE_HUB || "" });
 const BASE = relay.HOME_PAGE;
 const ANOTHER_HIVE_OWNS_THE_PORT = 75;
+const GONE_TICKS = 3;
 const HERE = __dirname;
 const IS_MAC = process.platform === "darwin";
 const IS_WINDOWS = process.platform === "win32";
@@ -418,6 +419,7 @@ async function bootServer() {
     return false;
   }
   bornAt = Date.now();
+  spawnedHere = true;
   server.stdout.on("data", (d) => keepOutput(String(d)));
   server.stderr.on("data", (d) => keepOutput(String(d)));
   server.on("error", (wrong) => {
@@ -428,6 +430,7 @@ async function bootServer() {
   server.on("exit", (code, signal) => {
     server = null;
     if (quitting) return;
+    if (code === ANOTHER_HIVE_OWNS_THE_PORT) spawnedHere = false;
     if (code === ANOTHER_HIVE_OWNS_THE_PORT) return;
     const death = readDeath({ code, signal, revivals, aliveFor: Date.now() - bornAt });
     if (death.verdict === "revive") return reviveServer(death);
@@ -1039,6 +1042,19 @@ function notify(session) {
   notice.show();
 }
 
+let goneTicks = 0;
+let spawnedHere = false;
+
+async function keepAServer() {
+  if (server || quitting || spawnedHere) return;
+  if (await answering()) { goneTicks = 0; return; }
+  goneTicks += 1;
+  if (goneTicks < GONE_TICKS) return;
+  goneTicks = 0;
+  console.log("hive: the server this window used went away — starting one here");
+  await startServer();
+}
+
 async function watch() {
   if (pageNotices) return;
   let data;
@@ -1212,7 +1228,7 @@ app.whenReady().then(async () => {
       handLink(link);
     }
     watch();
-    clock = setInterval(watch, 3000);
+    clock = setInterval(() => { watch(); keepAServer(); }, 3000);
   } catch (wrong) {
     setBootStep({ type: "failed", reason: `the boot broke (${wrong.code || wrong.message || "unknown error"})` });
     dialog.showErrorBox("Hive", `The boot broke.\n\n${wrong.stack || wrong.message}`);

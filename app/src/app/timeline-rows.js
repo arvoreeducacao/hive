@@ -339,6 +339,7 @@ function deriveTimelineRows(blocks, look = null) {
   const senders = sendersOf(blocks);
 
   const bubbleRow = (b) => {
+    if (b.wake) return { kind: "block", key: b.key, block: b, derived: true, steer: steer(b), wake: b.wake };
     const sender = senders.get(b.key);
     if (sender) return { kind: "block", key: b.key, block: b, derived: true, steer: steer(b), from: { name: sender.name, seat: sender.seat || sender.name, says: sender.says }, gist: gistOf(b.text), open: users.has(b.key), long: false, toggle: "" };
     const long = shouldCollapseUserMessage(b.text ?? "");

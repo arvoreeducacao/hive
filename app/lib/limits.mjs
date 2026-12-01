@@ -87,9 +87,20 @@ export async function askUsage(token, { ask = fetch, url = USAGE_URL, timeoutMs 
   return limitsFromUsage(await said.json());
 }
 
-export async function limitsPerAccount({ home = "", claudeHome = "", accounts = null, waiting = () => 0, ...how } = {}) {
+export function budgetRow(account, room) {
+  return {
+    account,
+    signedIn: true,
+    apiKey: true,
+    limits: [{ kind: "monthly", model: "", percent: room.percent, severity: "normal", resets_at: new Date(room.until).toISOString(), spentUsd: room.spentUsd, budgetUsd: room.budgetUsd }]
+  };
+}
+
+export async function limitsPerAccount({ home = "", claudeHome = "", accounts = null, waiting = () => 0, apiRoomOf = () => null, ...how } = {}) {
   const held = accounts || await accountsOnThisMachine(home, how);
   return Promise.all(held.map(async (account) => {
+    const room = apiRoomOf(account);
+    if (room) return budgetRow(account, room);
     const token = await readToken(accountConfigDir(home, account), { claudeHome, ...how });
     if (!token) return { account, signedIn: false, limits: [], error: "not signed in" };
     const until = waiting(account);
@@ -142,7 +153,7 @@ export function dryAccounts(rows, { now = Date.now() } = {}) {
     const until = backAt.some((one) => !one) ? 0 : Math.max(...backAt);
     if (until && until <= now) continue;
     const which = full.map((one) => WINDOW_NAME[one.kind] || one.kind).join(" and its ");
-    dry.push({ account: row.account, until, says: `the plan says this login is out of its ${which}` });
+    dry.push({ account: row.account, until, says: row.apiKey ? "this API key reached its limit for the month" : `the plan says this login is out of its ${which}` });
   }
   return dry;
 }

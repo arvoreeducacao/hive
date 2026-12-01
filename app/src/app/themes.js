@@ -24,7 +24,7 @@ import { capsOf, dressHost, followRaycast, leavePanel, registerPanel, undressHos
 import { togglePlane } from "./plane.js";
 import { ask } from "./pod.js";
 import { setLanguage, setPet } from "./preferences.js";
-import { paintAutocompactReach, paintContextUsage, setAutoUpdateAgents, setAutocompact, setCalm, setCodeMode, setContextUsage, setRex, setDiaryDays, setKeepAwake, setPref, setQuietDays } from "./pure-helpers.js";
+import { paintAutocompactReach, paintContextUsage, setAutoUpdateAgents, setAutocompact, setStartOver, setContinueRestart, setCalm, setCodeMode, setContextUsage, setRex, setDiaryDays, setKeepAwake, setPref, setQuietDays } from "./pure-helpers.js";
 import { askNewChat, discardDraft, draftInFocus } from "./draft-seat.js";
 import { setBlockSize, setFocusMode, setLayout } from "./seat-layout.js";
 import { closePrPop, placePrPop, prOfChat, prPopOpen, togglePrPop } from "./seat-menu.js";
@@ -746,10 +746,12 @@ $("f-layout").addEventListener("change", (e) => setLayout(e.target.value));
 $("f-size").addEventListener("change", (e) => setBlockSize(e.target.value));
 
 $("f-compact").addEventListener("change", (e) => setAutocompact(e.target.value));
+$("f-start-over")?.addEventListener("change", (e) => setStartOver(e.target.value));
 
 $("t-context-usage").addEventListener("click", () => setContextUsage(!st.contextUsage));
 
 $("t-code-mode").addEventListener("click", () => setCodeMode(!st.codeMode));
+$("t-continue-restart")?.addEventListener("click", () => setContinueRestart(st.continueAfterRestart === false));
 
 $("t-rex").addEventListener("click", () => setRex(st.multiplexer !== "rex"));
 

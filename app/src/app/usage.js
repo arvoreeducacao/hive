@@ -18,6 +18,8 @@ st.usageQuery = "";
 
 st.limitsAt = 0;
 
+st.usageCostPeriod = "30d";
+
 const WEEKDAYS = ["mon", "", "wed", "", "fri", "", "sun"];
 
 const usageOnScreen = () => !$("usage").hidden;
@@ -32,6 +34,18 @@ function shortTokens(n) {
 
 function localHour(utcHour) {
   return new Date(Date.UTC(2026, 0, 5, utcHour)).getHours();
+}
+
+function dollars(n) {
+  const value = Number(n || 0);
+  const digits = value > 0 && value < 10 ? 2 : 0;
+  return `US$ ${value.toLocaleString(undefined, { minimumFractionDigits: digits, maximumFractionDigits: digits })}`;
+}
+
+function percentOf(part, whole) {
+  if (!whole) return "—";
+  const share = (part / whole) * 100;
+  return share > 0 && share < 1 ? "<1%" : `${Math.round(share)}%`;
 }
 
 async function pullUsage() {
@@ -245,9 +259,120 @@ function accountRowModel(row) {
   };
 }
 
+const COST_SERIES = 4;
+
+const SPEND_FIELDS = ["input", "output", "cache_read", "cache_write", "usd", "saved_usd"];
+
+const tokensOf = (one) => one.input + one.output + one.cache_read + one.cache_write;
+
+const noSpend = () => Object.fromEntries(SPEND_FIELDS.map((field) => [field, 0]));
+
+function costPeriodOf(cost, key) {
+  return cost.periods.find((one) => one.key === key) || cost.periods.find((one) => one.key === "30d") || cost.periods[0];
+}
+
+const costPeriodSay = (period) => (period.hours ? `${period.hours} h` : phrase("{n} days", { n: period.days }));
+
+const costBucketsOf = (cost, period) => (period.hours ? cost.hours.slice(-period.hours) : cost.days.slice(-period.days));
+
+function costByModel(buckets) {
+  const byName = new Map();
+  for (const bucket of buckets) {
+    for (const [name, one] of Object.entries(bucket.models)) {
+      const into = byName.get(name) || { name, ...noSpend() };
+      for (const field of SPEND_FIELDS) into[field] += one[field] || 0;
+      byName.set(name, into);
+    }
+  }
+  return [...byName.values()].sort((a, b) => b.usd - a.usd);
+}
+
+function costTotalOf(models) {
+  const total = noSpend();
+  for (const one of models) for (const field of SPEND_FIELDS) total[field] += one[field];
+  return total;
+}
+
+const costSeriesOf = (cost) => costByModel(cost.days).filter((one) => one.usd > 0).slice(0, COST_SERIES).map((one) => one.name);
+
+const slotOf = (series, name) => (series.includes(name) ? series.indexOf(name) : COST_SERIES);
+
+function costAxisLabel(bucket, hourly) {
+  if (hourly) return String(new Date(bucket.at).getHours()).padStart(2, "0");
+  return new Date(`${bucket.date}T12:00:00`).toLocaleDateString(undefined, { day: "2-digit", month: "2-digit" });
+}
+
+function costChartModel(buckets, series, hourly) {
+  const totals = buckets.map((bucket) => Object.values(bucket.models).reduce((sum, one) => sum + one.usd, 0));
+  const top = Math.max(...totals, 0);
+  const peak = top ? totals.indexOf(top) : -1;
+  const step = Math.max(1, Math.ceil(buckets.length / 7));
+  const cols = buckets.map((bucket, at) => {
+    const parts = [
+      ...series.map((name, slot) => ({ slot, name, usd: bucket.models[name]?.usd || 0 })),
+      { slot: COST_SERIES, name: phrase("other"), usd: Object.entries(bucket.models).filter(([name]) => !series.includes(name)).reduce((sum, [, one]) => sum + one.usd, 0) }
+    ].filter((part) => part.usd > 0);
+    const when = hourly ? `${costAxisLabel(bucket, true)}h` : bucket.date;
+    return {
+      key: hourly ? bucket.at : bucket.date,
+      height: top ? Math.max(totals[at] > 0 ? 1 : 0, Math.round((totals[at] / top) * 100)) : 0,
+      top: at === peak ? dollars(top) : "",
+      axis: (buckets.length - 1 - at) % step === 0 ? costAxisLabel(bucket, hourly) : "",
+      segments: parts.map((part) => ({ key: part.slot, slot: part.slot, grow: part.usd })),
+      hint: [`${when} · ${dollars(totals[at])}`, ...parts.map((part) => `${part.name} ${dollars(part.usd)}`)].join("\n")
+    };
+  });
+  const present = new Set(cols.flatMap((col) => col.segments.map((part) => part.slot)));
+  const legend = [...series.map((name, slot) => ({ key: name, slot, name })), { key: "other", slot: COST_SERIES, name: phrase("other") }].filter((one) => present.has(one.slot));
+  return { title: hourly ? phrase("Cost per hour") : phrase("Cost per day"), unit: "US$", cols, legend, dense: cols.length > 40 };
+}
+
+function costViewModel(cost, key) {
+  if (!cost?.periods?.length) return null;
+  const period = costPeriodOf(cost, key);
+  const buckets = costBucketsOf(cost, period);
+  const models = costByModel(buckets);
+  const total = costTotalOf(models);
+  const tokens = tokensOf(total);
+  const series = costSeriesOf(cost);
+  const names = new Set(models.map((one) => one.name));
+  const firstDay = period.days ? cost.days.at(-period.days)?.date : null;
+  return {
+    periodsSay: phrase("Period"),
+    periods: cost.periods.map((one) => ({ key: one.key, say: costPeriodSay(one), on: one.key === period.key })),
+    since: cost.since && firstDay && cost.since > firstDay ? phrase("history from {date}", { date: cost.since }) : "",
+    tiles: [
+      { key: "usd", label: phrase("estimated cost"), value: dollars(total.usd), sub: phrase("as on the API, not the invoice") },
+      { key: "tokens", label: phrase("tokens"), value: shortTokens(tokens), sub: phrase("{percent}% read from cache", { percent: tokens ? Math.round((total.cache_read / tokens) * 100) : 0 }) },
+      { key: "saved", label: phrase("cache savings"), value: dollars(total.saved_usd), sub: phrase("against the full input price") },
+      { key: "chats", label: phrase("conversations"), value: number(period.conversations), sub: phrase("chats with activity in the period") }
+    ],
+    empty: tokens ? "" : phrase("Nothing spent in this period."),
+    chart: costChartModel(buckets, series, !!period.hours),
+    table: {
+      title: phrase("By model"),
+      head: [phrase("model"), phrase("tokens"), phrase("cost"), phrase("cost share"), phrase("cache share")],
+      rows: models.filter((one) => tokensOf(one)).map((one) => ({
+        key: one.name, name: one.name, slot: slotOf(series, one.name),
+        tokens: shortTokens(tokensOf(one)), usd: dollars(one.usd),
+        share: percentOf(one.usd, total.usd), cache: percentOf(one.cache_read, tokensOf(one))
+      }))
+    },
+    note: (cost.unpriced || []).filter((one) => names.has(one.name)).map((one) => phrase("{model} has no list price here, so it is priced as {as}.", { model: one.name, as: one.as })).join(" ")
+  };
+}
+
+function costRowSub(cost) {
+  if (!cost?.periods?.length) return "";
+  const period = costPeriodOf(cost, st.usageCostPeriod);
+  const total = costTotalOf(costByModel(costBucketsOf(cost, period)));
+  return phrase("{cost} in {period}", { cost: dollars(total.usd), period: costPeriodSay(period) });
+}
+
 function machineRowsModel() {
   const u = st.usage;
   return [
+    { key: "m:cost", kind: "cost", icon: "i-coin", name: phrase("Cost and tokens"), sub: costRowSub(u?.cost) },
     { key: "m:atOnce", kind: "atOnce", icon: "i-flow", name: phrase("Concurrency"), sub: u ? phrase("peak of {n}", { n: u.concurrency.peak }) : "" },
     { key: "m:hours", kind: "hours", icon: "i-clock", name: phrase("Hour of the day"), sub: u ? phrase("peak at {hour}h", { hour: String(localHour([...u.hour_of_day].sort((a, b) => b.active_minutes - a.active_minutes)[0]?.hour_utc ?? 0)).padStart(2, "0") }) : "" },
     { key: "m:days", kind: "days", icon: "i-cal", name: phrase("Day by day"), sub: u ? phrase("{n} of {m} days", { n: u.totals.active_days, m: u.window.calendar_days }) : "" }
@@ -271,6 +396,10 @@ function usageListModel() {
 function usageDetailModel(rows) {
   const row = rows.find((one) => one.key === st.usagePick);
   if (!row) return null;
+  if (row.kind === "cost") {
+    const cost = costViewModel(st.usage?.cost, st.usageCostPeriod);
+    return { kind: "cost", title: row.name, strip: [st.usage ? `${st.usage.machine}` : phrase("this machine"), phrase("list prices, this machine only"), cost?.since || ""].filter(Boolean), cost };
+  }
   if (row.kind !== "account") {
     const sub = { atOnce: phrase("Minutes you spent with exactly N chats working."), hours: phrase("Active minutes by hour, in your local time."), days: phrase("Active minutes in every day of the window.") }[row.kind];
     return { kind: row.kind, title: row.name, strip: [st.usage ? `${st.usage.machine}` : phrase("this machine"), sub] };
@@ -389,6 +518,7 @@ solidMounts.push((hive) => {
         fetch("/api/usage?force=1").then(() => setTimeout(pullUsage, 1500));
       },
       pick: (key) => { pickUsage(key); $("usage").querySelector("[data-pw-search]")?.focus(); },
+      period: (key) => { st.usageCostPeriod = key; paintUsage({}); },
       search: (text) => { st.usageQuery = text; paintUsage({}); },
       act: (key) => runAction(panelOf("usage"), key),
       more: () => openActions(panelOf("usage"))
@@ -427,4 +557,4 @@ followRaycast((on) => {
 
 $("btn-usage").addEventListener("click", () => (usageOnScreen() ? closeUsage() : openUsage()));
 
-export { accountRowModel, machineRowsModel, pickUsage, recomputeUsage, stepUsage, usageActions, usageDetailModel, usageListModel, usageStatsModel, usageWindowModel, INSIGHT_TEXT, WEEKDAYS, closeUsage, insightsPanelModel, limitBlockModel, limitsPanelModel, localHour, number, openUsage, openUsageAt, paintUsage, pullUsage, sayUsageTrouble, shortTokens, usageBarsModel, usageOnScreen, usageSolid, usageViewModel, usageWeeksModel };
+export { accountRowModel, costViewModel, dollars, machineRowsModel, pickUsage, recomputeUsage, stepUsage, usageActions, usageDetailModel, usageListModel, usageStatsModel, usageWindowModel, INSIGHT_TEXT, WEEKDAYS, closeUsage, insightsPanelModel, limitBlockModel, limitsPanelModel, localHour, number, openUsage, openUsageAt, paintUsage, pullUsage, sayUsageTrouble, shortTokens, usageBarsModel, usageOnScreen, usageSolid, usageViewModel, usageWeeksModel };

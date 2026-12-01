@@ -30,6 +30,13 @@ function paintListClick() {
   field.value = rules().listClick;
 }
 
+function paintLimitReached() {
+  const field = $("f-limit-reached");
+  if (!field || field === document.activeElement) return;
+  field.innerHTML = `<option value="resume">${esc(phrase("stays in the list and resumes at the reset"))}</option><option value="snooze">${esc(phrase("leaves the list until the reset"))}</option>`;
+  field.value = rules().limitReached || "resume";
+}
+
 function paintIdle() {
   const field = $("f-settle-idle");
   if (!field || field === document.activeElement) return;
@@ -106,6 +113,7 @@ function paintThreadSettings() {
   const now = rules();
   paintIdle();
   paintListClick();
+  paintLimitReached();
   paintFlip("settle-merged", now.autoSettleMerged, "a merged PR settles the chat", "a merged PR leaves the chat where it is");
   paintFlip("keep-open-pr", now.keepWithOpenPr, "an open PR keeps the chat active", "an open PR does not hold the chat");
   paintFlip("wake-early", now.wakeEarly, "a snoozed chat comes back when it needs you", "a snoozed chat waits for its time");
@@ -126,6 +134,7 @@ $("pref-nav")?.addEventListener("click", (event) => {
 });
 
 $("f-list-click")?.addEventListener("change", (event) => save({ listClick: event.target.value === "beside" ? "beside" : "main" }));
+$("f-limit-reached")?.addEventListener("change", (event) => save({ limitReached: event.target.value === "snooze" ? "snooze" : "resume" }));
 
 $("f-settle-idle")?.addEventListener("change", (event) => save({ autoSettleIdleDays: Number(event.target.value) }));
 $("t-settle-merged")?.addEventListener("click", () => save({ autoSettleMerged: !rules().autoSettleMerged }));

@@ -102,7 +102,8 @@ test("the seat says which login it is on, and starting says it too", () => {
 });
 
 test("the claude driver moves the session in place: new env, fresh input, the old stream closed", () => {
-  assert.match(driver, /function sessionTakesLogin\(dir\) \{\s*const inherited = \{ \.\.\.process\.env \};\s*if \(dir\) inherited\.CLAUDE_CONFIG_DIR = dir;\s*else delete inherited\.CLAUDE_CONFIG_DIR;\s*options\.env = inherited;\s*options\.mcpServers = seatMcpServers\(dir\);\s*const stale = input;\s*openSession\(true\);\s*stale\.close\(\);\s*effortRestored = false;/);
+  assert.match(driver, /function wearLogin\(dir\) \{\s*const inherited = \{ \.\.\.process\.env \};\s*if \(dir\) inherited\.CLAUDE_CONFIG_DIR = dir;\s*else delete inherited\.CLAUDE_CONFIG_DIR;\s*const apiLogin = readApiLogin\(dir\);\s*if \(apiLogin\) inherited\.ANTHROPIC_API_KEY = apiLogin\.key;\s*options\.env = inherited;/);
+  assert.match(driver, /function sessionTakesLogin\(dir\) \{\s*wearLogin\(dir\);\s*options\.mcpServers = seatMcpServers\(dir\);\s*const stale = input;\s*openSession\(true\);\s*stale\.close\(\);\s*effortRestored = false;/);
 });
 
 const SOMEWHERE = "/home/someone/.hive";
@@ -155,7 +156,7 @@ test("a compaction refused for a spent login is asked again on another login", a
 
 test("the driver carries a refused compaction to the end of its turn, where the logins read it", () => {
   assert.match(driver, /compactRefused = compactRanDry\(message\) \|\| compactRefused;/);
-  assert.match(driver, /async function theTurnEnded\(message\) \{\s*const spent = accountRanDry\(message\) \|\| compactRefused;\s*compactRefused = null;/);
+  assert.match(driver, /async function theTurnEnded\(message\) \{\s*const spent = accountRanDry\(message\) \|\| budgetRanDry\(message\) \|\| compactRefused;\s*compactRefused = null;/);
 });
 
 test("a login already written down as spent is stepped over, not walked into", async () => {
@@ -354,4 +355,91 @@ test("a new turn from the person cancels the planned resume", async () => {
   await logins.turnEnded(null);
   assert.equal(logins.resumeArmed, false);
   assert.deepEqual(forgotten, ["t1"]);
+});
+
+test("a planned resume is written to the session with the refused message, so a driver that sleeps or restarts plans it again", async () => {
+  const base = machineWith(["work"]);
+  const persisted = [];
+  const timers = [];
+  const emitted = [];
+  const first = accountFailover({
+    base, bornIn: join(accountsRoot(base, "claude"), "work"), home: "work",
+    emit: (e) => emitted.push(e),
+    persist: (patch) => persisted.push(patch),
+    keep: () => ({ text: "run the tests again", images: [] }),
+    later: (fn, ms) => { timers.push({ fn, ms }); return timers.length; },
+    forget: () => {},
+  });
+  await noteSpent(base, DEFAULT_ACCOUNT, { until: Date.now() + 2 * 3600000 });
+  await first.turnEnded(accountRanDry(ranOut(SPENT)));
+  const plan = persisted.at(-1).resume_after_limit;
+  assert.ok(plan.at > Date.now(), "the time of the resume is kept");
+  assert.deepEqual(plan.said, { text: "run the tests again", images: [] }, "and the message it runs again");
+
+  const said = [];
+  const reborn = [];
+  const second = accountFailover({
+    base, bornIn: join(accountsRoot(base, "claude"), "work"), home: "work",
+    persist: (patch) => persisted.push(patch),
+    redo: () => { said.push("again"); return true; },
+    later: (fn, ms) => { reborn.push({ fn, ms }); return reborn.length; },
+    forget: () => {},
+  });
+  assert.equal(second.resumeArmed, false, "a new driver knows nothing until it reads the session");
+  assert.equal(second.restoreResume(plan), true);
+  assert.equal(second.resumeArmed, true);
+  assert.equal(second.resumeAt, plan.at);
+  assert.ok(Math.abs(reborn[0].ms - (plan.at - Date.now())) < 5000, "it wakes at the same time the first one planned");
+  await noteSpent(base, "work", { until: Date.now() - 1000 });
+  reborn[0].fn();
+  await new Promise((done) => setTimeout(done, 50));
+  assert.deepEqual(said, ["again"]);
+  assert.deepEqual(persisted.at(-1), { resume_after_limit: null }, "a resume that ran is no longer planned");
+  assert.equal(second.restoreResume({}), false, "nothing to restore without a time");
+});
+
+test("the person can cancel the planned resume and plan it again for the reset", async () => {
+  const base = machineWith(["work"]);
+  const persisted = [];
+  const emitted = [];
+  const forgotten = [];
+  const timers = [];
+  const logins = accountFailover({
+    base, bornIn: join(accountsRoot(base, "claude"), "work"), home: "work",
+    emit: (e) => emitted.push(e),
+    persist: (patch) => persisted.push(patch),
+    later: (fn, ms) => { timers.push(fn); return `t${timers.length}`; },
+    forget: (timer) => forgotten.push(timer),
+  });
+  assert.equal(logins.cancelResume(), false, "nothing to cancel yet");
+  const until = Date.now() + 3600000;
+  await noteSpent(base, DEFAULT_ACCOUNT, { until });
+  await logins.turnEnded(accountRanDry(ranOut(SPENT)));
+  assert.equal(logins.cancelResume(), true);
+  assert.equal(logins.resumeArmed, false);
+  assert.deepEqual(forgotten, ["t1"]);
+  assert.deepEqual(persisted.at(-1), { resume_after_limit: null });
+  assert.equal(emitted.at(-1).subtype, "resume_cancelled");
+
+  await noteSpent(base, "work", { until: until + 600000 });
+  const at = await logins.replanResume();
+  assert.ok(at >= until, "planned again for the earliest reset");
+  assert.equal(logins.resumeArmed, true);
+  assert.equal(emitted.at(-1).subtype, "resume_planned");
+});
+
+test("the driver keeps the refused message with the plan and reads the plan back when it starts", () => {
+  assert.match(driver, /keep: \(\) => \(lastSaid \? \{ text: lastSaid\.text, images: lastSaid\.images \|\| \[\] \} : null\)/);
+  assert.match(driver, /const plannedResume = storedSession\.resume_after_limit;\nif \(plannedResume\?\.said\?\.text && logins\.restoreResume\(plannedResume\)\) lastSaid = /);
+  assert.match(driver, /cancelResume: \(\) => \(\{ cancelled: logins\.cancelResume\(\) \}\)/);
+});
+
+test("every driver that hands a turn between accounts keeps the refused message and restores a planned resume when it starts", () => {
+  for (const name of ["codex", "cursor", "gemini", "kimi", "kiro", "opencode", "turn"]) {
+    const source = readFileSync(join(HERE, `engine/${name}-driver.mjs`), "utf8");
+    const item = name === "turn" ? "lastTurn" : "lastSaid";
+    assert.ok(source.includes(`keep: () => (${item} ? { text: ${item}.text, images: ${item}.images || [] } : null),`), `${name} keeps the refused message`);
+    assert.ok(source.includes("const plannedResume = sessionStore.meta.resume_after_limit;") && source.includes("logins.restoreResume(plannedResume)"), `${name} restores the plan`);
+    assert.ok(source.includes("cancelResume: () => ({ cancelled: logins.cancelResume() }),"), `${name} cancels the plan`);
+  }
 });

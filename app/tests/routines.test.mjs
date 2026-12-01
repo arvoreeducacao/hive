@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { cleanRoutine, cleanTime, dueRoutines, editRoutine, missedRoutine, newRoutine, nextRunAt, parseCron, readRoutines, recordRun, scheduleSay, seatNameFor, spawnBodyOf, writeRoutines, RUNS_KEPT } from "../lib/routines.mjs";
+import { cleanDate, cleanRoutine, cleanTime, dueRoutines, editRoutine, missedRoutine, newRoutine, nextRunAt, parseCron, readRoutines, recordRun, scheduleSay, seatNameFor, spawnBodyOf, startFreshSession, writeRoutines, RUNS_KEPT } from "../lib/routines.mjs";
 
 const local = (y, m, d, h = 0, min = 0) => new Date(y, m - 1, d, h, min, 0, 0).getTime();
 const tuesday = local(2026, 9, 1, 10, 17);
@@ -16,7 +16,7 @@ test("a routine needs a name, a prompt and a trigger it knows", () => {
   assert.match(cleanRoutine({ name: "x", prompt: "y", trigger: "cron", cron: "* *" }).error, /five fields/);
   const ok = cleanRoutine({ name: "  Weekday   triage ", prompt: " triage the issues ", trigger: "weekdays", time: "9:05", where: "cloud", precheck: "gh issue list -q .[0]", agent: "codex" });
   assert.deepEqual(ok, {
-    name: "Weekday triage", prompt: "triage the issues", trigger: "weekdays", time: "09:05", cron: "", weekday: 0, where: "cloud",
+    name: "Weekday triage", prompt: "triage the issues", trigger: "weekdays", time: "09:05", date: "", cron: "", weekday: 0, where: "cloud", chat: "new", seat: "",
     precheck: "gh issue list -q .[0]", repo: "", model: "", agent: "codex", structured: true, enabled: true
   });
   assert.equal(cleanTime("7:3"), "");
@@ -106,4 +106,65 @@ test("a routine runs on any agent the hive opens, and the form offers the same l
   assert.equal(cleanRoutine({ name: "n", prompt: "p", trigger: "hourly", agent: "pi" }).agent, "claude");
   const view = readFileSync(new URL("../src/app/routines.js", import.meta.url), "utf8");
   assert.match(view, /const ROUTINE_AGENTS = \["claude", "codex", "kimi", "kiro", "cursor", "gemini", "antigravity", "opencode"\];/, "the form offers a different list than the server accepts");
+});
+
+test("a one-time routine needs a real day, runs at that moment only, and turns itself off after its round", () => {
+  assert.match(cleanRoutine({ name: "x", prompt: "y", trigger: "once", time: "14:00" }).error, /day it runs/);
+  assert.match(cleanRoutine({ name: "x", prompt: "y", trigger: "once", date: "2026-02-30", time: "14:00" }).error, /day it runs/);
+  assert.equal(cleanDate("2026-12-05"), "2026-12-05");
+  assert.equal(cleanDate("5/12/2026"), "");
+  const clean = cleanRoutine({ name: "Check friday's deploy", prompt: "check it", trigger: "once", date: "2026-09-04", time: "14:00", weekday: 3 });
+  assert.equal(clean.date, "2026-09-04");
+  assert.equal(clean.weekday, 0);
+  assert.equal(nextRunAt(clean, tuesday), local(2026, 9, 4, 14, 0));
+  assert.equal(nextRunAt(clean, local(2026, 9, 4, 14, 0)), 0, "the moment itself has passed");
+  assert.equal(scheduleSay(clean), "once on 2026-09-04 at 14:00");
+
+  const born = newRoutine(clean, { id: "r1", now: tuesday });
+  const ran = recordRun(born, { outcome: "ran", seat: "check-1400" }, { now: local(2026, 9, 4, 14, 0) });
+  assert.equal(ran.nextAt, 0);
+  assert.equal(ran.enabled, false, "a one-time routine is done after its round");
+  const byHand = recordRun(born, { outcome: "ran", byHand: true }, { now: tuesday });
+  assert.equal(byHand.enabled, true, "running it by hand before its time does not use it up");
+  const missed = recordRun(born, { outcome: "missed" }, { now: local(2026, 9, 4, 15, 0) });
+  assert.equal(missed.enabled, false);
+});
+
+test("a routine can keep one chat, with or without the earlier rounds, but only on this machine", () => {
+  const base = { name: "Weekly API deploy", prompt: "check the deploy", trigger: "weekly", time: "14:00", weekday: 5 };
+  assert.equal(cleanRoutine(base).chat, "new");
+  assert.equal(cleanRoutine({ ...base, chat: "sometimes" }).chat, "new");
+  assert.deepEqual([cleanRoutine({ ...base, chat: "continue", seat: "deploy-chat" }).chat, cleanRoutine({ ...base, chat: "continue", seat: "deploy-chat" }).seat], ["continue", "deploy-chat"]);
+  assert.equal(cleanRoutine({ ...base, chat: "fresh", seat: "../etc" }).seat, "", "a seat name that is not a name is dropped");
+  assert.equal(cleanRoutine({ ...base, chat: "new", seat: "deploy-chat" }).seat, "", "a new chat every round binds nothing");
+  assert.match(cleanRoutine({ ...base, where: "cloud", chat: "continue" }).error, /remote routine opens a new chat/);
+
+  const kept = newRoutine(cleanRoutine({ ...base, chat: "continue" }), { id: "r1", now: tuesday });
+  assert.equal(spawnBodyOf(kept, tuesday).name, "weekly-api-deploy", "the chat it keeps is named after it, without the clock");
+  const bound = recordRun(kept, { outcome: "ran", seat: "weekly-api-deploy", bind: "weekly-api-deploy" }, { now: tuesday });
+  assert.equal(bound.seat, "weekly-api-deploy");
+  assert.equal("bind" in bound.runs[0], false);
+  assert.equal(recordRun(bound, { outcome: "ran", seat: "weekly-api-deploy", kept: true }, { now: tuesday }).seat, "weekly-api-deploy");
+});
+
+test("a fresh session waits for the chat to finish starting over, and says why when it cannot", async () => {
+  let clock = 0;
+  const wait = async (ms) => { clock += ms; };
+  const asked = [];
+  const phases = ["waiting", "running", "done"];
+  const command = async (name, cmd) => {
+    asked.push([name, cmd.op]);
+    if (cmd.op === "startFresh") return { ok: true, data: { phase: "preparing" } };
+    return { ok: true, data: { phase: phases.shift() } };
+  };
+  assert.deepEqual(await startFreshSession("deploy", { command, wait, now: () => clock }), { ok: true });
+  assert.deepEqual(asked[0], ["deploy", "startFresh"]);
+  assert.equal(asked.filter(([, op]) => op === "transferStatus").length, 3);
+
+  const refused = await startFreshSession("deploy", { command: async () => ({ ok: false, error: "this chat has no conversation to start over from" }), wait, now: () => clock });
+  assert.deepEqual(refused, { ok: false, error: "this chat has no conversation to start over from" });
+  const failed = await startFreshSession("deploy", { command: async (name, cmd) => (cmd.op === "startFresh" ? { ok: true } : { ok: true, data: { phase: "failed", error: "the session would not stop" } }), wait, now: () => clock });
+  assert.deepEqual(failed, { ok: false, error: "the session would not stop" });
+  const slow = await startFreshSession("deploy", { command: async () => ({ ok: true, data: { phase: "waiting" } }), wait, now: () => clock, timeoutMs: 5000 });
+  assert.match(slow.error, /did not start in time/);
 });

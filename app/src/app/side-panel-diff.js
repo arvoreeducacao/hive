@@ -1,6 +1,8 @@
-import { esc, phrase, st } from "./core.js";
+import { IS_MAC, esc, phrase, st } from "./core.js";
 import { lucide } from "./lucide.js";
 import { DIFF_ID, openSurface, registerSurface } from "./side-panel.js";
+import { structPool } from "./seat-pool.js";
+import { DIFF_COMMENT } from "./diff-comment.js";
 import { toClipboard } from "./terminal-history.js";
 
 const FRESH = 15000;
@@ -36,7 +38,7 @@ const treePath = (s) => (s.trees || []).find((one) => one?.path)?.path || "";
 
 function bag(s) {
   const key = seatKey(s);
-  if (!cache.has(key)) cache.set(key, { changes: null, files: new Map(), turns: null, patches: new Map(), open: new Map(), folders: new Map() });
+  if (!cache.has(key)) cache.set(key, { changes: null, files: new Map(), turns: null, patches: new Map(), open: new Map(), folders: new Map(), rows: new Map(), pick: null, draft: "", trouble: "" });
   return cache.get(key);
 }
 
@@ -195,20 +197,96 @@ function pathHtml(path) {
   return `<span class="df-path">${dir ? `<span class="df-dir">${esc(dir)}</span>` : ""}<span class="df-name">${esc(name)}</span></span>`;
 }
 
-function hunksHtml(hunks, budget) {
-  const rows = [];
+const rowId = (line) => `${line.kind}|${line.text}`;
+
+function spansOf(rows) {
+  const span = (list) => (list.length ? { from: list[0], to: list.at(-1) } : null);
+  return { fresh: span(rows.filter((row) => row.kind !== "del").map((row) => row.new)), gone: span(rows.filter((row) => row.kind === "del").map((row) => row.old)) };
+}
+
+const spanText = (span) => (span.from === span.to ? `${span.from}` : `${span.from}-${span.to}`);
+
+function spanSays(rows) {
+  const { fresh, gone } = spansOf(rows);
+  const say = (span, one, many) => (span.from === span.to ? phrase(one, { n: span.from }) : phrase(many, { from: span.from, to: span.to }));
+  return [fresh ? say(fresh, "line {n}", "lines {from} to {to}") : "", gone ? say(gone, "removed line {n}", "removed lines {from} to {to}") : ""].filter(Boolean).join(" · ");
+}
+
+function noteHtml(b, rows) {
+  const trouble = b.trouble ? `<p class="dnote-trouble" role="alert">${esc(b.trouble)}</p>` : "";
+  return `<div class="dnote" role="group" aria-label="${esc(phrase("Comment for the chat"))}">
+    <div class="dnote-head"><b>${esc(phrase("Comment for the chat"))}</b><span>${esc(spanSays(rows))}</span></div>
+    <textarea class="dnote-text" rows="3" aria-label="${esc(phrase("Comment for the chat"))}" placeholder="${esc(phrase("What the agent should know about these lines"))}">${esc(b.draft)}</textarea>${trouble}
+    <div class="dnote-foot"><span class="dnote-hint">${esc(phrase("goes with your next message"))}</span><button type="button" class="dnote-btn" data-act="diff-note-cancel">${esc(phrase("Cancel"))}</button><button type="button" class="dnote-btn primary" data-act="diff-note-save">${esc(phrase("Comment"))}<kbd>${IS_MAC ? "⌘↵" : "Ctrl+↵"}</kbd></button></div>
+  </div>`;
+}
+
+function shownLines(hunks, budget) {
+  const groups = [];
   for (const hunk of hunks) {
     const lines = look.spaces ? withoutSpaceChanges(hunk.lines) : hunk.lines;
     if (look.spaces && lines.every((one) => one.kind === "ctx")) continue;
-    rows.push(`<div class="dl dl-hunk"><span class="dn"></span><span class="dn"></span><span class="dt">${esc(`${hunk.head}${hunk.context ? ` ${hunk.context}` : ""}`)}</span></div>`);
+    const kept = [];
     for (const line of lines) {
       if (budget.left <= 0) { budget.cut += 1; continue; }
       budget.left -= 1;
+      kept.push(line);
+    }
+    groups.push({ hunk, lines: kept });
+  }
+  return groups;
+}
+
+function pickedRange(flat, pick) {
+  if (!pick?.ids?.length) return null;
+  let best = -1;
+  for (let from = 0; from + pick.ids.length <= flat.length; from += 1) {
+    if (!pick.ids.every((id, at) => rowId(flat[from + at]) === id)) continue;
+    if (best < 0 || Math.abs(from - pick.at) < Math.abs(best - pick.at)) best = from;
+  }
+  return best < 0 ? null : { from: best, to: best + pick.ids.length - 1 };
+}
+
+function hunksHtml(hunks, budget, spot = null) {
+  const groups = shownLines(hunks, budget);
+  const flat = groups.flatMap((group) => group.lines);
+  if (spot) spot.b.rows.set(spot.key, flat);
+  const range = spot ? pickedRange(flat, spot.pick) : null;
+  if (spot?.pick && !range) {
+    spot.b.pick = null;
+    spot.b.trouble = phrase("Those lines changed while you wrote: pick them again");
+  }
+  if (range && range.from !== spot.pick.at) {
+    const moved = range.from - spot.pick.at;
+    Object.assign(spot.pick, { at: range.from, anchorAt: spot.pick.anchorAt + moved });
+  }
+  const lineTip = esc(phrase("Comment on this line for the chat (shift-click to take more lines)"));
+  const rows = [];
+  let at = 0;
+  for (const { hunk, lines } of groups) {
+    rows.push(`<div class="dl dl-hunk"><span class="dn"></span><span class="dn"></span><span class="dt">${esc(`${hunk.head}${hunk.context ? ` ${hunk.context}` : ""}`)}</span></div>`);
+    for (const line of lines) {
       const sign = line.kind === "add" ? "+" : line.kind === "del" ? "−" : " ";
-      rows.push(`<div class="dl ${line.kind}"><span class="dn">${line.old || ""}</span><span class="dn">${line.new || ""}</span><span class="dt"><span class="ds">${sign}</span>${esc(line.text)}</span></div>`);
+      const picked = range && at >= range.from && at <= range.to;
+      const number = (n) => (spot ? `<span class="dn dn-pick" data-act="diff-line" data-path="${esc(spot.path)}" data-row="${at}" title="${lineTip}">${n || ""}</span>` : `<span class="dn">${n || ""}</span>`);
+      rows.push(`<div class="dl ${line.kind}${picked ? " picked" : ""}">${number(line.old)}${number(line.new)}<span class="dt"><span class="ds">${sign}</span>${esc(line.text)}</span></div>`);
+      if (range && at === range.to) rows.push(noteHtml(spot.b, flat.slice(range.from, range.to + 1)));
+      at += 1;
     }
   }
   return rows.join("") || emptyHtml(phrase("Only spaces changed in this file"));
+}
+
+const notesOn = (s, path) => (structPool.get(s.name)?.quotes?.pinned?.() || []).filter((one) => one.kind === DIFF_COMMENT && String(one.said).startsWith(`${path}:`)).length;
+
+function notesBadge(s, path) {
+  const n = notesOn(s, path);
+  return n ? `<span class="df-notes" title="${esc(phrase(n === 1 ? "1 comment goes with your next message" : "{n} comments go with your next message", { n }))}">${lucide("message")}${n}</span>` : "";
+}
+
+function spotOf(s, b, scope, path) {
+  const pick = b.pick && b.pick.scope === scope && b.pick.path === path ? b.pick : null;
+  return { key: `${scope}|${path}`, path, pick, b };
 }
 
 function fileHtml(file, body, open, actions = "") {
@@ -304,8 +382,8 @@ function diffHtml(s, extra, repaint) {
       all = filesOfPatch(said.patch);
       blocks = shownFiles(all).map((file, at) => {
         const open = b.open.get(`${scope}|${file.path}`) ?? at < FILES_OPEN;
-        const body = !open ? "" : file.binary ? emptyHtml(phrase("Binary file")) : hunksHtml(file.hunks, budget);
-        return fileHtml(file, body, open);
+        const body = !open ? "" : file.binary ? emptyHtml(phrase("Binary file")) : hunksHtml(file.hunks, budget, spotOf(s, b, scope, file.path));
+        return fileHtml(file, body, open, notesBadge(s, file.path));
       }).join("");
       if (said.cut) blocks += emptyHtml(phrase("This diff was cut at 2 MB, so the files below that point are missing"));
       if (!all.length) note = phrase("This turn changed no files");
@@ -324,10 +402,10 @@ function diffHtml(s, extra, repaint) {
           body = !diff ? emptyHtml(phrase("Reading the diff…"))
             : diff.error ? emptyHtml(diff.error)
               : diff.binary ? emptyHtml(phrase("Binary file"))
-                : `${hunksHtml(diff.hunks || [], budget)}${diff.cut ? emptyHtml(phrase("{n} more lines of this file are not shown", { n: count(diff.cut) })) : ""}`;
+                : `${hunksHtml(diff.hunks || [], budget, spotOf(s, b, scope, file.path))}${diff.cut ? emptyHtml(phrase("{n} more lines of this file are not shown", { n: count(diff.cut) })) : ""}`;
         }
         const opener = s.where === "cloud" ? "" : `<button type="button" class="df-act" data-act="diff-open" data-path="${esc(file.path)}" title="${esc(phrase("Open in the editor"))}" aria-label="${esc(phrase("Open {file} in the editor", { file: file.path }))}">${lucide("external")}</button>`;
-        return fileHtml(file, body, open, opener);
+        return fileHtml(file, body, open, `${notesBadge(s, file.path)}${opener}`);
       }).join("");
       if (!all.length) note = phrase("No uncommitted changes");
     }
@@ -349,6 +427,7 @@ function diffHtml(s, extra, repaint) {
   const cut = budget.cut ? emptyHtml(phrase("{n} more lines are not shown", { n: count(budget.cut) })) : "";
   return `<div class="sp-diff${look.wrap ? " wrap" : ""}" role="region" aria-label="${esc(phrase("Diff"))}">
     <div class="dbar">${scopeHtml(scope, turns)}${files.length ? statHtml(added, removed) : ""}<span class="dbar-fill"></span>${tools}</div>
+    ${!b.pick && b.trouble ? `<p class="dnote-lost" role="alert">${esc(b.trouble)}</p>` : ""}
     <div class="dmain"><div class="dfiles">${note ? emptyHtml(note) : `${blocks}${cut}`}</div>${listHtml(files, scope, b)}</div>
   </div>`;
 }
@@ -356,6 +435,7 @@ function diffHtml(s, extra, repaint) {
 function focusKeyOf(el) {
   if (!el) return "";
   if (el.matches("[data-diff-scope]")) return "[data-diff-scope]";
+  if (el.matches(".dnote-text")) return ".dnote-text";
   const act = el.dataset.act;
   if (!act) return "";
   const named = `[data-act="${CSS.escape(act)}"]`;
@@ -367,14 +447,18 @@ function focusKeyOf(el) {
 
 function paintKeepingFocus(host, html) {
   if (host.dataset.h === html) return false;
-  const held = host.contains(document.activeElement) ? focusKeyOf(document.activeElement) : "";
+  const active = host.contains(document.activeElement) ? document.activeElement : null;
+  const held = focusKeyOf(active);
+  const caret = active?.matches(".dnote-text") ? [active.selectionStart, active.selectionEnd] : null;
   const files = host.querySelector(".dfiles");
   const top = files ? files.scrollTop : 0;
   host.innerHTML = html;
   host.dataset.h = html;
   const now = host.querySelector(".dfiles");
   if (now) now.scrollTop = top;
-  if (held) host.querySelector(held)?.focus();
+  const back = held ? host.querySelector(held) : null;
+  back?.focus();
+  if (back && caret) back.setSelectionRange(...caret);
   return true;
 }
 
@@ -393,9 +477,95 @@ function landJump(host, s) {
   if (jumpTo(host, jump.path)) jump = null;
 }
 
+function noteKeys(host, s, repaint) {
+  if (host.dataset.noteKeys) return;
+  host.dataset.noteKeys = "1";
+  host.addEventListener("keydown", (event) => {
+    if (!event.target.matches?.(".dnote-text")) return;
+    const seat = (st.data?.sessions || []).find((one) => one.name === s.name) || s;
+    if (event.key === "Escape") {
+      event.preventDefault();
+      event.stopPropagation();
+      dropPick(seat);
+      repaint();
+    } else if (event.key === "Enter" && (IS_MAC ? event.metaKey : event.ctrlKey)) {
+      event.preventDefault();
+      event.stopPropagation();
+      saveNote(seat);
+      repaint();
+    }
+  });
+}
+
 function paint(host, s, extra, repaint) {
-  paintKeepingFocus(host, diffHtml(s, extra, repaint));
+  if (s) noteKeys(host, s, repaint);
+  const opened = paintKeepingFocus(host, diffHtml(s, extra, repaint));
+  if (opened && s && bag(s).pick?.fresh) {
+    bag(s).pick.fresh = false;
+    host.querySelector(".dnote-text")?.focus();
+  }
   landJump(host, s);
+}
+
+function pickLine(s, scope, path, row, widen) {
+  const b = bag(s);
+  const rows = b.rows.get(`${scope}|${path}`) || [];
+  if (!rows[row]) return;
+  const id = rowId(rows[row]);
+  const same = b.pick && b.pick.scope === scope && b.pick.path === path;
+  b.trouble = "";
+  if (widen && same) {
+    const anchor = b.pick.anchorAt;
+    if (rows[anchor] && rowId(rows[anchor]) === b.pick.anchor) {
+      const from = Math.min(anchor, row);
+      b.pick = { ...b.pick, at: from, ids: rows.slice(from, Math.max(anchor, row) + 1).map(rowId), fresh: true };
+      return;
+    }
+  }
+  if (same && b.pick.ids.length === 1 && b.pick.at === row) return dropPick(s);
+  b.pick = { scope, path, anchor: id, anchorAt: row, at: row, ids: [id], fresh: true };
+}
+
+function dropPick(s) {
+  const b = bag(s);
+  b.pick = null;
+  b.draft = "";
+  b.trouble = "";
+}
+
+function noteSaid(path, rows) {
+  const { fresh, gone } = spansOf(rows);
+  const where = fresh ? `${path}:${spanText(fresh)}${gone ? ` (and removed lines ${spanText(gone)} of the old file)` : ""}` : `${path}:${spanText(gone)} (removed lines of the old file)`;
+  const code = rows.map((row) => `${row.kind === "add" ? "+" : row.kind === "del" ? "-" : " "}${row.text}`).join("\n");
+  return `${where}\n${code}`;
+}
+
+function saveNote(s) {
+  const b = bag(s);
+  const pick = b.pick;
+  const text = b.draft.trim();
+  if (!pick || !text) return false;
+  const flat = b.rows.get(`${pick.scope}|${pick.path}`) || [];
+  const range = pickedRange(flat, pick);
+  if (!range) {
+    b.pick = null;
+    b.trouble = phrase("Those lines changed while you wrote: pick them again");
+    return false;
+  }
+  const rows = flat.slice(range.from, range.to + 1);
+  const e = structPool.get(s.name);
+  if (!rows.length || !e?.quotes) {
+    b.trouble = phrase("Open the chat to send this comment with your next message");
+    return false;
+  }
+  e.quotes.add(noteSaid(pick.path, rows), DIFF_COMMENT, text);
+  dropPick(s);
+  return true;
+}
+
+function typed(event, s) {
+  if (!s || !event.target.matches?.(".dnote-text")) return;
+  bag(s).draft = event.target.value;
 }
 
 function filesInScope(s, scope) {
@@ -408,7 +578,7 @@ function revealFile(s, scope, path) {
   if (s && path) bag(s).open.set(`${scope}|${path}`, true);
 }
 
-function acts(act, hit, s, extra, repaint) {
+function acts(act, hit, s, extra, repaint, event) {
   if (!act.startsWith("diff-") || !s) return false;
   const scope = scopeOf(extra);
   const b = bag(s);
@@ -426,8 +596,20 @@ function acts(act, hit, s, extra, repaint) {
   } else if (act === "diff-jump") {
     revealFile(s, scope, hit.dataset.path);
     jump = { name: s.name, path: hit.dataset.path, tries: JUMP_TRIES };
+  } else if (act === "diff-line") {
+    pickLine(s, scope, hit.dataset.path, Number(hit.dataset.row), !!event?.shiftKey);
+  } else if (act === "diff-note-cancel") {
+    dropPick(s);
+  } else if (act === "diff-note-save") {
+    if (!bag(s).draft.trim()) {
+      repaint();
+      return true;
+    }
+    saveNote(s);
   } else if (act === "diff-refresh") {
+    const { pick, draft } = b;
     cache.delete(seatKey(s));
+    Object.assign(bag(s), { pick, draft });
   } else if (act === "diff-look") {
     look[hit.dataset.look] = !look[hit.dataset.look];
     saveLook();
@@ -471,7 +653,8 @@ registerSurface({
   whyNot: () => phrase("This chat has no changes to show yet"),
   paint,
   acts,
-  changed
+  changed,
+  typed
 });
 
 export { UNCOMMITTED, filesOfPatch, openDiffTab, withoutSpaceChanges };

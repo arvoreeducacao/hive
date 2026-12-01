@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
-import { prKey, MERGE_SETTINGS, allowedMergeMethod, readPrRegistry, writePrRegistry, readPrNotes, writePrNotes, retirePrs, readPrLinks, writePrLinks, withLink, withoutLink, ownersWithLinks } from "../lib/prs.mjs";
+import { prKey, MERGE_SETTINGS, allowedMergeMethod, headIs, isCommitSha, mergeArgs, readPrRegistry, writePrRegistry, readPrNotes, writePrNotes, retirePrs, readPrLinks, writePrLinks, withLink, withoutLink, ownersWithLinks } from "../lib/prs.mjs";
 import { addNote, batchText, cleanNote, editNote, openNotes, removeNote } from "../assets/review-notes.mjs";
+import { reviewCommentsOf, reviewPayload } from "../lib/review-comments.mjs";
 import { attributeFiles, linesWrittenIn } from "../lib/attribution.mjs";
 import { existsSync } from "node:fs";
 import { checksSummary, readJobLog } from "../lib/pr-checks.mjs";
@@ -12,7 +13,7 @@ const PR_FRESH_RUNNING = 20000;
 const PR_FRESH_SETTLED = 6 * 60 * 60 * 1000;
 const PR_RETIRE_AFTER = 24 * 60 * 60 * 1000;
 const PR_LANES = 4;
-const PR_FIELDS = "number,title,url,state,isDraft,author,headRefName,baseRefName,additions,deletions,changedFiles,reviewDecision,mergeable,autoMergeRequest,statusCheckRollup,createdAt,updatedAt,body,isCrossRepository,labels,reviewRequests";
+const PR_FIELDS = "number,title,url,state,isDraft,author,headRefName,headRefOid,baseRefName,additions,deletions,changedFiles,reviewDecision,mergeable,autoMergeRequest,statusCheckRollup,createdAt,updatedAt,body,isCrossRepository,labels,reviewRequests";
 const PR_NOT_THERE = /could not resolve to (a|an) (repository|pullrequest)|no pull requests found|could not find|\b404\b/i;
 const REVIEW_SAID = { APPROVED: "approved", CHANGES_REQUESTED: "asked for changes", DISMISSED: "review dismissed" };
 const SPEAKS_ALONE = ["APPROVED", "CHANGES_REQUESTED"];
@@ -43,6 +44,9 @@ const prFreshFor = (data) => {
 const clockAt = (ms) => new Date(ms).toTimeString().slice(0, 5);
 const branchRef = (branch) => String(branch).split("/").map(encodeURIComponent).join("/");
 const BRANCH_ALREADY_GONE = /reference does not exist/i;
+const HEAD_MODIFIED = /head branch was modified|expected head/i;
+const REVIEW_EVENT = { comment: "COMMENT", approve: "APPROVE", changes: "REQUEST_CHANGES" };
+const lastLines = (error, count = 1) => String(error || "").split("\n").filter(Boolean).slice(-count).join(" ");
 
 async function inLanes(items, work) {
   let taken = 0;
@@ -244,6 +248,7 @@ export function createPrDomain({
       author: raw.author?.login || "",
       mine: (await whoAmIOnGithub()) === (raw.author?.login || ""),
       branch: raw.headRefName,
+      head: raw.headRefOid || "",
       branchLeft: await branchLeft(repo, raw),
       base: raw.baseRefName,
       added: raw.additions,
@@ -261,8 +266,27 @@ export function createPrDomain({
       createdAt: raw.createdAt || "",
       updatedAt: raw.updatedAt
     };
+    if (saved?.data?.head !== data.head) {
+      rawDiffs.delete(key);
+      prShas.delete(key);
+    }
     prCache.set(key, { at: Date.now(), data });
     return data;
+  }
+
+  function headMovedFrom(key, seen) {
+    prCache.delete(key);
+    rawDiffs.delete(key);
+    prShas.delete(key);
+    return { error: `new commits arrived: the PR is no longer at ${seen.slice(0, 7)}`, moved: true };
+  }
+
+  async function headStill(key, seen) {
+    const [repo, number] = key.split("#");
+    const result = await shr("gh", ["pr", "view", number, "-R", repo, "--json", "headRefOid"], { timeout: 25000 });
+    const head = String((result.out ? extractJson(result.out) : null)?.headRefOid || "");
+    if (!head) return { error: lastLines(result.error) || "gh did not say which commit the PR is at" };
+    return headIs(head, seen) ? { head } : headMovedFrom(key, seen);
   }
 
   async function prData(key) {
@@ -663,17 +687,19 @@ export function createPrDomain({
     });
 
     on("POST", "/api/prs/merge", async (req, res, url, json) => {
-      const { key: rawKey, whenGreen, force } = await bodyOf(req);
+      const { key: rawKey, head: seen, whenGreen, force } = await bodyOf(req);
       const key = prKey(rawKey);
       if (!key) return json({ error: "missing key" }, 400);
+      if (!isCommitSha(seen)) return json({ error: "missing the commit the merge is for" }, 400);
       const [repo, number] = key.split("#");
+      const pinned = await headStill(key, seen);
+      if (!pinned.head) return json(pinned, pinned.moved ? 409 : 400);
       const settings = extractJson(await sh("gh", ["repo", "view", repo, "--json", MERGE_SETTINGS], { timeout: 25000 }));
-      const args = ["pr", "merge", number, "-R", repo, `--${allowedMergeMethod(settings)}`];
-      if (whenGreen) args.push("--auto");
-      if (force) args.push("--admin");
+      const args = mergeArgs({ number, repository: repo, method: allowedMergeMethod(settings), head: pinned.head, auto: !!whenGreen, admin: !!force });
       const result = await shr("gh", args, { timeout: 60000 });
       prCache.delete(key);
-      if (!result.ok) return json({ error: result.error.split("\n").filter(Boolean).slice(-2).join(" ") || "gh refused the merge" }, 400);
+      if (!result.ok && HEAD_MODIFIED.test(result.error)) return json(headMovedFrom(key, seen), 409);
+      if (!result.ok) return json({ error: lastLines(result.error, 2) || "gh refused the merge" }, 400);
       return json({ ok: true, scheduled: !!whenGreen });
     });
 
@@ -692,18 +718,25 @@ export function createPrDomain({
     });
 
     on("POST", "/api/prs/review", async (req, res, url, json) => {
-      const { key: rawKey, action, text } = await bodyOf(req);
+      const { key: rawKey, action, text, head: seen, comments: asked } = await bodyOf(req);
       const key = prKey(rawKey);
       if (!key) return json({ error: "missing key" }, 400);
       const [repo, number] = key.split("#");
-      const flags = { comment: "--comment", approve: "--approve", changes: "--request-changes" };
-      if (!flags[action]) return json({ error: "unknown action" }, 400);
-      if (action !== "approve" && !String(text || "").trim()) return json({ error: "write the comment" }, 400);
-      const args = ["pr", "review", number, "-R", repo, flags[action]];
-      if (String(text || "").trim()) args.push("-b", String(text));
-      const result = await shr("gh", args, { timeout: 30000 });
+      const event = Object.hasOwn(REVIEW_EVENT, action) ? REVIEW_EVENT[action] : "";
+      if (!event) return json({ error: "unknown action" }, 400);
+      const lines = reviewCommentsOf(asked);
+      if (lines.error) return json({ error: lines.error }, 400);
+      if (action !== "approve" && !String(text || "").trim() && !lines.comments.length) return json({ error: "write the comment" }, 400);
+      if (!isCommitSha(seen)) return json({ error: "missing the commit the review is for" }, 400);
+      const pinned = await headStill(key, seen);
+      if (!pinned.head) return json(pinned, pinned.moved ? 409 : 400);
+      const args = ["api", "-X", "POST", `repos/${repo}/pulls/${number}/reviews`, "-f", `event=${event}`, "-f", `commit_id=${pinned.head}`];
+      if (String(text || "").trim()) args.push("-f", `body=${String(text)}`);
+      const result = lines.comments.length
+        ? await shr("gh", ["api", "-X", "POST", `repos/${repo}/pulls/${number}/reviews`, "--input", "-"], { timeout: 30000, input: JSON.stringify(reviewPayload({ event, head: pinned.head, text, comments: lines.comments })) })
+        : await shr("gh", args, { timeout: 30000 });
       prCache.delete(key);
-      if (!result.ok) return json({ error: result.error.split("\n").filter(Boolean).pop() || "gh refused" }, 400);
+      if (!result.ok) return json({ error: lastLines(result.error) || "gh refused" }, 400);
       return json({ ok: true });
     });
   }
@@ -719,6 +752,7 @@ export function createPrDomain({
     prPicture,
     pictureKind,
     prCache,
+    whoAmI: whoAmIOnGithub,
     paused: () => ghPausedUntil
   };
 }

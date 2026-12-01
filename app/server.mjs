@@ -17,6 +17,7 @@ import { accountsDir, readAccounts as accountsHeld, shapeAccount } from "./lib/a
 import { PROVIDERS, PROVIDER_IDS, agentsToSignIn, machineNeeds, parseVersion, providerHomeOf, providerReadiness, providerSettings, readProviderAccounts, shapeProviderAccount } from "./lib/providers.mjs";
 import { accountNameInCommand, isProvider, oneLoginOnly, providerEnv, providerEnvDir } from "../server/engine/providers.mjs";
 import { DEFAULT_ACCOUNT, accountDir, accountOrder, accountsRoot, noteBack, writeOrder } from "../server/engine/accounts.mjs";
+import { API_KEY_SHAPE, apiRoom, budgetFrom, checkApiKey, readApiLogin, writeApiLogin } from "../server/engine/api-login.mjs";
 import { registerProviderRoutes } from "./routes/providers.mjs";
 import { accountDirOf, seatArgv, seatCommand } from "../server/engine/seat-command.mjs";
 import { hubClaudeArgs, hubSettingsFile } from "../server/engine/hub-settings.mjs";
@@ -42,7 +43,7 @@ import { freeNameAmong, nameFromMission, namerCommand, namesThatLived, pastHandl
 import { TITLE_SCHEMA, buildTitlePrompt, formatTitleContext, githubLinksIn, titleFallback, titleFromAnswer, titleMessagesOf } from "./lib/titling.mjs";
 import { projectOfChat, titleInstructionsFor } from "./assets/title-instructions.mjs";
 import { codexKnownServers, codexServerToAdd } from "./lib/codex-mcp.mjs";
-import { cleanAutocompact, cleanAvatar, cleanBlockSize, cleanBrandFace, cleanExperience, cleanExperienceOff, cleanExtensions, cleanFlag, cleanFont, cleanGaze, cleanInfoHeight, cleanInfoWidth, cleanKeys, cleanLanguage, cleanLayout, cleanLook, cleanMachine, cleanPatch, cleanPet, cleanProviders, cleanQuietDays, cleanQuitShortcut, cleanScreenReader, cleanShelf, cleanSound, cleanSounds, cleanSttLanguage, cleanSttModel, cleanTerminal, cleanTerminalShell, cleanThemeName, cleanThemes, cleanThreadWidth, cleanTimeFormat, cleanTitleInstructions, cleanToolCalls, cleanVisual, cleanVolume, cleanWear, CONTEXT_USAGE_ENV, contextUsageEnv, FONT_DEFAULTS, GITHUB_REPO_URL, isPlainObject, sameGithubRepo, cleanPrViews, cleanAppearance, cleanThemeLight, cleanContrast, cleanGlass, cleanPanelMotion, cleanChatWidth, seatTuningEnv, SEAT_TUNING_ENVS, cleanSendShortcut, cleanFollowUp } from "./lib/config.mjs";
+import { cleanAutocompact, cleanAvatar, cleanBlockSize, cleanBrandFace, cleanExperience, cleanExperienceOff, cleanExtensions, cleanFlag, cleanFont, cleanGaze, cleanInfoHeight, cleanInfoWidth, cleanKeys, cleanLanguage, cleanLayout, cleanLook, cleanMachine, cleanPatch, cleanPet, cleanProviders, cleanQuietDays, cleanQuitShortcut, cleanScreenReader, cleanShelf, cleanSound, cleanSounds, cleanSttLanguage, cleanSttModel, cleanTerminal, cleanTerminalShell, cleanThemeName, cleanThemes, cleanThreadWidth, cleanTimeFormat, cleanTitleInstructions, cleanToolCalls, cleanVisual, cleanVolume, cleanWear, CONTEXT_USAGE_ENV, contextUsageEnv, FONT_DEFAULTS, GITHUB_REPO_URL, isPlainObject, sameGithubRepo, cleanPrViews, cleanAppearance, cleanThemeLight, cleanContrast, cleanGlass, cleanPanelMotion, cleanChatWidth, seatTuningEnv, SEAT_TUNING_ENVS, cleanSendShortcut, cleanFollowUp, cleanStartOver } from "./lib/config.mjs";
 import { editLeaves } from "./lib/config-leaves.mjs";
 import { buildNextPromptAsk, nextPromptFromAnswer, nextPromptSkip } from "./lib/next-prompt.mjs";
 import { seatsGoneQuiet, quietReason, QUIET_SWEEP_EVERY_MS } from "./lib/quiet-seats.mjs";
@@ -62,7 +63,10 @@ import { browserState, registerBrowserRoutes } from "./routes/browser.mjs";
 import { registerRenderRoutes, renderShots } from "./routes/render.mjs";
 import { deviceState, registerDeviceRoutes } from "./routes/device.mjs";
 import { registerPrRoutes } from "./routes/prs.mjs";
+import { registerPrReviewRoutes } from "./routes/pr-review.mjs";
+import { registerPrWorkRoutes } from "./routes/pr-work.mjs";
 import { registerWorkspaceRoutes } from "./routes/workspace.mjs";
+import { registerPrActionRoutes } from "./routes/pr-actions.mjs";
 import { registerAccountRoutes } from "./routes/accounts.mjs";
 import { registerArchiveRoutes } from "./routes/archive.mjs";
 import { registerMessageSearchRoutes } from "./routes/message-search.mjs";
@@ -78,8 +82,12 @@ import { registerTaskRoutes } from "./routes/tasks.mjs";
 import { registerMeetingRoutes } from "./routes/meetings.mjs";
 import { cleanMeetingSettings, summarizerCommand } from "./lib/meetings.mjs";
 import { registerRoutineRoutes } from "./routes/routines.mjs";
+import { registerBackgroundServiceRoutes } from "./routes/background-service.mjs";
+import { startFreshSession } from "./lib/routines.mjs";
 import { registerParkRoutes } from "./routes/parked.mjs";
 import { readParked, withParks } from "./lib/parked.mjs";
+import { registerPrWatchRoutes, githubPrReader } from "./routes/pr-watch.mjs";
+import { PR_WATCH_EVERY_MS, readWatches, withWatches } from "./lib/pr-watch.mjs";
 import { registerExtensionRoutes } from "./routes/extensions.mjs";
 import { createRegistry as createExtensionRegistry } from "./lib/extensions.mjs";
 import { createStore as createExtensionStore } from "./lib/extension-store.mjs";
@@ -122,6 +130,7 @@ import { registerTeamRoutes } from "./routes/team.mjs";
 import { registerThreadRoutes } from "./routes/threads.mjs";
 import { registerUpdateRoutes } from "./routes/updates.mjs";
 import { registerUsageRoutes } from "./routes/usage.mjs";
+import { USAGE_HISTORY_FILE, withCostHistory } from "./usage/cost-history.mjs";
 import { registerWorktreeRoutes } from "./routes/worktrees.mjs";
 import { registerProjectRoutes } from "./routes/projects.mjs";
 import { dropMadeFolder, hubProjects, projectBranches, seatFolder } from "./lib/hub-projects.mjs";
@@ -375,7 +384,10 @@ const CONFIG_HEADER = `// hive — written by the app's panels, safe to edit by 
 // pages you publish live in), autocompact (how far a seat's conversation runs
 // before it is summed up and carried on — \`auto\` leaves it to the agent,
 // \`100k\` to \`1000k\` sets your own ceiling; a seat takes it when it comes
-// back), contextUsage (whether a Claude chat on this machine is told how full
+// back), startOver (how much of the conversation, in thousands of characters,
+// a chat carries into a new session when its context does not fit — 0 sums it
+// up instead; a seat takes it when it comes back), contextUsage (whether a
+// Claude chat on this machine is told how full
 // its context is, counted against that ceiling; a chat takes it when it comes
 // back), autoUpdateAgents (whether the hive updates the agents on this machine
 // on its own as soon as a newer version is out — on unless you turn it off; a
@@ -426,6 +438,7 @@ async function readConfig() {
     layout: cleanLayout(raw.layout, tilde(CONFIG_FILE), problems),
     blockSize: cleanBlockSize(raw.blockSize, tilde(CONFIG_FILE), problems),
     autocompact: cleanAutocompact(raw.autocompact, tilde(CONFIG_FILE), problems),
+    startOver: cleanStartOver(raw.startOver, tilde(CONFIG_FILE), problems),
     contextUsage: cleanFlag(raw.contextUsage, "contextUsage", tilde(CONFIG_FILE), problems, false),
     limitsFoot: cleanFlag(raw.limitsFoot, "limitsFoot", tilde(CONFIG_FILE), problems, false),
     toolCalls: cleanToolCalls(raw.toolCalls, tilde(CONFIG_FILE), problems),
@@ -436,6 +449,7 @@ async function readConfig() {
     screenReaderWindowTitle: cleanFlag(raw.screenReaderWindowTitle, "screenReaderWindowTitle", tilde(CONFIG_FILE), problems, false),
     promptSuggestions: cleanFlag(raw.promptSuggestions, "promptSuggestions", tilde(CONFIG_FILE), problems, false),
     codeMode: cleanFlag(raw.codeMode, "codeMode", tilde(CONFIG_FILE), problems, false),
+    continueAfterRestart: cleanFlag(raw.continueAfterRestart, "continueAfterRestart", tilde(CONFIG_FILE), problems, true),
     multiplexer: cleanMultiplexer(raw.multiplexer, tilde(CONFIG_FILE), problems),
     autoUpdateAgents: cleanFlag(raw.autoUpdateAgents, "autoUpdateAgents", tilde(CONFIG_FILE), problems, true),
     keepAwakeWhileAgentsWork: cleanFlag(raw.keepAwakeWhileAgentsWork, "keepAwakeWhileAgentsWork", tilde(CONFIG_FILE), problems, true),
@@ -486,7 +500,7 @@ async function readConfig() {
     ...cleanBehavior(raw, tilde(CONFIG_FILE), problems)
   };
   if (!config.avatar) config.avatar = avatarKey(avatarFor(DEV || ""));
-  const has = { terminal: raw.terminal !== undefined, terminalShell: raw.terminalShell !== undefined, experience: raw.experience !== undefined, experienceOff: raw.experienceOff !== undefined, infoWidth: raw.infoWidth !== undefined, infoHeight: raw.infoHeight !== undefined, threadWidth: raw.threadWidth !== undefined, splitsLearned: raw.splitsLearned !== undefined, font: raw.font !== undefined, sound: raw.sound !== undefined, answered: raw.answered !== undefined, sounds: raw.sounds !== undefined, volume: raw.volume !== undefined, look: raw.look !== undefined, layout: raw.layout !== undefined, blockSize: raw.blockSize !== undefined, theme: raw.theme !== undefined, themes: raw.themes !== undefined, dim: raw.dim !== undefined, visual: raw.visual !== undefined, share: raw.share !== undefined, knocks: raw.knocks !== undefined, phone: raw.phone !== undefined, stt: raw.stt !== undefined, sttLanguage: raw.sttLanguage !== undefined, sttModel: raw.sttModel !== undefined, meetings: raw.meetings !== undefined, machines: raw.machines !== undefined, machine: raw.machine !== undefined, shelf: raw.shelf !== undefined, avatar: raw.avatar !== undefined, wear: raw.wear !== undefined, providers: raw.providers !== undefined, extensions: raw.extensions !== undefined, brandFace: raw.brandFace !== undefined, gaze: raw.gaze !== undefined, autocompact: raw.autocompact !== undefined, contextUsage: raw.contextUsage !== undefined, toolCalls: raw.toolCalls !== undefined, titleInstructions: raw.titleInstructions !== undefined, quitShortcut: raw.quitShortcut !== undefined, autoUpdateAgents: raw.autoUpdateAgents !== undefined, closeQuietAfterDays: raw.closeQuietAfterDays !== undefined, pruneDiariesAfterDays: raw.pruneDiariesAfterDays !== undefined, threads: raw.threads !== undefined, keys: raw.keys !== undefined || fromLegacy, screenReaderAnnouncements: raw.screenReaderAnnouncements !== undefined, screenReaderWindowTitle: raw.screenReaderWindowTitle !== undefined, keepAwakeWhileAgentsWork: raw.keepAwakeWhileAgentsWork !== undefined, prViews: raw.prViews !== undefined, appearance: raw.appearance !== undefined, themeLight: raw.themeLight !== undefined, contrast: raw.contrast !== undefined, glass: raw.glass !== undefined, panelMotion: raw.panelMotion !== undefined, chatWidth: raw.chatWidth !== undefined, ...behaviorHas(raw), promptSuggestions: raw.promptSuggestions !== undefined, codeMode: raw.codeMode !== undefined, multiplexer: raw.multiplexer !== undefined, sendShortcut: raw.sendShortcut !== undefined, followUp: raw.followUp !== undefined };
+  const has = { terminal: raw.terminal !== undefined, terminalShell: raw.terminalShell !== undefined, experience: raw.experience !== undefined, experienceOff: raw.experienceOff !== undefined, infoWidth: raw.infoWidth !== undefined, infoHeight: raw.infoHeight !== undefined, threadWidth: raw.threadWidth !== undefined, splitsLearned: raw.splitsLearned !== undefined, font: raw.font !== undefined, sound: raw.sound !== undefined, answered: raw.answered !== undefined, sounds: raw.sounds !== undefined, volume: raw.volume !== undefined, look: raw.look !== undefined, layout: raw.layout !== undefined, blockSize: raw.blockSize !== undefined, theme: raw.theme !== undefined, themes: raw.themes !== undefined, dim: raw.dim !== undefined, visual: raw.visual !== undefined, share: raw.share !== undefined, knocks: raw.knocks !== undefined, phone: raw.phone !== undefined, stt: raw.stt !== undefined, sttLanguage: raw.sttLanguage !== undefined, sttModel: raw.sttModel !== undefined, meetings: raw.meetings !== undefined, machines: raw.machines !== undefined, machine: raw.machine !== undefined, shelf: raw.shelf !== undefined, avatar: raw.avatar !== undefined, wear: raw.wear !== undefined, providers: raw.providers !== undefined, extensions: raw.extensions !== undefined, brandFace: raw.brandFace !== undefined, gaze: raw.gaze !== undefined, autocompact: raw.autocompact !== undefined, startOver: raw.startOver !== undefined, continueAfterRestart: raw.continueAfterRestart !== undefined, contextUsage: raw.contextUsage !== undefined, toolCalls: raw.toolCalls !== undefined, titleInstructions: raw.titleInstructions !== undefined, quitShortcut: raw.quitShortcut !== undefined, autoUpdateAgents: raw.autoUpdateAgents !== undefined, closeQuietAfterDays: raw.closeQuietAfterDays !== undefined, pruneDiariesAfterDays: raw.pruneDiariesAfterDays !== undefined, threads: raw.threads !== undefined, keys: raw.keys !== undefined || fromLegacy, screenReaderAnnouncements: raw.screenReaderAnnouncements !== undefined, screenReaderWindowTitle: raw.screenReaderWindowTitle !== undefined, keepAwakeWhileAgentsWork: raw.keepAwakeWhileAgentsWork !== undefined, prViews: raw.prViews !== undefined, appearance: raw.appearance !== undefined, themeLight: raw.themeLight !== undefined, contrast: raw.contrast !== undefined, glass: raw.glass !== undefined, panelMotion: raw.panelMotion !== undefined, chatWidth: raw.chatWidth !== undefined, ...behaviorHas(raw), promptSuggestions: raw.promptSuggestions !== undefined, codeMode: raw.codeMode !== undefined, multiplexer: raw.multiplexer !== undefined, sendShortcut: raw.sendShortcut !== undefined, followUp: raw.followUp !== undefined };
   shareAgentTools(HIVE_HOME, config);
   return { config, defaults: { font: FONT_DEFAULTS, terminalShell: loginShell() }, file: tilde(CONFIG_FILE), has, fromLegacy, multiplexer: multiplexerNow(), error: unreadable.join(" · "), ignored: problems.join(" · ") };
 }
@@ -1409,6 +1423,10 @@ function structuredTitleOf(sessionJson) {
   try { return cleanTitle(JSON.parse(sessionJson)?.title); } catch { return ""; }
 }
 
+function structuredResumeOf(sessionJson) {
+  try { return Number(JSON.parse(sessionJson)?.resume_after_limit?.at) || 0; } catch { return 0; }
+}
+
 function structuredDirsOf(sessionJson) {
   try {
     const dirs = JSON.parse(sessionJson).dirs;
@@ -1442,6 +1460,7 @@ async function readStructuredEvents(name, withTalk = false) {
   if (info && !info.model) info.model = structuredModelOf(session);
   if (info) info.title = structuredTitleOf(session);
   if (info) info.dirs = structuredDirsOf(session);
+  if (info) info.resumeAt = structuredResumeOf(session);
   return info;
 }
 
@@ -1589,6 +1608,7 @@ function build(name, where, lines, statusText, mission, links = [], account = ""
     noStatus,
     structured,
     asks: structuredInfo?.asks || [],
+    ...(structuredInfo?.resumeAt ? { resumeAt: structuredInfo.resumeAt } : {}),
     finish,
     canopy: canopyOfSeat(name),
     browser: browserState(name),
@@ -1752,6 +1772,7 @@ async function collect() {
     if (structuredInfo && waited.has(name)) structuredInfo.talk = talkOfTail(d.driver);
     if (structuredInfo && !structuredInfo.model) structuredInfo.model = structuredModelOf(d.session);
     if (structuredInfo) structuredInfo.title = structuredTitleOf(d.session);
+    if (structuredInfo) structuredInfo.resumeAt = structuredResumeOf(d.session);
     rememberStructuredModel(name, structuredInfo);
     rememberStructuredLive(name, structuredInfo);
     rememberStructuredTalk(seatKey("cloud", name), structuredInfo);
@@ -1777,7 +1798,7 @@ async function collect() {
     missionOf: (s) => missions.get(seatKey(s.where, s.name)) || "",
     statusOf: (s) => statuses.get(seatKey(s.where, s.name)) || ""
   });
-  const withErrand = [...withParks(titled, readParked(HIVE_HOME)), ...anonymous];
+  const withErrand = [...withWatches(withParks(titled, readParked(HIVE_HOME)), readWatches(HIVE_HOME)), ...anonymous];
   const grouped = byErrand(titled);
   const day = dayOf(titled, errands);
   turnCheckpoints.observe(titled).catch(() => {});
@@ -3277,6 +3298,31 @@ async function providerScreen(id) {
 
 const TMUX_KEYS = new Set(["Enter", "Escape", "Up", "Down", "Left", "Right", "Tab", "Space", "BSpace", "C-c"]);
 
+async function keepApiKey(id, name, data) {
+  if (id !== "claude") return { error: "only Claude takes an API key here" };
+  if (!NAME_OK.test(name) || name === DEFAULT_ACCOUNT) return { error: "a nickname in lowercase letters, numbers and dashes, other than default" };
+  const dir = accountDir(HIVE_HOME, id, name);
+  const held = readApiLogin(dir);
+  if (!held && existsSync(dir)) return { error: `${name} is already a login that signs in. Pick another nickname` };
+  let budget;
+  try { budget = budgetFrom({ budgetUsd: data.budgetUsd, renewsOn: data.renewsOn }); } catch (no) { return { error: String(no.message || no) }; }
+  const key = String(data.key || "").trim() || held?.key || "";
+  if (!API_KEY_SHAPE.test(key)) return { error: "that does not look like an Anthropic API key, which starts with sk-ant-" };
+  const checked = key === held?.key ? { ok: true, checked: false } : await checkApiKey(key);
+  if (!checked.ok) return { error: checked.error };
+  try {
+    shapeProviderAccount(HOME, id, dir);
+    writeApiLogin(dir, { key, ...budget });
+  } catch (no) {
+    return { error: String(no.message || no).slice(0, 160) };
+  }
+  const room = apiRoom(dir);
+  if (room && !room.dry) await noteBack(HIVE_HOME, name, id).catch(() => {});
+  accountCache = { at: 0, list: [] };
+  limitsCache = { at: 0, rows: null };
+  return { ok: true, name, checked: checked.checked, room };
+}
+
 async function runProvider(action, data) {
   const id = String(data.provider || "");
   if (!isProvider(id)) return { error: "no agent goes by that name" };
@@ -3344,6 +3390,8 @@ async function runProvider(action, data) {
   }
 
   if (action === "screen") return { ok: true, ...(await providerScreen(id)) };
+
+  if (action === "api-key") return keepApiKey(id, name, data);
 
   if (action === "type") {
     const session = AUTH_SESSION(id);
@@ -4124,7 +4172,7 @@ async function readClaudeLimits(force = false) {
   const held = force ? PLAN_FLOOR : PLAN_BEAT;
   if (limitsCache.rows && Date.now() - limitsCache.at < held) return limitsCache.rows;
   const [claude, codex, kimi, kiro] = await Promise.all([
-    limitsPerAccount({ home: HIVE_HOME, claudeHome: join(HOME, ".claude"), waiting: (account) => plans.waiting("claude", account) }),
+    limitsPerAccount({ home: HIVE_HOME, claudeHome: join(HOME, ".claude"), waiting: (account) => plans.waiting("claude", account), apiRoomOf: (account) => apiRoom(accountDir(HIVE_HOME, "claude", account)) }),
     codexLimitsNow().catch(() => []),
     kimiLimitsNow().catch(() => []),
     kiroLimitsNow().catch(() => []),
@@ -4143,8 +4191,9 @@ async function readUsage() {
 
   if (!usageCache.running) {
     usageCache.running = true;
-    shr(process.execPath, [extractor], { timeout: 240000, cwd: HUB }).then((r) => {
-      const data = r.out ? extractJson(r.out) : null;
+    shr(process.execPath, [extractor], { timeout: 240000, cwd: HUB }).then(async (r) => {
+      const scanned = r.out ? extractJson(r.out) : null;
+      const data = scanned && await withCostHistory(scanned, join(HIVE_HOME, USAGE_HISTORY_FILE)).catch(() => scanned);
       if (data) usageCache = { at: Date.now(), data, running: false, error: "" };
       else usageCache = { ...usageCache, running: false, error: r.error.split("\n").filter(Boolean).pop() || "the extractor returned nothing" };
     });
@@ -6034,7 +6083,7 @@ async function closeQuietSeats() {
   const { config } = await readConfig();
   const days = config.closeQuietAfterDays;
   if (!days) return;
-  const held = new Set([...[...closingSeats].map((key) => key.replace(/^local:/, "")), ...[...spawning.values()].map((job) => job.name), ...Object.keys(readParked(HIVE_HOME))]);
+  const held = new Set([...[...closingSeats].map((key) => key.replace(/^local:/, "")), ...[...spawning.values()].map((job) => job.name), ...Object.keys(readParked(HIVE_HOME)), ...Object.keys(readWatches(HIVE_HOME))]);
   const quiet = seatsGoneQuiet({
     seats: fleetSeats("local").filter(seatIsRestorable),
     sessions: (await collect()).sessions,
@@ -7485,6 +7534,7 @@ const STATIC = {
   "/assets/said-lists.mjs": ["assets/said-lists.mjs", "text/javascript"],
   "/assets/title-instructions.mjs": ["assets/title-instructions.mjs", "text/javascript"],
   "/assets/pr-views.mjs": ["assets/pr-views.mjs", "text/javascript"],
+  "/assets/pr-wake.mjs": ["assets/pr-wake.mjs", "text/javascript"],
   "/assets/pets/pets.mjs": ["assets/pets/pets.mjs", "text/javascript"],
   "/assets/pets/visitor.mjs": ["assets/pets/visitor.mjs", "text/javascript"],
   "/assets/i18n.mjs": ["assets/i18n.mjs", "text/javascript"],
@@ -7601,7 +7651,10 @@ registerBrowserRoutes(on, { isSeatName, bodyOf: body, fleet, saveFiles, onTheSer
 registerRenderRoutes(on, { isSeatName, bodyOf: body, HIVE_HOME, bytesFromServer });
 registerDeviceRoutes(on, { isSeatName, bodyOf: body, switches: async () => { const { config } = await readConfig(); return { devices: config.devices !== false, agents: config.deviceAgents !== false }; } });
 const prDomain = registerPrRoutes(on, { bodyOf: body, sh, shr, extractJson, languageOf, paintLines, liveSessions: () => cache.data?.sessions || [], ceilingOfChat: (name) => readCeiling(HIVE_HOME, name), transcriptOf: seatTranscript });
+registerPrReviewRoutes(on, { bodyOf: body, gh: (args, options = {}) => shr("gh", args, { timeout: 30000, maxBuffer: 16 << 20, ...options }), me: () => prDomain.whoAmI(), forget: (key) => prDomain.prCache.delete(key) });
+registerPrWorkRoutes(on, { bodyOf: body, hub: HUB, git: gitIn, gh: (args, opts = {}) => shr("gh", args, opts), spawn: (chat) => { const job = openJob(chat); runJob(job, chat); return job; } });
 const workspaceDomain = registerWorkspaceRoutes(on, { sh, shr, inBash, podUp, onTheServer, hub: HUB, workspaceOf, readManifest, bodyOf: body, gitSaid });
+registerPrActionRoutes(on, { bodyOf: body, gh: (args, options = {}) => shr("gh", args, { timeout: 30000, maxBuffer: 16 << 20, ...options }), forget: (key) => prDomain.prCache.delete(key) });
 registerHiveRoutes(on, { collect });
 registerHostRoutes(on, { bodyOf: body, listHosts: () => hostList(), addHost: (target) => addHost(target), forgetHost: (id) => forgetHost(id), foldersOnHost: (id, path, more) => foldersOnHost(id, path, more), setHostFolder: (id, folder) => setHostFolder(id, folder) });
 registerDraftRoutes(on, { bodyOf: body, HIVE_HOME, isSeatName, publish: async (name, text, at) => { await phoneBridge.sendDraft(name, text, at); } });
@@ -7710,8 +7763,22 @@ const meetingRoutes = registerMeetingRoutes(on, {
   },
   log: (line) => console.log(line)
 });
-const routines = registerRoutineRoutes(on, { bodyOf: body, home: HIVE_HOME, openJob, runJob, precheckRun: (line, timeout) => shr("bash", ["-lc", line], { timeout, cwd: HUB }), invalidate: () => { cache.at = 0; }, log: console.log });
+const routines = registerRoutineRoutes(on, {
+  bodyOf: body,
+  home: HIVE_HOME,
+  openJob,
+  runJob,
+  appOpen: () => eventsWss.clients.size > 0,
+  precheckRun: (line, timeout) => shr("bash", ["-lc", line], { timeout, cwd: HUB }),
+  seatAlive: async (name) => (await collect()).sessions.find((seat) => seat.name === name && seat.where === "local") || null,
+  sayTo: (name, text) => deliverSay(name, "", "", text),
+  freshSession: (name) => startFreshSession(name, { command: (seat, cmd) => seats.command(seat, cmd) }),
+  invalidate: () => { cache.at = 0; },
+  log: console.log
+});
+registerBackgroundServiceRoutes(on, { bodyOf: body, home: homedir(), hiveHome: HIVE_HOME, appDir: SHIPPED, envOf: () => ({ ...process.env, HIVE_HOME, HIVE_SOCK: SOCK }), log: console.log });
 const parking = registerParkRoutes(on, { bodyOf: body, home: HIVE_HOME, deliverSay, liveSessions: async () => (await collect()).sessions, knownSeats: () => fleetSeats("local").map((seat) => seat.name), checkRun: (line, timeout) => shr("bash", ["-lc", line], { timeout, cwd: HUB }), invalidate: () => { cache.at = 0; }, log: console.log });
+const prWatch = registerPrWatchRoutes(on, { bodyOf: body, home: HIVE_HOME, deliverSay, readPr: githubPrReader(shr), me: () => prDomain.whoAmI(), githubPausedUntil: () => prDomain.paused(), liveSessions: async () => (await collect()).sessions, knownSeats: () => fleetSeats("local").map((seat) => seat.name), invalidate: () => { cache.at = 0; }, log: console.log });
 extensions = await createExtensionRegistry({
   roots: [
     { origin: "built-in", dir: join(HERE, "extensions") },
@@ -8424,6 +8491,7 @@ setInterval(() => { fleetTick().catch(() => {}); }, 20000);
 setInterval(() => { if (someoneWaits(readErrands(HIVE_HOME))) collect().catch(() => {}); }, OPENER_TICK_MS);
 setInterval(() => { routines.tick().catch(() => {}); }, 30000);
 if (OWNS_FLEET) setInterval(() => { parking.tick().catch(() => {}); }, 30000);
+if (OWNS_FLEET) setInterval(() => { prWatch.tick().catch(() => {}); }, PR_WATCH_EVERY_MS);
 setTimeout(kickAgentUpdates, AUTO_UPDATE_FIRST).unref?.();
 if (keepAwake) setInterval(() => { keepAwakeTick().catch(() => {}); }, KEEP_AWAKE_TICK_MS).unref?.();
 setInterval(kickAgentUpdates, AUTO_UPDATE_EVERY).unref?.();

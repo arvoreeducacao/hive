@@ -391,6 +391,32 @@ function adoptAutocompact(r) {
   paintAutocompactReach();
 }
 
+const START_OVER_RANGE_K = [8, 128];
+
+const START_OVER_DEFAULT_K = 48;
+
+function startOverK(said) {
+  const text = String(said ?? "").trim();
+  if (!text) return START_OVER_DEFAULT_K;
+  const k = Number(text);
+  if (!Number.isInteger(k) || k < 0) return null;
+  if (k === 0) return 0;
+  return Math.min(START_OVER_RANGE_K[1], Math.max(START_OVER_RANGE_K[0], k));
+}
+
+function adoptStartOver(r) {
+  const field = $("f-start-over");
+  if (!field || field === document.activeElement) return;
+  const k = r.config?.startOver ?? START_OVER_DEFAULT_K;
+  field.value = k === START_OVER_DEFAULT_K ? "" : String(k);
+}
+
+function setStartOver(raw) {
+  const k = startOverK(raw);
+  if (k === null) return;
+  saveConfig({ startOver: k }).then((r) => adoptStartOver(r)).catch(() => {});
+}
+
 function paintContextUsage() {
   const flip = $("t-context-usage");
   if (!flip) return;
@@ -465,6 +491,26 @@ function setRex(on) {
   st.multiplexer = on ? "rex" : "tmux";
   paintRex();
   saveConfig({ multiplexer: st.multiplexer }).then((r) => adoptRex(r)).catch(() => {});
+}
+
+function paintContinueRestart() {
+  const flip = $("t-continue-restart");
+  if (!flip) return;
+  const on = st.continueAfterRestart !== false;
+  flip.textContent = phrase(on ? "on" : "off");
+  flip.classList.toggle("on", on);
+  flip.setAttribute("aria-pressed", on ? "true" : "false");
+}
+
+function adoptContinueRestart(r) {
+  st.continueAfterRestart = r.config?.continueAfterRestart !== false;
+  paintContinueRestart();
+}
+
+function setContinueRestart(on) {
+  st.continueAfterRestart = on;
+  paintContinueRestart();
+  saveConfig({ continueAfterRestart: on }).then((r) => adoptContinueRestart(r)).catch(() => {});
 }
 
 function paintAutoUpdateAgents() {
@@ -560,4 +606,4 @@ function setDiaryDays(raw) {
   saveConfig({ pruneDiariesAfterDays: diaryDays(raw) }).then((r) => adoptDiaryDays(r)).catch(() => {});
 }
 
-export { QUIET_DAYS_DEFAULT, QUIET_DAYS_RANGE, adoptAutoUpdateAgents, paintAutoUpdateAgents, setAutoUpdateAgents, adoptKeepAwake, paintKeepAwake, setKeepAwake, adoptContextUsage, paintContextUsage, setContextUsage, adoptCodeMode, paintCodeMode, setCodeMode, adoptRex, paintRex, rexNote, setRex, adoptQuietDays, quietDays, setQuietDays, DIARY_DAYS_DEFAULT, adoptDiaryDays, diaryDays, setDiaryDays, AUTOCOMPACT_AUTO, AUTOCOMPACT_RANGE_K, CALM_KEY, visualWorn, whenMotionChanges, DIM_KEY, MENTION, PERSON, SEAT_STATE, adoptAutocompact, adoptCalm, adoptPrefs, autocompactK, calmly, ceilingReachesASeat, nameSlug, hostOf, expandMentions, expandPeople, paintAutocompactReach, paintCalm, paintMachines, paintPhone, paintPrefs, paintShare, palAt, peerChoices, peerHandle, personAwake, personChoices, personHandle, personSays, pickPerson, pickSeat, roomTakesKey, seatHandle, seatLabel, seatSays, seatTakesCeiling, setAutocompact, setAway, setCalm, setPref, shellLineOf, shellModeOf, splitPeerHandle };
+export { START_OVER_DEFAULT_K, adoptStartOver, setStartOver, startOverK, adoptContinueRestart, paintContinueRestart, setContinueRestart, QUIET_DAYS_DEFAULT, QUIET_DAYS_RANGE, adoptAutoUpdateAgents, paintAutoUpdateAgents, setAutoUpdateAgents, adoptKeepAwake, paintKeepAwake, setKeepAwake, adoptContextUsage, paintContextUsage, setContextUsage, adoptCodeMode, paintCodeMode, setCodeMode, adoptRex, paintRex, rexNote, setRex, adoptQuietDays, quietDays, setQuietDays, DIARY_DAYS_DEFAULT, adoptDiaryDays, diaryDays, setDiaryDays, AUTOCOMPACT_AUTO, AUTOCOMPACT_RANGE_K, CALM_KEY, visualWorn, whenMotionChanges, DIM_KEY, MENTION, PERSON, SEAT_STATE, adoptAutocompact, adoptCalm, adoptPrefs, autocompactK, calmly, ceilingReachesASeat, nameSlug, hostOf, expandMentions, expandPeople, paintAutocompactReach, paintCalm, paintMachines, paintPhone, paintPrefs, paintShare, palAt, peerChoices, peerHandle, personAwake, personChoices, personHandle, personSays, pickPerson, pickSeat, roomTakesKey, seatHandle, seatLabel, seatSays, seatTakesCeiling, setAutocompact, setAway, setCalm, setPref, shellLineOf, shellModeOf, splitPeerHandle };

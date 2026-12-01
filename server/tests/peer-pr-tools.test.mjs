@@ -99,6 +99,43 @@ test("the hive's refusal reaches the agent in its own words, and a chat with no 
   }
 });
 
+test("pull_request_update can watch the chat's pull requests, alone or with an edit, and says the cap and how to stop", async (t) => {
+  const update = PEER_TOOLS.find((tool) => tool.name === "pull_request_update");
+  assert.equal(update.inputSchema.properties.watch.type, "boolean");
+  assert.equal(update.inputSchema.required, undefined, "watch alone is a whole call");
+  const base = await hive();
+  const app = await fakeApp(base, (asked) => {
+    if (asked.tool) return { ok: true, result: { host: "github.com", repository: "o/r", number: 12, url: "https://github.com/o/r/pull/12" } };
+    return asked.on ? { watch: { keys: ["o/api#1", "o/web#2"], wakes: 0, cap: 12, since: 1 } } : { ok: true };
+  });
+  t.after(async () => { await app.close(); await rm(base, { recursive: true, force: true }); });
+  const calls = peerCalls(envOf(base));
+  const watching = await calls.pull_request_update({ watch: true, number: 12 });
+  assert.equal(watching.isError, undefined);
+  assert.match(said(watching), /^Watching o\/api#1, o\/web#2\. .*up to 12 wakes\. .*pull_request_update with watch false stops it\.$/);
+  assert.deepEqual(app.seen, [{ path: "/api/pr-watch", body: { name: "seat", on: true } }]);
+  const stopped = await calls.pull_request_update({ watch: false });
+  assert.equal(said(stopped), "Stopped watching this chat's pull requests.");
+  app.seen.splice(0);
+  const both = await calls.pull_request_update({ title: "New title", watch: true });
+  assert.deepEqual(app.seen.map((one) => one.path), ["/api/prs/tool", "/api/pr-watch"]);
+  assert.deepEqual(app.seen[0].body.args, { title: "New title" });
+  assert.equal(JSON.parse(said(both).split("\n")[0]).number, 12);
+  assert.match(said(both).split("\n")[1], /^Watching /);
+  app.seen.splice(0);
+  await calls.pull_request_update({ title: "Only an edit" });
+  assert.deepEqual(app.seen.map((one) => one.path), ["/api/prs/tool"]);
+});
+
+test("a watch the hive refuses reaches the agent in the hive's words", async (t) => {
+  const base = await hive();
+  const app = await fakeApp(base, () => ({ error: "this chat is not watching its pull requests" }));
+  t.after(async () => { await app.close(); await rm(base, { recursive: true, force: true }); });
+  const reply = await peerCalls(envOf(base)).pull_request_update({ watch: false });
+  assert.equal(reply.isError, true);
+  assert.equal(said(reply), "this chat is not watching its pull requests");
+});
+
 test("the app's PR tool route asks for the same access as the MCP tool list", async () => {
   const { TOOL_ACCESS } = await import("../peer/peer-tools.mjs");
   const { PR_TOOL_NEEDS } = await import("../../app/lib/pr-tools.mjs");

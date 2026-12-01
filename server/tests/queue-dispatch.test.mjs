@@ -10,14 +10,15 @@ const HERE = fileURLToPath(new URL("..", import.meta.url));
 const driver = readFileSync(join(HERE, "engine/driver.mjs"), "utf8");
 const turnDriver = readFileSync(join(HERE, "engine/turn-driver.mjs"), "utf8");
 
-function dispatcher() {
+function dispatcher({ budgetGone = null } = {}) {
   const source = driver.slice(driver.indexOf("function dispatchSay("), driver.indexOf("const SILENCE_IS_A_WEDGE_MS"));
   const emitted = [];
   const handed = [];
+  const refused = [];
   const gate = sayGate();
   const fronts = frontWishes();
   const dispatchSay = new Function(
-    "transferText", "sessionStore", "emit", "ensureAwake", "watchForSilence", "userMessage", "input", "gate", "fronts",
+    "transferText", "sessionStore", "emit", "ensureAwake", "watchForSilence", "userMessage", "input", "gate", "fronts", "budgetGoneHere", "refuseForBudget",
     source + "return dispatchSay;"
   )(
     transferText,
@@ -28,10 +29,23 @@ function dispatcher() {
     (text, images) => Promise.resolve({ text, images }),
     { push: (message) => handed.push(message) },
     gate,
-    fronts
+    fronts,
+    () => budgetGone,
+    (item, refusal) => refused.push({ item, refusal })
   );
-  return { dispatchSay, emitted, handed, gate, fronts };
+  return { dispatchSay, emitted, handed, gate, fronts, refused };
 }
+
+test("a turn on an API key at its limit never reaches the model and goes to the refusal instead", async () => {
+  const refusal = { why: "budget", until: 1, says: "this API key reached its limit of $1.00 for the month" };
+  const d = dispatcher({ budgetGone: refusal });
+  d.dispatchSay({ text: "one more", images: [], cid: "c2-bb" });
+  await Promise.resolve();
+  assert.equal(d.handed.length, 0);
+  assert.equal(d.refused.length, 1);
+  assert.equal(d.refused[0].refusal, refusal);
+  assert.equal(d.refused[0].item.cid, "c2-bb");
+});
 
 test("a new turn drops the fronts the person approved for the turn before it", () => {
   const d = dispatcher();

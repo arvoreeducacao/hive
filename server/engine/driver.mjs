@@ -1,4 +1,7 @@
 import { transferText, transferResult, transferEvent } from "./transfer-context.mjs";
+import { continueWanted, cutWork, restartPlan, shelved } from "./restart-continuation.mjs";
+import { contextGauge, startOverBudget, startOverDue } from "./start-over.mjs";
+import { prepareContext } from "../provider-transfer.mjs";
 import { randomUUID } from "node:crypto";
 import { appendFile, mkdir, readFile, readdir, writeFile, rm, stat } from "node:fs/promises";
 import { existsSync } from "node:fs";
@@ -6,8 +9,9 @@ import { connect } from "node:net";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { accountRanDry, compactRanDry, answerInput, dismissNote, endedOnApiError, eventLine, lastSeq, compactLine, noConversationToResume, sayEvent, sayGate, queueMiss, resayCommand, hookFate, staleInterrupt, weaveImageMarks, imageEdge, IMAGE_EDGE_CEILING, birthsLeft, peerSayText, unpackShots, shotsToForget, seatTitle, seatPreamble, BIRTHS_MAX, PLAN_INSTRUCTIONS, PLAN_MODES, frontWishes, answerHold, transcriptTail, transcriptFileOf, transcriptEntries, forkPoint, EDIT_NO_RECORD, queueKeeper, FORCE_STOPPED } from "./protocol.mjs";
-import { DEFAULT_ACCOUNT } from "./accounts.mjs";
+import { DEFAULT_ACCOUNT, noteSpent } from "./accounts.mjs";
 import { accountFailover } from "./failover.mjs";
+import { apiRoom, budgetRefusal, costMeter, noteApiSpend, readApiLogin, SMALLEST_BUDGET_LEFT_USD } from "./api-login.mjs";
 import { normalizeClaudeModels, effortFromSettings, pickModelRow, autocompactFromConfig, withAppliedDefault, promptSuggestionsWanted, codeModeWanted, withCodeMode, codeModeRefusal } from "./agents.mjs";
 import { ensureGateway, hubFor } from "../gateway/mcp-gateway.mjs";
 import { withHubSettings } from "./hub-settings.mjs";
@@ -61,6 +65,7 @@ const logins = accountFailover({
   persist: (patch) => persistSession(patch),
   apply: ({ dir }) => sessionTakesLogin(dir),
   redo: () => { if (lastSaid) dispatchSay(underAFreshName(lastSaid)); return !!lastSaid; },
+  keep: () => (lastSaid ? { text: lastSaid.text, images: lastSaid.images || [] } : null),
   busy: () => gate.busy || gate.queued || pendingQuestions.size > 0,
 });
 
@@ -102,6 +107,7 @@ const nameHadAChatBefore = bornNow && await forgetWhatTheNameHeld({ sessionFile,
 if (nameHadAChatBefore) await mkdir(shotsDir, { recursive: true });
 
 let seq = lastSeq(await tailOfFile(eventsFile));
+const workAtBirth = cutWork(await tailOfFile(eventsFile));
 const freshEventsFile = seq === 0;
 let appendChain = Promise.resolve();
 
@@ -167,6 +173,7 @@ let fastMode = typeof storedSession.fast === "boolean" ? storedSession.fast : bo
 if (!chosenModel && storedSession.model) chosenModel = currentModel = storedSession.model;
 if (!resumeId) resumeId = arg("--resume-id");
 const sessionTrouble = makeWarnOnce((message) => emit({ type: "driver", subtype: "warning", message }));
+const costs = costMeter(storedSession.cost_seen);
 const sessionStore = makeSessionStore(sessionFile, storedSession, (e) => sessionTrouble(`the session file stopped taking writes — a restart would lose this conversation: ${String(e?.message || e)}`));
 const persistSession = sessionStore.persist;
 const dirsTrail = makeDirsTrail(storedSession.dirs, persistSession);
@@ -246,6 +253,8 @@ async function userMessage(text, images = [], uuid = "") {
 
 const gate = sayGate({ kept: storedSession.queue, onChange: queueKeeper(persistSession, (event) => emit(event)) });
 let lastSaid = null;
+const plannedResume = storedSession.resume_after_limit;
+if (plannedResume?.said?.text && logins.restoreResume(plannedResume)) lastSaid = { text: plannedResume.said.text, images: plannedResume.said.images || [], providerContext: true };
 let compactRefused = null;
 let pendingEdit = null;
 
@@ -255,6 +264,8 @@ function dispatchSay(item) {
   fronts.clear();
   lastSaid = item;
   ensureAwake();
+  const budgetGone = budgetGoneHere();
+  if (budgetGone) return void refuseForBudget(item, budgetGone);
   watchForSilence(item);
   if (item.cid) {
     gate.left(item.cid);
@@ -477,6 +488,7 @@ if (autocompact) extraArgs["autocompact"] = autocompact;
 const givenSessionId = arg("--session-id");
 if (givenSessionId && !resumeId) extraArgs["session-id"] = givenSessionId;
 if (Object.keys(extraArgs).length) options.extraArgs = extraArgs;
+if (readApiLogin(logins.dir)) wearLogin(logins.dir);
 
 /* the level a seat runs at when nobody set one this session is the level Claude
    Code itself would pick: the settings files, later file winning. Read fresh —
@@ -534,6 +546,7 @@ function openSession(withFreshInput = false, pickUpAt = "") {
     const { "session-id": discarded, ...rest } = fresh.extraArgs;
     fresh.extraArgs = rest;
   }
+  if (!fresh.resume) costs.restart();
   generation += 1;
   suspect = false;
   backgroundTasks.clear();
@@ -635,7 +648,9 @@ async function rebornAsleep() {
   await sessionStore.flush();
   await appendChain;
   server.close();
-  process.execve(process.execPath, [process.execPath, ...rebornArgs(process.argv.slice(1), sessionId, script)], options.env || process.env);
+  const rebornEnv = { ...(options.env || process.env) };
+  delete rebornEnv.ANTHROPIC_API_KEY;
+  process.execve(process.execPath, [process.execPath, ...rebornArgs(process.argv.slice(1), sessionId, script)], rebornEnv);
 }
 
 function ensureAwake() {
@@ -706,11 +721,58 @@ const expecting = answerHold({
   },
 });
 
-function sessionTakesLogin(dir) {
+function wearLogin(dir) {
   const inherited = { ...process.env };
   if (dir) inherited.CLAUDE_CONFIG_DIR = dir;
   else delete inherited.CLAUDE_CONFIG_DIR;
+  const apiLogin = readApiLogin(dir);
+  if (apiLogin) inherited.ANTHROPIC_API_KEY = apiLogin.key;
   options.env = inherited;
+  const room = apiLogin ? apiRoom(dir) : null;
+  if (room) options.maxBudgetUsd = Math.max(SMALLEST_BUDGET_LEFT_USD, room.leftUsd);
+  else delete options.maxBudgetUsd;
+}
+
+let spendUnwritten = "";
+
+function budgetGoneHere() {
+  const room = apiRoom(logins.dir);
+  if (room && spendUnwritten === logins.dir) return { ...budgetRefusal(room), says: "the hive could not write what a turn on this API key cost, so it stops using the key" };
+  return room?.dry ? budgetRefusal(room) : null;
+}
+
+function budgetRanDry(message) {
+  if (message?.subtype !== "error_max_budget_usd") return null;
+  return budgetRefusal(apiRoom(logins.dir));
+}
+
+async function refuseForBudget(item, refusal) {
+  await loadSdk().catch(() => {});
+  if (item.cid) {
+    gate.left(item.cid);
+    emit({ type: "driver", subtype: "dispatched", cid: item.cid });
+  }
+  if (await logins.turnEnded(refusal).catch(() => false)) return;
+  emit({ type: "result", subtype: "error", is_error: true, num_turns: 0, session_id: sessionId, result: refusal.says });
+  dispatchSay(gate.turnEnded());
+}
+
+function countTheCost(message) {
+  const grew = costs.read(message.total_cost_usd);
+  persistSession({ cost_seen: costs.seen });
+  if (!(grew > 0) || !readApiLogin(logins.dir)) return;
+  try {
+    noteApiSpend(logins.dir, grew, { seat: name });
+  } catch (trouble) {
+    spendUnwritten = logins.dir;
+    const room = apiRoom(logins.dir);
+    emit({ type: "driver", subtype: "warning", message: `the hive could not write what this turn cost on the API key, so it stops using the key: ${String(trouble?.message || trouble)}` });
+    noteSpent(base, logins.name || DEFAULT_ACCOUNT, { until: room?.until || 0, why: "budget", says: "the spend of this API key could not be written" }).catch(() => {});
+  }
+}
+
+function sessionTakesLogin(dir) {
+  wearLogin(dir);
   options.mcpServers = seatMcpServers(dir);
   const stale = input;
   openSession(true);
@@ -733,7 +795,7 @@ function moveToAccount(wanted, why = "asked") {
 }
 
 async function theTurnEnded(message) {
-  const spent = accountRanDry(message) || compactRefused;
+  const spent = accountRanDry(message) || budgetRanDry(message) || compactRefused;
   compactRefused = null;
   if (await logins.turnEnded(spent)) return true;
   if (endedOnApiError(message)) suspect = true;
@@ -763,6 +825,44 @@ async function editNow(reply = () => {}) {
   dispatchSay({ text: edit.text, images: edit.images, cid: edit.cid, uuid: said.uuid });
   reply({ ok: true, uuid: said.uuid });
   return true;
+}
+
+const startOverExtract = startOverBudget(process.env);
+let startingOver = null;
+
+function keepContextGauge(usage) {
+  const gauge = contextGauge(usage);
+  if (gauge) persistSession({ context_gauge: gauge });
+}
+
+function startOverWanted(text, images) {
+  if (!startOverExtract || leaving || !sessionId || gate.busy || pendingQuestions.size || pendingEdit) return false;
+  return startOverDue({ usage: remembered.get("context") || sessionStore.meta.context_gauge, text, images, budget: startOverExtract });
+}
+
+async function startOverForRoom() {
+  await appendChain;
+  const context = await prepareContext({ eventsFile, directory: join(base, "transfers", name, `full-${randomUUID()}`), source: { cwd }, target: { agent: "claude" }, budget: startOverExtract, fresh: true, full: true });
+  sessionStore.transferContextText = undefined;
+  sessionStore.transferInFlight = false;
+  remembered.delete("context");
+  persistSession({ provider_context: { path: context.path, history: context.history, delivered: false }, context_gauge: null });
+  if (sleeping) startAfresh();
+  else pickUpAt(null);
+  emit({ type: "driver", subtype: "started_fresh", auto: true, carried: context.carried, history: context.history });
+}
+
+function handleWithRoom(cmd, reply) {
+  if (cmd.type !== "say") return handleCommand(cmd, reply);
+  if (startingOver) return void startingOver.then(() => handleWithRoom(cmd, reply));
+  const images = Array.isArray(cmd.images) ? cmd.images.filter((p) => typeof p === "string") : [];
+  const text = String(cmd.text || "").trim();
+  const from = typeof cmd.from === "string" && cmd.from.trim() ? cmd.from.trim() : null;
+  if ((!text && !images.length) || (from && expecting.waitingOn().includes(from)) || !startOverWanted(text, images)) return handleCommand(cmd, reply);
+  startingOver = startOverForRoom()
+    .catch((e) => emit({ type: "driver", subtype: "warning", message: `the context is full and a new session could not be started, so the agent sums it up instead: ${String(e?.message || e)}` }))
+    .finally(() => { startingOver = null; });
+  startingOver.then(() => handleCommand(cmd, reply));
 }
 
 function pickUpAt(point) {
@@ -940,6 +1040,8 @@ function handleCommand(cmd, reply) {
     const appOps = () => mcpAppOps({ session: () => session, base, seat: name });
     const ops = {
       ...readers,
+      cancelResume: () => ({ cancelled: logins.cancelResume() }),
+      planResume: async () => ({ at: await logins.replanResume() }),
       mcpAppTool: () => appOps().mcpAppTool(cmd),
       mcpAppCall: () => appOps().mcpAppCall(cmd),
       mcpAppRead: () => appOps().mcpAppRead(cmd),
@@ -1102,7 +1204,12 @@ function remember(op, data) {
   return data;
 }
 
-const server = createSeatServer({ sockFile, shellEnvFile: shellEnvFileFor(base, name), handleCommand, emit, leave, store: sessionStore, flush: () => sessionStore.flush() });
+function handleFreshRequest(cmd, reply) {
+  if (cmd.type === "say" && !cmd.from && sessionStore.meta.restart_recoveries) persistSession({ restart_recoveries: 0 });
+  return handleWithRoom(cmd, reply);
+}
+
+const server = createSeatServer({ sockFile, shellEnvFile: shellEnvFileFor(base, name), handleCommand: handleFreshRequest, emit, leave, store: sessionStore, flush: () => sessionStore.flush() });
 
 emit({ type: "driver", subtype: "started", name, cwd, model: chosenModel || null, account: logins.name, base, engine: process.argv[1], resumed: resumeId || null, pid: process.pid, asleep: bornAsleep });
 emit({ type: "driver", subtype: "mode_changed", mode });
@@ -1166,7 +1273,9 @@ async function runConsume(mine = generation) {
       emit(idleCompactTurn ? idleTagged(message) : message);
       noteMcpApps(message);
       noteIdleCompact(message);
-      if (message.type === "result") readers.context().then((data) => remember("context", data)).catch(() => {});
+      if (message.type === "result") readers.context().then((data) => { if (mine === generation) keepContextGauge(remember("context", data)); }).catch(() => {});
+      if (message.type === "result" && !message.is_error && sessionStore.meta.restart_recoveries) persistSession({ restart_recoveries: 0 });
+      if (message.type === "result") countTheCost(message);
       if (message.type === "result" && await theTurnEnded(message)) return;
     }
     if (sleeping || mine !== generation) return;
@@ -1197,6 +1306,20 @@ function startOver() {
   touch();
 }
 
+async function personShelved() {
+  try { return shelved(JSON.parse(await readFile(join(base, "inbox-marks.json"), "utf8"))?.marks, name); } catch { return false; }
+}
+
+async function continueAfterRestart() {
+  const plan = restartPlan({ work: workAtBirth, resumed: !!resumeId, wanted: continueWanted(process.env), shelvedNow: await personShelved(), tries: Number(storedSession.restart_recoveries) || 0, resumeAtLimitReset: logins.resumeAt > 0 });
+  if (plan.act === "give-up") return void emit({ type: "driver", subtype: "restart_gave_up", tries: plan.tries });
+  if (plan.act !== "continue") return;
+  persistSession({ restart_recoveries: plan.tries });
+  emit({ type: "driver", subtype: "restart_continued", reason: plan.reason, tasks: plan.tasks });
+  const item = gate.push({ text: plan.text, images: [], cid: null });
+  if (item) dispatchSay(item);
+}
+
 persistSession({ home: logins.home });
 const goingHome = setInterval(() => { goHomeWhenTheDoorOpens().catch(() => {}); }, 60000);
 goingHome.unref?.();
@@ -1206,4 +1329,5 @@ else if (storedSession.asleep) persistSession({ asleep: false });
 if (!bornAsleep) touch();
 armIdleCompact();
 forgetOldShots(freshEventsFile ? 0 : SHOTS_KEPT);
+await continueAfterRestart().catch((e) => emit({ type: "driver", subtype: "warning", message: `this chat could not pick its cut turn up after the restart: ${String(e?.message || e)}` }));
 if (!bornAsleep) await runConsume();

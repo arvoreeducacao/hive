@@ -36,8 +36,11 @@ function accountTag(row, rows) {
   return said.join(" · ");
 }
 
+const dollars = (usd) => `$${(Number(usd) || 0).toFixed(2)}`;
+
 const limitLabel = (one) =>
-  one.kind === "session" ? phrase("current session")
+  one.budgetUsd ? phrase("API key this month · {spent} of {budget}", { spent: dollars(one.spentUsd), budget: dollars(one.budgetUsd) })
+    : one.kind === "session" ? phrase("current session")
     : one.kind === "weekly_all" ? phrase("current week · all models")
     : one.kind === "monthly" ? (one.model ? phrase("current month · {model}", { model: one.model }) : phrase("current month · credits"))
     : phrase("current week · {model}", { model: one.model || "scoped" });

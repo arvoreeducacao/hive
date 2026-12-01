@@ -204,6 +204,57 @@ function Calendar(props) {
   );
 }
 
+function CostKey(props) {
+  return <span class={`us-key us-c${props.slot}`} aria-hidden="true" />;
+}
+
+function CostDetail(props) {
+  const c = () => props.cost;
+  return (
+    <>
+      <div class="pw-tabs" role="tablist" aria-label={c().periodsSay}>
+        <For each={c().periods}>{(one) => (
+          <button type="button" class="pw-tab" role="tab" aria-selected={one.on ? "true" : "false"} onClick={() => props.actions.period(one.key)}>{one.say}</button>
+        )}</For>
+      </div>
+      <div class="us-stats">
+        <For each={c().tiles}>{(tile) => (
+          <div class="us-stat"><span class="pw-cap">{tile.label}</span><span class="us-big">{tile.value}</span><span class="us-sub">{tile.sub}</span></div>
+        )}</For>
+      </div>
+      <Show when={!c().empty} fallback={<p class="us-sub">{c().empty}</p>}>
+        <div class="us-chart wide us-cost">
+          <h4>{c().chart.title}<span class="pw-m">{c().chart.unit}</span></h4>
+          <div class="bars" classList={{ thin: c().chart.cols.length > 12, dense: c().chart.dense }}>
+            <For each={c().chart.cols}>{(col) => (
+              <div class="col" title={col.hint}>
+                <Show when={col.top}><b>{col.top}</b></Show>
+                <span class="us-stack" style={{ height: `${col.height}%` }}>
+                  <For each={col.segments}>{(part) => <span class={`us-seg us-c${part.slot}`} style={{ flex: `${part.grow} 1 0px` }} />}</For>
+                </span>
+              </div>
+            )}</For>
+          </div>
+          <div class="axis"><For each={c().chart.cols}>{(col) => <span>{col.axis}</span>}</For></div>
+          <div class="us-legend"><For each={c().chart.legend}>{(one) => <span><CostKey slot={one.slot} />{one.name}</span>}</For></div>
+        </div>
+        <div class="us-chart wide">
+          <h4>{c().table.title}</h4>
+          <table class="us-table">
+            <thead><tr><For each={c().table.head}>{(head) => <th scope="col">{head}</th>}</For></tr></thead>
+            <tbody>
+              <For each={c().table.rows}>{(row) => (
+                <tr><th scope="row"><CostKey slot={row.slot} />{row.name}</th><td>{row.tokens}</td><td>{row.usd}</td><td>{row.share}</td><td>{row.cache}</td></tr>
+              )}</For>
+            </tbody>
+          </table>
+          <Show when={c().note}><p class="us-sub">{c().note}</p></Show>
+        </div>
+      </Show>
+    </>
+  );
+}
+
 function Waiting(props) {
   return (
     <div class="us-wait">
@@ -229,6 +280,9 @@ function Detail(props) {
             <Stats stats={m().stats} />
             <div class="us-charts"><ChartBars bars={m().atOnce} /><ChartBars bars={m().hourly} /></div>
           </Show>
+        </Show>
+        <Show when={d().kind === "cost"}>
+          <Show when={d().cost} fallback={<Waiting say={m().note} hint={m().waitHint} />}><CostDetail cost={d().cost} actions={props.actions} /></Show>
         </Show>
         <Show when={d().kind === "atOnce"}>
           <Show when={m().stats} fallback={<Waiting say={m().note} hint={m().waitHint} />}>
@@ -285,7 +339,7 @@ function UsageWindow(props) {
             </>
           )}</For>
         </div>
-        <Detail model={m()} />
+        <Detail model={m()} actions={props.actions} />
       </div>
       <Foot foot={m().bar} actions={props.actions} />
     </>

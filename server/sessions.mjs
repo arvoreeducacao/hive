@@ -83,7 +83,7 @@ export function readSessionMeta(text) {
 const AMBIENT_EVENTS = new Set(["stream_event", "system", "rate_limit_event", "memory", "command_lifecycle", "prompt_suggestion"]);
 const TURNLESS_DRIVER_NOTES = new Set([
   "provider_changed", "started_fresh", "shell", "started", "presence", "mcp_gateway", "mcp_peer", "mcp_routed",
-  "claude_binary", "woke", "warning", "model_changed", "effort_changed", "mode_changed", "title_changed", "edit_failed", "interrupt_failed", "stop_task_failed", "stale_interrupt_dropped", "unsaid", "windowed", "diary_reset", "rewound", "forked", "mcp_app", "fast_changed", "queue_held", "queue_released", "force_stopped", "resaid"
+  "claude_binary", "woke", "warning", "model_changed", "effort_changed", "mode_changed", "title_changed", "edit_failed", "interrupt_failed", "stop_task_failed", "stale_interrupt_dropped", "unsaid", "windowed", "diary_reset", "rewound", "forked", "mcp_app", "fast_changed", "queue_held", "queue_released", "force_stopped", "resaid", "resume_cancelled", "restart_continued", "restart_gave_up"
 ]);
 const RECONNECT_TIMEOUT = 20000;
 

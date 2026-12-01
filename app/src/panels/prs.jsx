@@ -198,6 +198,13 @@ function PrMidWindow(props) {
       <Show when={props.model.empty}><Empty empty={props.model.empty} actions={props.actions} /></Show>
     }>
       <PrHeadWindow head={props.model.head} actions={props.actions} />
+      <Show when={props.model.conflict}>{(conflict) => (
+        <div class="pr-conflict" role="alert">
+          <Icon id="i-warn" />
+          <span>{conflict().say}</span>
+          <button type="button" class="pr-conflict-go" disabled={conflict().busy} onClick={() => props.actions.resolveConflict?.()}><Icon id="i-agent" />{conflict().act}</button>
+        </div>
+      )}</Show>
       <Show when={props.model.trouble}><p class="pr-trouble-say">{props.model.trouble}</p></Show>
       <Show when={props.model.inChat && !props.model.trouble}><PrGaugeWindow gauge={props.model.gauge} /></Show>
     </Show>

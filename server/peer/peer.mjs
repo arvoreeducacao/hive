@@ -779,6 +779,17 @@ export async function parkSeat({ until, task, why = "", check = "", env = proces
   return { until: kept.said?.park?.until, when: kept.said?.when || "", check: !!kept.said?.park?.check };
 }
 
+export async function watchPrs({ on, env = process.env, ask = askTheApp } = {}) {
+  const self = await me(env);
+  if (!self.name) return { error: "this session has no seat — watch pull requests from a chat in the hive" };
+  if (self.side && self.side !== "local") return { error: "only a chat on this machine can watch its pull requests for now" };
+  const door = hiveDoor(self.base);
+  if (!existsSync(door)) return { error: "no hive answering on this machine — the app has to be open to watch pull requests" };
+  const done = await ask(door, "POST", "/api/pr-watch", { name: self.name, on: on === true });
+  if (!done.ok) return { error: done.error || "the hive would not change the watch" };
+  return on === true ? { watch: done.said?.watch || { keys: [], wakes: 0, cap: 0 } } : { stopped: true };
+}
+
 export async function publishProposal({ proposal, page, label = "", reopen = false, env = process.env, ask = askTheApp } = {}) {
   const self = await me(env);
   if (!self.name) return { error: "this session has no seat — publish from a chat in the hive" };
