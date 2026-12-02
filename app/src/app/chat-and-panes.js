@@ -16,7 +16,7 @@ import { $, apiGet, chooseOption, esc, raycastOn, forgetUpload, liveMarkdown, lo
 import { effortBars } from "/assets/behavior-defaults.mjs";
 import { drafts } from "./draft-seat.js";
 import { closeTile, openTile, pull, releaseKeyboard } from "./focus-navigation.js";
-import { accountSaid, providerAccounts, providerName, providerReady, providerWhyNot, pullAccounts, readyAgents } from "./providers.js";
+import { accountSaid, loginForNewChat, providerAccounts, providerName, providerReady, providerWhyNot, pullAccounts, readyAgents } from "./providers.js";
 import { enrichMarkdown } from "./markdown-rich.js";
 import { memoryTurnEnded, memoryTurnSaw } from "./memory-turn.js";
 import { mcpAuthenticate, mcpSignInsAtInit } from "./mcp-sign-in.js";
@@ -28,6 +28,7 @@ import { expandMentions, expandPeople, seatLabel, splitPeerHandle } from "./pure
 import { chatOfThread, closeFinish, finishOn, goToPr } from "./seat-menu.js";
 import { paintPageChrome, pullShelf, shelfLinkTab, shelfOnScreen, shelfPickedProposal, shelfVersionsOf } from "./shelf.js";
 import { paintActivity, refreshContext, refreshDriverState, structPool, svActivity, svAppend, svDequeue, svDequeuedEarly, svLine } from "./structured-seats.js";
+import { noteSubagentEvent, stopRunsOfAnEndedProcess } from "./subagent-runs.js";
 import { ART_WEBVIEW, artClock, artifactIndexAt, shelfPageOf, svSubCall, svSubEcho, svSubLanded, svSubTask, svSubUnpin, svSubsOfAnEndedProcess, svToolCard, svToolResult, tookLabel } from "./subagents-dock.js";
 import { keyFromPage, registerSurface, sidePanelWebHost } from "./side-panel.js";
 import { dressWebPane, paintWebExtras, tabIconHtml, watchFrame, webChord } from "./web-pane-extras.js";
@@ -2477,6 +2478,7 @@ function svEvent(e, ev) {
   const live = !ev.replayed;
   seatEventSeen(e, ev);
   composerSaw(e, ev, live);
+  noteSubagentEvent(e, ev);
   if (e.conv) svConvSteerSaw(e, ev);
   if (ev.type === "system") {
     if (ev.subtype === "init") {
@@ -2586,7 +2588,10 @@ function svEvent(e, ev) {
   }
   if (ev.type === "driver") {
     if (composerDriverNote(e, ev, live)) return;
-    if (ev.subtype === "started" || ev.subtype === "slept") svSubsOfAnEndedProcess(e);
+    if (ev.subtype === "started" || ev.subtype === "slept") {
+      svSubsOfAnEndedProcess(e);
+      stopRunsOfAnEndedProcess(e, ev);
+    }
     /* the seat was reopened under the same name and its diary started over at 1: what this
        tile painted belongs to a driver that is gone, its open turn included */
     if (ev.subtype === "diary_reset") {
@@ -3038,6 +3043,10 @@ function accountsOf(e) {
   return providerAccounts(seatAgent(e));
 }
 
+function accountShown(e) {
+  return e.draft && !e.accountPicked ? loginForNewChat(seatAgent(e)) : e.account;
+}
+
 function accountRow(name, e) {
   return accountsOf(e).find((a) => (a.name === "default" ? "" : a.name) === name) || null;
 }
@@ -3050,8 +3059,9 @@ function paintAccountPill(e) {
   pill.hidden = accountsOf(e).length < 2;
   pill.classList.toggle("off", !reach.can);
   pill.disabled = !reach.can;
-  const held = reach.can ? (accountRow(e.account, e) || null) : null;
-  const name = reach.can ? (held?.name || e.account || phrase("default")) : phrase("account");
+  const shown = accountShown(e);
+  const held = reach.can ? (accountRow(shown, e) || null) : null;
+  const name = reach.can ? (held?.name || shown || phrase("default")) : phrase("account");
   pill.innerHTML = `<svg class="mark" viewBox="0 0 16 16" aria-hidden="true"><use href="#i-user"/></svg><span class="txt"></span><span class="chev">▾</span>`;
   pill.querySelector(".txt").textContent = name;
   pill.title = reach.can
@@ -3573,7 +3583,7 @@ function openSeatPicker(e, kind) {
       const item = pickerRow({
         label: a.name,
         hint: a.loggedIn ? [a.email, a.tier].filter(Boolean).join(" · ") : accountSaid(a),
-        on: value === e.account,
+        on: value === accountShown(e),
         locked: !a.loggedIn && !a.blind,
       });
       item.addEventListener("click", () => pickAccount(value));
@@ -3763,8 +3773,8 @@ function openSeatPicker(e, kind) {
   };
 
   const pickAccount = (value) => {
+    if (e.draft) return pickForTheDraft({ account: value, accountPicked: true });
     if (value === e.account) return void closeSeatPicker(e);
-    if (e.draft) return pickForTheDraft({ account: value });
     const before = snapshot();
     e.account = value;
     apply("account", `account → ${value || "default"}`, before,

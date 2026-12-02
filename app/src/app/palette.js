@@ -25,6 +25,7 @@ import { toClipboard } from "./terminal-history.js";
 import { openHelp, openThemes, restoreDefaultTheme, run, setTheme, showPrefPane, themeChoices, THEME_RESCUE_KEY } from "./themes.js";
 import { homeless } from "./tool-face.js";
 import { openPrs, openShell } from "./thread.js";
+import { openResPop } from "./resources.js";
 import { openWorktrees } from "./worktrees.js";
 import { pullExtensions } from "./extensions.js";
 import { structPool } from "./structured-seats.js";
@@ -787,6 +788,8 @@ function palActions() {
     { action: "meetings", icon: "i-mic", name: phrase("meetings"), ctx: phrase("record a conversation, read the notes, see what the team recorded"), search: "meetings meeting reunião reuniões call gravar transcrição resumo notes record", key: keyHint("meetings"), go: () => run("meetings") },
     { action: "shelf", icon: "i-book", name: phrase("the shelf"), ctx: phrase("every page this team published"), search: "shelf estante pages páginas rfc", key: keyHint("shelf"), go: () => run("shelf") },
     { action: "day", icon: "i-list", name: phrase("your day"), ctx: phrase("what you asked for, and what came back"), search: "day errands", key: keyHint("day"), go: () => run("day") },
+    { icon: "i-memory", name: phrase("memory on this machine"), ctx: phrase("what each chat holds, and what can be freed without losing work"), search: "memory memória ram swap free liberar dormir sleep", go: () => openResPop("memory") },
+    { icon: "i-disk", name: phrase("disk on this machine"), ctx: phrase("how much room is left"), search: "disk disco espaço space storage", go: () => openResPop("disk") },
     { action: "worktrees", icon: "i-tree", name: phrase("the worktrees on this machine"), ctx: phrase("what every repo is holding, how old and how many gigabytes"), search: "worktree worktrees disk disco espaço", key: keyHint("worktrees"), go: () => openWorktrees() },
     { action: "prs", icon: "i-pr", name: phrase("the PR panel"), ctx: phrase("ci, diff, review and merge"), key: keyHint("prs"), go: () => run("prs") },
     { action: "archive", icon: "i-clock", name: phrase("archive this chat"), ctx: phrase("it stops and frees the slot — comes back with the same name, model and conversation"), search: "archive arquivar guardar park", key: keyHint("archive"), go: () => archiveSeatNow(focusedSeat()) },

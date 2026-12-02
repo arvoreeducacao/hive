@@ -20,6 +20,7 @@ import { findInChats, hitSays, messageHit } from "./seat-find.js";
 import { paintRailPill } from "./agent-updates.js";
 import { openPrLink } from "./chat-and-panes.js";
 import { forgetStruct, structPool, svLine } from "./structured-seats.js";
+import { currentSubagents, onSubagentChange, runLabel } from "./subagent-runs.js";
 import { avatar, goToTeam, leaveMirror, mirrorRow, paintKnocks, paintNudge, pullTeam } from "./team.js";
 import { paintWorktreeRail } from "./worktrees.js";
 import { clockOptions } from "./clock-format.js";
@@ -428,11 +429,31 @@ function terminalBadgeOf(name) {
   return say ? { say } : null;
 }
 
+const SUBAGENT_STATE_SAYS = { running: "Running", done: "Finished", failed: "Failed", stopped: "Stopped" };
+
+function subagentRow(name, run) {
+  const title = runLabel(run);
+  const kind = run.type === "general-purpose" ? phrase("subagent") : run.type;
+  const said = phrase(SUBAGENT_STATE_SAYS[run.state] || "Running");
+  return {
+    key: `sub:${name}/${run.id}`, of: name, run: run.id, state: run.state, title, tag: phrase("sub"),
+    hint: kind === title ? `${title} — ${said}` : `${title} — ${kind} · ${said}`,
+    openSay: phrase("Open subagent {title} ({state})", { title, state: said })
+  };
+}
+
+function subagentsOnRail(row) {
+  const runs = currentSubagents(structPool.get(row.key));
+  if (!runs.length) return null;
+  return { said: phrase("subagents of {who}", { who: row.title || row.key }), items: runs.map((run) => subagentRow(row.key, run)) };
+}
+
 function markedRow(row) {
   const pinned = seatSection(row.key) === "pinned";
   return {
     ...row, tag: markTag(row.key), pinned, pinSay: pinned ? phrase("Unpin") : "", picked: isPicked(row.key),
-    pr: prBadgeOf(row.key), watch: watchBadgeOf(row.key), draft: hasDraft(row.key), draftSay: phrase("Discard draft"), term: terminalBadgeOf(row.key)
+    pr: prBadgeOf(row.key), watch: watchBadgeOf(row.key), draft: hasDraft(row.key), draftSay: phrase("Discard draft"), term: terminalBadgeOf(row.key),
+    subs: subagentsOnRail(row)
   };
 }
 
@@ -961,6 +982,8 @@ $("rail-sessions").addEventListener("click", (e) => {
     leaveMirror();
     return void document.dispatchEvent(new CustomEvent("hive:open-terminal", { detail: { name: term.dataset.terminalOf } }));
   }
+  const sub = e.target.closest("[data-sub]");
+  if (sub) return openRailSubagent(sub.dataset.subOf, sub.dataset.sub, e.metaKey || e.ctrlKey);
   const kids = e.target.closest("[data-kids-toggle]");
   if (kids) return toggleSubchats(kids.dataset.kidsToggle);
   const kidsDone = e.target.closest("[data-kids-done]");
@@ -978,6 +1001,27 @@ $("rail-sessions").addEventListener("click", (e) => {
   if (raycastOn() && st.railQuery) closeRailSearch();
   leaveMirror();
   openFromList(item.dataset.name);
+});
+
+function openRailSubagent(name, id, wide) {
+  if (raycastOn() && st.railQuery) closeRailSearch();
+  leaveMirror();
+  document.dispatchEvent(new CustomEvent("hive:open-subagent", { detail: { name, id, wide } }));
+}
+
+const subagentFaces = new WeakMap();
+
+let subagentPaint = 0;
+
+onSubagentChange((e) => {
+  const face = currentSubagents(e).map((run) => `${run.id} ${run.state} ${runLabel(run)}`).join("\n");
+  if (subagentFaces.get(e) === face) return;
+  subagentFaces.set(e, face);
+  if (subagentPaint || !railSolid || !raycastOn()) return;
+  subagentPaint = requestAnimationFrame(() => {
+    subagentPaint = 0;
+    paintRail();
+  });
 });
 
 const railBlockTitle = (ev) => ev.target.closest?.(".rail-blk[data-to] > .group-title");

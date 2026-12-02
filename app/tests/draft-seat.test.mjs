@@ -62,11 +62,35 @@ test("sending the draft asks for the picker before anything spawns", () => {
 });
 
 test("the first message travels with every choice the draft holds", () => {
-  const d = { where: "local", kind: "structured", repo: "acme", branch: "main", e: { agent: "opencode", model: "anthropic/claude-x", account: "work" } };
+  const d = { where: "local", kind: "structured", repo: "acme", branch: "main", e: { agent: "opencode", model: "anthropic/claude-x", account: "work", accountPicked: true } };
   assert.deepEqual(helpers.spawnPayloadOf(d, "conserta o login"), {
     name: "", prompt: "conserta o login", images: [], where: "local", model: "anthropic/claude-x", agent: "opencode",
     structured: true, account: "work", repo: "", branch: ""
   });
+});
+
+test("a draft nobody picked a login on leaves the login to the order of the accounts tab", () => {
+  const d = { where: "local", kind: "structured", e: { agent: "claude", model: "", account: "", accountPicked: false } };
+  assert.equal(helpers.spawnPayloadOf(d, "x").account, "");
+});
+
+test("default picked by hand in the draft travels as default, so the order does not override it", () => {
+  const d = { where: "local", kind: "structured", e: { agent: "claude", model: "", account: "", accountPicked: true } };
+  assert.equal(helpers.spawnPayloadOf(d, "x").account, "default");
+});
+
+test("picking a login in the draft marks it as picked, before the same-login shortcut closes the picker", () => {
+  const pick = slice(panes, "const pickAccount = (value) => {", "const pickEffort = ");
+  assert.ok(pick.indexOf("accountPicked: true") >= 0, "a login picked in the draft is not marked as picked");
+  assert.ok(pick.indexOf("if (e.draft)") < pick.indexOf("if (value === e.account)"), "picking the login the draft already shows would be dropped");
+});
+
+test("a new local chat asks the order which login to open on before the seat is born", () => {
+  const birth = slice(server, "async function newChat({", "  rememberSeat({");
+  const asked = birth.indexOf("account = await loginForNewChat(HIVE_HOME, account, eng, Date.now(), signedOutLogins(eng))");
+  assert.ok(asked >= 0, "newChat does not ask the order for the login");
+  assert.ok(asked < birth.indexOf("newborn.set("), "the login is decided after the seat is announced");
+  assert.ok(asked < birth.indexOf("await seatInATmuxWindow("), "the login is decided after the window opens");
 });
 
 test("a cloud draft carries repo and branch and leaves the local account behind", () => {

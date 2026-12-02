@@ -107,8 +107,9 @@ the fresh login picks it up where it stopped. Once the hour passes and nobody is
 answer, the chat walks back to the login it was opened on. With no login left, the message fails
 and says so.
 
-The order tried is the chat's own login first and the rest after it. The arrows on the accounts
-tab change it; underneath, it is the agent's `order.json`:
+A new chat opens on the first login in the order that has room, unless the new-chat form picks
+another. When it runs out, the order tried is the chat's own login first and the rest after it.
+The arrows on the accounts tab change it; underneath, it is the agent's `order.json`:
 
 ```json
 ["work", "default", "spare"]

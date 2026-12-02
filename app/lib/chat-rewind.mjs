@@ -79,7 +79,8 @@ export async function forkChat({ seat, seq, title = "", readEvents, readMeta, fo
     cwd: meta.cwd || seat.cwd || "",
     title: named,
     events: `${rowsText(withUuids(cut.keep, forked.aliases))}${divider}\n`,
-    meta: carried
+    meta: carried,
+    forkOf: seat.name
   });
   return { ok: true, name: opened.name, where: opened.where || "local", title: named };
 }

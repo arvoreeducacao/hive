@@ -34,6 +34,10 @@ body.experience-raycast:where(html.fullscreen > *) #top .lights { display: none;
 :where(body.experience-raycast) #top #btn-lim-alert { justify-content: center; width: 28px; height: 28px; padding: 0; border: 0; border-radius: var(--r2); }
 :where(body.experience-raycast) #top #btn-lim-alert:is(:hover, :focus-visible, [aria-expanded="true"]) { background: color-mix(in srgb, var(--txt) 6%, transparent); }
 :where(body.experience-raycast) #top #btn-lim-alert svg { width: 16px; height: 16px; }
+:where(body.experience-raycast) #top .res-alert { justify-content: center; width: 28px; height: 28px; padding: 0; border: 0; border-radius: var(--r2); }
+:where(body.experience-raycast) #top .res-alert:is(:hover, :focus-visible, [aria-expanded="true"]) { background: color-mix(in srgb, var(--txt) 6%, transparent); }
+:where(body.experience-raycast) #top .res-alert svg { width: 16px; height: 16px; }
+:where(body.experience-raycast) #top #respop { top: calc(100% + 4px); right: auto; font-family: var(--sans); letter-spacing: 0; white-space: normal; }
 :where(body.experience-raycast) #top #limpop { top: calc(100% + 4px); right: auto; transform-origin: top left; font-family: var(--sans); letter-spacing: 0; white-space: normal; }
 :where(body.experience-raycast) #top:has(#btn-agents:not([hidden])) #btn-more::after { content: ""; position: absolute; top: 5px; right: 3px; width: 6px; height: 6px; border-radius: 50%; background: var(--blue); }
 :where(body.experience-raycast) #top #btn-agents { justify-content: flex-start; gap: 10px; color: var(--txt); }

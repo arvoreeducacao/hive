@@ -3842,6 +3842,34 @@
   #btn-lim-alert svg { width: 14px; height: 14px; display: block; }
   #btn-lim-alert.hot { color: var(--yellow); }
   #btn-lim-alert.full { color: var(--red); }
+  .res-alert[hidden] { display: none; }
+  .res-alert svg { width: 14px; height: 14px; display: block; }
+  .res-alert.hot { color: var(--yellow); }
+  .res-alert.full { color: var(--red); }
+  #top:has(> #respop:not([hidden])) { position: relative; }
+  .respop { width: 340px; right: auto; }
+  .respop .rs-body { display: grid; gap: 12px; padding: 14px 15px; max-height: 70vh; overflow-y: auto; }
+  .respop .rs-notes { display: grid; gap: 3px; margin: -4px 0 0; padding: 0; list-style: none; font-family: var(--mono); font-size: 10px; line-height: 1.5; color: var(--txt-3); max-height: none; overflow: visible; }
+  .respop .rs-notes li { display: block; padding: 0; animation: none; }
+  .respop .rs-notes li:hover { background: none; }
+  .respop h4 { margin: 4px 0 0; font-family: var(--mono); font-size: 9px; font-weight: 400; letter-spacing: .12em; text-transform: uppercase; color: var(--txt-3); }
+  .respop .rs-rows { display: grid; gap: 0; margin: 0; padding: 0; list-style: none; max-height: none; overflow: visible; }
+  .respop .rs-rows li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 9px; align-items: center; padding: 6px 0; border-radius: 0; border-top: 1px solid var(--line); animation: none; }
+  .respop .rs-rows li:first-child { border-top: 0; }
+  .respop .rs-rows li:hover { background: none; }
+  .respop .rs-rows li.plain { grid-template-columns: minmax(0, 1fr) auto; }
+  .respop .rs-rows input { width: 13px; height: 13px; margin: 0; accent-color: var(--accent); }
+  .respop .rs-rows label { display: grid; min-width: 0; cursor: pointer; }
+  .respop .rs-name { font-size: 12px; color: var(--txt-2); overflow-wrap: anywhere; }
+  .respop .rs-sub { font-family: var(--mono); font-size: 10px; color: var(--txt-3); overflow-wrap: anywhere; }
+  .respop .rs-size { font-family: var(--mono); font-size: 10.5px; color: var(--txt-3); font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .respop .rs-act { appearance: none; width: 100%; padding: 7px 10px; border: 1px solid var(--accent-d); border-radius: var(--r1); background: var(--accent-bg, transparent); color: var(--txt); font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; }
+  .respop .rs-act:is(:hover, :focus-visible) { border-color: var(--accent); }
+  .respop .rs-act:focus-visible { outline: 2px solid var(--accent-d); outline-offset: 2px; }
+  .respop .rs-act:disabled { opacity: .5; cursor: default; }
+  .respop .rs-link { all: unset; cursor: pointer; font-family: var(--mono); font-size: 10.5px; color: var(--txt-2); }
+  .respop .rs-link:is(:hover, :focus-visible) { color: var(--txt); }
+  .respop .rs-link:focus-visible { outline: 2px solid var(--accent-d); outline-offset: 2px; }
   #btn-lim { gap: 14px; padding: 3px 6px; font-family: var(--mono); font-size: 10.5px; opacity: .82; }
   #btn-lim:hover, #btn-lim:focus-visible, #btn-lim[aria-expanded="true"] { opacity: 1; }
   #btn-lim[hidden] { display: none; }
@@ -4836,6 +4864,7 @@ try {
   <symbol id="i-gemini" viewBox="0 0 16 16"><path d="M8 1.6C8.5 5 11 7.5 14.4 8 11 8.5 8.5 11 8 14.4 7.5 11 5 8.5 1.6 8 5 7.5 7.5 5 8 1.6Z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></symbol>
   <symbol id="i-antigravity" viewBox="0 0 16 16"><path d="M2.6 13.4 8 2.6l5.4 10.8M4.9 9.2c1.9-1.3 4.3-1.3 6.2 0" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></symbol>
   <symbol id="i-opencode" viewBox="0 0 16 16"><path d="M6.1 4.6 2.7 8l3.4 3.4M9.9 4.6 13.3 8l-3.4 3.4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-bot" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 8V4H8"/><rect width="16" height="12" x="4" y="8" rx="2"/><path d="M2 14h2M20 14h2M15 13v2M9 13v2"/></g></symbol>
   <symbol id="i-agent" viewBox="0 0 16 16"><path d="M8 1.9 13.4 5v6L8 14.1 2.6 11V5Z" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"/><circle cx="8" cy="8" r="1.9" fill="currentColor"/></symbol>
   <symbol id="i-flow" viewBox="0 0 16 16"><circle cx="3.4" cy="8" r="1.8" fill="none" stroke="currentColor" stroke-width="1.2"/><circle cx="12.6" cy="4.2" r="1.8" fill="none" stroke="currentColor" stroke-width="1.2"/><circle cx="12.6" cy="11.8" r="1.8" fill="none" stroke="currentColor" stroke-width="1.2"/><path d="M5.1 7.3 10.9 4.9M5.1 8.7l5.8 2.4" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/></symbol>
   <symbol id="i-list" viewBox="0 0 16 16"><path d="m2.2 4.4 1.2 1.2 2.3-2.4M2.2 10.6l1.2 1.2 2.3-2.4" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/><path d="M8.2 4.6h5.6M8.2 10.8h5.6" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/></symbol>
@@ -4865,6 +4894,8 @@ try {
   <symbol id="i-hand" viewBox="0 0 16 16"><path d="M6.2 8V2.9a1.1 1.1 0 0 1 2.2 0V7M8.4 7V2.2a1.1 1.1 0 0 1 2.2 0V7.4M10.6 7.6V3.9a1.1 1.1 0 0 1 2.2 0v5.6a5 5 0 0 1-5 5 4.4 4.4 0 0 1-3.4-1.6L2.2 10a1.1 1.1 0 0 1 1.6-1.6L6.2 10.4" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
   <symbol id="i-image" viewBox="0 0 16 16"><rect x="1.8" y="3.2" width="12.4" height="9.6" rx="1.3" fill="none" stroke="currentColor" stroke-width="1.2"/><circle cx="5.6" cy="6.4" r="1.1" fill="none" stroke="currentColor" stroke-width="1.1"/><path d="M2.2 11.2 6 7.9l3 2.6 2.3-1.9 2.5 2.2" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
   <symbol id="i-gauge" viewBox="0 0 16 16"><path d="M2.8 12.2a6 6 0 1 1 10.4 0" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/><path d="M8 9.2l2.6-2.6" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></symbol>
+  <symbol id="i-memory" viewBox="0 0 16 16"><rect x="1.6" y="4.4" width="12.8" height="6.4" rx="1" fill="none" stroke="currentColor" stroke-width="1.2"/><path d="M4.4 6.6v2M6.8 6.6v2M9.2 6.6v2M11.600 6.6v2M4 10.8v2M6.700 10.8v2M9.300 10.8v2M12 10.8v2" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/></symbol>
+  <symbol id="i-disk" viewBox="0 0 16 16"><rect x="2" y="2.8" width="12" height="10.4" rx="1.4" fill="none" stroke="currentColor" stroke-width="1.2"/><path d="M2 9.4h12" fill="none" stroke="currentColor" stroke-width="1.2"/><path d="M4.700 11.300h.01M7 11.300h.01" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></symbol>
   <symbol id="i-warn" viewBox="0 0 16 16"><path d="M8 2.1 14.6 13H1.4Z" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"/><path d="M8 6.3v3.1" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/><circle cx="8" cy="11.2" r=".75" fill="currentColor"/></symbol>
   <symbol id="i-close" viewBox="0 0 16 16"><path d="M4.2 4.2l7.6 7.6M11.8 4.2l-7.6 7.6" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></symbol>
   <symbol id="i-minus" viewBox="0 0 16 16"><path d="M3.6 8h8.8" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></symbol>
@@ -4900,6 +4931,8 @@ try {
     </button>
     <button class="ghost" id="btn-agents" hidden aria-haspopup="dialog" aria-expanded="false" title="agents with a newer version out"><svg class="hex" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5 20.2 7.25v9.5L12 21.5 3.8 16.75v-9.5Z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg><span id="agents-say" data-no-t></span></button>
     <button class="ghost" id="btn-lim-alert" hidden aria-haspopup="dialog" aria-expanded="false" aria-label="a plan is almost spent"><svg aria-hidden="true"><use href="#i-gauge"/></svg></button>
+    <button class="ghost res-alert" id="btn-memory" hidden aria-haspopup="dialog" aria-expanded="false" aria-label="the memory of this machine is running short"><svg aria-hidden="true"><use href="#i-memory"/></svg></button>
+    <button class="ghost res-alert" id="btn-disk" hidden aria-haspopup="dialog" aria-expanded="false" aria-label="the disk of this machine is running short"><svg aria-hidden="true"><use href="#i-disk"/></svg></button>
     <button class="ghost" id="btn-pal" title="search anything — sessions, blocks, commands" aria-label="search anything — sessions, blocks, commands"><svg width="13" height="13" aria-hidden="true"><use href="#i-mag"/></svg><kbd id="k-pal"></kbd></button>
     <span class="ghost" id="clock">—</span>
     <button class="ghost" id="btn-more" title="everything else" aria-label="everything else" aria-haspopup="true" aria-expanded="false"><svg aria-hidden="true"><use href="#i-more"/></svg></button><span id="win-btns" hidden><button type="button" class="ghost wb" data-act="min" title="minimize" aria-label="minimize"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 5h8"/></svg></button><button type="button" class="ghost wb" data-act="max" title="maximize" aria-label="maximize"><svg viewBox="0 0 10 10" aria-hidden="true"><rect x="1.5" y="1.5" width="7" height="7"/></svg></button><button type="button" class="ghost wb" data-act="close" title="close the window" aria-label="close the window"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M2 2l6 6M8 2l-6 6"/></svg></button></span>
@@ -4949,6 +4982,7 @@ try {
       </div>
     </div>
   </div>
+  <div class="relpop respop" id="respop" data-no-t role="dialog" aria-label="memory and disk on this machine" hidden><div class="rs-body"></div></div>
 </header>
 
 <section id="status-strip" data-no-t aria-live="polite"></section>

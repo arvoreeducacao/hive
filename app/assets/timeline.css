@@ -266,3 +266,23 @@ dialog.bgw::backdrop { background: rgb(0 0 0 / .35); }
 .sv .tl-wake-what b { flex: none; max-width: 70%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; color: var(--tl-fg); }
 .sv .tl-wake-detail { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sv .tl-wake .tl-time { font-family: var(--tl-mono); font-size: .857em; }
+
+.sv .tl-sub { all: unset; box-sizing: border-box; display: flex; align-items: center; gap: 10px; width: 100%; min-width: 0; margin: 2px 0; padding: 6px 8px; border: 1px solid var(--tl-border); border-radius: 8px; font-family: var(--tl-font); font-size: 1em; line-height: 1.5; color: var(--tl-fg); cursor: pointer; transition: background-color .15s, border-color .15s; }
+.sv .tl-sub:hover { background: var(--tl-hover); border-color: color-mix(in srgb, var(--txt) 16%, transparent); }
+.sv .tl-sub:focus-visible { outline: 2px solid color-mix(in srgb, var(--tl-primary) 70%, transparent); outline-offset: -2px; }
+.sv .tl-sub-ico { position: relative; flex: none; display: grid; place-items: center; width: 24px; height: 24px; border-radius: 6px; background: color-mix(in srgb, var(--txt) 7%, transparent); color: var(--tl-muted-fg); }
+.sv .tl-sub-ico .tl-i { width: 14px; height: 14px; }
+.sv .tl-sub-dot { position: absolute; right: -2px; bottom: -2px; width: 8px; height: 8px; border-radius: 50%; box-shadow: 0 0 0 2px var(--tl-bg); background: var(--tl-muted-fg); }
+.sv .tl-sub[data-state="running"] .tl-sub-dot { background: var(--tl-primary); }
+.sv .tl-sub[data-state="done"] .tl-sub-dot { background: var(--green); }
+.sv .tl-sub[data-state="failed"] .tl-sub-dot { background: var(--tl-error); }
+.sv .tl-sub-main { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+.sv .tl-sub-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
+.sv .tl-sub-detail { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .857em; color: var(--tl-muted-fg); }
+.sv .tl-sub[data-state="failed"] .tl-sub-detail { color: var(--tl-error); }
+.sv .tl-sub-state, .sv .tl-sub-time { flex: none; font-size: .857em; font-variant-numeric: tabular-nums; color: var(--tl-muted-fg); white-space: nowrap; }
+.sv .tl-sub-chev { flex: none; width: 14px; height: 14px; color: var(--tl-muted-fg); opacity: .6; transition: opacity .15s; }
+.sv .tl-sub:hover .tl-sub-chev { opacity: 1; }
+.bgw-open { all: unset; flex: none; box-sizing: border-box; height: 24px; padding: 0 10px; border: 1px solid var(--line); border-radius: 6px; font-size: 12px; color: var(--txt); cursor: pointer; white-space: nowrap; }
+.bgw-open:hover { background: color-mix(in srgb, var(--txt) 7%, transparent); }
+.bgw-open:focus-visible { outline: 2px solid var(--accent, var(--blue)); outline-offset: 1px; }

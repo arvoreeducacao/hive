@@ -4,8 +4,9 @@ import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { accountRanDry, compactRanDry, resetsAtFrom } from "../engine/protocol.mjs";
+import { noteApiSpend, writeApiLogin } from "../engine/api-login.mjs";
 import {
-  accountOrder, accountsHeld, hasRoom, noteBack, noteSpent, pickAccount, readLedger,
+  accountOrder, accountsHeld, firstLoginWithRoom, hasRoom, loginForNewChat, noteBack, noteSpent, pickAccount, readLedger,
   DEFAULT_ACCOUNT, GUESSED_WAIT_MS,
 } from "../engine/accounts.mjs";
 
@@ -137,4 +138,50 @@ test("a machine that only ever had one login behaves as it did before any of thi
 
 test("the guessed wait is a wait, not an afternoon", () => {
   assert.ok(GUESSED_WAIT_MS > 60000 && GUESSED_WAIT_MS <= 3600000);
+});
+
+test("a new chat opens on the first login of the saved order, not on default", async () => {
+  const base = machine(["work-api"], ["work-api", "default"]);
+  assert.equal(await firstLoginWithRoom(base, "claude", NOON), "work-api");
+  assert.equal(await loginForNewChat(base, "", "claude", NOON), "work-api");
+});
+
+test("a new chat skips a login of the order that is out of room", async () => {
+  const base = machine(["work-api"], ["work-api", "default"]);
+  await noteSpent(base, "work-api", { until: NOON + 3600000, why: "budget", now: NOON });
+  assert.equal(await loginForNewChat(base, "", "claude", NOON), "");
+  assert.equal(await loginForNewChat(base, "", "claude", NOON + 3600001), "work-api");
+});
+
+test("with every login out of room a new chat still opens on the first of the order", async () => {
+  const base = machine(["work-api"], ["work-api", "default"]);
+  await noteSpent(base, "work-api", { until: NOON + 3600000, now: NOON });
+  await noteSpent(base, "default", { until: NOON + 7200000, now: NOON });
+  assert.equal(await loginForNewChat(base, "", "claude", NOON), "work-api");
+});
+
+test("with no saved order a new chat opens on default, as it always did", async () => {
+  const base = machine(["work-api"]);
+  assert.equal(await loginForNewChat(base, "", "claude", NOON), "");
+});
+
+test("a login picked by hand wins over the order, and picking default is a real pick", async () => {
+  const base = machine(["work-api", "spare"], ["work-api", "default", "spare"]);
+  assert.equal(await loginForNewChat(base, "spare", "claude", NOON), "spare");
+  assert.equal(await loginForNewChat(base, DEFAULT_ACCOUNT, "claude", NOON), "");
+});
+
+test("a new chat passes over a login the hive last saw signed out", async () => {
+  const base = machine(["work"], ["work", "default"]);
+  assert.equal(await loginForNewChat(base, "", "claude", NOON, ["work"]), "");
+  assert.equal(await loginForNewChat(base, "", "claude", NOON, []), "work");
+});
+
+test("a new chat passes over an API key at its monthly limit even before the ledger hears of it", async () => {
+  const base = machine(["work-api"], ["work-api", "default"]);
+  const dir = join(base, "accounts", "work-api");
+  writeApiLogin(dir, { key: "sk-ant-api03-" + "a".repeat(40), budgetUsd: 10, renewsOn: 1 });
+  assert.equal(await loginForNewChat(base, "", "claude", NOON), "work-api");
+  noteApiSpend(dir, 10, { at: NOON - 1000 });
+  assert.equal(await loginForNewChat(base, "", "claude", NOON), "");
 });

@@ -1,5 +1,6 @@
 import { readdir, readFile, rename, writeFile, mkdir } from "node:fs/promises";
 import { basename, join } from "node:path";
+import { apiRoom } from "./api-login.mjs";
 
 export const DEFAULT_ACCOUNT = "default";
 
@@ -126,6 +127,23 @@ export async function accountOrder(base, home = "", provider = CLAUDE) {
   const order = written.length ? written : [first];
   for (const one of held) if (!order.includes(one)) order.push(one);
   return order;
+}
+
+function apiKeyDry(base, provider, name, now) {
+  const dir = accountDir(base, provider, name);
+  return !!dir && !!apiRoom(dir, now)?.dry;
+}
+
+export async function firstLoginWithRoom(base, provider = CLAUDE, now = Date.now(), signedOut = []) {
+  const [order, ledger] = await Promise.all([accountOrder(base, "", provider).catch(() => []), readLedger(base, provider)]);
+  const usable = (name) => hasRoom(ledger, name, now) && !signedOut.includes(name) && !apiKeyDry(base, provider, name, now);
+  return order.find(usable) || order[0] || DEFAULT_ACCOUNT;
+}
+
+export async function loginForNewChat(base, asked = "", provider = CLAUDE, now = Date.now(), signedOut = []) {
+  const wanted = String(asked || "").trim();
+  const name = wanted || await firstLoginWithRoom(base, provider, now, signedOut);
+  return name === DEFAULT_ACCOUNT ? "" : name;
 }
 
 export function pickAccount({ order, current, ledger, now = Date.now() }) {

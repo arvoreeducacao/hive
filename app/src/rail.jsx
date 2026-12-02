@@ -160,10 +160,25 @@ function RaycastSeat(props) {
   );
 }
 
+function RaycastSubagent(props) {
+  return (
+    <button type="button" class="item sub" tabindex="-1" data-sub={props.sub.run} data-sub-of={props.sub.of} data-state={props.sub.state} title={props.sub.hint} aria-label={props.sub.openSay}>
+      <svg class="rsub-ico" aria-hidden="true"><use href="#i-bot" /></svg>
+      <span class="name">{props.sub.title}</span>
+      <span class="rsub-tag" aria-hidden="true">{props.sub.tag}</span>
+    </button>
+  );
+}
+
 function RaycastSeatTree(props) {
   return (
     <>
       <RaycastSeat seat={props.seat} />
+      <Show when={props.seat.subs}>{(subs) => (
+        <div class="rail-kids rail-subs" role="group" aria-label={subs().said}>
+          <For each={subs().items}>{(sub) => <RaycastSubagent sub={sub} />}</For>
+        </div>
+      )}</Show>
       <Show when={props.seat.kids?.open}>
         <div class="rail-kids" role="group" aria-label={props.seat.kids.groupSaid}>
           <For each={props.seat.kids.items}>{(kid) => <RaycastSeatTree seat={kid} />}</For>

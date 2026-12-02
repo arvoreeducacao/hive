@@ -149,7 +149,7 @@ test("the solid side draws one line with the flag on: dot, name, chips, actions,
   const { host, view } = side({ pos: 2 });
   assert.equal(host.querySelector(".t-state"), null, "the state went back to a second row");
   const order = [...host.querySelector(".t-head").children].map((el) => el.getAttribute("class").split(" ").find((c) => /^t-/.test(c)));
-  assert.deepEqual(order, ["t-grip", "t-dot", "t-ident", "t-hchips", "t-tags", "t-key"]);
+  assert.deepEqual(order, ["t-grip", "t-dot", "t-ident", "t-kin", "t-hchips", "t-tags", "t-key"]);
   assert.equal(host.querySelector(".t-say"), null, "the state word came back beside the title");
   const dot = host.querySelector(".t-dot");
   assert.equal(dot.getAttribute("role"), "img");

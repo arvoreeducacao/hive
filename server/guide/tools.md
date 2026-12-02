@@ -314,6 +314,27 @@ The answers are JSON. In the conversation each call shows as one line, such as "
 - "Plan limits" come straight from each signed-in Claude, Codex, Kimi and Kiro account: the whole account on every machine, with the reset time. They refresh at most every 5 minutes.
 - The limit chip in the top bar ("how much of each plan is spent") shows the same numbers. An account found spent is recorded until its reset (see the "providers" topic).
 
+## Memory and disk on this machine
+
+The Hive reads the memory and the disk of the machine it runs on every 30 seconds.
+
+- An icon comes to the top bar only when one of them runs short: one icon for memory, one for the disk. Yellow is a warning; red is the limit. With both at ease, nothing shows.
+- Memory is yellow when the system itself warns (macOS memory pressure) or 80% is used, and red when the system says critical or 92% is used. On Linux the number counts what is available, so cache the kernel gives back is not used memory.
+- The disk is the one that holds your home folder. It is yellow under 10% free and red under 5% free.
+- Click an icon for the popover. The palette opens the same popovers at any time: "memory on this machine" and "disk on this machine".
+
+The memory popover has two lists.
+
+- "can be freed without losing work": each Claude chat at rest, with what its processes hold, and each server a resting or sleeping chat left listening (a dev server, for example). Every row is ticked; clear a tick to keep that one.
+- "in use": the other chats, heaviest first, with their state: working, waiting on you, asleep, or "awake — it cannot rest from here" (another agent, or a terminal chat).
+- "Free about …" puts the ticked chats to sleep and stops the ticked servers. A sleeping chat frees its agent and keeps its session; its next message wakes it on the same conversation. A stopped server is started again by the chat that needs it.
+- A chat in a turn, with a queued message, an open question or background work is never put to sleep, and its servers are never stopped. The server checks this again on a fresh reading when you press the button.
+- The size of a chat is the memory its processes hold in RAM now. Memory the system moved to swap is not in that number, so the system can free more or less than the button says.
+
+The disk popover says how much room is left and opens "the worktrees on this machine", where idle worktrees are swept.
+
+Limits: the lists cover the chats of this machine only, and nothing here works on Windows beyond the two numbers. Putting a chat to sleep needs a chat whose driver started on this version of the Hive or a newer one. An older chat is listed as "awake — reopen it to rest it from here"; it also qualifies after it sleeps on its own once, because it wakes on the new driver.
+
 ## The doctor: the environment panel
 
 The doctor checks this machine's setup and suggests fixes.
@@ -397,6 +418,9 @@ An MCP tool can come with an app: a `ui://` page its server declares in the tool
 - `app/routes/prs.mjs`
 - `app/lib/prs.mjs`
 - `app/routes/usage.mjs`
+- `app/routes/resources.mjs`
+- `app/lib/resources.mjs`
+- `app/src/app/resources.js`
 - `app/src/app/usage.js`
 - `app/usage/extract-metrics.mjs`
 - `app/usage/pricing.mjs`

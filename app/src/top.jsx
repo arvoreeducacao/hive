@@ -185,6 +185,46 @@ export function mountLimPop(host, extras = {}) {
   return mountView(host.querySelector(".lp-body"), LimPop, { key: "limpop", empty: "", opensSay: "", accounts: [] }, extras);
 }
 
+function ResPop(props) {
+  return (
+    <>
+      <div class={`limit ${props.model.heat}`}>
+        <span class="top"><span class="name">{props.model.title}</span><span class="pct">{props.model.said}</span></span>
+        <span class="track"><i class="fill" style={{ width: props.model.width }}></i></span>
+      </div>
+      <Show when={props.model.notes.length}>
+        <ul class="rs-notes"><For each={props.model.notes}>{(note) => <li>{note}</li>}</For></ul>
+      </Show>
+      <For each={props.model.groups}>{(group) => (
+        <>
+          <h4>{group.label}</h4>
+          <ul class="rs-rows">
+            <For each={group.rows}>{(row) => (
+              <li classList={{ plain: !row.pick }}>
+                <Show when={row.pick}>
+                  <input type="checkbox" id={`rs-${row.key}`} checked={row.pick.checked} disabled={props.model.busy} onChange={(ev) => props.actions?.pick(row.key, ev.currentTarget.checked)} />
+                </Show>
+                <label for={row.pick ? `rs-${row.key}` : undefined}><span class="rs-name">{row.name}</span><Show when={row.sub}><span class="rs-sub">{row.sub}</span></Show></label>
+                <span class="rs-size">{row.size}</span>
+              </li>
+            )}</For>
+          </ul>
+        </>
+      )}</For>
+      <Show when={props.model.act}>{(act) => (
+        <button type="button" class="rs-act" disabled={act().disabled} onClick={() => props.actions?.free()}>{act().label}</button>
+      )}</Show>
+      <Show when={props.model.link}>{(link) => (
+        <button type="button" class="rs-link" onClick={() => props.actions?.open(link().goes)}>{link().label}</button>
+      )}</Show>
+    </>
+  );
+}
+
+export function mountResPop(host, extras = {}) {
+  return mountView(host.querySelector(".rs-body"), ResPop, { key: "respop", kind: "memory", title: "", said: "", width: "0%", heat: "", notes: [], groups: [], act: null, link: null, busy: false }, extras);
+}
+
 function PrButton(props) {
   const host = props.host;
   createRenderEffect(() => { host.hidden = !props.model.shown; });

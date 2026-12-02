@@ -10,7 +10,7 @@ The Hive has one look, the default look (`"experience": "raycast"`). It has the 
 
 ## The screen at a glance
 
-- **Top bar**: your face (click it to change it), the leader/hold indicator, the block chips, "waiting on you" (seats that need you; click goes to one), tasks, "plane", pull requests, the environment warning, "update ready", the search button (opens the palette), a clock and `⋯` ("everything else").
+- **Top bar**: your face (click it to change it), the leader/hold indicator, the block chips, "waiting on you" (seats that need you; click goes to one), tasks, "plane", pull requests, the environment warning, "update ready", the plan, memory and disk icons (each only while it runs short), the search button (opens the palette), a clock and `⋯` ("everything else").
 - **The `⋯` menu**: "dim the others", "share my fleet", "my phone", "my other machines", "this machine", then "your day", "shelf", "memories", "tasks", "history", "usage", "routines", "who gets in", "workspace", "new terminal", "new terminal on the server", "providers and accounts", "themes" and "shortcuts and settings".
 - **The status strip**: one environment line under the top bar. Toggle it with the `alerts` key or the palette row "hide the environment line".
 - **The strip**: the block number, the block label ("what this block is about", click to rewrite), the seats, "plane", and the full-screen button. In the default look the strip sits inside the top bar.

@@ -590,3 +590,44 @@ body.experience-raycast .tp-swatch { width: 10px; height: 10px; border-radius: 5
 body.experience-raycast .tp-mchev { color: var(--tx-muted-fg); }
 body.experience-raycast .tp-sub > button, body.experience-raycast .tp-menu > button { white-space: nowrap; }
 body.experience-raycast .tp-opt[aria-disabled="true"] { opacity: .6; cursor: default; }
+
+.sp-pane[data-surface="subagent"] { overflow: hidden; }
+.sa { flex: 1; min-height: 0; display: flex; flex-direction: column; color: var(--txt); font-size: 13px; line-height: 1.55; }
+.sa-head { flex: none; display: flex; align-items: center; gap: 10px; margin: 12px 12px 0; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; }
+.sa-ico { flex: none; display: grid; place-items: center; width: 24px; height: 24px; border-radius: 6px; background: color-mix(in srgb, var(--txt) 7%, transparent); color: var(--txt-2); }
+.sa-ico svg { width: 14px; height: 14px; }
+.sa-who { flex: 1; min-width: 0; display: flex; align-items: baseline; gap: 8px; }
+.sa-type { flex: none; font-weight: 600; }
+.sa-meta { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--txt-2); font-variant-numeric: tabular-nums; }
+.sa-acts { flex: none; display: flex; align-items: center; gap: 6px; }
+.sa-btn { all: unset; box-sizing: border-box; display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 10px; border: 1px solid var(--line); border-radius: 6px; font-size: 12px; color: var(--txt); cursor: pointer; white-space: nowrap; }
+.sa-btn:hover:not(:disabled) { background: color-mix(in srgb, var(--txt) 7%, transparent); }
+.sa-btn:focus-visible { outline: 2px solid var(--accent, var(--blue)); outline-offset: 1px; }
+.sa-btn:disabled { opacity: .6; cursor: default; }
+.sa-btn svg { width: 13px; height: 13px; }
+.sa-btn.sa-stop { color: var(--red); border-color: color-mix(in srgb, var(--red) 45%, var(--line)); }
+.sa-scroll { flex: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column; gap: 10px; padding: 14px 16px 16px; }
+.sa-ask { padding: 2px 0 2px 12px; border-left: 2px solid color-mix(in srgb, var(--txt) 18%, transparent); color: var(--txt); }
+.sa-ask[hidden], .sa-now[hidden], .sa-end[hidden], .sa-empty[hidden], .sa-foot[hidden] { display: none; }
+.sa-log { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.sa-tool { display: flex; align-items: center; gap: 8px; min-width: 0; min-height: 22px; font-family: var(--mono); font-size: 12px; color: var(--txt-2); }
+.sa-glyph { flex: none; width: 14px; height: 14px; }
+.sa-tname { flex: none; color: var(--txt); }
+.sa-targ { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sa-tstat { flex: none; display: grid; place-items: center; width: 14px; height: 14px; }
+.sa-tstat svg { width: 13px; height: 13px; }
+.sa-tool[data-state="done"] .sa-tstat { color: var(--green); }
+.sa-tool[data-state="bad"] .sa-tstat { color: var(--red); }
+.sa-tstat .tspin, .sa-now .tspin { display: block; box-sizing: border-box; width: 12px; height: 12px; border-radius: 50%; border: 1.5px solid color-mix(in srgb, var(--txt) 15%, transparent); border-top-color: var(--txt); animation: sa-spin 750ms linear infinite; }
+@keyframes sa-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .sa-tstat .tspin, .sa-now .tspin { animation: none; } }
+.sa-say, .sa-end { min-width: 0; overflow-wrap: anywhere; }
+.sa-say > :first-child, .sa-end > :first-child, .sa-ask > :first-child { margin-top: 0; }
+.sa-say > :last-child, .sa-end > :last-child, .sa-ask > :last-child { margin-bottom: 0; }
+.sa-end { padding-top: 10px; border-top: 1px solid var(--line); }
+.sa-now { display: flex; align-items: center; gap: 8px; color: var(--txt-2); }
+.sa-empty { margin: 0; color: var(--txt-2); }
+.sa-foot { flex: none; display: flex; align-items: center; gap: 8px; margin: 0 12px 12px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; color: var(--txt-2); }
+.sa-foot svg { flex: none; width: 14px; height: 14px; }
+.sp-ti.sa-ti.live svg { animation: sa-spin 1.2s linear infinite; }
+@media (prefers-reduced-motion: reduce) { .sp-ti.sa-ti.live svg { animation: none; } }
