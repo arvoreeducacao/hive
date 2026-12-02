@@ -74,7 +74,7 @@ function backgroundWorkItems(e) {
   for (const sub of e.conv?.subs || []) {
     if (sub.dataset.task) pinned.add(sub.dataset.task);
     const now = sub.steps.findLast((step) => step.now) || sub.steps.at(-1);
-    items.push({ key: sub.key, task: sub.dataset.task || "", kind: "subagent", label: oneLine(sub.arg) || oneLine(sub.name), name: sub.name, t0: Number(sub.dataset.t0) || 0, activity: now ? oneLine(now.text) : "", stepAt: sub.stepAt || 0, command: "", steps: sub.steps });
+    items.push({ key: sub.key, use: sub.key.split(":sub:").pop(), task: sub.dataset.task || "", kind: "subagent", label: oneLine(sub.arg) || oneLine(sub.name), name: sub.name, t0: Number(sub.dataset.t0) || 0, activity: now ? oneLine(now.text) : "", stepAt: sub.stepAt || 0, command: "", steps: sub.steps });
   }
   for (const task of e.bgTasks?.values() || []) {
     if (pinned.has(task.id) || (task.toolUseId && e.subs?.has(task.toolUseId))) continue;
@@ -217,6 +217,17 @@ function detailSection(e, item) {
   const name = section.querySelector(".bgw-name");
   name.textContent = detailTitle(item);
   if (item.kind === "subagent" && item.name) name.title = item.name;
+  if (item.kind === "subagent" && item.use) {
+    const open = document.createElement("button");
+    open.type = "button";
+    open.className = "bgw-open";
+    open.textContent = phrase("Open subagent");
+    open.addEventListener("click", () => {
+      e.bgDialog?.close();
+      document.dispatchEvent(new CustomEvent("hive:open-subagent", { detail: { name: e.name, id: item.use } }));
+    });
+    section.querySelector(".bgw-state").before(open);
+  }
   if (item.command) {
     const pre = document.createElement("pre");
     pre.className = "bgw-cmd";

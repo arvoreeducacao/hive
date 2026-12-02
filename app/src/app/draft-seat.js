@@ -301,6 +301,10 @@ function wireCloudHosts(host, d) {
   });
 }
 
+function draftLogin(e) {
+  return e.accountPicked ? e.account || "default" : "";
+}
+
 function spawnPayloadOf(d, prompt, images = []) {
   const cloud = d.where === "cloud";
   const anon = draftIsAnonymous(d);
@@ -315,7 +319,7 @@ function spawnPayloadOf(d, prompt, images = []) {
     ...(d.e.fast === true && (anon || (d.e.agent === "claude" && d.kind === "structured")) ? { fast: true } : {}),
     agent: anon ? "claude" : d.e.agent,
     structured: anon || d.kind === "structured",
-    account: cloud ? "" : (d.e.account || ""),
+    account: cloud ? "" : draftLogin(d.e),
     repo: cloud && !d.host ? String(d.repo || "").trim() : "",
     branch: cloud && !d.host ? String(d.branch || "").trim() : "",
     ...(cloud ? { host: d.host || "" } : {}),
@@ -718,6 +722,7 @@ function newDraft() {
     fast: pick.fast,
     project,
     account: "",
+    accountPicked: false,
     host: null,
     catalog: null,
     catalogError: "",

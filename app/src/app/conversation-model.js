@@ -14,6 +14,7 @@ import { saveEdit } from "./edit-message.js";
 import { resultText, shotOfInput, shotsOfSaid, shotsOfTool, withoutImageNotes } from "./session-images.js";
 import { fillSaid, markedSaid } from "/assets/said-lists.mjs";
 import { renderMarkdown } from "/assets/markdown.mjs";
+import { subagentRun } from "./subagent-runs.js";
 import { paintSaidCommand, splitLeadingQuotes, structPool, svQuoteCard, workSummary } from "./structured-seats.js";
 import { marksStatusAct, marksStatusLines } from "./seat-marks.js";
 import { fillWithPastes, hasPasted } from "./pasted-text.js";
@@ -720,6 +721,11 @@ function svConvTool(e, block, live) {
     favicon: svConvFavicon(e, block)
   };
   card.diff = card.edit?.lines || null;
+  if (AGENT_TOOL.test(card.tool)) {
+    const input = block.input && typeof block.input === "object" ? block.input : {};
+    card.keep = true;
+    card.subagent = { id: card.use, title: oneLine(input.description || "") || String(input.subagent_type || "subagent"), state: "running", detail: "", t0: subagentRun(e, card.use)?.t0 || svConvNow(e), t1: 0 };
+  }
   const pr = prToolSummary(block.name, block.input, { state: "running" }, phrase);
   if (pr) Object.assign(card, { glyph: "i-pr", name: pr.label, arg: pr.repository, prInput: block.input });
   e.skillCard = SKILL_TOOL.test(String(block.name || "")) ? card : null;
@@ -921,6 +927,7 @@ function svConvActions(e) {
       markFileDrags(e, root);
     },
     shot: (path, from) => openShotFrom(from, path, e.where, e.name),
+    subagent: (id, ev) => document.dispatchEvent(new CustomEvent("hive:open-subagent", { detail: { name: e.name, id, wide: !!(ev && (ev.metaKey || ev.ctrlKey)) } })),
     shotSeen: (img) => {
       const card = img.closest(".sv-tool");
       const body = card?.querySelector(".tbody");

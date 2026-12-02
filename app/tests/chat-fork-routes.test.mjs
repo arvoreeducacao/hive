@@ -122,6 +122,7 @@ test("a fork copies the conversation up to the answer, under the copy's uuids, w
   assert.equal(asked.id, id(200));
   assert.equal(asked.cwd, "/hub");
   assert.deepEqual(asked.meta, { model: "opus", effort: "high", home: "work", dirs: ["/hub/.wt-a"] }, "the fork runs where and as the original did, but not asleep or in its mode");
+  assert.equal(asked.forkOf, "valores", "the fork names the chat it came from, so that chat can list its forks");
   const events = asked.events.trim().split("\n").map((one) => JSON.parse(one));
   assert.deepEqual(events.map((one) => one.seq), [1, 2, 3, 4]);
   assert.equal(events[1].uuid, id(202));

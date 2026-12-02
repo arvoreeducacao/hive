@@ -20,6 +20,23 @@
 :where(body.experience-raycast) .menu .mi.sel, :where(body.experience-raycast) .menu .mi:focus-visible { background: color-mix(in srgb, var(--txt) 9%, transparent); outline: none; }
 :where(body.experience-raycast) .menu .mi.sel .mi-ic { color: var(--txt); }
 :where(body.experience-raycast) .menu .mi[disabled] { cursor: default; opacity: .4; }
+:where(body.experience-raycast) .kin-pop { position: fixed; z-index: 2147483000; box-sizing: border-box; display: flex; flex-direction: column; gap: 2px; padding: 6px; overflow-y: auto; overscroll-behavior: contain; background: var(--panel-2); border-radius: var(--r3); box-shadow: var(--e2), var(--float-e); color: var(--txt); font-size: 13px; }
+:where(body.experience-raycast) .kin-title { display: flex; align-items: center; height: 28px; margin: 0; padding: 0 8px; font-family: var(--mono); font-size: 10px; font-weight: 400; letter-spacing: .05em; text-transform: uppercase; color: var(--txt-3); }
+:where(body.experience-raycast) .kin-sec { display: flex; flex-direction: column; }
+:where(body.experience-raycast) .kin-h { margin: 0; padding: 6px 8px 2px; font-size: 12px; font-weight: 400; color: var(--txt-3); }
+:where(body.experience-raycast) .kin-line { display: flex; align-items: center; gap: 6px; min-width: 0; border-radius: var(--r1); }
+:where(body.experience-raycast) .kin-line:hover, :where(body.experience-raycast) .kin-line:focus-within { background: color-mix(in srgb, var(--txt) 9%, transparent); }
+:where(body.experience-raycast) .kin-row { all: unset; box-sizing: border-box; flex: 1; display: flex; align-items: center; gap: 10px; min-width: 0; height: 30px; padding: 0 8px; border-radius: var(--r1); cursor: pointer; }
+:where(body.experience-raycast) .kin-row .lu { width: 15px; height: 15px; flex: none; color: var(--txt-2); }
+:where(body.experience-raycast) .kin-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+:where(body.experience-raycast) .kin-meta { flex: 0 1 auto; display: flex; min-width: 0; max-width: 50%; white-space: nowrap; font-family: var(--mono); font-size: 11px; color: var(--txt-3); }
+:where(body.experience-raycast) .kin-where { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+:where(body.experience-raycast) .kin-state { flex: none; }
+:where(body.experience-raycast) .kin-where + .kin-state::before { content: "\00a0·\00a0"; }
+:where(body.experience-raycast) .kin-line:is([data-state="working"], [data-state="running"]) .kin-meta { color: var(--txt-2); }
+:where(body.experience-raycast) .kin-stop { all: unset; box-sizing: border-box; flex: none; display: inline-flex; align-items: center; height: 22px; margin-right: 4px; padding: 0 8px; border-radius: var(--r1); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--red) 45%, transparent); font-size: 12px; color: var(--red); white-space: nowrap; cursor: pointer; }
+:where(body.experience-raycast) .kin-stop:hover, :where(body.experience-raycast) .kin-stop:focus-visible { background: color-mix(in srgb, var(--red) 12%, transparent); }
+:where(body.experience-raycast) .kin-stop:disabled { opacity: .6; cursor: default; }
 :where(body.experience-raycast) .menu .mfind { position: sticky; bottom: -6px; display: flex; align-items: center; gap: 8px; height: 36px; margin: 4px -6px -6px; padding: 0 14px; border-top: 1px solid var(--line); background: var(--panel-2); color: var(--txt-3); }
 :where(body.experience-raycast) .menu .mfind svg { width: 12px; height: 12px; flex: none; }
 :where(body.experience-raycast) .menu .mfind input { all: unset; flex: 1; min-width: 0; font-size: 13px; color: var(--txt); caret-color: var(--txt); }

@@ -16,7 +16,7 @@ import { peerEntry } from "../server/engine/peer-module.mjs";
 import { accountsDir, readAccounts as accountsHeld, shapeAccount } from "./lib/accounts.mjs";
 import { PROVIDERS, PROVIDER_IDS, agentsToSignIn, machineNeeds, parseVersion, providerHomeOf, providerReadiness, providerSettings, readProviderAccounts, shapeProviderAccount } from "./lib/providers.mjs";
 import { accountNameInCommand, isProvider, oneLoginOnly, providerEnv, providerEnvDir } from "../server/engine/providers.mjs";
-import { DEFAULT_ACCOUNT, accountDir, accountOrder, accountsRoot, noteBack, writeOrder } from "../server/engine/accounts.mjs";
+import { DEFAULT_ACCOUNT, accountDir, accountOrder, accountsRoot, loginForNewChat, noteBack, writeOrder } from "../server/engine/accounts.mjs";
 import { API_KEY_SHAPE, apiRoom, budgetFrom, checkApiKey, readApiLogin, writeApiLogin } from "../server/engine/api-login.mjs";
 import { registerProviderRoutes } from "./routes/providers.mjs";
 import { accountDirOf, seatArgv, seatCommand } from "../server/engine/seat-command.mjs";
@@ -132,6 +132,8 @@ import { registerUpdateRoutes } from "./routes/updates.mjs";
 import { registerUsageRoutes } from "./routes/usage.mjs";
 import { USAGE_HISTORY_FILE, withCostHistory } from "./usage/cost-history.mjs";
 import { registerWorktreeRoutes } from "./routes/worktrees.mjs";
+import { registerResourceRoutes } from "./routes/resources.mjs";
+import { REPORT_FRESH_MS, chatRows, resourcesReport, memoryBySeat, readDisk, readMemory, readRss } from "./lib/resources.mjs";
 import { registerProjectRoutes } from "./routes/projects.mjs";
 import { dropMadeFolder, hubProjects, projectBranches, seatFolder } from "./lib/hub-projects.mjs";
 import { registerMemoryRoutes } from "./routes/memories.mjs";
@@ -1586,6 +1588,7 @@ function build(name, where, lines, statusText, mission, links = [], account = ""
     kind: seat?.kind || "",
     agent,
     ...(seat?.of ? { of: seat.of } : {}),
+    ...(seat?.forkOf ? { forkOf: seat.forkOf } : {}),
     ...(seat?.of && shellsToDrop.has({ name, where }) ? { dropping: true } : {}),
     trees: treesOfSeat(trails, seat, dirs),
     cwd: seat?.cwd || structuredInfo?.cwd || dirs.at(-1) || "",
@@ -3049,6 +3052,11 @@ async function claudeAuthStatus(dir) {
   return r.out || "";
 }
 
+function signedOutLogins(agent) {
+  if (agent !== "claude") return [];
+  return accountCache.list.filter((held) => !held.blind && !held.loggedIn).map((held) => held.name);
+}
+
 const ACCOUNTS_FRESH = 30000;
 const ACCOUNTS_BLIND_FRESH = 5000;
 
@@ -3642,6 +3650,7 @@ async function newChat({ name, prompt, images = [], where = "local", model = "",
   const hostSeen = where === "cloud" ? currentSsh()?.status() || null : null;
   const eng = OTHER_AGENTS.has(agent) ? agent : "claude";
   if (where !== "cloud") await providerReadyOrSay(eng);
+  if (where !== "cloud") account = await loginForNewChat(HIVE_HOME, account, eng, Date.now(), signedOutLogins(eng));
   if (model) chosenModels.set(name, model);
   const sessionId = randomUUID();
   const compactAt = await autocompactNow();
@@ -4794,7 +4803,8 @@ tmux new-window -t ${LOCAL_SESSION} -n ${name} "${winCmd}"`;
     cwd: dir || fallback,
     model: wanted,
     account: "",
-    at: Date.now()
+    at: Date.now(),
+    ...(seed?.forkOf ? { forkOf: seed.forkOf } : {})
   });
   return { ok: true, name, where: w };
 }
@@ -7682,7 +7692,7 @@ registerRewindRoutes(on, {
     const path = localTranscriptOf(id);
     return path ? readFile(path, "utf8") : "";
   },
-  open: ({ id, cwd, title, events, meta }) => reviveSession({ id, where: "local", cwd, title, structured: true }, { events, meta })
+  open: ({ id, cwd, title, events, meta, forkOf }) => reviveSession({ id, where: "local", cwd, title, structured: true }, { events, meta, forkOf })
 });
 registerConfigRoutes(on, { bodyOf: body, readConfig, writeConfig, shotsUsage: () => measureShots(SHOTS_DIR) });
 const sttEngine = createSttEngine({ home: HIVE_HOME, log: (line) => console.log(line) });
@@ -7697,6 +7707,25 @@ registerSttRoutes(on, {
   log: (line) => console.log(line)
 });
 registerWorktreeRoutes(on, { bodyOf: body, worktreeReport, removeWorktree, sweepWorktrees, idleHours: WT_IDLE_HOURS });
+let resourcesCache = { at: 0, report: null };
+async function resourcesNow({ force = false } = {}) {
+  if (!force && resourcesCache.report && Date.now() - resourcesCache.at < REPORT_FRESH_MS) return resourcesCache.report;
+  const sessions = ((cache.data || await collect()).sessions || []).filter((one) => one.where === "local" && !one.anon);
+  const [memory, disk, table, rss] = await Promise.all([readMemory(), readDisk(HOME), NATIVE ? [] : readTable(), readRss()]);
+  const structured = sessions.filter((one) => one.kind === "structured");
+  const drivers = new Map(await Promise.all(structured.map(async (one) => [one.name, await seats.command(one.name, { type: "state" }, { timeoutMs: 1500 }).catch(() => null)])));
+  const servers = new Map(await Promise.all(sessions.map(async (one) => [one.name, await seatServers(one.name, { hive: HIVE_HOME, table: async () => table }).catch(() => [])])));
+  const chats = chatRows({ sessions, bytes: memoryBySeat(table, rss, { hive: HIVE_HOME }), rss, drivers, servers, lastActiveAt: (one) => seatLastActiveAt(fleet.get(seatKey("local", one.name)) || { name: one.name }) });
+  resourcesCache = { at: Date.now(), report: resourcesReport({ memory, disk, chats }) };
+  return resourcesCache.report;
+}
+registerResourceRoutes(on, {
+  bodyOf: body,
+  isSeatName,
+  resourcesReport: resourcesNow,
+  restChat: (name) => seats.command(name, { type: "rest" }, { timeoutMs: 5000 }),
+  stopServer: (chat, pid) => stopSeatServer(chat, pid, { hive: HIVE_HOME })
+});
 registerProjectRoutes(on, { hubFolder: () => HUB_FOLDER, hubProjects: () => hubProjects(HUB), projectBranches: (project) => projectBranches(HUB, project, gitIn) });
 registerUsageRoutes(on, { invalidateUsage: () => { usageCache = { ...usageCache, at: 0 }; }, readUsage, readClaudeLimits, tightestAccount });
 let teamMemoryRepo = "";

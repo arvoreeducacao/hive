@@ -8,6 +8,7 @@ import { goTo, pull } from "./focus-navigation.js";
 import { pullHistory } from "./history.js";
 import { disarmLeader, paintKeys } from "./leader-key.js";
 import { LIMIT_BEAT, pullLimits } from "./limit-chip.js";
+import { RESOURCES_BEAT, pullResources } from "./resources.js";
 import { bootPlane } from "./plane.js";
 import { bootBrandFace, bootGaze, bootLanguage, bootPet } from "./preferences.js";
 import { pullThreads } from "./prs.js";
@@ -114,6 +115,10 @@ every("knocks", KNOCKS_TICK, pullKnocks, { background: true });
 pullLimits();
 
 every("limits", LIMIT_BEAT, () => pullLimits());
+
+pullResources();
+
+every("resources", RESOURCES_BEAT, () => pullResources());
 
 bootSttPrefs();
 

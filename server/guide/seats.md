@@ -219,7 +219,7 @@ Code Mode is an experimental Claude Code feature: Claude writes a piece of JavaS
 
 Both apply to native Claude chats only.
 
-**Sleep**: an idle chat goes to sleep after 30 minutes while someone watches it, or after 15 minutes when nobody does. Asleep, it frees the agent and keeps its session. The next message wakes it on the same conversation. It never sleeps during a turn, with a queued message, an open question or a background task. Env vars: `HIVE_SLEEP_AFTER_MS` and `HIVE_SLEEP_UNWATCHED_MS` (`0` turns sleep off), and `HIVE_SLEEP_REBIRTH=0` keeps the same process while asleep.
+**Sleep**: an idle chat goes to sleep after 30 minutes while someone watches it, or after 15 minutes when nobody does. Asleep, it frees the agent and keeps its session. The next message wakes it on the same conversation. It never sleeps during a turn, with a queued message, an open question or a background task. To put resting chats to sleep at once, use the memory popover (see "Memory and disk on this machine" in the "tools" topic). Env vars: `HIVE_SLEEP_AFTER_MS` and `HIVE_SLEEP_UNWATCHED_MS` (`0` turns sleep off), and `HIVE_SLEEP_REBIRTH=0` keeps the same process while asleep.
 
 **Idle compaction**: after an hour of silence, the prompt cache expires and the next message costs a full cache write. So the chat compacts a little before that, while the cache is still cheap. Rules:
 

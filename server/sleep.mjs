@@ -111,3 +111,20 @@ export function sleepVerdict({
   if (idle < afterMs) return { sleep: false, why: "ainda recente", retry: true, inMs: afterMs - idle };
   return { sleep: true, why: "parado", idle };
 }
+
+export const REST_REFUSALS = {
+  anonymous: "an anonymous chat never sleeps",
+  leaving: "this chat is closing",
+  session: "this chat has no conversation to come back to yet",
+  busy: "this chat is in the middle of a turn",
+  queued: "this chat has a message waiting in its queue",
+  questions: "this chat is waiting for an answer from you",
+  tasks: "this chat has work running in the background"
+};
+
+export function restVerdict({ anonymous = false, sleeping = false, leaving = false, sessionId = "", busy = false, queued = 0, questions = 0, tasks = 0 } = {}) {
+  if (sleeping) return { rest: false, asleep: true };
+  const why = anonymous ? "anonymous" : leaving ? "leaving" : !sessionId ? "session" : busy ? "busy" : queued > 0 ? "queued" : questions > 0 ? "questions" : tasks > 0 ? "tasks" : "";
+  if (why) return { rest: false, asleep: false, why, error: REST_REFUSALS[why] };
+  return { rest: true, asleep: false };
+}

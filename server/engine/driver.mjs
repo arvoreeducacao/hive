@@ -17,7 +17,7 @@ import { ensureGateway, hubFor } from "../gateway/mcp-gateway.mjs";
 import { withHubSettings } from "./hub-settings.mjs";
 import { claudeConfigPath, readClaudeConfig, hubServers, peerServerFor, routedThroughGateway } from "./mcp-routing.mjs";
 import { readsOnly, wakesTheSeat, answerWhileAsleep } from "./seat-memory.mjs";
-import { sleepVerdict, sleepAfterMs, rebornArgs, rebornScript, canBeReborn, childrenGone, REBIRTH_CHILD_GRACE_MS } from "../sleep.mjs";
+import { sleepVerdict, restVerdict, sleepAfterMs, rebornArgs, rebornScript, canBeReborn, childrenGone, REBIRTH_CHILD_GRACE_MS } from "../sleep.mjs";
 import { idleCompactSettings, idleCompactVerdict, noteForIdleCompact, idleTagged } from "../idle-compact.mjs";
 import { stateDir, sideOf, hiveRoot, seatSockPath } from "./paths.mjs";
 import { builtinClaudePath, chosenClaude, unmountable } from "./claude-binary.mjs";
@@ -257,6 +257,7 @@ const plannedResume = storedSession.resume_after_limit;
 if (plannedResume?.said?.text && logins.restoreResume(plannedResume)) lastSaid = { text: plannedResume.said.text, images: plannedResume.said.images || [], providerContext: true };
 let compactRefused = null;
 let pendingEdit = null;
+let spendUnwritten = "";
 
 function dispatchSay(item) {
   if (!item) return;
@@ -733,8 +734,6 @@ function wearLogin(dir) {
   else delete options.maxBudgetUsd;
 }
 
-let spendUnwritten = "";
-
 function budgetGoneHere() {
   const room = apiRoom(logins.dir);
   if (room && spendUnwritten === logins.dir) return { ...budgetRefusal(room), says: "the hive could not write what a turn on this API key cost, so it stops using the key" };
@@ -930,6 +929,13 @@ function handleCommand(cmd, reply) {
     }
     return reply({ ok: true, watched, sleep_after_ms: sleepAfter() });
   }
+  if (cmd.type === "rest") {
+    const verdict = restVerdict({ ...seatOccupation(), anonymous });
+    if (verdict.asleep) return reply({ ok: true, asleep: true, already: true });
+    if (!verdict.rest) return reply({ ok: false, why: verdict.why, error: verdict.error });
+    retire("asked");
+    return reply({ ok: true, asleep: true });
+  }
   if (cmd.type === "say") {
     const images = Array.isArray(cmd.images) ? cmd.images.filter((p) => typeof p === "string") : [];
     if ((typeof cmd.text !== "string" || !cmd.text.trim()) && !images.length) return reply({ ok: false, error: "say needs text" });
@@ -1034,7 +1040,7 @@ function handleCommand(cmd, reply) {
     return reply({ ok: true });
   }
   if (cmd.type === "state") {
-    return reply({ ok: true, name, side, agent: "claude", model: currentModel || chosenModel || "", effort: effortLevel, fast: fastMode, session_id: sessionId, seq, questions: [...pendingQuestions.keys()], queued: gate.queued, held: gate.held, queue: gate.items(), working: gate.busy, asleep: sleeping, watched, tasks: backgroundTasks.size, expecting: expecting.waitingOn(), events_write_failed: eventsTrouble.broken });
+    return reply({ ok: true, name, side, agent: "claude", model: currentModel || chosenModel || "", effort: effortLevel, fast: fastMode, session_id: sessionId, seq, questions: [...pendingQuestions.keys()], queued: gate.queued, held: gate.held, queue: gate.items(), working: gate.busy, asleep: sleeping, watched, tasks: backgroundTasks.size, expecting: expecting.waitingOn(), events_write_failed: eventsTrouble.broken, rests: !anonymous });
   }
   if (cmd.type === "control") {
     const appOps = () => mcpAppOps({ session: () => session, base, seat: name });

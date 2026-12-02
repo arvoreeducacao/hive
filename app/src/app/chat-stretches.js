@@ -34,6 +34,7 @@ import { DIFF_COMMENT, diffCommentLabel } from "./diff-comment.js";
 import { listMarks } from "/assets/said-lists.mjs";
 import { paintActivity, paintStamp, refreshContext, refreshDriverState, splitLeadingQuotes, structPool, svDequeue, svLine, svQueueRefused, svRunTail, svWasDequeuedEarly } from "./structured-seats.js";
 import { wireTalkButton } from "./stt.js";
+import { forgetSubagentRuns } from "./subagent-runs.js";
 import { suggestMarkup, suggestMenu } from "./suggest-menu.js";
 import { sayToTeamSeat } from "./team.js";
 import { HiveSocket, RETRY_AFTER, boxText, dropTerminal } from "./terminal-history.js";
@@ -258,6 +259,7 @@ function svReset(e) {
   e.tools = new Map();
   e.asked = new Map();
   e.subs = new Map();
+  forgetSubagentRuns(e);
   e.pendingTools = new Map();
   e.shells = new Map();
   e.run = null;

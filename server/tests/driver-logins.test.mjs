@@ -55,3 +55,12 @@ test("the turn driver only swaps the env — every turn is a fresh process — a
   assert.match(driver, /apply: \(\{ dir \}\) => \{ turnEnv = envForTurns\(dir\); \}/);
   assert.match(driver, /redo: \(\) => \{ if \(!lastTurn\) return false; queue\.unshift\(lastTurn\); pump\(\); return true; \}/);
 });
+
+test("driver.mjs: what the first mission reads about the API key is declared before the mission is delivered", () => {
+  const driver = read("driver.mjs");
+  const delivered = driver.indexOf("if (!resumeId) await deliverMission();");
+  const declared = driver.indexOf('let spendUnwritten = "";');
+  assert.ok(delivered > 0, "the driver no longer delivers the mission at boot");
+  assert.ok(declared > 0, "spendUnwritten is gone");
+  assert.ok(declared < delivered, "a chat born on an API key with a mission dies on spendUnwritten before it is initialized");
+});

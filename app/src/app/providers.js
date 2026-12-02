@@ -54,6 +54,19 @@ function providerAccounts(id) {
   return accounts.slice().sort((a, b) => rank(a.name) - rank(b.name));
 }
 
+function loginHasRoom(a, now = Date.now()) {
+  if (!a?.loggedIn) return false;
+  if (a.apiKey && Number(a.spentUsd) >= Number(a.budgetUsd)) return false;
+  if (!a.spent) return true;
+  return !!a.spent.until && a.spent.until <= now;
+}
+
+function loginForNewChat(id, now = Date.now()) {
+  const held = providerAccounts(id);
+  const first = held.find((a) => loginHasRoom(a, now)) || held[0];
+  return !first || first.name === "default" ? "" : first.name;
+}
+
 /* the pickers ask one thing: may a chat open on this agent right now. Before the
    list arrives the answer is yes, so a hive that cannot reach its server keeps
    opening chats the way it always did. */
@@ -286,7 +299,7 @@ function detailOf(one) {
     accounts: {
       sub: one.oneLogin
         ? phrase("One login for {name} on this machine, with the limit that comes with it.", { name: one.name })
-        : phrase("Each login is its own home for {name} — the sign-in and the limit that comes with it. The order is the order chats fall back in when a login runs out of room.", { name: one.name }),
+        : phrase("Each login is its own home for {name} — the sign-in and the limit that comes with it. A new chat opens on the first login in this order that has room, and chats fall back down the order when a login runs out of room.", { name: one.name }),
       rows: accountRows(one)
     },
     configuration: { sub: phrase("How this hive runs {name}. Saved in your config file.", { name: one.name }) },
@@ -784,4 +797,4 @@ $("providers").addEventListener("input", (ev) => {
 });
 
 
-export { apiKeyRoomSay, apiKeySay, saveApiKey, agentsAtRisk, agentsBehind, compatSay, updateAgentNow, versionSay, LOOKS_LIKE_EMAIL, NICKNAME_OK, PV_BEAT, accountRoomSay, accountSaid, checkedSay, closeLogin, closeProviders, configFormHtml, nicknameTrouble, openProviders, paintProviders, providerAccounts, providerColor, providerName, providerOf, providerReady, providerWhyNot, providersOnScreen, providersViewModel, pullAccounts, pullProviders, readyAgents, statusOf, whoSay };
+export { apiKeyRoomSay, apiKeySay, saveApiKey, agentsAtRisk, agentsBehind, compatSay, updateAgentNow, versionSay, LOOKS_LIKE_EMAIL, NICKNAME_OK, PV_BEAT, accountRoomSay, accountSaid, checkedSay, closeLogin, closeProviders, configFormHtml, loginForNewChat, loginHasRoom, nicknameTrouble, openProviders, paintProviders, providerAccounts, providerColor, providerName, providerOf, providerReady, providerWhyNot, providersOnScreen, providersViewModel, pullAccounts, pullProviders, readyAgents, statusOf, whoSay };

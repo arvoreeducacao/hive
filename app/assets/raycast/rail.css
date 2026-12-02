@@ -241,3 +241,15 @@ body:where(.experience-raycast) #rail .item.off > .rc-dot { margin-top: 6px; }
 :where(body.experience-raycast) .rail-kids .rail-kids-done { gap: 6px; min-height: 24px; padding-left: 6px; color: var(--txt-3); }
 :where(body.experience-raycast) .rail-kids .rail-kids-done svg { width: 11px; height: 11px; transition: transform 140ms var(--ease); }
 :where(body.experience-raycast) .rail-kids .rail-kids-done .caret.shut { transform: rotate(-90deg); }
+:where(body.experience-raycast) .rail-subs:has(+ .rail-kids) { margin-bottom: 0; padding-bottom: 2px; }
+:where(body.experience-raycast) .rail-subs + .rail-kids { margin-top: 0; }
+:where(body.experience-raycast) .item.sub { box-sizing: border-box; width: 100%; min-width: 0; gap: 8px; border: 0; background: none; font-family: inherit; text-align: left; }
+:where(body.experience-raycast) .rail-subs .item.sub { font-weight: 400; color: var(--txt-2); }
+:where(body.experience-raycast) .rail-subs .item.sub:hover { background: var(--rail-hover); color: var(--txt); }
+:where(body.experience-raycast) .item .rsub-ico { flex: none; width: 12px; height: 12px; color: var(--txt-3); }
+:where(body.experience-raycast) .item.sub[data-state="running"] .rsub-ico { color: var(--yellow); }
+:where(body.experience-raycast) .item.sub[data-state="done"] .rsub-ico { color: var(--green); }
+:where(body.experience-raycast) .item.sub[data-state="failed"] .rsub-ico { color: var(--red); }
+:where(body.experience-raycast) .item .rsub-tag { flex: none; font: 400 11px var(--mono); color: var(--txt-3); }
+:where(body.experience-raycast) #shell.rail-min .rail-subs { display: none; }
+@media (max-width: 1100px) { :where(body.experience-raycast) .rail-subs { display: none; } }

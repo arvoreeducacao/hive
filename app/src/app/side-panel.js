@@ -26,13 +26,19 @@ const PR_ICONS = { open: "prArrow", merged: "merge", closed: "prClosed", draft: 
 
 const surfaces = new Map();
 
+const tabKinds = new Map();
+
+const tabKindOf = (id) => (typeof id === "string" ? [...tabKinds.values()].find((def) => id.startsWith(def.prefix) && id.length > def.prefix.length) || null : null);
+
+const keyOfKindedTab = (id) => id.slice(tabKindOf(id).prefix.length);
+
 const isPlain = (value) => !!value && typeof value === "object" && !Array.isArray(value);
 
 const prKeyOfTab = (id) => (typeof id === "string" && id.startsWith(PR_PREFIX) ? id.slice(PR_PREFIX.length) : "");
 
 const prTabOf = (key) => `${PR_PREFIX}${key}`;
 
-const kindOf = (id) => (prKeyOfTab(id) ? "pr" : surfaces.has(id) ? id : "");
+const kindOf = (id) => (prKeyOfTab(id) ? "pr" : tabKindOf(id)?.kind || (surfaces.has(id) ? id : ""));
 
 const knownTab = (id) => !!kindOf(id);
 
@@ -86,6 +92,10 @@ const seatOf = (name) => (st.data?.sessions || []).find((one) => one.name === na
 const prsOfSeat = (s) => (st.prs || []).filter((p) => p.session === s?.name && !p.error);
 
 const prOfKey = (key) => (st.prs || []).find((p) => p.key === key) || null;
+
+function registerTabKind(def) {
+  tabKinds.set(def.kind, def);
+}
 
 function registerSurface(def) {
   surfaces.set(def.id, { order: 50, letter: "", ...surfaces.get(def.id), ...def });
@@ -185,6 +195,11 @@ function tabHtml(id, active, reachable) {
     label = p?.tag ? `#${String(p.tag).split("#").pop()}` : phrase("Pull request");
     title = p?.title || label;
     face = `<span class="sp-ti pr-${esc(state)}">${lucide(PR_ICONS[state])}</span>`;
+  } else if (tabKindOf(id)) {
+    const said = tabKindOf(id).tab(keyOfKindedTab(id), seatOf(panel.painting));
+    label = said.label;
+    title = said.title || label;
+    face = said.face;
   } else {
     const def = surfaces.get(id);
     const said = typeof def.tabLabel === "function" ? def.tabLabel(seatOf(panel.painting)) : null;
@@ -354,6 +369,7 @@ function paintSidePanelOfChat(el, s) {
   }
   for (const pane of node.querySelectorAll(":scope > .sp-body > .sp-pane")) pane.hidden = pane.dataset.surface !== kind;
   if (kind === "pr") paintPrPane(paneOf(node, "pr"), prKeyOfTab(state.active), name);
+  else if (tabKindOf(state.active)) tabKindOf(state.active).paint(paneOf(node, kind), s, keyOfKindedTab(state.active), () => render());
   else if (kind && kind !== WEB_ID) surfaces.get(kind).paint?.(paneOf(node, kind), s, state.extra, () => render());
   else if (kind === WEB_ID) paneOf(node, WEB_ID);
   panel.painting = "";
@@ -540,6 +556,16 @@ function switchPrTab(name, key) {
   return activate(name, to, { focus: false });
 }
 
+function openKindedTab(name, kind, key) {
+  const def = tabKinds.get(kind);
+  if (!name || !key || !def || !seatOf(name)) return false;
+  return activate(name, `${def.prefix}${key}`);
+}
+
+const kindedTabOn = (name, kind, key) => panelShown(name) && stateOf(name)?.active === `${tabKinds.get(kind)?.prefix}${key}`;
+
+const sidePanelMaxed = () => panel.max;
+
 function closeTab(name, id) {
   const s = stateOf(name);
   if (!s) return;
@@ -567,7 +593,7 @@ function closeTabs(name, which, id) {
 
 function reopenTab(name) {
   const s = stateOf(name);
-  const back = [...(s?.closed || [])].reverse().find((id) => knownTab(id) && (kindOf(id) === "pr" || surfaceReady(id, seatOf(name))));
+  const back = [...(s?.closed || [])].reverse().find((id) => knownTab(id) && (kindOf(id) === "pr" || !!tabKindOf(id) || surfaceReady(id, seatOf(name))));
   if (!back) return false;
   return activate(name, back);
 }
@@ -669,6 +695,8 @@ function clicked(event, name) {
     return prSideAct(hit, () => render());
   }
   const state = stateOf(name, true);
+  const kinded = tabKindOf(state.active);
+  if (kinded?.acts && kinded.acts(act, hit, seatOf(name), keyOfKindedTab(state.active), event) === true) return;
   for (const def of surfaces.values()) {
     if (def.acts && def.acts(act, hit, seatOf(name), state.extra, () => { save(); render(); }, event) === true) return;
   }
@@ -833,4 +861,4 @@ registerSurface({
   whyNot: () => phrase("The browser only opens in the Hive app")
 });
 
-export { DIFF_ID, WEB_ID, closeTabs, keyFromPage, sidePanelHoldsWeb, openPrTab, openSurface, paintSidePanelOfChat, registerSurface, reopenTab, sidePanelKeys, sidePanelOpenFor, sidePanelToggleHtml, sidePanelWebHost, toggleMax, toggleSidePanel, toggleSurface };
+export { DIFF_ID, WEB_ID, panelShown as sidePanelShown, closeTab, closeTabs, kindedTabOn, openKindedTab, registerTabKind, sidePanelMaxed, keyFromPage, sidePanelHoldsWeb, openPrTab, openSurface, paintSidePanelOfChat, registerSurface, reopenTab, sidePanelKeys, sidePanelOpenFor, sidePanelToggleHtml, sidePanelWebHost, toggleMax, toggleSidePanel, toggleSurface };

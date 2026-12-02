@@ -139,6 +139,9 @@ function Side(props) {
           <div class="t-sub" classList={{ "of-errand": props.model.sub.ofErrand }} title={props.model.sub.hint}>{props.model.sub.text}</div>
         </div>
         <Show when={props.model.raycast}>
+          <button type="button" class="t-kin" hidden aria-haspopup="dialog" aria-expanded="false">
+            <svg aria-hidden="true"><use href="#i-fork" /></svg><span class="tx" /><b /><svg class="t-kin-chev" aria-hidden="true"><use href="#i-chev" /></svg>
+          </button>
           <span class="t-hchips">
             <For each={props.model.heads}>{(chip) => <HeadChip chip={chip} actions={props.actions} />}</For>
             <span class="t-live" hidden={!props.model.live.on} title={props.model.live.title}><svg aria-hidden="true"><use href="#i-agent" /></svg><b>{props.model.live.count}</b><span class="tx">{props.model.live.age}</span></span>

@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { bootsAsleep, comesBackAsleep, restingState, sleepVerdict, sleepAfterMs, SLEEP_AFTER_MS, SLEEP_UNWATCHED_MS, rebornArgs, rebornScript, canBeReborn, childrenGone } from "../sleep.mjs";
+import { bootsAsleep, comesBackAsleep, restingState, sleepVerdict, sleepAfterMs, SLEEP_AFTER_MS, SLEEP_UNWATCHED_MS, rebornArgs, rebornScript, canBeReborn, childrenGone, restVerdict, REST_REFUSALS } from "../sleep.mjs";
 
 const base = {
   now: 100000,
@@ -205,4 +205,23 @@ test("the seat a restore brings back is asked about its own session and diary un
   assert.equal(comesBackAsleep({ name: "orca", kind: "structured" }, { stateDir, env: { HIVE_SLEEP_AFTER_MS: "0" } }), false);
   assert.equal(comesBackAsleep({ name: "orca", kind: "classic" }, { stateDir, env }), false);
   rmSync(stateDir, { recursive: true, force: true });
+});
+
+test("a chat asked to rest goes to sleep at once when nothing holds it, however recent its last turn", () => {
+  assert.deepEqual(restVerdict({ sessionId: "abc" }), { rest: true, asleep: false });
+});
+
+test("a chat asked to rest stays awake, and says why, while a turn, a queue, a question or background work holds it", () => {
+  const held = { busy: { busy: true }, queued: { queued: 1 }, questions: { questions: 2 }, tasks: { tasks: 1 }, leaving: { leaving: true }, anonymous: { anonymous: true } };
+  for (const [why, state] of Object.entries(held)) {
+    const verdict = restVerdict({ sessionId: "abc", ...state });
+    assert.equal(verdict.rest, false, why);
+    assert.equal(verdict.why, why);
+    assert.equal(verdict.error, REST_REFUSALS[why]);
+  }
+  assert.equal(restVerdict({ sessionId: "" }).why, "session", "a chat with no conversation yet could not come back");
+});
+
+test("a chat that already sleeps answers so, and is not put to sleep twice", () => {
+  assert.deepEqual(restVerdict({ sessionId: "abc", sleeping: true, busy: true }), { rest: false, asleep: true });
 });

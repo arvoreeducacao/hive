@@ -1,4 +1,5 @@
 import { readsOnly, wakesTheSeat, answerWhileAsleep } from "../engine/seat-memory.mjs";
+import { restVerdict } from "../sleep.mjs";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -16,7 +17,7 @@ function slice(from, to) {
   return driver.slice(a, b);
 }
 
-function bench({ session = { interrupt: async () => {} } } = {}) {
+function bench({ session = { interrupt: async () => {} }, sessionId = "" } = {}) {
   const source = slice("function dismissQuestions(text)", "async function canUseTool")
     + slice("function handleCommand(cmd, reply)", "const server = createSeatServer");
   const emitted = [];
@@ -28,15 +29,15 @@ function bench({ session = { interrupt: async () => {} } } = {}) {
     "emit", "gate", "dispatchSay", "sayEvent", "dismissNote", "pendingQuestions", "session", "name", "seq", "sessionId", "persistSession",
     "birthsLeft", "peerSayText", "BIRTHS_MAX", "expecting", "sessionStore", "side", "ensureAwake", "staleInterrupt", "eventsTrouble",
     "currentModel", "chosenModel", "effortLevel",
-    "readsOnly", "wakesTheSeat", "answerWhileAsleep",
-    `let fastMode = false; let sleeping = false; let watched = false; const backgroundTasks = new Map(); const armed = []; const armSleep = (ms) => armed.push(ms); const sleepAfter = () => (watched ? 30 : 15); ${source}; return { handleCommand, doze: () => { sleeping = true; }, armed };`
+    "readsOnly", "wakesTheSeat", "answerWhileAsleep", "restVerdict",
+    `let fastMode = false; let sleeping = false; let watched = false; const anonymous = false; const leaving = false; const backgroundTasks = new Map(); const armed = []; const retired = []; const armSleep = (ms) => armed.push(ms); const sleepAfter = () => (watched ? 30 : 15); const seatOccupation = () => ({ sleeping, leaving, sessionId, busy: gate.busy, queued: gate.queued, questions: pendingQuestions.size, tasks: backgroundTasks.size }); const retire = (why) => { retired.push(why); sleeping = true; }; ${source}; return { handleCommand, doze: () => { sleeping = true; }, armed, retired };`
   );
-  const { handleCommand: handle, doze, armed } = make(
+  const { handleCommand: handle, doze, armed, retired } = make(
     (e) => emitted.push(e), gate, (item) => dispatched.push(item), sayEvent, dismissNote,
-    pendingQuestions, session, "seat", 0, "", () => {},
+    pendingQuestions, session, "seat", 0, sessionId, () => {},
     birthsLeft, peerSayText, BIRTHS_MAX, answerHold({ deliver: () => {} }), { meta: {} }, "local", () => wakes.push(Date.now()), staleInterrupt, { broken: false },
     "claude-opus-5", "opus", "high",
-    readsOnly, wakesTheSeat, answerWhileAsleep
+    readsOnly, wakesTheSeat, answerWhileAsleep, restVerdict
   );
   const say = (cmd) => {
     let answered = null;
@@ -44,7 +45,7 @@ function bench({ session = { interrupt: async () => {} } } = {}) {
     return answered;
   };
   const ask = (cmd) => new Promise((done) => handle(cmd, done));
-  return { say, ask, doze, armed, emitted, dispatched, pendingQuestions, gate, wakes };
+  return { say, ask, doze, armed, retired, emitted, dispatched, pendingQuestions, gate, wakes };
 }
 
 const withoutId = ({ uuid, ...rest }) => rest;
@@ -197,4 +198,28 @@ test("a task the agent refuses to stop is reported, so the line can say it did n
   const failed = b.emitted.filter((e) => e.subtype === "stop_task_failed");
   assert.equal(failed.length, 1);
   assert.match(failed[0].error, /b2: no such task/);
+});
+
+test("asked to rest, a chat with nothing pending goes to sleep at once and nothing wakes it to do so", () => {
+  const b = bench({ sessionId: "abc" });
+  assert.equal(b.say({ type: "state" }).rests, true, "the state says this chat knows how to rest on request");
+  assert.deepEqual(b.say({ type: "rest" }), { ok: true, asleep: true });
+  assert.deepEqual(b.retired, ["asked"]);
+  assert.equal(b.wakes.length, 0);
+  assert.deepEqual(b.say({ type: "rest" }), { ok: true, asleep: true, already: true }, "a second ask finds it asleep and leaves it there");
+  assert.deepEqual(b.retired, ["asked"]);
+  assert.equal(b.wakes.length, 0);
+});
+
+test("asked to rest with a question open or no conversation to come back to, a chat stays awake and says why", () => {
+  const open = bench({ sessionId: "abc" });
+  open.pendingQuestions.set("q1", () => {});
+  const held = open.say({ type: "rest" });
+  assert.equal(held.ok, false);
+  assert.equal(held.why, "questions");
+  assert.match(held.error, /waiting for an answer/);
+  assert.deepEqual(open.retired, []);
+  const fresh = bench();
+  assert.equal(fresh.say({ type: "rest" }).why, "session");
+  assert.deepEqual(fresh.retired, []);
 });

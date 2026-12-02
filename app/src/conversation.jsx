@@ -543,6 +543,45 @@ function Tool(props) {
   );
 }
 
+const SUBAGENT_STATE = { running: "Running", done: "Finished", failed: "Failed", stopped: "Stopped" };
+
+function subagentClock(at, now) {
+  const s = Math.max(0, Math.floor((now - at) / 1000));
+  if (s < 60) return `${s}s`;
+  if (s < 3600) return `${Math.floor(s / 60)}m ${String(s % 60).padStart(2, "0")}s`;
+  return `${Math.floor(s / 3600)}h ${String(Math.floor((s % 3600) / 60)).padStart(2, "0")}m`;
+}
+
+function SubagentCard(props) {
+  const sub = () => props.block.subagent;
+  const live = () => sub().state === "running";
+  const open = (ev) => props.actions.subagent?.(sub().id, ev);
+  const stateSays = () => phrase(SUBAGENT_STATE[sub().state] || "Running");
+  const tip = () => [sub().title, stateSays()].join(" · ");
+  return (
+    <button
+      type="button"
+      class="tl-sub"
+      data-state={sub().state}
+      data-use={sub().id}
+      title={tip()}
+      aria-label={phrase("Open subagent {title}", { title: sub().title })}
+      on:click={(ev) => { ev.preventDefault(); open(ev); }}
+      on:auxclick={(ev) => { if (ev.button === 1) { ev.preventDefault(); open({ metaKey: true }); } }}
+      on:mousedown={(ev) => { if (ev.button === 1) ev.preventDefault(); }}
+    >
+      <span class="tl-sub-ico"><TlIcon name="bot" /><i class="tl-sub-dot" /></span>
+      <span class="tl-sub-main">
+        <span class="tl-sub-title">{sub().title}</span>
+        <span class="tl-sub-detail">{sub().detail || stateSays()}</span>
+      </span>
+      <Show when={sub().detail && !live()}><span class="tl-sub-state">{stateSays()}</span></Show>
+      <span class="tl-sub-time" ref={(el) => subagentTick(el, () => (live() ? sub().t0 : 0), () => (sub().t1 && sub().t0 ? subagentClock(sub().t0, sub().t1) : ""))} />
+      <TlIcon name="chevron" class="tl-sub-chev" />
+    </button>
+  );
+}
+
 function PeerFrom(props) {
   return (
     <div class="sv-peer-from">
@@ -613,6 +652,7 @@ function Block(props) {
       <Match when={props.block.kind === "think"}>
         <Show when={props.row?.derived} fallback={<Think block={props.block} row={props.row} />}><TlThink block={props.block} /></Show>
       </Match>
+      <Match when={props.block.kind === "tool" && props.block.subagent}><SubagentCard block={props.block} actions={props.actions} /></Match>
       <Match when={props.block.kind === "tool"}><Tool block={props.block} row={props.row} actions={props.actions} /></Match>
       <Match when={props.block.kind === "retry"}><Retry block={props.block} /></Match>
       <Match when={props.block.kind === "peer"}><PeerFrom block={props.block} actions={props.actions} /></Match>
@@ -701,11 +741,13 @@ function ThinkingRow(props) {
 const ticking = new Set();
 let tickTimer = 0;
 
+const tickSays = new WeakMap();
+
 function tickAll() {
   const now = Date.now();
   for (const el of ticking) {
     if (!el.dataset.t0) continue;
-    const said = workingSays(Number(el.dataset.t0), phrase, now);
+    const said = (tickSays.get(el) || ((at, at2) => workingSays(at, phrase, at2)))(Number(el.dataset.t0), now);
     if (el.textContent !== said) el.textContent = said;
   }
   if (!ticking.size) {
@@ -723,6 +765,19 @@ function tickRef(el, t0) {
     if (at) el.dataset.t0 = String(at);
     else delete el.dataset.t0;
     el.textContent = workingSays(at, phrase);
+  });
+}
+
+function subagentTick(el, t0, still) {
+  tickSays.set(el, subagentClock);
+  ticking.add(el);
+  if (!tickTimer) tickTimer = setInterval(tickAll, 1000);
+  onCleanup(() => ticking.delete(el));
+  createEffect(() => {
+    const at = Number(t0()) || 0;
+    if (at) el.dataset.t0 = String(at);
+    else delete el.dataset.t0;
+    el.textContent = at ? subagentClock(at, Date.now()) : still();
   });
 }
 

@@ -93,7 +93,8 @@ The Hive asks Anthropic once whether the key works, and refuses a key that Anthr
 
 ## Which login a chat uses
 
-- In the new-chat form, a login picker appears when the chosen agent has two or more logins. Each option shows the nickname and who it is signed in as.
+- A new chat opens on the first login in the order (see "Order of logins") that has room. A login out of room, or an API key at its monthly limit, is skipped.
+- In the new-chat form, a login picker appears when the chosen agent has two or more logins. It shows the login the chat will open on. Each option shows the nickname and who it is signed in as. Picking one there opens the chat on it, whatever the order says.
 - In an open chat, the account pill in the composer footer appears when the chat's agent has two or more logins. `/account` opens the same picker. Picking a login moves the chat to it.
 - Each chat remembers the login it was opened on as its home login.
 
@@ -113,7 +114,7 @@ The Hive never moves a chat to another provider by itself. Changing provider is 
 
 ## Order of logins
 
-The order is the order in which chats fall back. On the "Accounts" tab, the arrows "try this login sooner" and "try this login later" change it. The first row shows "first", and a login with an open chat shows "in use". Underneath it is `order.json`, a list of nicknames:
+The order decides where a new chat opens (the first login with room) and where chats fall back. On the "Accounts" tab, the arrows "try this login sooner" and "try this login later" change it. The first row shows "first", and a login with an open chat shows "in use". Underneath it is `order.json`, a list of nicknames:
 
 ```json
 ["work", "default", "spare"]

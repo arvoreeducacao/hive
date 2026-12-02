@@ -24,6 +24,7 @@ function bench(session, { gate = sayGate(), reopened = [] } = {}) {
     const options = {};
     let sleeping = false;
     let watched = false;
+    const anonymous = false;
     const backgroundTasks = new Map();
     const armSleep = () => {};
     const sleepAfter = () => 0;
