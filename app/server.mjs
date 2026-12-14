@@ -3504,10 +3504,9 @@ async function runProvider(action, data) {
         return { error: String(no.message || no).slice(0, 160) };
       }
     }
-    const env = providerEnv(id, dir);
     if (data.replace && spec.logout.length) {
       const logoutBin = id === "claude" ? theClaude() : spec.logout[0];
-      await shr(logoutBin, spec.logout.slice(1), { timeout: 20000, env }).catch(() => {});
+      await shr(logoutBin, spec.logout.slice(1), { timeout: 20000, env: providerEnv(id, dir) }).catch(() => {});
       await noteBack(HIVE_HOME, name, id).catch(() => {});
       accountCache = { at: 0, list: [] };
       limitsReader.invalidate(LIMITS);
