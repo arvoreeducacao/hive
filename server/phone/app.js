@@ -109,12 +109,6 @@ const PT_BR = {
   "show again": "mostrar de novo",
   "a picture this device cannot open": "imagem que este aparelho não abre",
   "question": "pergunta",
-  "plan": "plano",
-  "waiting for you": "esperando você",
-  "approve and open": "aprovar e abrir",
-  "the chats it describes are opened; nothing runs before that": "os chats que ele descreve são abertos; nada roda antes disso",
-  "to change the plan: write it below": "pra mudar o plano: escreva abaixo",
-  "a plan is waiting for you": "um plano está esperando você",
   "{a} of {b}": "{a} de {b}",
   "recommended": "recomendada",
   "another answer: write it below": "outra resposta: escreva embaixo",
@@ -360,8 +354,8 @@ function openQuestion(held) {
   let open = null;
   for (const one of held?.events || []) {
     if (one.locked) continue;
-    if (one.value?.type === "question" || one.value?.type === "plan") open = one.value;
-    if ((one.value?.type === "question-closed" || one.value?.type === "plan-closed") && open && open.id === one.value.id) open = null;
+    if (one.value?.type === "question") open = one.value;
+    if (one.value?.type === "question-closed" && open && open.id === one.value.id) open = null;
   }
   return open;
 }
@@ -382,12 +376,11 @@ function stateOf(seat, held) {
 
 function unreadOf(seat, held) {
   const floor = seen[seat.id] || 0;
-  return (held?.events || []).filter((one) => !one.locked && one.seq > floor && ["assistant", "question", "plan", "shot", "page", "buzz"].includes(one.value?.type)).length;
+  return (held?.events || []).filter((one) => !one.locked && one.seq > floor && ["assistant", "question", "shot", "page", "buzz"].includes(one.value?.type)).length;
 }
 
 function lastLine(held) {
   const q = openQuestion(held);
-  if (q?.type === "plan") return { text: t("a plan is waiting for you"), hot: true };
   if (q) return { text: t("question: {q}", { q: q.questions?.[0]?.question || "" }), hot: true };
   const last = held?.events.filter((one) => !one.locked && ["assistant", "user", "shot", "page", "buzz"].includes(one.value?.type)).at(-1);
   if (!last) return { text: "", hot: false };
@@ -948,7 +941,7 @@ function paintThread() {
   const seat = device.seats.get(shown);
   const thread = $("thread");
   const rows = rowsOf(held);
-  const answered = new Set(rows.filter((one) => one.value?.type === "question-closed" || one.value?.type === "plan-closed").map((one) => one.value.id));
+  const answered = new Set(rows.filter((one) => one.value?.type === "question-closed").map((one) => one.value.id));
   const nodes = [];
   if (held?.gapBefore) nodes.push({ key: "gap", kind: "note", text: t("the start of this conversation stayed on the computer: only what happened after it arrives here") });
   let steps = null;
@@ -978,7 +971,7 @@ function paintThread() {
     let el = present.get(node.key);
     if (!el) { el = renderNode(node); el.dataset.key = node.key; }
     else if (node.kind === "steps") updateSteps(el, node);
-    else if (node.kind === "row" && (node.row.value?.type === "question" || node.row.value?.type === "plan")) el.classList.toggle("closed", node.answered.has(node.row.value.id));
+    else if (node.kind === "row" && node.row.value?.type === "question") el.classList.toggle("closed", node.answered.has(node.row.value.id));
     else if (node.kind === "row" && node.row.lane === "intents") el.classList.toggle("waiting", !node.row.done);
     if (cursor ? cursor.nextSibling !== el : thread.firstChild !== el) thread.insertBefore(el, cursor ? cursor.nextSibling : thread.firstChild);
     cursor = el;
@@ -1075,31 +1068,6 @@ function renderNode(node) {
     return div;
   }
   if (v.type === "page") return pageBubble(div, v, row);
-  if (v.type === "plan") {
-    div.className = `qcard plan ${node.answered.has(v.id) ? "closed" : ""}`;
-    const box = document.createElement("div");
-    box.innerHTML = `<div class="qh"><span class="cap"></span><span class="cap" style="margin-left:auto"></span></div><div class="qt md"></div><div class="opts"></div>`;
-    box.querySelectorAll(".cap")[0].textContent = t("plan");
-    box.querySelectorAll(".cap")[1].textContent = t("waiting for you");
-    box.querySelector(".qt").innerHTML = renderMarkdown(v.plan || "");
-    const go = document.createElement("button");
-    go.type = "button";
-    go.className = "opt rec";
-    go.innerHTML = `<span class="lbl"></span><small></small>`;
-    go.querySelector(".lbl").textContent = t("approve and open");
-    go.querySelector("small").textContent = t("the chats it describes are opened; nothing runs before that");
-    go.onclick = () => {
-      go.classList.add("picked");
-      device.intend(shown, { type: "answer", id: v.id, answers: { plan: "go" } }).then(paintThread).catch((wrong) => toast(wrong.message));
-    };
-    box.querySelector(".opts").appendChild(go);
-    div.appendChild(box);
-    const other = document.createElement("div");
-    other.className = "other";
-    other.textContent = t("to change the plan: write it below");
-    div.appendChild(other);
-    return div;
-  }
   if (v.type === "question") {
     div.className = `qcard ${node.answered.has(v.id) ? "closed" : ""}`;
     const qs = v.questions || [];

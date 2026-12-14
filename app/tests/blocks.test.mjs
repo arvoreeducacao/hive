@@ -4,12 +4,12 @@ import { app, state, views } from "./dom.mjs";
 
 const st = await state();
 await views();
-const { forgetSeat, hidden, moveBlock, moveSeatToBlock, moveToNewBlock, tidy } = await app("blocks");
+const { forgetSeat, hidden, moveBlock, moveSeatToBlock, moveToNewBlock, readBlocks, tidy } = await app("blocks");
 
 st.LIMIT = 4;
 
 const lay = (shape) => {
-  st.blocks = shape.map((b, i) => ({ id: `b${i}`, ws: st.space, label: "", manual: !!b.manual, keys: [...b.keys] }));
+  st.blocks = shape.map((b, i) => ({ id: `b${i}`, label: "", manual: !!b.manual, keys: [...b.keys] }));
   st.block = 0;
   st.focus = 0;
 };
@@ -317,14 +317,27 @@ test("a drag never joins blocks: neither the moved block nor the ones it left si
   assert.deepEqual(keysOf(), [["a"], ["f"], ["b", "c", "d", "e"]]);
 });
 
-test("a block dropped where it already is, or in another workspace, stays put", () => {
+test("a block dropped where it already is stays put", () => {
   lay([{ keys: ["a", "b", "c"] }, { keys: ["d", "e"] }]);
   assert.equal(moveBlock(0, 1, false), false, "above the next block is where it already is");
   assert.equal(moveBlock(1, 0, true), false, "below the block before it is where it already is");
   assert.equal(moveBlock(0, 0, true), false);
-  st.blocks[1].ws = "elsewhere";
-  assert.equal(moveBlock(1, 0, false), false);
-  st.blocks[1].ws = st.space;
   assert.deepEqual(keysOf(), [["a", "b", "c"], ["d", "e"]]);
   assert.equal(st.blocks.some((b) => b.manual), false);
+});
+
+test("blocks saved inside the old workspaces all come back, in their order, with no workspace on them", () => {
+  const was = localStorage.getItem("hive.blocks");
+  localStorage.setItem("hive.blocks", JSON.stringify([
+    { id: "x", ws: "w0", label: "crm", manual: true, keys: ["a"] },
+    { id: "y", ws: "w1", label: "", manual: false, keys: ["b", "c"] }
+  ]));
+  try {
+    const blocks = readBlocks();
+    assert.deepEqual(blocks.map((b) => [b.id, b.label, b.keys]), [["x", "crm", ["a"]], ["y", "", ["b", "c"]]]);
+    assert.equal(blocks.some((b) => "ws" in b), false);
+  } finally {
+    if (was === null) localStorage.removeItem("hive.blocks");
+    else localStorage.setItem("hive.blocks", was);
+  }
 });

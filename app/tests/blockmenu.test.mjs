@@ -13,7 +13,7 @@ const posts = [];
 function hive(blocks, { current = 0, open = "", jobs = [], sessions = [] } = {}) {
   st.data = { sessions, spawning: jobs, archived: [], pod: { up: false, name: "" } };
   st.seatsKnown = true;
-  st.blocks = blocks.map((b, i) => ({ id: `b${i}`, ws: st.space, label: b.label, manual: true, keys: b.keys }));
+  st.blocks = blocks.map((b, i) => ({ id: `b${i}`, label: b.label, manual: true, keys: b.keys }));
   st.block = current;
   st.open = open;
   st.focus = 0;

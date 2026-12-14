@@ -10,7 +10,7 @@ const { railViewModel, setHiddenOpen } = await app("mirror");
 st.LIMIT = 4;
 
 const lay = (keys) => {
-  st.blocks = [{ id: "b0", ws: st.space, label: "", manual: false, keys: [...keys] }];
+  st.blocks = [{ id: "b0", label: "", manual: false, keys: [...keys] }];
   st.block = 0;
   st.focus = 0;
 };
@@ -159,8 +159,8 @@ test("a resting chat hidden until it finishes waits for its next turn to end", (
 test("a hidden chat that comes back lands in the block it left, not the first one with room", () => {
   hidden.clear();
   st.blocks = [
-    { id: "b0", ws: st.space, label: "", manual: false, keys: ["a", "x", "y"] },
-    { id: "b1", ws: st.space, label: "", manual: false, keys: ["b", "c", "d"] }
+    { id: "b0", label: "", manual: false, keys: ["a", "x", "y"] },
+    { id: "b1", label: "", manual: false, keys: ["b", "c", "d"] }
   ];
   st.block = 0;
   live({ a: "idle", x: "idle", y: "idle", b: "working", c: "idle", d: "idle" });

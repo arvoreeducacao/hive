@@ -17,12 +17,10 @@ await app("themes");
 
 const roomFor = (limit) => {
   st.LIMIT = limit;
-  st.spaces = [{ id: "w0", name: "", tint: "" }];
-  st.space = "w0";
   st.block = 0;
 };
 
-const lay = (shape) => { st.blocks = shape.map((keys, i) => ({ id: `b${i}`, ws: "w0", label: "", manual: false, keys: [...keys] })); };
+const lay = (shape) => { st.blocks = shape.map((keys, i) => ({ id: `b${i}`, label: "", manual: false, keys: [...keys] })); };
 const live = (names) => { st.data = { sessions: names.map((name) => ({ name })), spawning: [], archived: [], pod: {} }; st.seatsKnown = true; };
 const shape = () => st.blocks.map((b) => [...b.keys]);
 

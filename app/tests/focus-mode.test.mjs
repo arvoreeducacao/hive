@@ -14,16 +14,14 @@ const seat = (name) => ({ name, title: name, where: "local", state: "idle", kind
 
 function hive({ layout = "grid", block = 0, focus = 0, focusMode = true } = {}) {
   const blocks = [
-    { id: "a1", ws: "a", label: "", manual: true, keys: ["s1", "s2", "s3"] },
-    { id: "a2", ws: "a", label: "", manual: true, keys: ["s4"] }
+    { id: "a1", label: "", manual: true, keys: ["s1", "s2", "s3"] },
+    { id: "a2", label: "", manual: true, keys: ["s4"] }
   ];
   st.LIMIT = 4;
   st.seatLayout = layout;
   st.focusMode = focusMode;
   st.data = { sessions: blocks.flatMap((one) => one.keys).map(seat), spawning: [], archived: [], pod: { up: false, name: "" } };
   st.blocks = blocks;
-  st.spaces = [{ id: "a", name: "a" }];
-  st.space = "a";
   st.block = block;
   st.focus = focus;
   st.open = null;

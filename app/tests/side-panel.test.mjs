@@ -34,9 +34,7 @@ const seat = (name, title) => ({ name, where: "local", kind: "chat", structured:
 function lay() {
   st.LIMIT = 4;
   st.data = { sessions: [seat("pr", "com PR"), seat("solo", "sem PR")], spawning: [], archived: [], pod: { up: false, name: "" } };
-  st.spaces = [{ id: "w0", name: "" }];
-  st.space = "w0";
-  st.blocks = [{ id: "b0", ws: "w0", label: "", manual: true, keys: ["pr", "solo"] }];
+  st.blocks = [{ id: "b0", label: "", manual: true, keys: ["pr", "solo"] }];
   st.block = 0;
   st.focus = 0;
   st.open = "pr";

@@ -26,18 +26,15 @@ The rail on the left lists every session. In the default look it groups seats by
 
 The rail button collapses and expands it ("collapse the sidebar" / "expand the sidebar"). The app window remembers this.
 
-## Blocks, seats and workspaces
+## Blocks and seats
 
 The screen works in blocks. A block holds 2 to 6 seats; the default is 4. A new chat takes a free seat in the block you are on; when the block is full, the next chat opens a new block. The Hive never moves a chat out of its block, except that a block that fits whole into the one before it joins it. A block you arranged by hand is never touched.
 
-Blocks live in workspaces. A workspace is a subject with its own colour and as many blocks as it needs. A chat you open lands in the workspace you look at. Closing a workspace hands its blocks to the one before it and never closes a chat.
-
 - To change the block size, open Settings, "The screen", and set "seats in a block" (`blockSize`).
-- To see every workspace and block at once, open the floors with the `arrange` key or the workspace name at the top left. In the floors: ← → move between seats, Shift+↑ ↓ change floor, Space picks a seat up and drops it, Enter goes to it, Esc closes.
-- The palette has "new workspace", "rename this workspace" and "close the workspace you are on".
+- To see every block at once, open the floors with the `arrange` key. In the floors: ← → move between seats, Space picks a seat up and drops it, Enter goes to it, Esc closes.
 - Drag a seat by its title onto another seat to swap them.
 - Drag a chat in the rail onto the name of another block in the rail to move it there. When that block is full, a list of its chats opens: drop on the chat that should leave and the two trade places; dropping on the name trades with its last chat. Dropping it on another chat or on a composer still hands it over as context.
-- Hold the modifier of the seat, block or workspace keys for one second to see their numbers on screen (only when there are two or more).
+- Hold the modifier of the seat or block keys for one second to see their numbers on screen (only when there are two or more).
 
 ## Layouts, focus mode and full screen
 
@@ -68,7 +65,7 @@ The plane puts every seat on one field that you arrange yourself. Toggle it with
 
 ## The command palette
 
-Open it with the `palette` key (⌘K on macOS, Ctrl+Shift+K on Linux/Windows; leader Space) or the search button. It searches sessions ("go to"), blocks, workspaces, pull requests, archived chats and actions. The actions include new chat, terminals, dim, focus mode, every panel, notices, rename, reconnect, themes, language and the little you.
+Open it with the `palette` key (⌘K on macOS, Ctrl+Shift+K on Linux/Windows; leader Space) or the search button. It searches sessions ("go to"), blocks, pull requests, archived chats and actions. The actions include new chat, terminals, dim, focus mode, every panel, notices, rename, reconnect, themes, language and the little you.
 
 - ↑ ↓ move, Enter runs, Shift+Enter opens beside, Esc closes.
 - The `openFile` key (⌘P / Ctrl+Shift+P) opens it in file mode, and `searchCode` (⌘⇧F / Ctrl+Shift+F) in code search. Tab switches between the two; Esc goes back.
@@ -121,7 +118,6 @@ On macOS ⌘ is Command, ⌥ Option, ⌃ Control. "Leader" is the key after the 
 | kill the chat (`kill`) | ⌥⇧W | Ctrl+Shift+W | x |
 | seat 1…N (`seat`) | ⌘1…N | Ctrl+1…N | 1…N |
 | block 1…9 (`block`) | ⌥1…9 | Alt+1…9 | — |
-| workspace 1…9 (`space`) | ⌘⌥1…9 | Ctrl+Alt+1…9 | — |
 | the floors (`arrange`) | ⌘⌥0 | Ctrl+Alt+0 | l |
 | previous / next block (`prevBlock`, `nextBlock`) | ⌘[ / ⌘] | Ctrl+[ / Ctrl+] | [ / ] |
 | full screen (`fullscreen`) | ⌘Enter | Ctrl+Enter | f |

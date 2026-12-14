@@ -15,13 +15,11 @@ import "./composer-provider.js";
 import "./pr-watch-strip.js";
 import { closeAsk, dropAsk, noteAsk } from "./composer-ask.js";
 import { composerDriverNote, composerDriverState, composerSaw, paintComposer, repaintComposers, stopLanded } from "./composer-modes.js";
-import { forgetPlan, notePlan } from "./composer-plan.js";
 import { paintQueue } from "./composer-queue.js";
 
 function pruneAsks(e, pending) {
   if (!Array.isArray(pending)) return;
   if (e.ask && !pending.includes(e.ask.id)) dropAsk(e);
-  if (e.planAsk && !pending.includes(e.planAsk.id)) forgetPlan(e, e.planAsk.id);
 }
 
 function composerHeard(e) {
@@ -29,4 +27,4 @@ function composerHeard(e) {
   paintComposer(e);
 }
 
-export { closeAsk, composerDriverNote, composerDriverState, composerHeard, composerSaw, forgetPlan, noteAsk, notePlan, paintComposer, paintQueue, pruneAsks, repaintComposers };
+export { closeAsk, composerDriverNote, composerDriverState, composerHeard, composerSaw, noteAsk, paintComposer, paintQueue, pruneAsks, repaintComposers };

@@ -19,7 +19,6 @@ import { composerKeys } from "./composer-keys.js";
 import { clearTooLong, followTooLong, refuseTooLong } from "./composer-length.js";
 import { paintPromptLinkButton } from "./prompt-links.js";
 import { canSteer, composerCommands, composerLive, composerPickTaken, composerSendTaken, dispatchMode, followUp, paintComposer, requestStop, sendIntent, stopGuarding } from "./composer-modes.js";
-import { PLAN_PROMPT } from "./composer-plan.js";
 import { paintQueue } from "./composer-queue.js";
 import { openQuoteNote } from "./quote-note.js";
 import { clipMarkup, wireClip } from "./composer-bar.js";
@@ -554,7 +553,6 @@ function connectStructured(e) {
 
 function recallable(text) {
   const said = String(text || "").trim();
-  if (said.startsWith(PLAN_PROMPT)) return "";
   const rest = splitLeadingQuotes(said)?.rest ?? said;
   return rest.replace(/\[Image #\d+\] ?/g, "").trim();
 }
@@ -1029,7 +1027,7 @@ function getStructured(s) {
        sent, nothing said. the box keeps the words and the reason goes into the conversation. */
     if (out.error) return void svLine(e, "sv-meta warn", out.error);
     if (refuseTooLong(host, out.text)) return;
-    const steer = composerLive(e) && !e.planAsk && dispatchMode({ running: e.turnOpen, alternate, steerable: canSteer(e), preferred: followUp() }) === "steer";
+    const steer = composerLive(e) && dispatchMode({ running: e.turnOpen, alternate, steerable: canSteer(e), preferred: followUp() }) === "steer";
     deliver(out.text, out.images, true, steer);
   };
   host.querySelector(".sv-composer").addEventListener("submit", (ev) => { ev.preventDefault(); say(); });

@@ -95,66 +95,6 @@ export function answerHold({ deliver, pickupMs = ANSWER_PICKUP_MS, later = setTi
 
 export const BIRTHS_MAX = 3;
 
-export const PLAN_MODES = new Set(["plan", "normal"]);
-
-export const PLAN_INSTRUCTIONS = [
-  "Você está num chat do Hive, e o plano que você escrever vira um cartão que a pessoa aprova de uma vez.",
-  "Descreva as FRENTES do trabalho, uma por chat que vai nascer, não as etapas de uma mudança de código.",
-  "Cada frente é trabalho que não depende das outras: se duas só fazem sentido em ordem, elas são uma frente só.",
-  "Termine o plano com um bloco de frentes, uma linha por chat, exatamente neste formato:",
-  "",
-  "```frentes",
-  "nome-do-chat · agente/modelo · aqui|servidor · repo · o que ele faz, em uma linha",
-  "```",
-  "",
-  "O nome é minúsculo com hífen e diz o assunto, não o verbo. O agente e o modelo são os que a pessoa tem conectados;",
-  "sem certeza, escreva `padrão`. Nada roda até ela aprovar, então não abra chat nenhum antes disso.",
-].join("\n");
-
-/* the model wrote a table of fronts; the person edited it on the card before approving. What she
-   chose is the truth, and it cannot reach the model through the approval — a tool that is allowed
-   says nothing back. So it waits here, and every spawn of that turn is opened as she asked. */
-export function frontWishes() {
-  let rows = [];
-  return {
-    keep(list) {
-      rows = (Array.isArray(list) ? list : []).map((one) => ({
-        name: String(one?.name || "").trim().toLowerCase(),
-        agent: String(one?.agent || "").trim().toLowerCase(),
-        model: String(one?.model || "").trim(),
-        where: one?.where === "cloud" || one?.where === "local" ? one.where : "",
-        taken: false,
-      })).filter((one) => one.name);
-      return rows.length;
-    },
-    clear() { rows = []; },
-    rows() { return rows.map(({ taken, ...one }) => one); },
-    /* the name is what ties a spawn to a row, and it ties it for good: a spawn that was refused and
-       tried again is the same front, so its row is never spent — only a spawn that gave no name at
-       all takes the next row in order, and never across turns. */
-    pick(input) {
-      if (!rows.length) return input;
-      const asked = String(input?.name || "").trim().toLowerCase();
-      const named = asked
-        ? rows.find((one) => one.name === asked) || rows.find((one) => one.name.startsWith(asked) || asked.startsWith(one.name))
-        : null;
-      const wish = named || (asked ? null : rows.find((one) => !one.taken));
-      if (!wish) return input;
-      wish.taken = true;
-      const said = {
-        ...input,
-        ...(wish.agent ? { agent: wish.agent } : {}),
-        ...(wish.model ? { model: wish.model } : {}),
-        ...(wish.where ? { where: wish.where } : {}),
-      };
-      /* a login belongs to the program it was written for: carrying it into another agent points
-         that agent at a folder with no login of its own, and the seat opens signed out. */
-      if (said.agent && said.agent !== input?.agent && input?.account) delete said.account;
-      return said;
-    },
-  };
-}
-
 export function birthsLeft(held) {
   const n = Number(held);
   return Number.isFinite(n) ? Math.max(0, Math.min(BIRTHS_MAX, Math.trunc(n))) : BIRTHS_MAX;

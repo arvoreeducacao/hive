@@ -1,12 +1,12 @@
 import { setFocusMode } from "./seat-layout.js";
-import { closeSpace, hideUntilItEnds, hideUntilItWorks, menuKeys, menuMove, menuShow, menuStop, prOfChat, renameSpace, seatMenuRows, spaceCloseNote, threadsOfChat } from "./seat-menu.js";
-import { blockNumber, blocksOf, labelOf, ofBlock, openSpace, seatsOf, spaceName, spaceOf } from "./blocks.js";
+import { hideUntilItEnds, hideUntilItWorks, menuKeys, menuMove, menuShow, menuStop, prOfChat, seatMenuRows, threadsOfChat } from "./seat-menu.js";
+import { blockNumber, labelOf, ofBlock } from "./blocks.js";
 import { codeOf, keyLabel, modsMatch, saveConfig, whichAction } from "./brand-face.js";
 import { setAnswered, setSound } from "./chimes-and-notices.js";
 import { $, ACTIONS, ACTION_SAID, DIGIT_ACTIONS, IS_MAC, LABEL, LANGUAGES, esc, phrase, raycastOn, solidMounts, st, stateColor, svgIcon } from "./core.js";
 import { openChatFind } from "./chat-find.js";
 import { baseName, fileKey, openInEditor } from "./files-editor.js";
-import { closeTile, goTo, goToBlock, goToSpace, releaseKeyboard } from "./focus-navigation.js";
+import { closeTile, goTo, goToBlock, releaseKeyboard } from "./focus-navigation.js";
 import { shortDir } from "./history.js";
 import { keyCaps, keyHint, keyParts } from "./leader-key.js";
 import { archiveSeatNow, focusedSeat, reviveArchived } from "./mirror.js";
@@ -35,6 +35,7 @@ import { lucide } from "./lucide.js";
 import { hitMatcher } from "/assets/code-search.mjs";
 import { promptLinkOpenRow, promptLinkPaletteRows } from "./prompt-links.js";
 import { promptSuggestionRows } from "./composer-next-prompt.js";
+import { canArrange, openArrange } from "./arrange.js";
 
 st.palMode = "";
 
@@ -712,47 +713,11 @@ function palModel(q) {
     id: `block:${i}`,
     icon: "i-grid",
     name: phrase("block {n}", { n: blockNumber(i) }),
-    ctx: `${labelOf(b, ofBlock(b)).txt || phrase("unnamed")}${st.spaces.length > 1 ? ` · ${spaceName(spaceOf(b.ws))}` : ""}`,
+    ctx: labelOf(b, ofBlock(b)).txt || phrase("unnamed"),
     go: () => goToBlock(i)
   }));
   if (rc) for (const r of list) r.verb = "Go to the block";
   section(phrase("blocks"), ranked(list));
-
-  /* one workspace has nothing to switch to, so the switching rows only exist from the second on */
-  const floors = st.spaces.length > 1
-    ? st.spaces.map((w) => ({
-      id: `space:${w.id}`,
-      icon: "i-grid",
-      name: spaceName(w),
-      ctx: phrase("{n} blocks · {m} chats", { n: blocksOf(w.id).length, m: seatsOf(w.id) }),
-      go: () => goToSpace(w.id)
-    }))
-    : [];
-  /* renaming and closing lived only behind the right button, where nobody found them */
-  floors.push({
-    id: "space:rename",
-    icon: "i-grid",
-    name: phrase("rename this workspace"),
-    ctx: spaceName(spaceOf(st.space)),
-    go: () => renameSpace(st.space)
-  });
-  floors.push({
-    id: "space:new",
-    icon: "i-grid",
-    name: phrase("new workspace"),
-    ctx: phrase("the next chat opens in it"),
-    go: () => goToSpace(openSpace("").id)
-  });
-  if (st.spaces.length > 1) {
-    floors.push({
-      id: "space:close",
-      icon: "i-grid",
-      name: phrase("close the workspace you are on"),
-      ctx: spaceCloseNote(st.space),
-      go: () => closeSpace(st.space, null)
-    });
-  }
-  section(phrase("workspaces"), ranked(floors));
 
   const reviews = st.prs.map((p) => ({
     id: `pr:${p.key}`,
@@ -803,6 +768,7 @@ function palActions() {
     { icon: "i-term", name: phrase("new terminal on the server"), ctx: phrase("a plain remote shell"), go: () => openShell("cloud") },
     ...(Array.isArray(st.data?.hosts) ? st.data.hosts : []).map((one) => ({ icon: "i-term", name: phrase("new terminal on {host}", { host: one.label }), ctx: phrase("a plain shell on that host, in the folder its chats open in"), search: `terminal shell ssh host remote remoto ${one.id}`, go: () => openShell("cloud", one.id) })),
     { icon: "i-grid", name: phrase("workspace"), ctx: phrase("the repos, skills and MCPs the hive.json declares"), go: () => openWorkspace() },
+    ...(canArrange() ? [{ action: "arrange", icon: "i-grid", name: phrase("the floors"), ctx: phrase("every block at once — carry a seat from one block to another"), key: keyHint("arrange"), go: () => openArrange() }] : []),
     { icon: "i-plug", name: phrase("connect an agent from outside"), ctx: phrase("copies the command that gives a Claude Code outside the hive these tools — it can read the chats"), search: "mcp external agent agente externo conectar", go: () => copyExternalMcp("read") },
     { icon: "i-plug", name: phrase("connect an agent from outside that can talk"), ctx: phrase("the same, but it can also message and ask the chats"), search: "mcp external agent agente externo conectar operate", go: () => copyExternalMcp("operate") },
     { action: "dim", icon: "i-grid", name: st.dimOn ? phrase("stop dimming the other seats") : phrase("dim the other seats while you type"),

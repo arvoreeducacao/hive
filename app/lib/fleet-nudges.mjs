@@ -15,8 +15,7 @@ const TURN_BOUNDARIES = new Set(["started", "exit", "terminated", "slept"]);
 const MOVING_NOTES = new Set([
   "started", "exit", "terminated", "slept", "woke",
   "question", "question_answered", "question_failed", "question_dismissed",
-  "plan", "plan_approved", "plan_dismissed",
-  "title_changed", "mode_changed", "model_changed", "account_changed", "provider_changed",
+  "title_changed", "model_changed", "account_changed", "provider_changed",
   "interrupted", "force_stopped", "started_fresh", "rewound"
 ]);
 

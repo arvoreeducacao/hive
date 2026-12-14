@@ -149,7 +149,6 @@ function composerMode(e) {
   if (!composerLive(e)) return "";
   if (e.ask && !e.ask.waiting) return "question";
   if (e.editing) return "edit";
-  if (e.planAsk) return "plan";
   if (!e.turnOpen && resumeOffered(e)) return "resume";
   if (e.turnOpen) return dispatchMode({ running: true, alternate: modHeld, steerable: canSteer(e), preferred: followUp() });
   return "idle";
@@ -166,7 +165,7 @@ const heldRows = (e) => (e.queuedEls || []).some((el) => !el.dataset.system);
 const resumeOffered = (e) => !!e.queueHeld && !e.sending && (heldRows(e) || e.heldCount > 0) && !boxHasContent(e) && !e.dictating;
 
 function stopShown(e, mode) {
-  if (mode === "edit" || mode === "plan") return false;
+  if (mode === "edit") return false;
   if (e.stopPhase === "pending" || e.stopPhase === "timedOut") return true;
   if (!e.turnOpen) return false;
   if (mode === "question") return true;
@@ -229,7 +228,7 @@ function paintSend(e, form, mode) {
   if (send.getAttribute("aria-label") !== label) send.setAttribute("aria-label", label);
   putAttr(send, "aria-busy", e.sending ? "true" : "false");
   putDisabled(send, !!e.sending || ((mode === "idle" || mode === "steer" || mode === "queue" || mode === "edit") && !boxHasContent(e)));
-  putHidden(send, mode === "question" || mode === "plan" || stopShown(e, mode));
+  putHidden(send, mode === "question" || stopShown(e, mode));
 }
 
 function paintStop(e, form, mode) {

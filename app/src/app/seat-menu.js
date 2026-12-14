@@ -1,6 +1,6 @@
-import { arrangeOn, openArrange, paintArrange, render } from "./arrange.js";
+import { render } from "./arrange.js";
 import { lentFace } from "./avatars.js";
-import { blockNumber, blocksOf, canGiveBack, giveSeatBack, hideSeat, itemOf, labelOf, moveSeatToBlock, moveToNewBlock, ofBlock, openSpace, seatsOf, shutSpace, soloSeat, spaceName, spaceOf, subchatOf } from "./blocks.js";
+import { blockNumber, canGiveBack, giveSeatBack, hideSeat, itemOf, labelOf, moveSeatToBlock, moveToNewBlock, ofBlock, subchatOf } from "./blocks.js";
 import { keyLabel } from "./brand-face.js";
 import { artifactTabOf, canopy, drivingNow, markArtRows, openBrowser, openCockpit, openKeptPage, pagesOfChat, paintCanopyOfChat, paintCockpitOfChat, paintDeviceChipOfChat, paintDeviceOfChat, paintFrontsOfChat, paintWebChipOfChat, paintWebOfChat, showingArtifact, startDevice, wireLinks } from "./chat-and-panes.js";
 import { paintName, retitle, retitlingNow, startRename } from "./chat-name.js";
@@ -8,7 +8,7 @@ import { branchPlaceOf } from "./draft-place.js";
 import { openDraftOnBranchOf } from "./draft-seat.js";
 import { mountStructured } from "./chat-stretches.js";
 import { $, GLYPH, LABEL, PILL_LABEL, esc, markFinishSeen, paintFold, phrase, previewOf, raycastOn, renderMarkdown, saveUnfolded, sideShut, solidMounts, st, statusFolded, svgIcon, unfolded } from "./core.js";
-import { closeTile, focusSeat, goTo, goToBlock, goToSpace, hideClosingSeats, openTile, pull, releaseClosingSeats, takeKeyboard } from "./focus-navigation.js";
+import { closeTile, focusSeat, goTo, goToBlock, hideClosingSeats, openTile, pull, releaseClosingSeats, takeKeyboard } from "./focus-navigation.js";
 import { keyHint, keyParts, keyTip, liveBadge, liveOf, liveTitle, pool, receiving, tiles } from "./leader-key.js";
 import { archiveSeatNow, cancelParking, parkWhen, wakeParkedNow } from "./mirror.js";
 import { paneOnField, planeShown } from "./plane.js";
@@ -481,56 +481,6 @@ function blockMenuRows(i) {
     go: (at) => closeBlock(i, at)
   });
   return rows;
-}
-
-function spaceCloseNote(id) {
-  const mine = blocksOf(id);
-  if (st.spaces.length < 2) return phrase("the last one stays");
-  return mine.length ? phrase("its {n} blocks walk to the one before", { n: mine.length }) : phrase("nothing in it");
-}
-
-/* the same close from the menu, the tag button and the palette: one confirmation, one place */
-async function closeSpace(id, at) {
-  if (st.spaces.length < 2) return;
-  const w = spaceOf(id);
-  const seats = seatsOf(id);
-  if (seats && !await ask(
-    phrase("Close the workspace {name}?", { name: spaceName(w) }),
-    phrase("No chat closes: the {n} seats walk to the workspace before this one, and you can carry them back.", { n: seats }),
-    phrase("close the workspace"),
-    { who: spaceName(w), at }
-  )) return;
-  if (shutSpace(id)) render();
-}
-
-function spaceMenuRows(id) {
-  return [
-    { label: phrase("rename this workspace"), go: () => renameSpace(id) },
-    { label: phrase("new workspace"), note: phrase("the next chat opens in it"), go: () => goToSpace(openSpace("").id) },
-    { sep: true },
-    {
-      label: phrase("close this workspace"),
-      note: spaceCloseNote(id),
-      off: st.spaces.length < 2,
-      danger: true,
-      go: (at) => closeSpace(id, at)
-    }
-  ];
-}
-
-function openSpaceMenu(id, x, y) {
-  if (soloSeat || st.mirrorDev) return;
-  paintMenu(spaceName(spaceOf(id)), spaceMenuRows(id), x, y);
-}
-
-function renameSpace(id) {
-  if (!arrangeOn()) openArrange();
-  st.arrangeFloor = id;
-  paintArrange();
-  const el = $("arrange").querySelector(`.fl-name[data-w="${CSS.escape(id)}"]`);
-  if (!el) return;
-  el.focus();
-  el.select?.();
 }
 
 function teamMenuRows(dev) {
@@ -1619,4 +1569,4 @@ function markThreadSeen(t) {
 
 const CHANNEL_GLYPH = (t) => `<svg aria-hidden="true"><use href="#${t.private ? "i-lock" : "i-hash"}"/></svg><span>${esc(String(t.channel || "slack").replace(/^#/, ""))}</span>`;
 
-export { forgetPalActs, openMenuRows, seatMenuBack, hideUntilItEnds, hideUntilItWorks, menuKeys, menuMove, menuShow, menuStop, seatSpot, branchTrouble, CHANNEL_GLYPH, CI_MARK, MERGE_ARMED, MERGE_ARMED_LONG, MERGE_BUSY, MERGE_LANDING_WAIT, PR_GONE, PR_LANDED, PR_SHELVES, PR_WAITS_ON_YOU, SPINNER, blockMenuRows, brokenCheck, chatOfPr, chatOfThread, closeBlock, closeFinish, closePrPop, closeSeatMenu, closeSpace, spaceCloseNote, createJobTile, createOpeningTile, createTile, updateOpening, finishMeta, finishOn, finishWarnings, freshOf, goToPr, helloTeam, jobSideOf, jobSides, jobViewModel, landedSeen, markLandedSeen, markSeatLandedSeen, markThreadSeen, menuSolid, menuViewModel, mergeTrouble, merging, nodeOf, openBlockMenu, openFinish, openFinishOf, openPrPop, openSeatMenu, openSpaceMenu, openTeamMenu, paintMenu, paintPrButton, paintPrOfChat, paintPrPop, placePrPop, pokeTeam, prActions, prButtonSolid, prButtonViewModel, prCardModel, prIsGone, prOfChat, prPopOpen, prPopRowModel, prPopSolid, prPopViewModel, prSays, prUrgency, prWindowOf, prsMemo, prsMemoOf, prsOfChat, prsOnCard, prsWorthShowing, readSeenThreads, renameSpace, saveLandedSeen, saveSeenThreads, seatMenuOn, seatMenuRows, seenThreads, sinceStart, spaceMenuRows, teamMenuRows, threadCardModel, threadOfChat, threadsOfChat, tileActions, tileChipsModel, tileNodes, tilePagesModel, tilePrsModel, tileSideOf, tileSides, tileThreadsModel, tileViewModel, togglePrPop, update, updateJob };
+export { forgetPalActs, openMenuRows, seatMenuBack, hideUntilItEnds, hideUntilItWorks, menuKeys, menuMove, menuShow, menuStop, seatSpot, branchTrouble, CHANNEL_GLYPH, CI_MARK, MERGE_ARMED, MERGE_ARMED_LONG, MERGE_BUSY, MERGE_LANDING_WAIT, PR_GONE, PR_LANDED, PR_SHELVES, PR_WAITS_ON_YOU, SPINNER, blockMenuRows, brokenCheck, chatOfPr, chatOfThread, closeBlock, closeFinish, closePrPop, closeSeatMenu, createJobTile, createOpeningTile, createTile, updateOpening, finishMeta, finishOn, finishWarnings, freshOf, goToPr, helloTeam, jobSideOf, jobSides, jobViewModel, landedSeen, markLandedSeen, markSeatLandedSeen, markThreadSeen, menuSolid, menuViewModel, mergeTrouble, merging, nodeOf, openBlockMenu, openFinish, openFinishOf, openPrPop, openSeatMenu, openTeamMenu, paintMenu, paintPrButton, paintPrOfChat, paintPrPop, placePrPop, pokeTeam, prActions, prButtonSolid, prButtonViewModel, prCardModel, prIsGone, prOfChat, prPopOpen, prPopRowModel, prPopSolid, prPopViewModel, prSays, prUrgency, prWindowOf, prsMemo, prsMemoOf, prsOfChat, prsOnCard, prsWorthShowing, readSeenThreads, saveLandedSeen, saveSeenThreads, seatMenuOn, seatMenuRows, seenThreads, sinceStart, teamMenuRows, threadCardModel, threadOfChat, threadsOfChat, tileActions, tileChipsModel, tileNodes, tilePagesModel, tilePrsModel, tileSideOf, tileSides, tileThreadsModel, tileViewModel, togglePrPop, update, updateJob };

@@ -43,9 +43,7 @@ function lay() {
   st.prs = [];
   st.team = { me: "jonas", devs: [] };
   st.data.spawning = [];
-  st.spaces = [{ id: "w0", name: "" }];
-  st.space = "w0";
-  st.blocks = [{ id: "b0", ws: "w0", label: "", manual: true, keys: ["a", "b"] }, { id: "b1", ws: "w0", label: "", manual: true, keys: ["c", "d"] }];
+  st.blocks = [{ id: "b0", label: "", manual: true, keys: ["a", "b"] }, { id: "b1", label: "", manual: true, keys: ["c", "d"] }];
   st.block = 0;
   st.focus = 0;
   st.open = null;

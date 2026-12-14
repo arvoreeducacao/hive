@@ -55,7 +55,7 @@ test("a pair of columns can shrink below what it holds", () => {
   assert.match(rule(".pv-hint"), /overflow-wrap: anywhere;/);
   assert.match(rule(".pv-add-grid"), /grid-template-columns: repeat\(2, minmax\(0, 1fr\)\);/);
   assert.match(rule(".pv-acc-field"), /min-width: 0;/);
-  assert.match(mirror, /import \{ openBlockMenu, openSeatMenu, openSpaceMenu, openTeamMenu \} from "\.\/seat-menu\.js";/);
+  assert.match(mirror, /import \{ openBlockMenu, openSeatMenu, openTeamMenu \} from "\.\/seat-menu\.js";/);
 });
 
 test("the composer pills are neither clipped nor shrunk — #782 already fits them to the seat", () => {

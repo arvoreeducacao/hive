@@ -45,7 +45,7 @@ test("the model groups seats by where they run, local always, cloud only when th
 test("a seat row carries what the manual row carried: name, state, glyph, colour, block tag, live count and whether it is here", () => {
   const model = world({
     data: { pod: { up: false, name: "" }, sessions: [seat("a", { title: "Ana", state: "needs", live: [1, 2] }), seat("b")], archived: [] },
-    blocks: [{ id: "b1", ws: "w0", keys: ["b"] }, { id: "b2", ws: "w0", keys: ["a"] }],
+    blocks: [{ id: "b1", keys: ["b"] }, { id: "b2", keys: ["a"] }],
     block: 1
   });
   const a = model.groups[0].items.find((it) => it.key === "a");
@@ -67,7 +67,7 @@ test("a seat row carries what the manual row carried: name, state, glyph, colour
 test("the rows follow the blocks: b1 first, then b2, each in the order of its panes, and seats in no block last", () => {
   const model = world({
     data: { pod: { up: false, name: "" }, sessions: [seat("loose"), seat("c"), seat("a"), seat("d"), seat("b")], archived: [] },
-    blocks: [{ id: "b1", ws: "w0", keys: ["a", "b"] }, { id: "b2", ws: "w0", keys: ["c"] }, { id: "b3", ws: "w0", keys: ["d"] }]
+    blocks: [{ id: "b1", keys: ["a", "b"] }, { id: "b2", keys: ["c"] }, { id: "b3", keys: ["d"] }]
   });
   assert.deepEqual(model.groups[0].items.map((it) => it.key), ["a", "b", "c", "d", "loose"]);
 });
@@ -144,7 +144,7 @@ test("the manual rail steps aside the moment the solid one is mounted", async ()
   const { bootSolid } = await app("shared");
   world({
     data: { pod: { up: false, name: "" }, sessions: [seat("a", { title: "Ana" })], archived: [{ name: "old1", where: "local", archivedAt: 0 }] },
-    blocks: [{ id: "b1", ws: "w0", keys: ["a"] }],
+    blocks: [{ id: "b1", keys: ["a"] }],
     archOpen: true
   });
   assert.equal(mirror.railSolid, null, "the solid rail is not mounted before boot");

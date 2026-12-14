@@ -77,9 +77,7 @@ const seat = (name) => ({ name, title: name, where: "local", state: "idle", kind
 function hive({ seats = ["orquestrador"], shelf = SHELF, published = KEPT, open = null } = {}) {
   st.LIMIT = 4;
   st.data = { sessions: seats.map(seat), spawning: [], archived: [], pod: { up: false, name: "" } };
-  st.spaces = [{ id: "w0", name: "" }];
-  st.space = "w0";
-  st.blocks = [{ id: "b0", ws: "w0", label: "", manual: true, keys: [...seats] }];
+  st.blocks = [{ id: "b0", label: "", manual: true, keys: [...seats] }];
   st.block = 0;
   st.focus = 0;
   st.open = open;

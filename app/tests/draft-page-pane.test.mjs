@@ -44,9 +44,7 @@ bootSolid();
 function hive() {
   st.LIMIT = 6;
   st.data = { sessions: [seat("atendimento-leitura")], spawning: [], archived: [], pod: { up: false, name: "" } };
-  st.spaces = [{ id: "w0", name: "" }];
-  st.space = "w0";
-  st.blocks = [{ id: "b0", ws: "w0", label: "", manual: true, keys: ["atendimento-leitura"] }];
+  st.blocks = [{ id: "b0", label: "", manual: true, keys: ["atendimento-leitura"] }];
   st.block = 0;
   st.focus = 0;
   st.open = null;

@@ -45,7 +45,7 @@ function world(sessions, seed) {
     sessions: sessions.map((one) => ({ where: "local", state: "idle", ...one })),
     spawning: [], archived: [], pod: {}
   };
-  st.blocks = [{ id: "b1", ws: st.space, label: "", manual: false, keys: sessions.map((one) => one.name) }];
+  st.blocks = [{ id: "b1", label: "", manual: false, keys: sessions.map((one) => one.name) }];
   if (seed) seed();
   render();
 }

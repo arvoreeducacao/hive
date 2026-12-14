@@ -1,17 +1,17 @@
-import { arrangeOn, canArrange, closeArrange, openArrange, paintArrange, render } from "./arrange.js";
+import { arrangeOn, canArrange, closeArrange, paintArrange, render } from "./arrange.js";
 import { runningTerminalSay } from "./running-terminals.js";
-import { activeItems, blockMoveTo, blockNumber, blockTitle, blocksOf, detached, hiddenUntil, isHidden, itemOf, labelOf, landOnBlock, moveBlock, ofBlock, seatsToTradeOn, shelvedAway, soloSeat, spaceName, spaceOf } from "./blocks.js";
+import { activeItems, blockMoveTo, blockNumber, blockTitle, detached, hiddenUntil, isHidden, itemOf, labelOf, landOnBlock, moveBlock, ofBlock, seatsToTradeOn, shelvedAway, soloSeat } from "./blocks.js";
 import { keyLabel } from "./brand-face.js";
 import { svEvent } from "./chat-and-panes.js";
 import { svReset } from "./chat-stretches.js";
 import { svConvShow } from "./conversation-model.js";
 import { $, GLYPH, LABEL, esc, every, phrase, raycastOn, saveUnfolded, solidMounts, st, stateColor, stopBeat, unfolded } from "./core.js";
 import { retitlingNow } from "./chat-name.js";
-import { closeTile, goTo, goToBlock, goToSpace, openFromList, pull } from "./focus-navigation.js";
+import { closeTile, goTo, goToBlock, openFromList, pull } from "./focus-navigation.js";
 import { askNewChat, drafts } from "./draft-seat.js";
 import { keyHint, liveOf, liveTitle, sawWorking } from "./leader-key.js";
 import { ago, ask } from "./pod.js";
-import { openBlockMenu, openSeatMenu, openSpaceMenu, openTeamMenu } from "./seat-menu.js";
+import { openBlockMenu, openSeatMenu, openTeamMenu } from "./seat-menu.js";
 import { asksBefore, backSaid, seatMark, seatSection, snoozedSaid, togglePinSeat, unsettleSeats, wakeSeats } from "./seat-marks.js";
 import { quotedPhrase } from "/assets/exact-phrase.mjs";
 import { hudUndo } from "./hud.js";
@@ -21,7 +21,6 @@ import { findInChats, hitSays, messageHit } from "./seat-find.js";
 import { paintRailPill } from "./agent-updates.js";
 import { openPrLink } from "./chat-and-panes.js";
 import { forgetStruct, structPool, svLine } from "./structured-seats.js";
-import { currentSubagents, onSubagentChange, runLabel } from "./subagent-runs.js";
 import { avatar, goToTeam, leaveMirror, mirrorRow, paintKnocks, paintNudge, pullTeam } from "./team.js";
 import { paintWorktreeRail } from "./worktrees.js";
 import { clockOptions } from "./clock-format.js";
@@ -434,31 +433,11 @@ function terminalBadgeOf(name) {
   return say ? { say } : null;
 }
 
-const SUBAGENT_STATE_SAYS = { running: "Running", done: "Finished", failed: "Failed", stopped: "Stopped" };
-
-function subagentRow(name, run) {
-  const title = runLabel(run);
-  const kind = run.type === "general-purpose" ? phrase("subagent") : run.type;
-  const said = phrase(SUBAGENT_STATE_SAYS[run.state] || "Running");
-  return {
-    key: `sub:${name}/${run.id}`, of: name, run: run.id, state: run.state, title, tag: phrase("sub"),
-    hint: kind === title ? `${title} — ${said}` : `${title} — ${kind} · ${said}`,
-    openSay: phrase("Open subagent {title} ({state})", { title, state: said })
-  };
-}
-
-function subagentsOnRail(row) {
-  const runs = currentSubagents(structPool.get(row.key));
-  if (!runs.length) return null;
-  return { said: phrase("subagents of {who}", { who: row.title || row.key }), items: runs.map((run) => subagentRow(row.key, run)) };
-}
-
 function markedRow(row) {
   const pinned = seatSection(row.key) === "pinned";
   return {
     ...row, tag: markTag(row.key), pinned, pinSay: pinned ? phrase("Unpin") : "", picked: isPicked(row.key),
-    pr: prBadgeOf(row.key), watch: watchBadgeOf(row.key), draft: hasDraft(row.key), draftSay: phrase("Discard draft"), term: terminalBadgeOf(row.key),
-    subs: subagentsOnRail(row)
+    pr: prBadgeOf(row.key), watch: watchBadgeOf(row.key), draft: hasDraft(row.key), draftSay: phrase("Discard draft"), term: terminalBadgeOf(row.key)
   };
 }
 
@@ -637,10 +616,9 @@ function pinnedGroup(pinned, picked) {
 }
 
 function blockGroups(rows, picked) {
-  const lanes = st.blocks.map((b, i) => ({ b, i, mine: b.ws === st.space }));
   const groups = [];
-  for (const { b, i, mine } of [...lanes.filter((one) => one.mine), ...lanes.filter((one) => !one.mine)]) {
-    const here = mine && i === st.block;
+  for (const [i, b] of st.blocks.entries()) {
+    const here = i === st.block;
     const items = b.keys.flatMap((key) => {
       const row = rows.find((one) => one.key === key);
       return row ? [{ ...row, sel: row.key === picked }] : [];
@@ -649,9 +627,9 @@ function blockGroups(rows, picked) {
     const n = blockNumber(i);
     const block = phrase("block {n}", { n });
     groups.push({
-      key: b.id || `b${i}`, i: mine ? i : -1, to: i, here, items, lifting: !!st.dragBlock && b.id === st.dragBlock,
-      label: mine ? block : `${spaceName(spaceOf(b.ws))} · ${block}`,
-      keys: mine && n <= 9 && st.keys.block ? keyLabel(st.keys.block, n) : ""
+      key: b.id || `b${i}`, i, to: i, here, items, lifting: !!st.dragBlock && b.id === st.dragBlock,
+      label: block,
+      keys: n <= 9 && st.keys.block ? keyLabel(st.keys.block, n) : ""
     });
   }
   const loose = rows.filter((row) => !st.blocks.some((b) => b.keys.includes(row.key)));
@@ -1013,8 +991,6 @@ $("rail-sessions").addEventListener("click", (e) => {
     leaveMirror();
     return void document.dispatchEvent(new CustomEvent("hive:open-terminal", { detail: { name: term.dataset.terminalOf } }));
   }
-  const sub = e.target.closest("[data-sub]");
-  if (sub) return openRailSubagent(sub.dataset.subOf, sub.dataset.sub, e.metaKey || e.ctrlKey);
   const kids = e.target.closest("[data-kids-toggle]");
   if (kids) return toggleSubchats(kids.dataset.kidsToggle);
   const kidsDone = e.target.closest("[data-kids-done]");
@@ -1031,27 +1007,6 @@ $("rail-sessions").addEventListener("click", (e) => {
   if (raycastOn() && pickClick(e, item.dataset.name, railKeys(), railHere())) return;
   leaveMirror();
   openFromList(item.dataset.name);
-});
-
-function openRailSubagent(name, id, wide) {
-  if (raycastOn() && st.railQuery) closeRailSearch();
-  leaveMirror();
-  document.dispatchEvent(new CustomEvent("hive:open-subagent", { detail: { name, id, wide } }));
-}
-
-const subagentFaces = new WeakMap();
-
-let subagentPaint = 0;
-
-onSubagentChange((e) => {
-  const face = currentSubagents(e).map((run) => `${run.id} ${run.state} ${runLabel(run)}`).join("\n");
-  if (subagentFaces.get(e) === face) return;
-  subagentFaces.set(e, face);
-  if (subagentPaint || !railSolid || !raycastOn()) return;
-  subagentPaint = requestAnimationFrame(() => {
-    subagentPaint = 0;
-    paintRail();
-  });
 });
 
 const railBlockTitle = (ev) => ev.target.closest?.(".rail-blk[data-to] > .group-title");
@@ -1393,10 +1348,8 @@ solidMounts.push((hive) => {
 });
 
 function paintBlocks() {
-  document.documentElement.style.setProperty("--tint", spaceOf(st.space).tint);
   blocksSolid.show(blocksViewModel());
   $("blocks").classList.toggle("lit", st.holding === "block");
-  $("blocks").classList.toggle("wslit", st.holding === "space");
   if (arrangeOn()) {
     if (!canArrange()) closeArrange();
     else if (!st.arrangeDragging) paintArrange();
@@ -1408,8 +1361,6 @@ let blocksSolid = null;
 const blockKey = (n) => (st.keys.block ? keyLabel(st.keys.block, n) : String(n));
 
 const seatsSaid = (n) => (n === 1 ? phrase("1 seat") : phrase("{n} seats", { n }));
-
-const blocksSaid = (n) => (n === 1 ? phrase("1 block") : phrase("{n} blocks", { n }));
 
 const blockTabTitle = (b, items, hint) => [blockTitle(b, items) || phrase("unnamed"), seatsSaid(items.length), hint].join(" · ");
 
@@ -1425,8 +1376,7 @@ function raycastTab(b, i, at) {
 }
 
 function raycastBlocks(model) {
-  const mine = blocksOf(st.space);
-  return { ...model, rc: true, tabs: st.blocks.flatMap((b, i) => (b.ws === st.space ? [raycastTab(b, i, mine.indexOf(b))] : [])) };
+  return { ...model, rc: true, tabs: st.blocks.map((b, i) => raycastTab(b, i, i)) };
 }
 
 function blocksViewModel() {
@@ -1435,20 +1385,9 @@ function blocksViewModel() {
 }
 
 function defaultBlocks() {
-  const w = spaceOf(st.space);
-  const shut = !!soloSeat || !!st.mirrorDev;
   return {
     key: "blocks",
-    open: !shut && st.holding === "space"
-      ? st.spaces.map((x, i) => ({ key: x.id, id: x.id, n: i + 1, tint: x.tint, name: spaceName(x), count: blocksOf(x.id).length, on: x.id === st.space }))
-      : null,
-    chip: shut || st.holding === "space" ? null : {
-      tint: w.tint, name: spaceName(w),
-      hint: keyHint("arrange"), expanded: arrangeOn() ? "true" : "false",
-      title: [phrase("{name} — every workspace is a floor, and this opens the pile of them", { name: spaceName(w) }), blocksSaid(blocksOf(st.space).length), keyHint("arrange")].join(" · ")
-    },
     tabs: st.blocks.flatMap((b, i) => {
-      if (b.ws !== st.space) return [];
       const items = ofBlock(b);
       const r = labelOf(b, items);
       const n = blockNumber(i);
@@ -1473,24 +1412,11 @@ const blockTab = (e) => e.target.closest("#blocks button[data-i]");
 
 $("blocks").addEventListener("click", (e) => {
   if (e.target.closest(".mirror-btn")) return leaveMirror();
-  if (e.target.closest("#btn-space")) return arrangeOn() ? closeArrange() : openArrange();
-  const floor = e.target.closest(".ws-one");
-  if (floor) return goToSpace(floor.dataset.w);
   const b = blockTab(e);
   if (b) goToBlock(Number(b.dataset.i));
 });
 
 $("blocks").addEventListener("contextmenu", (ev) => {
-  const ws = ev.target.closest("#btn-space");
-  if (ws) {
-    ev.preventDefault();
-    return openSpaceMenu(st.space, ev.clientX, ev.clientY);
-  }
-  const floor = ev.target.closest(".ws-one");
-  if (floor) {
-    ev.preventDefault();
-    return openSpaceMenu(floor.dataset.w, ev.clientX, ev.clientY);
-  }
   const b = blockTab(ev);
   if (!b) return;
   ev.preventDefault();

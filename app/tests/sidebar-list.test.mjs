@@ -45,9 +45,7 @@ function lay(rules = {}) {
     spawning: [], archived: [], pod: { up: false, name: "" }, marks: {}, hub: "/hub"
   };
   st.prs = [{ session: "a", repo: "o/r", number: 812, title: "lote consignado", state: "open", url: "https://github.com/o/r/pull/812", key: "o/r#812" }];
-  st.spaces = [{ id: "w0", name: "" }];
-  st.space = "w0";
-  st.blocks = [{ id: "b0", ws: "w0", label: "", manual: true, keys: ["a", "b", "c", "d"] }];
+  st.blocks = [{ id: "b0", label: "", manual: true, keys: ["a", "b", "c", "d"] }];
   st.block = 0;
   st.focus = 0;
   st.open = null;

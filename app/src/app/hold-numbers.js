@@ -1,6 +1,6 @@
 import { arrangeKeys, arrangeOn } from "./arrange.js";
 import { welcomeKeys } from "./avatars.js";
-import { activeItems, blocksOf } from "./blocks.js";
+import { activeItems } from "./blocks.js";
 import { codeOf, hasMod, isLeader, keyLabel, modsMatch, silenced, whichAction } from "./brand-face.js";
 import { closeBrowser, closeCockpit, closeDevice, closeEveryPicker, structuredCtrlC } from "./chat-and-panes.js";
 import { attachFilesToSeat, seatReceiving } from "./chat-stretches.js";
@@ -51,7 +51,7 @@ const HOLD_WAIT = 1000;
 
 const KEY_CAPS_WAIT = 200;
 
-const HOLD_WORD = { seat: "chat", block: "block", space: "workspace" };
+const HOLD_WORD = { seat: "chat", block: "block" };
 
 const MOD_KEYS = ["Meta", "Alt", "Control", "Shift"];
 
@@ -92,7 +92,7 @@ function heldLevel(e) {
   return null;
 }
 
-const holdSpan = (a) => (a === "seat" ? activeItems().length : a === "block" ? blocksOf(st.space).length : st.spaces.length);
+const holdSpan = (a) => (a === "seat" ? activeItems().length : st.blocks.length);
 
 const aMessageBoxKeepsKey = (e) => (codeOf(e) === "Enter" || !!readlineChord(e)) && !!e.target?.closest?.(".sv-composer, .sv-edit");
 

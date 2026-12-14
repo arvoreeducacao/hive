@@ -56,9 +56,7 @@ const seat = (name, over = {}) => ({ name, title: name, where: "local", state: "
 function hive({ seats = ["a"], keys = null } = {}) {
   st.LIMIT = 4;
   st.data = { sessions: seats.map((name) => seat(name)), spawning: [], archived: [], pod: { up: false, name: "" } };
-  st.spaces = [{ id: "w0", name: "" }];
-  st.space = "w0";
-  st.blocks = [{ id: "b0", ws: "w0", label: "", manual: true, keys: keys || [...seats] }];
+  st.blocks = [{ id: "b0", label: "", manual: true, keys: keys || [...seats] }];
   st.block = 0;
   st.focus = 0;
   st.open = null;
@@ -258,7 +256,7 @@ test("nothing changed, same key", () => {
 
 test("opening a seat, folding one, reordering, another block, the plane and the row all change the key", () => {
   hive({ seats: ["a", "b"] });
-  st.blocks.push({ id: "b1", ws: "w0", label: "", manual: true, keys: [] });
+  st.blocks.push({ id: "b1", label: "", manual: true, keys: [] });
   const still = layoutKey(false);
 
   st.open = "a";

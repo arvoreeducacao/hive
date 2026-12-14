@@ -33,7 +33,7 @@ watchLongTasks(perf);
 const solidMounts = [];
 
 const renderKey = () => JSON.stringify([
-  st.data, st.blocks, st.block, st.space, st.spaces, st.open, st.focus, st.typing, st.mirrorDev,
+  st.data, st.blocks, st.block, st.open, st.focus, st.typing, st.mirrorDev,
   st.seatLayout, st.planeOn, st.holding, st.renaming, st.threadChat, st.reviewChat, st.webChat, st.deviceChat, st.cockChat, st.fieldPane, st.LIMIT
 ]);
 
@@ -276,7 +276,6 @@ const MAC_KEYS = {
   kill: { alt: true, shift: true, code: "KeyW" },
   seat: { meta: true, code: "Digit" },
   block: { alt: true, code: "Digit" },
-  space: { meta: true, alt: true, code: "Digit" },
   arrange: { meta: true, alt: true, code: "Digit0" },
   prevBlock: { meta: true, alt: true, code: "BracketLeft" },
   nextBlock: { meta: true, alt: true, code: "BracketRight" },
@@ -335,7 +334,6 @@ const CTRL_KEYS = {
   kill: { ctrl: true, shift: true, code: "KeyW" },
   seat: { ctrl: true, code: "Digit" },
   block: { alt: true, code: "Digit" },
-  space: { ctrl: true, alt: true, code: "Digit" },
   arrange: { ctrl: true, alt: true, code: "Digit0" },
   prevBlock: { ctrl: true, alt: true, code: "BracketLeft" },
   nextBlock: { ctrl: true, alt: true, code: "BracketRight" },
@@ -377,13 +375,13 @@ const CTRL_KEYS = {
 
 const UNBOUND_KEYS = { archive: null, detach: null, rename: null, retitle: null, worktrees: null, themes: null, doctor: null, extensions: null, focusMode: null, focusLeft: null, focusRight: null, focusUp: null, focusDown: null, moveLeft: null, moveRight: null, moveUp: null, moveDown: null, sendPrevBlock: null, sendNextBlock: null, sendBlock: null, scrollUp: null, scrollDown: null };
 
-const RETIRED_ACTIONS = ["pod", "asked", "compose", "bar"];
+const RETIRED_ACTIONS = ["pod", "asked", "space", "compose", "bar"];
 
 const DEFAULT_KEYS = { ...(IS_MAC ? MAC_KEYS : CTRL_KEYS), ...UNBOUND_KEYS };
 
-const DIGIT_ACTIONS = ["seat", "block", "space", "sendBlock"];
+const DIGIT_ACTIONS = ["seat", "block", "sendBlock"];
 
-const digitSpan = (a) => (a === "block" || a === "space" || a === "sendBlock" ? 9 : st.LIMIT);
+const digitSpan = (a) => (a === "block" || a === "sendBlock" ? 9 : st.LIMIT);
 
 const DEFAULT_LEADER = { ctrl: true, code: "KeyB" };
 
@@ -412,7 +410,7 @@ const ACTION_GROUPS = [
   ["chats", "Chats", ["new", "newChat", "term", "calls", "fullscreen", "detach", "rename", "retitle", "reconnect", "type", "release", "copy", "find", "scrollUp", "scrollDown", "copyChat", "copyPr", "settle", "pin", "archive", "kill", "details", "openIn", "terminal", "sidePanel", "sidePanelMax", "diff", "browser"]],
   ["screens", "Panels", ["palette", "openFile", "searchCode", "prs", "threads", "day", "tasks", "shelf", "memories", "history", "accounts", "extensions", "usage", "routines", "meetings", "worktrees", "themes", "help", "doctor", "alerts", "dim"]],
   ["talking", "Voice", ["talk"]],
-  ["moving", "Navigation", ["sidebar", "prevChat", "nextChat", "back", "forward", "nextArea", "prevArea", "seat", "block", "space", "prevBlock", "nextBlock", "sendPrevBlock", "sendNextBlock", "sendBlock", "arrange", "plane", "focusMode", "focusLeft", "focusRight", "focusUp", "focusDown", "moveLeft", "moveRight", "moveUp", "moveDown"]],
+  ["moving", "Navigation", ["sidebar", "prevChat", "nextChat", "back", "forward", "nextArea", "prevArea", "seat", "block", "prevBlock", "nextBlock", "sendPrevBlock", "sendNextBlock", "sendBlock", "arrange", "plane", "focusMode", "focusLeft", "focusRight", "focusUp", "focusDown", "moveLeft", "moveRight", "moveUp", "moveDown"]],
   ["notices", "Notifications", ["sound", "answered"]]
 ];
 
@@ -465,14 +463,13 @@ const ACTION_SAID = {
   alerts: "show / hide the environment alerts",
   dim: "dim the other seats while you type",
   seat: "seat in the block (1…{limit})",
-  block: "block in the workspace (1…9)",
-  space: "workspace (1…9)",
-  prevBlock: "previous block, then the workspace before",
-  nextBlock: "next block, then the workspace after",
+  block: "block (1…9)",
+  prevBlock: "previous block",
+  nextBlock: "next block",
   sendPrevBlock: "send the focused chat to the previous block",
   sendNextBlock: "send the focused chat to the next block",
   sendBlock: "send the focused chat to block (1…9)",
-  arrange: "the floors — every workspace at once, and every block inside it",
+  arrange: "the floors — every block at once",
   plane: "the plane \u2014 every seat on one field, and you place them",
   focusMode: "focus mode — the chat in focus stays in the middle, the others of the block beside it",
   focusLeft: "focus the tile on the left",
@@ -510,7 +507,7 @@ const ACTION_NAMES = {
   alerts: "Environment alerts", dim: "Dim the other seats",
   talk: "Dictation",
   sidebar: "Toggle sidebar", prevChat: "Previous chat", nextChat: "Next chat", nextArea: "Focus next area", prevArea: "Focus previous area",
-  seat: "Jump to a seat", block: "Jump to a block", space: "Jump to a workspace", prevBlock: "Previous block", nextBlock: "Next block",
+  seat: "Jump to a seat", block: "Jump to a block", prevBlock: "Previous block", nextBlock: "Next block",
   sendPrevBlock: "Send chat to the previous block", sendNextBlock: "Send chat to the next block", sendBlock: "Send chat to a block",
   arrange: "The floors", plane: "The plane", focusMode: "Focus mode",
   focusLeft: "Focus left", focusRight: "Focus right", focusUp: "Focus up", focusDown: "Focus down",

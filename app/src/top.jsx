@@ -7,29 +7,6 @@ import { Raw } from "./raw.jsx";
 function Blocks(props) {
   return (
     <>
-      <Show when={props.model.open}>
-        <div class="ws-open">
-          <For each={props.model.open}>{(one) => (
-            <button class={one.on ? "ws-one on" : "ws-one"} data-w={one.id} title={one.name}>
-              <b>{one.n}</b><i class="swatch" style={{ background: one.tint }}></i><span>{one.name}</span><em>{one.count}</em>
-            </button>
-          )}</For>
-        </div>
-      </Show>
-      <Show when={props.model.chip}>{(chip) => (
-        <Show
-          when={props.model.rc}
-          fallback={
-            <button class="ws-btn" id="btn-space" aria-expanded={chip().expanded} title={chip().title}>
-              <i class="swatch" style={{ background: chip().tint }}></i><span>{chip().name}</span><kbd>{chip().hint}</kbd>
-            </button>
-          }
-        >
-          <button class="ws-btn" id="btn-space" aria-expanded={chip().expanded} title={chip().title}>
-            <span>{chip().name}</span><svg class="chev" aria-hidden="true"><use href="#i-chev" /></svg><kbd class="rc-key">{chip().hint}</kbd>
-          </button>
-        </Show>
-      )}</Show>
       <For each={props.model.tabs}>{(tab) => (
         <Show
           when={props.model.rc}
@@ -56,7 +33,7 @@ function Blocks(props) {
 }
 
 export function mountBlocks(host) {
-  return mountView(host, Blocks, { key: "blocks", open: null, chip: null, tabs: [], mirror: null });
+  return mountView(host, Blocks, { key: "blocks", tabs: [], mirror: null });
 }
 
 function StripNum(props) {

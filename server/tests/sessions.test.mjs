@@ -22,7 +22,6 @@ test("a session's state comes off its last event, not a guess", () => {
   assert.equal(stateOfSeat({ alive: true, lastEvent: null }), "starting");
   assert.equal(stateOfSeat({ alive: true, lastEvent: { type: "result" } }), "idle");
   assert.equal(stateOfSeat({ alive: true, lastEvent: { type: "driver", subtype: "question" } }), "asking");
-  assert.equal(stateOfSeat({ alive: true, lastEvent: { type: "driver", subtype: "plan", id: "p1" } }), "asking");
   assert.equal(stateOfSeat({ alive: true, lastEvent: { type: "driver", subtype: "todo" } }), "working", "a checklist another agent published is not a chat waiting on the person");
   assert.equal(stateOfSeat({ alive: true, lastEvent: { type: "assistant" } }), "working");
   assert.equal(stateOfSeat({ alive: true, lastEvent: { type: "driver", subtype: "slept" } }), "idle");
@@ -615,14 +614,13 @@ test("a chat reopened by an app restart stays idle through the notes its driver 
   assert.equal(stateOfSeat({ alive: true, lastEvent: glanced.last }), "idle");
 });
 
-test("changing an idle chat's model, effort, mode or title leaves it idle, on any agent", () => {
+test("changing an idle chat's model, effort or title leaves it idle, on any agent", () => {
   const settled = [
     { type: "result", is_error: false, seq: 30 },
     { type: "driver", subtype: "slept", reason: "idle", seq: 31 },
     { type: "driver", subtype: "woke", slept_ms: 1000, seq: 32 },
     { type: "driver", subtype: "model_changed", model: "sonnet", seq: 33 },
     { type: "driver", subtype: "effort_changed", effort: "high", seq: 34 },
-    { type: "driver", subtype: "mode_changed", mode: "plan", seq: 35 },
     { type: "driver", subtype: "title_changed", title: "um", seq: 36 },
     { type: "driver", subtype: "stale_interrupt_dropped", waited_ms: 9000, seq: 37 }
   ];
@@ -649,7 +647,7 @@ test("the sdk closing a queued message after the result does not reopen the turn
 
 const NOTES_THAT_MARK_A_TURN = new Set([
   "turn_started", "dispatched", "said_now", "said_as", "rewound", "replayed", "todo", "compact_asked",
-  "question", "question_answered", "question_dismissed", "question_failed", "plan", "plan_approved", "plan_dismissed",
+  "question", "question_answered", "question_dismissed", "question_failed",
   "interrupted", "error", "exit", "slept",
   "account_changed", "account_took_over", "account_came_home", "account_handoff_stopped", "every_account_spent",
   "login_reread", "resume_planned", "resumed_after_limit"

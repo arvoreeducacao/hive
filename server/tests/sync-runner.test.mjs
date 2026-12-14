@@ -46,9 +46,6 @@ function stage() {
 
 test("what the driver writes becomes slim events: text, tools, questions, pictures and what the person said", () => {
   assert.deepEqual(slim({ seq: 1, type: "stream_event" }), []);
-  assert.deepEqual(slim({ seq: 90, type: "driver", subtype: "plan", id: "p1", plan: "abre três frentes" }), [{ hiveSeq: 90, ts: "", type: "plan", id: "p1", plan: "abre três frentes" }]);
-  assert.deepEqual(slim({ seq: 91, type: "driver", subtype: "plan_approved", id: "p1" }), [{ hiveSeq: 91, ts: "", type: "plan-closed", id: "p1", went: true }]);
-  assert.deepEqual(slim({ seq: 92, type: "driver", subtype: "plan_dismissed", id: "p1" }), [{ hiveSeq: 92, ts: "", type: "plan-closed", id: "p1", went: false }]);
   assert.deepEqual(slim({ seq: 2, type: "system", subtype: "init", model: "claude-opus-5" }), [{ hiveSeq: 2, ts: "", type: "system", model: "claude-opus-5" }]);
   const said = slim({ seq: 3, type: "assistant", message: { content: [{ type: "text", text: "olá" }, { type: "tool_use", name: "Bash", input: { description: "list files" } }] } });
   assert.deepEqual(said.map((one) => one.type), ["assistant", "tool"]);

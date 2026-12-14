@@ -118,7 +118,6 @@ import { registerRoutingRoutes } from "./routes/routing.mjs";
 import { awsProfilesOf, keyAsWritten, keyFromAws, noteRoute, runAws, pinRoute, readRoutes, routerKeyHolder, withRoutes } from "./lib/model-routing.mjs";
 import { askJev, routeSpawn } from "../server/engine/routing.mjs";
 import { readVaultValue } from "./lib/hub-vault.mjs";
-import { registerPlanFileRoutes } from "./routes/plan-file.mjs";
 import { draftOf, dropGoneDrafts, keepDraft, readDrafts } from "./lib/drafts.mjs";
 import { registerInboxRoutes } from "./routes/inbox.mjs";
 import { readMarks } from "./lib/inbox-marks.mjs";
@@ -1550,9 +1549,7 @@ function parseStructuredTail(tail) {
     if (e.type === "driver") {
       if (typeof e.account === "string" && (e.subtype === "started" || e.subtype === "account_changed")) account = e.account;
       if (e.subtype === "question") pending.set(e.id, Array.isArray(e.questions) ? e.questions : []);
-      if (e.subtype === "plan") pending.set(e.id, []);
       if (e.subtype === "question_answered" || e.subtype === "question_failed" || e.subtype === "question_dismissed") pending.delete(e.id);
-      if (e.subtype === "plan_approved" || e.subtype === "plan_dismissed") pending.delete(e.id);
       if (e.subtype === "model_changed" && e.model) model = e.model;
       if (e.subtype === "exit" || e.subtype === "terminated") exited = true;
       if (e.subtype === "started") exited = false;
@@ -7879,7 +7876,6 @@ registerRoutingRoutes(on, { bodyOf: body, HIVE_HOME, isSeatName, routingOn, rout
 registerDraftRoutes(on, { bodyOf: body, HIVE_HOME, isSeatName, publish: async (name, text, at) => { await phoneBridge.sendDraft(name, text, at); } });
 registerInboxRoutes(on, { bodyOf: body, HIVE_HOME, settled: (keys) => { cleanUpSettled(keys).catch(() => {}); }, localSeats: () => (cache.data?.sessions || []).filter((one) => one.where === "local" && !one.anon).map((one) => one.name) });
 registerMcpRoutes(on, { bodyOf: body, isSeatName, mcpLogins, onTheServer, startMcpLogin });
-registerPlanFileRoutes(on, { bodyOf: body, isSeatName, HIVE_HOME, HUB });
 registerFilesRoutes(on, { bodyOf: body, isSeatName, seatFiles, rankFiles, fileIndex, indexCache, rankIndex, searchCode, writeRepoFile, readRepoFile, languageOf, paintLines });
 registerChangesRoutes(on, { bodyOf: body, isSeatName, seatChanges, seatDiff, discardChange, openChange, revealChange });
 registerChatPanelRoutes(on, { bodyOf: body, isSeatName, hive: HIVE_HOME, seatOf: (name) => (cache.data?.sessions || []).find((s) => s.name === name) || null, folderOf: async (name) => (await changesDirOf(name, "local", "")).dir, foregroundOf });

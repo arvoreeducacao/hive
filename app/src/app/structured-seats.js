@@ -69,7 +69,7 @@ function paintActivity(e) {
   putText(seatPart(e, ".sv-activity .clock"), secs > 2 ? `· ${secs}s` : "");
 }
 
-const ASKS = ["waiting for your answer", "waiting for you to read the plan"];
+const ASKS = ["waiting for your answer"];
 
 function paintRaycastActivity(e, strip) {
   if (!e.activity) { strip.classList.remove("on", "asks", "tool"); return; }

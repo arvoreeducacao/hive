@@ -20,7 +20,7 @@ function disarmFresh(e) {
   paintComposer(e);
 }
 
-const freshOffered = (e) => !!e.box && !e.ask && !e.planAsk && !e.editing;
+const freshOffered = (e) => !!e.box && !e.ask && !e.editing;
 
 function onlyClear(e) {
   const box = e.box?.snapshot?.();
@@ -28,7 +28,7 @@ function onlyClear(e) {
 }
 
 function freshBanner(e) {
-  if (!e.freshArmed || e.ask || e.planAsk) return "";
+  if (!e.freshArmed || e.ask) return "";
   return `<section class="cp-ban cp-fresh"><div class="cp-brow"><span class="cp-bi">${composerIcon("eraser")}</span>`
     + `<span class="cp-bc cp-fresh-say"><span class="cp-bstrong">${esc(phrase("Your next message starts a fresh session"))}</span><span class="cp-fresh-why">${esc(phrase("The agent won't see earlier messages in this chat."))}</span></span>`
     + `<span class="cp-ba"><button type="button" class="cp-bx" data-act="fresh-keep" aria-label="${esc(phrase("Keep the current session"))}" title="${esc(phrase("Keep the current session"))}">${composerIcon("x")}</button></span></div></section>`;
@@ -74,7 +74,7 @@ onComposerSend({
 onComposerSend({
   order: 40,
   take(e, asked) {
-    if (!e.freshArmed || e.freshPass || e.ask || e.planAsk || e.editing || !boxHasContent(e)) return false;
+    if (!e.freshArmed || e.freshPass || e.ask || e.editing || !boxHasContent(e)) return false;
     freshThenSend(e, !!asked.alternate);
     return true;
   }

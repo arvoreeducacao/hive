@@ -281,17 +281,21 @@ test("two letters that differ only by case are not a conflict the file should re
     "the file was refused for a clash that no longer happens at the keyboard");
 });
 
-test("the digits climb three levels: one modifier goes up one, both go up two", () => {
+test("the digits climb two levels, and both modifiers together jump nowhere", () => {
   assert.deepEqual(apply({}), []);
   assert.equal(whichAction(ev("Digit2", { ctrl: true })).action, "seat");
   assert.equal(whichAction(ev("Digit2", { alt: true })).action, "block");
-  assert.equal(whichAction(ev("Digit2", { ctrl: true, alt: true })).action, "space");
+  assert.equal(whichAction(ev("Digit2", { ctrl: true, alt: true })), null);
+});
+
+test("a key file that still binds the workspace jump loads without a complaint", () => {
+  assert.deepEqual(apply({ space: "ctrl+alt+digit" }), []);
+  assert.equal(whichAction(ev("Digit3", { ctrl: true, alt: true })), null);
 });
 
 test("the digit travels with the action, so the level knows which one it is", () => {
   assert.deepEqual(apply({}), []);
   assert.deepEqual(whichAction(ev("Digit7", { alt: true })), { action: "block", digit: 7 });
-  assert.deepEqual(whichAction(ev("Digit3", { ctrl: true, alt: true })), { action: "space", digit: 3 });
 });
 
 test("the pile of floors answers a key out of the box — it used to answer none", () => {
@@ -304,7 +308,6 @@ test("each level prints its own ceiling: the block holds four seats, the ruler h
   assert.deepEqual(apply({}), []);
   assert.equal(keyHint("seat"), "Ctrl+1…4");
   assert.equal(keyHint("block"), "Alt+1…9");
-  assert.equal(keyHint("space"), "Ctrl+Alt+1…9");
 });
 
 test("a level of the digit family only takes a digit, the same way the seat always did", () => {

@@ -37,8 +37,8 @@ test("a hub is recognised by its AGENTS.md as much as by its CLAUDE.md, and a pl
   assert.match(guess, /HUB_MARKERS\.some/);
 });
 
-test("/config, /agents and /plane-mode on a seat of another agent answer with a line, instead of sending the text as a message", () => {
-  assert.match(panes, /const CLAUDE_ONLY_COMMANDS = new Set\(\["config", "agents", "plane-mode"\]\);/);
+test("/config and /agents on a seat of another agent answer with a line, instead of sending the text as a message", () => {
+  assert.match(panes, /const CLAUDE_ONLY_COMMANDS = new Set\(\["config", "agents"\]\);/);
   const run = cut(panes, "async function runNativeCommand(e, cmd, arg) {", 'if (cmd === "model" && arg) {');
   assert.match(run, /CLAUDE_ONLY_COMMANDS\.has\(cmd\) && seatAgent\(e\) !== "claude"/);
   assert.match(run, /is Claude Code's own/);

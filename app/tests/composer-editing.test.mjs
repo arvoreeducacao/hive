@@ -125,18 +125,18 @@ test("in a chat, enter inside a code block writes a line and never sends", async
   e.host.remove();
 });
 
-test("in a claude chat, shift+tab on a list line outdents instead of switching plan mode", async () => {
+test("in a claude chat, shift+tab outdents a list line and sends nothing to the driver", async () => {
   const { e, sent, box } = seat("claude");
   put(box, "- a\n  - b");
   const ev = press(box, "Tab", { shiftKey: true });
   await settle();
   assert.ok(ev.defaultPrevented);
   assert.equal(box.value, "- a\n- b");
-  assert.equal(sent.length, 0, "the plan mode was not touched");
+  assert.equal(sent.length, 0, "nothing went to the driver");
   put(box, "plain words");
   press(box, "Tab", { shiftKey: true });
   await settle();
-  assert.deepEqual(sent.map((cmd) => cmd.op), ["setMode"], "off a list, shift+tab still switches plan mode");
+  assert.equal(sent.length, 0, "off a list, shift+tab sends nothing either");
   e.host.remove();
 });
 

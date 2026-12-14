@@ -37,9 +37,7 @@ const seat = (name, title) => ({ name, where: "local", kind: "chat", structured:
 
 st.LIMIT = 4;
 st.data = { sessions: [seat("lote", "Lote consignado"), seat("notas", "Notas de devolução")], spawning: [], archived: [], pod: { up: false, name: "" } };
-st.spaces = [{ id: "w0", name: "" }];
-st.space = "w0";
-st.blocks = [{ id: "b0", ws: "w0", label: "", manual: true, keys: ["lote", "notas"] }];
+st.blocks = [{ id: "b0", label: "", manual: true, keys: ["lote", "notas"] }];
 st.block = 0;
 st.focus = 0;
 st.open = "lote";

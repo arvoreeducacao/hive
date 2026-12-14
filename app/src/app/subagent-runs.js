@@ -20,8 +20,6 @@ const watchers = new Set();
 
 const whenOf = (e, ev) => Date.parse(ev?.ts || "") || e.at || Date.now();
 
-const seqOf = (ev) => Number(ev?.seq) || 0;
-
 const runsOf = (e) => (e.subRuns ||= new Map());
 
 const subagentRun = (e, id) => e?.subRuns?.get(String(id || "")) || null;
@@ -120,7 +118,6 @@ function endRun(e, run, state, ev) {
   if (run.state !== "running") return;
   run.state = state;
   run.t1 = whenOf(e, ev);
-  run.endSeq = seqOf(ev);
   for (const entry of run.entries) if (entry.kind === "tool" && entry.state === "running") entry.state = state === "done" ? "done" : "cut";
   changed(e, run);
 }
@@ -200,22 +197,9 @@ function noteTask(e, ev) {
   endRun(e, run, FAILED.test(status) ? "failed" : STOPPED.test(status) ? "stopped" : "done", ev);
 }
 
-const shownNow = (e, run) => run.state === "running" || (run.endSeq || 0) >= (e.subSaidSeq || 0);
-
-const currentSubagents = (e) => subagentRuns(e).filter((run) => shownNow(e, run)).sort((a, b) => a.t0 - b.t0);
-
-function noteSay(e, ev) {
-  const seq = seqOf(ev);
-  if (seq <= (e.subSaidSeq || 0)) return;
-  const before = currentSubagents(e);
-  e.subSaidSeq = seq;
-  for (const run of before) if (!shownNow(e, run)) changed(e, run);
-}
-
 function noteSubagentEvent(e, ev) {
   if (!e || !ev) return;
   if (ev.type === "system") return noteTask(e, ev);
-  if (ev.type === "user" && ev.subtype === "say" && !ev.parent_tool_use_id) return noteSay(e, ev);
   const parent = ev.parent_tool_use_id ? String(ev.parent_tool_use_id) : "";
   if (parent) {
     const run = subagentRun(e, parent);
@@ -235,7 +219,6 @@ function stopRunsOfAnEndedProcess(e, ev) {
 function forgetSubagentRuns(e) {
   const gone = subagentRuns(e);
   e.subRuns = new Map();
-  e.subSaidSeq = 0;
   e.subRunsRev = (e.subRunsRev || 0) + 1;
   for (const run of gone) changed(e, run);
 }
@@ -244,4 +227,4 @@ const runLabel = (run) => run.title || run.type;
 
 const lastWords = (run) => run.entries.findLast((one) => one.kind === "text")?.text || "";
 
-export { currentSubagents, forgetSubagentRuns, isAgentCall, lastWords, noteSubagentEvent, onSubagentChange, runLabel, stopRunsOfAnEndedProcess, subagentRun, subagentRuns };
+export { forgetSubagentRuns, isAgentCall, lastWords, noteSubagentEvent, onSubagentChange, runLabel, stopRunsOfAnEndedProcess, subagentRun, subagentRuns };

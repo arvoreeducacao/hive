@@ -28,9 +28,7 @@ function flag(on) {
 function hive(sessions, keysPerBlock, over = {}) {
   st.LIMIT = 4;
   st.data = { sessions, spawning: [], archived: [], pod: { up: false, name: "" } };
-  st.spaces = [{ id: "a", name: "a", tint: "#111" }];
-  st.space = "a";
-  st.blocks = keysPerBlock.map((keys, i) => ({ id: `blk${i}`, ws: "a", label: "", manual: false, keys }));
+  st.blocks = keysPerBlock.map((keys, i) => ({ id: `blk${i}`, label: "", manual: false, keys }));
   st.block = 0;
   st.focus = 0;
   st.open = null;
@@ -86,7 +84,6 @@ test("the block on screen is the command bar and the other blocks are keys to ju
     assert.deepEqual(tabs.map((b) => b.dataset.i), ["1"], "the pressed block is not a tab any more");
     assert.equal(tabs[0].querySelector(".rc-key").textContent, keyLabel(st.keys.block, 2));
     assert.ok(tabs[0].querySelector(".rc-dot.needs"), "a block with someone calling wears the dot");
-    assert.ok(document.querySelector("#btn-space .chev"));
     assert.equal(document.querySelector("#strip .num").textContent, blockKey(1));
     assert.equal(document.querySelector("#strip .seats").textContent, "", "how many seats the block holds lives in its tooltip");
     assert.ok(document.getElementById("strip").title.endsWith(` · 4 seats · ${blockKey(1)}`), "the strip tooltip counts the seats and ends in the key");

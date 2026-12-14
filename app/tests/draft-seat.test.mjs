@@ -171,14 +171,6 @@ test("switching agents on a draft forgets the catalogue of the one before and ta
   assert.match(takes, /e\.catalog = null;/);
 });
 
-test("a chat waiting on a plan is not a chat working, whichever door the tail came in by", () => {
-  const parser = slice(server, "function parseStructuredTail(", "function structuredStateOf(");
-  assert.match(parser, /if \(e\.subtype === "plan"\) pending\.set\(e\.id, \[\]\);/,
-    "a plan waiting has to hold the seat the way a question does, or the rail says it is working");
-  assert.match(parser, /e\.subtype === "plan_approved" \|\| e\.subtype === "plan_dismissed"/,
-    "and it has to let go when the plan closes");
-});
-
 test("a name born again forgets the children the old chat opened", () => {
   const run = slice(server, "async function runJob(job, body) {", "\n}\n");
   assert.match(run, /forgetOldKin\(HIVE_HOME, job\.name\)/,

@@ -17,7 +17,7 @@ const fleet = (sessions, spawning = []) => {
 };
 
 const lay = (keys) => {
-  st.blocks = [{ id: "b0", ws: st.space, label: "", manual: false, keys: [...keys] }];
+  st.blocks = [{ id: "b0", label: "", manual: false, keys: [...keys] }];
   st.block = 0;
   st.focus = 0;
 };

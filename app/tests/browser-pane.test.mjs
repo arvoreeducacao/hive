@@ -31,9 +31,7 @@ const cut = (text, from, to, what) => {
 function hive(names = ["oi"]) {
   st.LIMIT = 4;
   st.data = { sessions: names.map((name) => ({ name, title: name, where: "local", state: "idle", kind: "chat" })), spawning: [], archived: [], pod: { up: false, name: "" } };
-  st.blocks = [{ id: "b1", ws: "w0", label: "", manual: true, keys: [...names] }];
-  st.spaces = [{ id: "w0", name: "" }];
-  st.space = "w0";
+  st.blocks = [{ id: "b1", label: "", manual: true, keys: [...names] }];
   st.block = 0;
   st.focus = 0;
   st.open = null;

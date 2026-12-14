@@ -177,9 +177,9 @@
   #arrange { position: fixed; inset: 0; z-index: 88; overflow: hidden; background: rgba(6,6,6,.88); backdrop-filter: blur(10px) saturate(120%); -webkit-backdrop-filter: blur(10px) saturate(120%); }
   #arrange .glow { position: absolute; inset: -22%; pointer-events: none; opacity: 0; transition: opacity 620ms var(--ease);
     background:
-      radial-gradient(50% 40% at 24% 100%, color-mix(in srgb, var(--tint) 78%, transparent), transparent 72%),
+      radial-gradient(50% 40% at 24% 100%, color-mix(in srgb, var(--accent) 78%, transparent), transparent 72%),
       radial-gradient(46% 44% at 88% 16%, color-mix(in srgb, var(--violet) 62%, transparent), transparent 70%),
-      radial-gradient(76% 52% at 55% 122%, color-mix(in srgb, var(--tint) 44%, transparent), transparent 74%);
+      radial-gradient(76% 52% at 55% 122%, color-mix(in srgb, var(--accent) 44%, transparent), transparent 74%);
     filter: blur(34px); }
   #arrange.up .glow { opacity: 1; }
 
@@ -195,38 +195,14 @@
     box-shadow: 0 24px 60px -20px rgba(0,0,0,.9), inset 0 1px 0 rgba(255,255,255,.055);
     transition: border-color 300ms var(--ease), box-shadow 300ms var(--ease), background 300ms var(--ease); }
   #arrange .floor.here .surface { background: #0B0B0B; border-color: var(--line-3);
-    box-shadow: 0 40px 90px -20px rgba(0,0,0,.96), 0 0 0 1px color-mix(in srgb, var(--wtint) 30%, transparent), inset 0 1px 0 rgba(255,255,255,.07); }
+    box-shadow: 0 40px 90px -20px rgba(0,0,0,.96), 0 0 0 1px color-mix(in srgb, var(--accent) 30%, transparent), inset 0 1px 0 rgba(255,255,255,.07); }
   #arrange .grid { position: absolute; inset: 0; opacity: .5; pointer-events: none;
     background-image: linear-gradient(rgba(255,255,255,.045) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,.045) 1px, transparent 1px);
     background-size: 34px 34px; }
-  #arrange .floor.fresh .surface { background: rgba(12,12,12,.55); border-style: dashed; }
-  #arrange .fl-empty { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 7px; color: var(--txt-3); }
-  #arrange .fl-empty .plus { font-size: 24px; line-height: 1; color: var(--txt-2); }
-  #arrange .fl-empty .t { font-size: 12.5px; }
-  #arrange .fl-empty .s { font-size: 10.5px; max-width: 34ch; text-align: center; line-height: 1.45; }
-  #arrange .floor.fresh:hover .surface { border-color: var(--accent-d); }
-  #arrange .floor.fresh:hover .fl-empty, #arrange .floor.fresh:hover .fl-empty .plus { color: var(--accent-hi); }
-
-  #arrange .tag { position: absolute; left: 0; top: -30px; display: flex; align-items: center; gap: 8px; padding: 3px 10px;
-    border-radius: var(--r1); border: 1px solid var(--line); background: rgba(19,19,19,.94); color: var(--txt-2);
-    font-size: 11.5px; white-space: nowrap; cursor: pointer; }
-  #arrange .tag .swatch { width: 7px; height: 7px; border-radius: 2px; background: var(--wtint); flex: none; }
-  #arrange .tag .seats { font-family: var(--mono); font-size: 9.5px; color: var(--txt-3); }
-  #arrange .floor.here .tag { color: var(--txt); border-color: color-mix(in srgb, var(--wtint) 60%, var(--line-2)); background: color-mix(in srgb, var(--wtint) 14%, #131313); }
-  #arrange .tag:hover { color: var(--txt); border-color: var(--line-3); }
-  #arrange .fl-more-btn { all: unset; box-sizing: border-box; display: grid; place-items: center; width: 16px; height: 16px; margin: 0 -4px 0 2px;
-    border: 1px solid transparent; border-radius: 4px; font-size: 13px; line-height: 1; color: var(--txt-3); cursor: pointer; opacity: .5; transition: opacity 120ms var(--ease); }
-  #arrange .tag:hover .fl-more-btn, #arrange .fl-more-btn:focus-visible { opacity: 1; }
-  #arrange .fl-more-btn:hover { color: var(--txt); border-color: var(--line-2); background: var(--panel-3); }
-  #arrange .floor.climbing .surface { border-color: var(--accent-d); box-shadow: 0 0 0 1px var(--accent-d), 0 24px 60px -20px rgba(0,0,0,.9); }
-  #arrange .floor.climbing .tag { border-color: var(--accent); color: var(--accent-hi); background: var(--accent-bg); }
-  #arrange .fl-name { all: unset; box-sizing: content-box; min-width: 4ch; max-width: 26ch; font: inherit; color: inherit; cursor: text; }
-  #arrange .fl-name:focus { border-bottom: 1px solid var(--wtint); }
-  #arrange .fl-name::placeholder { color: var(--txt-3); }
 
   #arrange .fl-blocks { position: absolute; inset: 0; display: flex; padding: 10px; gap: 8px; align-items: stretch; }
   #arrange .a-card { flex: 1 1 0; min-width: 0; border: 1px solid var(--line-2); border-radius: var(--r2); background: rgba(255,255,255,.030); display: flex; flex-direction: column; overflow: hidden; }
-  #arrange .floor.here .a-card.here { border-color: color-mix(in srgb, var(--wtint) 45%, var(--line-2)); background: color-mix(in srgb, var(--wtint) 7%, rgba(255,255,255,.018)); }
+  #arrange .floor.here .a-card.here { border-color: color-mix(in srgb, var(--accent) 45%, var(--line-2)); background: color-mix(in srgb, var(--accent) 7%, rgba(255,255,255,.018)); }
   #arrange .a-card.taking { border-color: var(--accent); background: linear-gradient(180deg, rgba(205,105,74,.07), transparent 60%), var(--panel); }
   #arrange .a-top { display: flex; align-items: center; gap: 7px; padding: 8px 9px; border-bottom: 1px solid var(--line); }
   #arrange .a-top i { font-family: var(--mono); font-style: normal; font-size: 9.5px; color: var(--txt-3); flex: none; }
@@ -265,39 +241,19 @@
   #arrange .fl-foot .say em { font-style: normal; color: var(--txt); }
   #arrange .fl-foot .keys { margin-left: auto; display: flex; align-items: center; gap: 10px; font-family: var(--mono); font-size: 9px; letter-spacing: .05em; text-transform: uppercase; color: var(--txt-3); flex: none; }
   #arrange .fl-foot kbd { font-family: var(--mono); border: 1px solid var(--line-2); border-radius: 3px; padding: 1px 5px; color: var(--txt-2); text-transform: none; letter-spacing: 0; }
-  #arrange .fl-more { position: absolute; left: 50%; top: 14px; transform: translateX(-50%); font-family: var(--mono); font-size: 9.5px; letter-spacing: .05em; text-transform: uppercase; color: var(--txt-3); z-index: 3; }
   @media (prefers-reduced-motion: reduce) { #arrange .deck, #arrange .floor, #arrange .glow { transition-duration: 1ms; }
     #arrange:not(.up) .deck { transform: rotateX(11deg) scale(.66); opacity: 1; } }
   body.no-motion #arrange:not(.up) .deck { transform: rotateX(11deg) scale(.66); opacity: 1; }
 
   #canvas.slid { animation: canvasSlide 260ms var(--ease); }
   @keyframes canvasSlide { from { transform: translateX(26px); opacity: .35; } to { transform: none; opacity: 1; } }
-  #canvas.rose { animation: canvasRise 300ms var(--ease); }
-  #canvas.sank { animation: canvasSink 300ms var(--ease); }
-  @keyframes canvasRise { from { transform: translateY(-34px) scale(.985); opacity: .2; } to { transform: none; opacity: 1; } }
-  @keyframes canvasSink { from { transform: translateY(34px) scale(.985); opacity: .2; } to { transform: none; opacity: 1; } }
-  @media (prefers-reduced-motion: reduce) { #canvas.slid, #canvas.rose, #canvas.sank { animation: none; } }
+  @media (prefers-reduced-motion: reduce) { #canvas.slid { animation: none; } }
 
-  #blocks .ws-btn { flex: none; display: flex; align-items: center; gap: 7px; color: var(--txt); border: 1px solid var(--line-2); background: var(--panel-3); border-radius: var(--r1); padding: 5px 10px; margin-right: 4px; }
-  #blocks .ws-btn:hover, #blocks .ws-btn[aria-expanded="true"] { border-color: color-mix(in srgb, var(--tint) 55%, var(--line-2)); color: var(--txt); }
-  #blocks .ws-btn .swatch { width: 8px; height: 8px; border-radius: 2px; flex: none; }
-  #blocks .ws-btn kbd { font-family: var(--mono); font-size: 9.5px; color: var(--txt-3); opacity: .55; transition: opacity 160ms var(--ease); }
-  #blocks .ws-btn:hover kbd, #blocks .ws-btn[aria-expanded="true"] kbd { opacity: 1; }
-  body:not(.key-caps) :is(#blocks .ws-btn kbd, #strip .num.rc-key, #k-plane, #k-plane-top, #k-pal, .tile .t-key) { display: none; }
-  #blocks .ws-open { display: flex; align-items: center; gap: 4px; flex: none; margin-right: 4px; }
-  #blocks .ws-one { all: unset; cursor: pointer; display: flex; align-items: center; gap: 7px; font-size: 12px; color: var(--txt-3); border: 1px solid var(--line); border-radius: var(--r1); padding: 5px 9px; white-space: nowrap; }
-  #blocks .ws-one .swatch { width: 8px; height: 8px; border-radius: 2px; flex: none; }
-  #blocks .ws-one b { font-family: var(--mono); font-size: 12.5px; font-weight: 600; color: var(--bg); background: var(--txt-2); border-radius: 4px; padding: 1px 6px; }
-  #blocks .ws-one em { font-family: var(--mono); font-style: normal; font-size: 10px; color: var(--txt-3); opacity: .75; }
-  #blocks .ws-one:hover { color: var(--txt-2); border-color: var(--line-2); }
-  #blocks .ws-one.on { color: var(--txt); background: var(--panel-3); border-color: var(--line-2); box-shadow: var(--hair); }
-  #blocks .ws-one.on b { background: var(--accent); }
+  body:not(.key-caps) :is(#strip .num.rc-key, #k-plane, #k-plane-top, #k-pal, .tile .t-key) { display: none; }
   /* the number a tab already wears, now the only thing on it that is bright */
   #blocks.lit button[data-i] span { opacity: .4; }
   #blocks.lit button[data-i] i { font-size: 12.5px; font-weight: 600; color: var(--bg); background: var(--txt-2); border-radius: 4px; padding: 1px 6px; }
   #blocks.lit button[data-i][aria-pressed="true"] i { background: var(--accent); }
-  #blocks.lit .ws-btn { opacity: .45; }
-  #blocks.wslit button[data-i] { opacity: .3; }
   #history .box { width: min(880px, 94vw); }
   #help .box { width: min(880px, 94vw); height: min(680px, 88vh); padding: 0; gap: 0; overflow: hidden; grid-template-columns: 190px minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; }
   #help .pref-nav { display: flex; flex-direction: column; gap: 2px; padding: 16px 10px; border-right: 1px solid var(--line); overflow-y: auto; }
@@ -4367,12 +4323,8 @@
   body.look-dimension .t-fin { border-radius: var(--r-card); }
   body.look-dimension .ghost b { font-weight: 500; }
   body.look-dimension kbd { border-radius: var(--r-card); }
-  body.look-dimension #arrange .tag .swatch { border-radius: var(--r-row); }
   body.look-dimension #arrange .a-top .name { font-weight: 500; }
   body.look-dimension #arrange .fl-foot kbd { border-radius: var(--r-row); }
-  body.look-dimension #blocks .ws-btn .swatch { border-radius: var(--r-row); }
-  body.look-dimension #blocks .ws-one .swatch { border-radius: var(--r-row); }
-  body.look-dimension #blocks .ws-one b { font-weight: 500; border-radius: var(--r-card); }
   body.look-dimension #blocks.lit button[data-i] i { font-weight: 500; border-radius: var(--r-card); }
   body.look-dimension .arch { border-radius: var(--r-card); }
   body.look-dimension .rh-opt { border-radius: var(--r-card); }
@@ -4635,7 +4587,6 @@
   body.look-dimension .sv-q .qback, body.look-dimension .sv-q .qnext { border-radius: var(--r-card); }
   body.look-dimension .fg-say h2 { font-weight: 500; }
   body.look-dimension .fg-pick { border-radius: var(--r-card); }
-  body.look-dimension #arrange .fl-more-btn { border-radius: var(--r-row); }
   body.look-dimension .diff .shot img { border-radius: var(--r-card); }
   body.look-dimension .face-sheet { border-radius: var(--r-card); }
   body.look-dimension .face-sheet .fs-act button, body.look-dimension #help .fs-act button { border-radius: var(--r-row); }
@@ -4651,10 +4602,10 @@
   body.look-dimension #top .brand { gap: 8px; padding-right: 10px; margin-right: 2px; border-right: 1px solid var(--ln); }
   body.look-dimension #top .brand .mug { width: 24px; height: 24px; }
   body.look-dimension #blocks { gap: 6px; }
-  body.look-dimension #blocks button, body.look-dimension #blocks .ws-one, body.look-dimension #blocks .ws-btn { display: inline-flex; align-items: center; gap: 7px; padding: 4px 12px; font-size: 12.5px; font-weight: 500; line-height: 1.4; color: color-mix(in srgb, var(--txt) 85%, transparent); border: 1px solid var(--ln-2); border-radius: var(--r-pill); background: transparent; box-shadow: none; }
-  body.look-dimension #blocks button kbd, body.look-dimension #blocks button .n, body.look-dimension #blocks button b, body.look-dimension #blocks button i, body.look-dimension #blocks .ws-one kbd, body.look-dimension #blocks .ws-one b, body.look-dimension #blocks .ws-one .n { font-family: var(--mono); font-size: 10.5px; font-weight: 400; font-style: normal; color: var(--txt-2); border: 0; padding: 0; background: none; }
-  body.look-dimension #blocks button:hover, body.look-dimension #blocks .ws-one:hover { background: var(--frost); color: var(--txt); }
-  body.look-dimension #blocks button[aria-pressed="true"], body.look-dimension #blocks .ws-one.on { background: var(--frost); border-color: transparent; color: var(--txt); box-shadow: none; }
+  body.look-dimension #blocks button { display: inline-flex; align-items: center; gap: 7px; padding: 4px 12px; font-size: 12.5px; font-weight: 500; line-height: 1.4; color: color-mix(in srgb, var(--txt) 85%, transparent); border: 1px solid var(--ln-2); border-radius: var(--r-pill); background: transparent; box-shadow: none; }
+  body.look-dimension #blocks button kbd, body.look-dimension #blocks button .n, body.look-dimension #blocks button b, body.look-dimension #blocks button i { font-family: var(--mono); font-size: 10.5px; font-weight: 400; font-style: normal; color: var(--txt-2); border: 0; padding: 0; background: none; }
+  body.look-dimension #blocks button:hover { background: var(--frost); color: var(--txt); }
+  body.look-dimension #blocks button[aria-pressed="true"] { background: var(--frost); border-color: transparent; color: var(--txt); box-shadow: none; }
   body.look-dimension #top .right { gap: 6px; }
   body.look-dimension #win-btns { gap: 2px; margin-left: 4px; }
   body.look-dimension #win-btns .wb { padding: 3px 7px; }
@@ -4861,31 +4812,6 @@
   body.look-dimension #top .brand:not(:has(.mug:not([hidden]))) { display: none; }
   body.look-dimension .sv-pill-model { max-width: 12ch; }
   body.look-dimension .sv-composer:not(:focus-within):not(.ready):not(:has(.sv-attach.on)) .sv-pill-effort { display: none; }
-  .sv-pill-mode { color: var(--accent); border-color: var(--accent-d); background: var(--accent-bg); cursor: default; }
-  .sv-plan { flex: none; border: 1px solid var(--accent-d); border-radius: 10px; background: var(--panel); overflow: hidden; margin: 10px 0; }
-  .sv-plan.answered { opacity: .72; }
-  .sv-plan .ph { display: flex; align-items: center; gap: 10px; padding: 11px 15px; border-bottom: 1px solid var(--line); }
-  .sv-plan .ph .tag { font-family: var(--mono); font-size: 9.5px; letter-spacing: .14em; text-transform: uppercase; color: var(--accent); border: 1px solid var(--accent-d); border-radius: 4px; padding: 3px 7px; }
-  .sv-plan .ph .say { font-size: 11.5px; color: var(--txt-3); }
-  .sv-plan .ph .phn { margin-left: auto; font-family: var(--mono); font-size: 11px; color: var(--txt-3); }
-  .sv-plan .pb { padding: 12px 15px 4px; font-size: 13.5px; line-height: 1.5; color: var(--txt-2); }
-  .sv-plan .pb :is(h1, h2, h3) { font-size: 15px; color: var(--txt); margin: 0 0 6px; }
-  .sv-plan .prows { padding: 2px 15px 10px; }
-  .sv-plan .prow { display: grid; grid-template-columns: 1fr auto; gap: 4px 13px; padding: 11px 0; border-top: 1px solid var(--line); align-items: center; }
-  .sv-plan .rn { grid-area: 1 / 1; font-family: var(--mono); font-size: 12.5px; font-weight: 700; color: var(--txt); }
-  .sv-plan .rd { grid-area: 2 / 1; font-size: 12.5px; color: var(--txt-2); }
-  .sv-plan .rr { grid-area: 1 / 2 / span 2 / 3; justify-self: end; display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 6px; }
-  .sv-plan .pill { font-family: var(--mono); font-size: 11px; color: var(--txt); border: 1px solid var(--line-3); border-radius: 500px; padding: 4px 11px; white-space: nowrap; }
-  .sv-plan .rr select { font-family: inherit; font-size: 11.5px; color: var(--txt); background: var(--panel-2); border: 1px solid var(--line-3); border-radius: 500px; padding: 4px 9px; max-width: 148px; cursor: pointer; }
-  .sv-plan .rr select:disabled { opacity: .6; cursor: default; }
-  .sv-plan .rr select:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
-  .sv-plan .rr .rm { font-family: var(--mono); }
-  .sv-plan .pf { display: flex; align-items: center; gap: 8px; padding: 13px 15px; border-top: 1px solid var(--line); background: var(--panel-2); }
-  .sv-plan .btn { font-family: inherit; font-size: 12.5px; font-weight: 700; border-radius: 6px; padding: 9px 14px; border: none; cursor: pointer; white-space: nowrap; }
-  .sv-plan .btn.pri { background: var(--accent); color: var(--bg); }
-  .sv-plan .btn.pri:disabled { opacity: .6; cursor: default; }
-  .sv-plan .btn.ghost { background: none; color: var(--txt-2); border: 1px solid var(--line-2); }
-  .sv-plan .cost { margin-left: auto; font-family: var(--mono); font-size: 11px; color: var(--txt-3); }
   body.look-dimension .tile .well, body.look-dimension .tile .well.structured, body.look-dimension .tile.open .side { background: transparent; border-top-color: var(--ln); }
   body.look-dimension .tile.open .side { border-right-color: var(--ln); }
   body.look-dimension #shell.rail-min #rail-list { padding-left: 0; padding-right: 0; }
@@ -4909,9 +4835,9 @@
   body.look-dimension .tile .well:not(.structured) .host { padding: 8px 10px 6px; }
   body.look-dimension .tile.open .well:not(.structured) { margin: 0 12px 12px 0; }
   body.look-dimension .tile .well:not(.structured) .xterm, body.look-dimension .tile .well:not(.structured) .xterm-viewport, body.look-dimension .tile .well:not(.structured) .xterm-screen { background: transparent !important; }
-  body.look-dimension #blocks button.drop, body.look-dimension #blocks .ws-one.drop { color: var(--txt); border-color: var(--accent); background: color-mix(in srgb, var(--accent) 16%, transparent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent); transform: scale(1.04); transition: transform 120ms var(--ease), box-shadow 120ms var(--ease), background 120ms var(--ease); }
-  body.look-dimension.seat-dragging #blocks button:not([aria-pressed="true"]), body.look-dimension.seat-dragging #blocks .ws-one:not(.on) { border-style: dashed; border-color: color-mix(in srgb, var(--accent) 55%, transparent); color: var(--txt); }
-  body.look-dimension.seat-dragging #blocks button.drop, body.look-dimension.seat-dragging #blocks .ws-one.drop { border-style: solid; border-color: var(--accent); }
+  body.look-dimension #blocks button.drop { color: var(--txt); border-color: var(--accent); background: color-mix(in srgb, var(--accent) 16%, transparent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent); transform: scale(1.04); transition: transform 120ms var(--ease), box-shadow 120ms var(--ease), background 120ms var(--ease); }
+  body.look-dimension.seat-dragging #blocks button:not([aria-pressed="true"]) { border-style: dashed; border-color: color-mix(in srgb, var(--accent) 55%, transparent); color: var(--txt); }
+  body.look-dimension.seat-dragging #blocks button.drop { border-style: solid; border-color: var(--accent); }
   body.look-dimension .sv-composer:not(:focus-within):not(.ready) textarea { overflow: hidden; white-space: nowrap; }
   #ver.nightly::after { content: " · Nightly"; color: oklch(81.1% .111 293.571); }
 </style>
@@ -5001,7 +4927,6 @@ try {
   <symbol id="i-gemini" viewBox="0 0 16 16"><path d="M8 1.6C8.5 5 11 7.5 14.4 8 11 8.5 8.5 11 8 14.4 7.5 11 5 8.5 1.6 8 5 7.5 7.5 5 8 1.6Z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></symbol>
   <symbol id="i-antigravity" viewBox="0 0 16 16"><path d="M2.6 13.4 8 2.6l5.4 10.8M4.9 9.2c1.9-1.3 4.3-1.3 6.2 0" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></symbol>
   <symbol id="i-opencode" viewBox="0 0 16 16"><path d="M6.1 4.6 2.7 8l3.4 3.4M9.9 4.6 13.3 8l-3.4 3.4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></symbol>
-  <symbol id="i-bot" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 8V4H8"/><rect width="16" height="12" x="4" y="8" rx="2"/><path d="M2 14h2M20 14h2M15 13v2M9 13v2"/></g></symbol>
   <symbol id="i-agent" viewBox="0 0 16 16"><path d="M8 1.9 13.4 5v6L8 14.1 2.6 11V5Z" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"/><circle cx="8" cy="8" r="1.9" fill="currentColor"/></symbol>
   <symbol id="i-flow" viewBox="0 0 16 16"><circle cx="3.4" cy="8" r="1.8" fill="none" stroke="currentColor" stroke-width="1.2"/><circle cx="12.6" cy="4.2" r="1.8" fill="none" stroke="currentColor" stroke-width="1.2"/><circle cx="12.6" cy="11.8" r="1.8" fill="none" stroke="currentColor" stroke-width="1.2"/><path d="M5.1 7.3 10.9 4.9M5.1 8.7l5.8 2.4" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/></symbol>
   <symbol id="i-list" viewBox="0 0 16 16"><path d="m2.2 4.4 1.2 1.2 2.3-2.4M2.2 10.6l1.2 1.2 2.3-2.4" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/><path d="M8.2 4.6h5.6M8.2 10.8h5.6" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/></symbol>
@@ -5551,7 +5476,7 @@ try {
       <h3 class="set-head">Blocks</h3>
       <div class="set-card">
         <div class="set-row" data-control="f-layout"><div class="set-text"><label class="set-title" for="f-layout">how the seats sit</label><p class="set-says">Side by side lays the whole block out in a single row; Strip puts every chat in one row that scrolls sideways.</p><details class="set-more"><summary>More about this</summary><p class="hint">Side by side lays the whole block out in a single row, room a wide screen has and a grid wastes; on a narrow window both settle into one column. The status of a chat starts folded away so the terminal takes the room — the minus on the card brings it back.</p></details></div><div class="set-ctl"><select id="f-layout"></select></div></div>
-        <div class="set-row" data-control="f-size"><div class="set-text"><label class="set-title" for="f-size">seats in a block</label><p class="set-says">From 2 to 6; 4 is the ceiling of what one person holds at once.</p><details class="set-more"><summary>More about this</summary><p class="hint">It works in <b>blocks of a few chats each</b> — the field below says how many seats one block holds, from 2 to 6; 4 is the ceiling of what one person holds at once. A new chat takes a free seat in the block you are on; once it fills up, the next one opens a new block. No chat is ever pulled out of its block on its own — the one exception is a block that fits whole into the one before it, and then the two join instead of leaving you with half a screen. A block you arranged by hand is never touched. Every block carries a label saying what it is about — click it to rewrite it.</p><p class="hint">Blocks live inside a workspace — the subject you are on, which holds as many blocks as it needs and keeps its own colour. The pile of floors opens on the name at the top left, and the same key closes it; a chat you open lands in the workspace you are looking at, and a workspace you close hands its blocks to the one before it, never closing a chat.</p></details></div><div class="set-ctl"><input id="f-size" type="number" min="2" max="6" step="1" /></div></div>
+        <div class="set-row" data-control="f-size"><div class="set-text"><label class="set-title" for="f-size">seats in a block</label><p class="set-says">From 2 to 6; 4 is the ceiling of what one person holds at once.</p><details class="set-more"><summary>More about this</summary><p class="hint">It works in <b>blocks of a few chats each</b> — the field below says how many seats one block holds, from 2 to 6; 4 is the ceiling of what one person holds at once. A new chat takes a free seat in the block you are on; once it fills up, the next one opens a new block. No chat is ever pulled out of its block on its own — the one exception is a block that fits whole into the one before it, and then the two join instead of leaving you with half a screen. A block you arranged by hand is never touched. Every block carries a label saying what it is about — click it to rewrite it.</p><p class="hint">The floors show every block at once — the same key opens and closes them, and there you carry a seat from one block to another.</p></details></div><div class="set-ctl"><input id="f-size" type="number" min="2" max="6" step="1" /></div></div>
         <div class="set-row" data-control="btn-dim" data-search="dim fade focus"><div class="set-text"><label class="set-title" for="btn-dim">dim the others</label><p class="set-says">While the keyboard is inside a chat, the other chats fade.</p></div><div class="set-ctl"><div class="sound-row"><span class="set-key" id="k-dim" data-no-t></span><button class="ghost flip" id="btn-dim" type="button"></button></div></div></div>
       </div>
     </div>

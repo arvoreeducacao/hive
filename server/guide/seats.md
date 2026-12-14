@@ -6,7 +6,7 @@ How a chat opens, runs, talks to other chats, compacts, changes provider, fails,
 
 A chat is one agent session in the Hive. The code and the tools call it a seat. It has a name, a provider (claude, codex, kimi, kiro, cursor, gemini, antigravity or opencode), a model and a folder.
 
-- A **native chat** is driven by the Hive: markdown, cards, instant commands, questions as buttons. Most features in this topic (queue, plan mode, provider change, sleep, context window) need a native chat.
+- A **native chat** is driven by the Hive: markdown, cards, instant commands, questions as buttons. Most features in this topic (queue, provider change, sleep, context window) need a native chat.
 - A **TUI chat** is the provider's own terminal program, shown as a live terminal in the tile.
 - A **terminal** seat is a plain shell (see "The terminal and shell lines").
 
@@ -86,19 +86,8 @@ Pick "anonymous" under "Where it runs". The box says: "Runs on this mac and leav
 | `/mcp` | lists the chat's MCP servers and their state |
 | `/agents` | lists the subagents the session knows (Claude only) |
 | `/config` | sets Claude options: autoCompact, thinking, verbose, recap, checkpoints, turnDuration, outputStyle, language (Claude only) |
-| `/plane-mode [off]` | turns plan mode on, or off with `off` (Claude only) |
 
 Other slash commands come from the provider itself. If a chat answers "this seat's driver is older than the native commands", close it and reopen it with the same name: resume keeps the conversation.
-
-## Plan mode
-
-Plan mode is for native Claude chats. Type `/plane-mode` to turn it on. The pill "plan mode" says "this chat plans before it does anything, and nothing runs until you approve; /plane-mode off turns it back".
-
-In plan mode the chat writes a plan, and the plan becomes a card. The plan ends with a block of fronts, one line per chat to open: `name · agent/model · aqui|servidor · repo · one line of work`. The card shows each front with pickers for "which chat program runs this front", "the model this front runs on" and "where this front runs".
-
-- "Approve and open" (or "Approve" when there are no fronts) approves. The chats open as you set them on the card. The card shows "{n} of 3 of the budget".
-- "Change the plan" keeps planning.
-- After approval the chat leaves plan mode on its own. The mode stays across sleep.
 
 ## Naming and renaming a chat
 

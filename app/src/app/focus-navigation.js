@@ -1,5 +1,5 @@
 import { render } from "./arrange.js";
-import { activeItems, attachSeat, bringSeatIn, bringShelvedIn, blocksOf, detached, forgetSeat, landOnBlock, moveToNewBlock, saveBlockAt, saveBlocks, saveSpaceAt, spaceAt, subchatOf, subchatOpen } from "./blocks.js";
+import { activeItems, attachSeat, bringSeatIn, bringShelvedIn, detached, forgetSeat, landOnBlock, moveToNewBlock, saveBlockAt, saveBlocks, subchatOf, subchatOpen } from "./blocks.js";
 import { reloadConfig } from "./brand-face.js";
 import { driveBrowsers, openBrowser, openCockpit, openDevice, stopDeviceFrames } from "./chat-and-panes.js";
 import { keepStructuredUp, soakDrafts } from "./chat-stretches.js";
@@ -101,14 +101,11 @@ function goToBlock(i) {
   releaseKeyboard();
   keepPane();
   st.mirrorDev = "";
-  const sideways = st.blocks[i].ws === st.space && i !== st.block;
-  const lift = st.blocks[i].ws !== st.space ? (st.spaces.findIndex((x) => x.id === st.blocks[i].ws) > spaceAt() ? 1 : -1) : 0;
+  const sideways = i !== st.block;
   st.block = i; st.focus = 0; st.open = null;
-  if (st.blocks[i].ws !== st.space) { st.space = st.blocks[i].ws; saveSpaceAt(); }
   saveBlockAt(i);
   render();
   if (sideways) slideCanvas();
-  if (lift) liftCanvas(lift > 0);
 }
 
 let canvasSlide = 0;
@@ -121,35 +118,6 @@ function slideCanvas() {
   void c.offsetWidth;
   c.classList.add("slid");
   canvasSlide = setTimeout(() => c.classList.remove("slid"), 260);
-}
-
-let canvasLift = 0;
-
-function liftCanvas(up) {
-  const c = $("canvas");
-  if (!c || calmly()) return;
-  clearTimeout(canvasLift);
-  c.classList.remove("rose", "sank");
-  void c.offsetWidth;
-  c.classList.add(up ? "rose" : "sank");
-  canvasLift = setTimeout(() => c.classList.remove("rose", "sank"), 300);
-}
-
-function goToSpace(id) {
-  const w = st.spaces.find((x) => x.id === id);
-  if (!w || w.id === st.space) return;
-  const up = st.spaces.findIndex((x) => x.id === w.id) > spaceAt();
-  releaseKeyboard();
-  keepPane();
-  st.mirrorDev = "";
-  st.space = w.id;
-  st.focus = 0;
-  st.open = null;
-  st.block = st.blocks.findIndex((b) => b.ws === st.space);
-  saveSpaceAt();
-  saveBlockAt(st.block);
-  render();
-  liftCanvas(up);
 }
 
 function reclaimSeat(name) {
@@ -177,10 +145,8 @@ function goTo(name) {
   noteOpen(globalThis.localStorage, name, Date.now(), "");
   releaseKeyboard();
   st.mirrorDev = "";
-  if (st.blocks[i].ws !== st.space) { st.space = st.blocks[i].ws; saveSpaceAt(); }
   st.block = i;
   st.focus = Math.max(0, st.blocks[i].keys.indexOf(name));
-  saveSpaceAt();
   saveBlockAt(i);
   if (st.open && st.open !== name) {
     keepPane();
@@ -194,7 +160,7 @@ function goTo(name) {
 function openBeside(name) {
   if (!detached.has(name) && subchatOf(name)) return goTo(name);
   const here = st.blocks[st.block];
-  if (!here || here.ws !== st.space) return goTo(name);
+  if (!here) return goTo(name);
   if (here.keys.includes(name)) return render();
   const roomy = here.keys.length < st.LIMIT;
   if (!roomy) return goTo(name);
@@ -212,14 +178,8 @@ function openBeside(name) {
 const openFromList = (name, { beside = st.threadRules.listClick === "beside" } = {}) => (beside ? openBeside(name) : goTo(name));
 
 function goToBlockAt(i) {
-  const mine = blocksOf(st.space);
-  if (!(i >= 0 && i < mine.length)) return;
-  goToBlock(st.blocks.indexOf(mine[i]));
-}
-
-function goToSpaceAt(i) {
-  if (!(i >= 0 && i < st.spaces.length)) return;
-  goToSpace(st.spaces[i].id);
+  if (!(i >= 0 && i < st.blocks.length)) return;
+  goToBlock(i);
 }
 
 function goToSeat(i) {
@@ -260,15 +220,12 @@ function stepFocus(dx, dy) {
 }
 
 /* past the side edge the focus goes on to the block beside it, on the seat facing the one it
-   left; past the last block of the space it stops. a held key never crosses, so holding it to
+   left; past the last block it stops. a held key never crosses, so holding it to
    run to the edge still stops at the edge. */
 function stepAcrossBlocks(dx, r) {
   if (st.keyHeld) return;
-  const mine = blocksOf(st.space);
-  const at = mine.indexOf(st.blocks[st.block]);
-  const next = at < 0 ? null : mine[at + dx];
-  if (!next) return;
-  goToBlock(st.blocks.indexOf(next));
+  if (!st.blocks[st.block] || !st.blocks[st.block + dx]) return;
+  goToBlock(st.block + dx);
   const list = activeItems();
   const rows = gridRows(Math.min(st.LIMIT, list.length));
   if (!rows) return;
@@ -279,19 +236,9 @@ function stepAcrossBlocks(dx, r) {
 }
 
 function stepBlock(d) {
-  const mine = blocksOf(st.space);
-  const at = mine.indexOf(st.blocks[st.block]);
-  const to = at + d;
-  if (at >= 0 && to >= 0 && to < mine.length) return goToBlock(st.blocks.indexOf(mine[to]));
-  const w = spaceAt() + d;
-  if (w < 0 || w >= st.spaces.length) {
-    if (mine.length < 2 || at < 0) return;
-    return goToBlock(st.blocks.indexOf(mine[(at + d + mine.length) % mine.length]));
-  }
-  const next = blocksOf(st.spaces[w].id);
-  const target = d < 0 ? next[next.length - 1] : next[0];
-  if (target) return goToBlock(st.blocks.indexOf(target));
-  goToSpace(st.spaces[w].id);
+  const n = st.blocks.length;
+  if (n < 2 || !st.blocks[st.block]) return;
+  goToBlock((st.block + d + n) % n);
 }
 
 function focusedSeatName() {
@@ -309,19 +256,17 @@ function scrollFocusedChat(d) {
 
 function sendSeatToBlockAt(i) {
   const name = focusedSeatName();
-  const mine = blocksOf(st.space);
-  if (!name || !(i >= 0 && i < mine.length)) return;
-  if (landOnBlock(name, st.blocks.indexOf(mine[i]))) goTo(name);
+  if (!name || !(i >= 0 && i < st.blocks.length)) return;
+  if (landOnBlock(name, i)) goTo(name);
 }
 
 function stepSendSeat(d) {
   const name = focusedSeatName();
   if (!name) return;
-  const mine = blocksOf(st.space);
-  const at = mine.findIndex((b) => b.keys.includes(name));
+  const at = st.blocks.findIndex((b) => b.keys.includes(name));
   if (at < 0) return;
   const to = at + d;
-  if (to >= mine.length) {
+  if (to >= st.blocks.length) {
     moveToNewBlock(name);
     return goTo(name);
   }
@@ -531,4 +476,4 @@ function pollKey(raw, now) {
   return `${Math.floor(now / beat)}|${JSON.stringify(withoutClock(raw))}`;
 }
 
-export { GRID_ROWS, POLL_STILL, prLinksMoved, prsMoved, canvasLift, canvasSlide, clickLeavesKeyboard, closeTile, focusSeat, goTo, hideClosingSeats, openBeside, openFromList, goToBlock, goToBlockAt, goToSeat, goToSpace, goToSpaceAt, keepPane, keyboardHome, liftCanvas, openTile, paneHere, pollKey, pollSeen, pull, reclaimSeat, releaseClosingSeats, releaseKeyboard, restorePane, scrollFocusedChat, sendSeatToBlockAt, slideCanvas, stepBlock, stepSendSeat, stepFocus, stepMove, takeKeyboard };
+export { GRID_ROWS, POLL_STILL, prLinksMoved, prsMoved, canvasSlide, clickLeavesKeyboard, closeTile, focusSeat, goTo, hideClosingSeats, openBeside, openFromList, goToBlock, goToBlockAt, goToSeat, keepPane, keyboardHome, openTile, paneHere, pollKey, pollSeen, pull, reclaimSeat, releaseClosingSeats, releaseKeyboard, restorePane, scrollFocusedChat, sendSeatToBlockAt, slideCanvas, stepBlock, stepSendSeat, stepFocus, stepMove, takeKeyboard };

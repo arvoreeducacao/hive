@@ -1,5 +1,5 @@
 import { transferText } from "../engine/transfer-context.mjs";
-import { ALREADY_IN_THE_TURN, QUEUE_MISS, frontWishes, queueMiss, sayGate } from "../engine/protocol.mjs";
+import { ALREADY_IN_THE_TURN, QUEUE_MISS, queueMiss, sayGate } from "../engine/protocol.mjs";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -16,9 +16,8 @@ function dispatcher({ budgetGone = null, route = async () => {} } = {}) {
   const handed = [];
   const refused = [];
   const gate = sayGate();
-  const fronts = frontWishes();
   const dispatchSay = new Function(
-    "transferText", "sessionStore", "emit", "ensureAwake", "watchForSilence", "userMessage", "input", "gate", "fronts", "budgetGoneHere", "refuseForBudget", "routeTheTurn",
+    "transferText", "sessionStore", "emit", "ensureAwake", "watchForSilence", "userMessage", "input", "gate", "budgetGoneHere", "refuseForBudget", "routeTheTurn",
     "let sending = Promise.resolve();\n" + source + "return dispatchSay;"
   )(
     transferText,
@@ -29,12 +28,11 @@ function dispatcher({ budgetGone = null, route = async () => {} } = {}) {
     (text, images) => Promise.resolve({ text, images }),
     { push: (message) => handed.push(message) },
     gate,
-    fronts,
     () => budgetGone,
     (item, refusal) => refused.push({ item, refusal }),
     route
   );
-  return { dispatchSay, emitted, handed, gate, fronts, refused };
+  return { dispatchSay, emitted, handed, gate, refused };
 }
 
 const ticks = () => new Promise((done) => setTimeout(done, 5));
@@ -48,13 +46,6 @@ test("a turn on an API key at its limit never reaches the model and goes to the 
   assert.equal(d.refused.length, 1);
   assert.equal(d.refused[0].refusal, refusal);
   assert.equal(d.refused[0].item.cid, "c2-bb");
-});
-
-test("a new turn drops the fronts the person approved for the turn before it", () => {
-  const d = dispatcher();
-  d.fronts.keep([{ name: "loja", agent: "codex", model: "opus", where: "cloud" }]);
-  d.dispatchSay({ text: "outra coisa agora", images: [], cid: "c9-zz11x" });
-  assert.deepEqual(d.fronts.rows(), []);
 });
 
 test("the seat says the moment a queued message enters the turn, with the cid the panel is holding", () => {

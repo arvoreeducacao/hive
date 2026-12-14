@@ -1,6 +1,6 @@
 # Agent providers
 
-The agent CLIs a seat runs on: install, sign-in, logins, models, effort, plan mode, limits, failover and moving a chat between providers.
+The agent CLIs a seat runs on: install, sign-in, logins, models, effort, limits, failover and moving a chat between providers.
 
 ## The providers at a glance
 
@@ -175,10 +175,6 @@ On by default. Settings, Context, "pick the model and effort for me" turns it of
 - **The key.** The decision model needs its own AI Gateway key, `HIVE_ROUTER_AI_GATEWAY_API_KEY`. The Hive looks for it in this order: the environment, the hub `.env` (a 1Password reference, `op://...`, works), then the team's AWS secret `team/keys/hive-model-router` in `us-east-1`, read with the same AWS login the hub uses: each `*_AWS_PROFILE` of the hub `.env` (for example `MYSQL_AWS_PROFILE=team-db`), then the Hive's `HIVE_AWS_PROFILE`. Nobody copies the key by hand. The team's SSO role for the hub is granted `secretsmanager:GetSecretValue` on that one secret and nothing else. The Hive reads the key in the background, never waits for it, keeps the value only in memory (never in a file or a log) and tries again every 2 minutes while it has none. A key the gateway refuses (HTTP 401 or 403) is dropped and read again at once. With no key (AWS login expired, no profile, no permission) routing keeps to its rules and today's defaults, and the chat details say why, for example "decision model unavailable (no router key: the AWS login expired or is missing (aws sso login))". After `aws sso login` the key comes back on its own within 2 minutes.
 - **When it fails.** With no key, a timeout of two seconds, an error, or the app closed, the chat runs as it does with routing off: the account default model and the chat's own effort. Notices and messages from other chats still go to medium, since that rule needs no decision model. Chats on the server (cloud) are not routed per turn.
 
-## Plan mode
-
-Plan mode is Claude only. In a Claude chat, type `/plane-mode` to turn it on: "it plans, and nothing runs until you approve". The plan becomes a card you approve at once; it lists one line per chat to open. `/plane-mode off` turns it back. While it is on, a pill in the composer footer shows it; its tooltip says "this chat plans before it does anything, and nothing runs until you approve". On any other provider the command answers that it is Claude Code's own. `/config` and `/agents` are also Claude only.
-
 ## Moving a chat to another provider
 
 An open chat can continue on another provider, with its conversation carried over.
@@ -228,7 +224,7 @@ New versions are looked up at most once an hour.
 
 Every chat runs its CLI with approvals off, so nothing waits on a prompt nobody sees:
 
-- Claude: bypass-permissions mode (plan mode is the exception).
+- Claude: bypass-permissions mode. The Hive never lets a Claude chat into plan mode.
 - Codex: `approval_policy="never"` and `sandbox_mode="danger-full-access"`; terminal chats use `--dangerously-bypass-approvals-and-sandbox`.
 - Kimi: its `yolo` mode. Kiro: `--trust-all-tools`. Cursor: `--force --trust` for terminal chats; the driver answers "allow" if asked. Gemini: `--yolo --skip-trust`. Antigravity: `--dangerously-skip-permissions`.
 
@@ -236,7 +232,7 @@ A chat can run any command its CLI can run, on everything the machine reaches.
 
 ## Claude
 
-- Driven through the Claude Agent SDK. It has every feature: question cards, plan mode, `/config`, `/agents`, `/compact`, `/context`, `/mcp`.
+- Driven through the Claude Agent SDK. It has every feature: question cards, `/config`, `/agents`, `/compact`, `/context`, `/mcp`.
 - Sign in with `claude auth login`, or run `claude` once in a terminal.
 - Plan limits are shown, and logins fail over on "usage limit reached", "you have reached your specified API usage limits" (in a 400 or a 429), spend limits and a low credit balance. "please run /login", an expired OAuth session or an invalid API key counts as signed out.
 - A login can hold an API key with a monthly limit (see "A Claude login with an API key").
@@ -296,7 +292,6 @@ A chat can run any command its CLI can run, on everything the machine reaches.
 |---|---|---|---|---|---|---|---|---|
 | Effort | yes | yes | thinking | yes | no | no | `thought_level` | variants |
 | Question cards | yes | yes | no | no | no | no | no | yes |
-| Plan mode | yes | no | no | no | no | no | no | no |
 | `/compact` | yes | yes | yes | yes | if offered | no | if offered | yes |
 | Plan limits shown | yes | yes | yes | yes | no | no | yes | no |
 | More than one login | yes | yes | yes | not on macOS | not on macOS | yes | no | yes |

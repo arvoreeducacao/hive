@@ -10,26 +10,12 @@ let seq = 0;
 
 const newId = () => `b${Date.now().toString(36)}${++seq}`;
 
-const SPACE_TINTS = ["#CD694A", "#4A7C8C", "#8A7CB0", "#4EA96F", "#E0AF68", "#7DCFFF"];
-
-function readSpaces() {
-  try {
-    const raw = JSON.parse(localStorage.getItem("hive.spaces") || "[]");
-    if (!Array.isArray(raw)) return [];
-    return raw.filter((w) => w && typeof w.id === "string" && w.id).map((w, i) => ({
-      id: w.id,
-      name: String(w.name || ""),
-      tint: SPACE_TINTS.includes(w.tint) ? w.tint : SPACE_TINTS[i % SPACE_TINTS.length]
-    }));
-  } catch { return []; }
-}
-
 function readBlocks() {
   try {
     const raw = JSON.parse(localStorage.getItem("hive.blocks") || "[]");
     if (!Array.isArray(raw)) return [];
     return raw.filter((b) => b && Array.isArray(b.keys)).map((b) => ({
-      id: b.id || newId(), ws: String(b.ws || ""), label: String(b.label || ""), manual: !!b.manual,
+      id: b.id || newId(), label: String(b.label || ""), manual: !!b.manual,
       keys: b.keys.filter((c) => typeof c === "string").slice(0, st.LIMIT)
     }));
   } catch { return []; }
@@ -201,14 +187,6 @@ function landHome(key, from) {
 
 st.blocks = readBlocks();
 
-st.spaces = readSpaces();
-
-if (!st.spaces.length) st.spaces = [{ id: "w0", name: "", tint: SPACE_TINTS[0] }];
-
-st.space = String(localStorage.getItem("hive.space") || "");
-
-if (!st.spaces.some((w) => w.id === st.space)) st.space = st.spaces[0].id;
-
 st.block = Math.min(Number(localStorage.getItem("hive.block") || 0), Math.max(0, st.blocks.length - 1));
 
 let blocksSaved = "";
@@ -223,54 +201,9 @@ const saveBlocks = () => {
 
 const saveBlockAt = (i) => { if (!soloSeat) localStorage.setItem("hive.block", String(i)); };
 
-const saveSpaces = () => { if (!soloSeat) localStorage.setItem("hive.spaces", JSON.stringify(st.spaces)); };
+const blockNumber = (i) => i + 1;
 
-const saveSpaceAt = () => { if (!soloSeat) localStorage.setItem("hive.space", st.space); };
-
-const spaceOf = (id) => st.spaces.find((w) => w.id === id) || st.spaces[0];
-
-const blocksOf = (id) => st.blocks.filter((b) => b.ws === id);
-
-const blockNumber = (i) => {
-  const b = st.blocks[i];
-  if (!b) return i + 1;
-  const at = blocksOf(b.ws).indexOf(b);
-  return at < 0 ? i + 1 : at + 1;
-};
-
-const spaceAt = () => Math.max(0, st.spaces.findIndex((w) => w.id === st.space));
-
-const seatsOf = (id) => blocksOf(id).reduce((n, b) => n + b.keys.length, 0);
-
-const spaceName = (w) => w.name || phrase("workspace {n}", { n: st.spaces.findIndex((x) => x.id === w.id) + 1 });
-
-function openSpace(name) {
-  const w = { id: `w${Date.now().toString(36)}${++seq}`, name: String(name || ""), tint: SPACE_TINTS[st.spaces.length % SPACE_TINTS.length] };
-  st.spaces.push(w);
-  saveSpaces();
-  return st.spaces[st.spaces.length - 1];
-}
-
-function nameSpace(id, name) {
-  const w = st.spaces.find((x) => x.id === id);
-  if (!w) return;
-  w.name = String(name || "").trim().slice(0, 40);
-  saveSpaces();
-}
-
-function shutSpace(id) {
-  if (st.spaces.length < 2) return false;
-  const i = st.spaces.findIndex((w) => w.id === id);
-  if (i < 0) return false;
-  const to = st.spaces[i === 0 ? 1 : i - 1];
-  for (const b of st.blocks) if (b.ws === id) { b.ws = to.id; b.manual = true; }
-  st.spaces.splice(i, 1);
-  if (st.space === id) st.space = to.id;
-  saveSpaces();
-  saveSpaceAt();
-  saveBlocks();
-  return true;
-}
+const seatsOf = () => st.blocks.reduce((n, b) => n + b.keys.length, 0);
 
 const saveDetached = () => { if (!soloSeat) localStorage.setItem("hive.detached", JSON.stringify([...detached])); };
 
@@ -355,15 +288,15 @@ function activeItems() {
   return alone ? [alone] : ofBlock(st.blocks[st.block]);
 }
 
-const stripItems = () => blocksOf(st.space).flatMap((b, lane) => ofBlock(b).map((it, at) => ({ it, lane, at, here: b === st.blocks[st.block] })));
+const stripItems = () => st.blocks.flatMap((b, lane) => ofBlock(b).map((it, at) => ({ it, lane, at, here: b === st.blocks[st.block] })));
 
 function blockWithRoom() {
   const b = st.blocks[st.block];
-  return b && b.ws === st.space && b.keys.length < st.LIMIT ? b : null;
+  return b && b.keys.length < st.LIMIT ? b : null;
 }
 
-function openBlock(ws) {
-  const b = { id: newId(), ws: ws || st.space, label: "", manual: false, keys: [] };
+function openBlock() {
+  const b = { id: newId(), label: "", manual: false, keys: [] };
   st.blocks.push(b);
   return st.blocks[st.blocks.length - 1];
 }
@@ -373,7 +306,6 @@ function mergeWholeBlocks() {
   if (filled.length !== st.blocks.length) st.blocks = filled;
   for (let i = 0; i < st.blocks.length - 1; ) {
     const here = st.blocks[i], next = st.blocks[i + 1];
-    if (here.ws !== next.ws) { i++; continue; }
     if (here.manual || next.manual || here.keys.length + next.keys.length > st.LIMIT) { i++; continue; }
     here.keys.push(...next.keys);
     st.blocks.splice(i + 1, 1);
@@ -393,12 +325,10 @@ function moveSeatToBlock(key, i) {
   render();
 }
 
-function moveToNewBlock(key, ws) {
+function moveToNewBlock(key) {
   const from = st.blocks.find((b) => b.keys.includes(key));
-  if (!from) return;
-  const to = ws || from.ws || st.space;
-  if ((from.ws || st.space) === to && from.keys.length < 2) return;
-  const b = openBlock(to);
+  if (!from || from.keys.length < 2) return;
+  const b = openBlock();
   b.manual = true;
   moveSeatToBlock(key, st.blocks.indexOf(b));
 }
@@ -406,7 +336,7 @@ function moveToNewBlock(key, ws) {
 function blockMoveTo(from, onto, after) {
   const moving = st.blocks[from];
   const target = st.blocks[onto];
-  if (!moving || !target || moving === target || moving.ws !== target.ws) return -1;
+  if (!moving || !target || moving === target) return -1;
   const at = (onto > from ? onto - 1 : onto) + (after ? 1 : 0);
   return at === from ? -1 : at;
 }
@@ -419,7 +349,7 @@ function moveBlock(from, onto, after) {
   const slidIn = st.blocks[from];
   st.blocks.splice(at, 0, moving);
   moving.manual = true;
-  if (slidIn && slidIn.ws === moving.ws) slidIn.manual = true;
+  if (slidIn) slidIn.manual = true;
   if (shown) st.block = st.blocks.indexOf(shown);
   saveBlocks();
   saveBlockAt(st.block);
@@ -463,7 +393,7 @@ function bringShelvedIn(key) {
   if (st.blocks.some((b) => b.keys.includes(key))) return;
   landHome(key, shelvedFrom.get(key));
   if (!st.blocks.some((b) => b.keys.includes(key))) {
-    const room = blockWithRoom() || st.blocks.find((b) => b.ws === st.space && b.keys.length < st.LIMIT);
+    const room = blockWithRoom() || st.blocks.find((b) => b.keys.length < st.LIMIT);
     if (!room) return void bringSeatIn(key);
     room.keys.push(key);
   }
@@ -473,12 +403,11 @@ function bringShelvedIn(key) {
 function tidy() {
   if (soloSeat) {
     const here = st.data.sessions.some((s) => s.name === soloSeat);
-    st.blocks = [{ id: "solo", ws: st.space, label: "", manual: true, keys: here ? [soloSeat] : [] }];
+    st.blocks = [{ id: "solo", label: "", manual: true, keys: here ? [soloSeat] : [] }];
     st.block = 0;
     return;
   }
   if (!st.seatsKnown) return;
-  settleSpaces();
   const alive = new Set(st.data.sessions.map((s) => s.name));
   let shed = false;
   for (const key of [...detached]) if (leftForGood(key, alive)) { detached.delete(key); shed = true; }
@@ -552,18 +481,7 @@ function tidy() {
   mergeWholeBlocks();
   const i = st.blocks.findIndex((b) => b.id === currentId);
   st.block = i >= 0 ? i : Math.min(st.block, Math.max(0, st.blocks.length - 1));
-  if (!st.blocks[st.block] || st.blocks[st.block].ws !== st.space) st.block = st.blocks.findIndex((b) => b.ws === st.space);
   saveBlocks();
-}
-
-function settleSpaces() {
-  if (!st.spaces.length) st.spaces = [{ id: "w0", name: "", tint: SPACE_TINTS[0] }];
-  const known = new Set(st.spaces.map((w) => w.id));
-  if (!known.has(st.space)) st.space = st.spaces[0].id;
-  let moved = false;
-  for (const b of st.blocks) if (!known.has(b.ws)) { b.ws = st.spaces[0].id; moved = true; }
-  if (moved) saveBlocks();
-  saveSpaces();
 }
 
 function labelOf(b, items) {
@@ -591,4 +509,4 @@ function blockTitle(b, items) {
     : phrase("{name} and {n} more seats: {names}", { name: head, n: rest.length, names: rest.join(", ") });
 }
 
-export { SPACE_TINTS, activeItems, stripItems, attachSeat, bringSeatIn, subchatOf, subchatOpen, blockMoveTo, blockNumber, blockTitle, blockWithRoom, blocksOf, blocksSaved, canGiveBack, detachSeat, detached, forgetSeat, giveSeatBack, bringShelvedIn, hideSeat, hidden, hiddenUntil, isHidden, shelvedAway, itemOf, labelOf, landOnBlock, mergeWholeBlocks, moveBlock, moveSeatToBlock, moveToNewBlock, nameSpace, newId, ofBlock, openBlock, openSpace, readBlocks, readDetached, readSpaces, saveBlockAt, saveBlocks, saveDetached, saveSpaceAt, saveSpaces, seatGrace, seatsOf, seatsToTradeOn, seq, settleSpaces, shutSpace, soloSeat, spaceAt, spaceName, spaceOf, tidy, unhideSeat, wakeHidden };
+export { activeItems, stripItems, attachSeat, bringSeatIn, subchatOf, subchatOpen, blockMoveTo, blockNumber, blockTitle, blockWithRoom, blocksSaved, canGiveBack, detachSeat, detached, forgetSeat, giveSeatBack, bringShelvedIn, hideSeat, hidden, hiddenUntil, isHidden, shelvedAway, itemOf, labelOf, landOnBlock, mergeWholeBlocks, moveBlock, moveSeatToBlock, moveToNewBlock, newId, ofBlock, openBlock, readBlocks, readDetached, saveBlockAt, saveBlocks, saveDetached, seatGrace, seatsOf, seatsToTradeOn, seq, soloSeat, tidy, unhideSeat, wakeHidden };

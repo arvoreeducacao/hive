@@ -31,7 +31,6 @@ const world = (over = {}) => {
   st.data = { pod: { up: false, name: "" }, sessions: [], archived: [], spawning: [], ...(over.data || {}) };
   st.blocks = over.blocks || [];
   st.block = over.block || 0;
-  st.space = over.space || "w0";
   st.open = over.open || null;
   st.focus = over.focus || 0;
   st.seatsKnown = true;
@@ -53,7 +52,7 @@ const rows = (model) => model.groups.flatMap((g) => g.items.map((it) => it.key))
 
 test("with the flag off the rail model is the one of the current Hive: grouped by machine, no filter, no search", () => {
   flag(false);
-  const model = world({ data: { pod: { up: true, name: "pod-1" }, sessions: [seat("a")], archived: [] }, blocks: [{ id: "b1", ws: "w0", keys: ["a"] }] });
+  const model = world({ data: { pod: { up: true, name: "pod-1" }, sessions: [seat("a")], archived: [] }, blocks: [{ id: "b1", keys: ["a"] }] });
   assert.deepEqual(model.groups.map((g) => g.key), ["cloud", "local"]);
   assert.equal(model.raycast, undefined);
   assert.equal(model.shows, undefined);
@@ -83,7 +82,7 @@ test("the flag moves the worktrees to the foot of the rail with a tooltip beside
 
 test("the seats are grouped by block, and the machine is a filter that keeps its count in the tip", () => {
   flag(true);
-  const blocks = [{ id: "b1", ws: "w0", keys: ["a"] }, { id: "b2", ws: "w0", keys: ["c", "d"] }];
+  const blocks = [{ id: "b1", keys: ["a"] }, { id: "b2", keys: ["c", "d"] }];
   const sessions = [seat("a"), seat("c", { where: "cloud" }), seat("d")];
   const all = world({ data: { pod: { up: true, name: "pod-1" }, sessions, archived: [] }, blocks, block: 1 });
   assert.equal(all.raycast, true);
@@ -100,7 +99,7 @@ test("the seats are grouped by block, and the machine is a filter that keeps its
 
 test("everything that does not run on this machine sits under one Remote filter, the server and the ssh hosts alike", () => {
   flag(true);
-  const blocks = [{ id: "b1", ws: "w0", keys: ["a", "c", "r"] }];
+  const blocks = [{ id: "b1", keys: ["a", "c", "r"] }];
   const sessions = [seat("a"), seat("c", { where: "cloud" }), seat("r", { where: "cloud", host: "ada@devbox", hostLabel: "devbox" })];
   const all = world({ data: { pod: { up: true, name: "pod-1" }, sessions, archived: [] }, blocks });
   assert.deepEqual(all.shows.map((one) => [one.key, one.label, one.count]), [["all", "All", 3], ["local", "Local", 1], ["cloud", "Remote", 2]]);
@@ -110,31 +109,28 @@ test("everything that does not run on this machine sits under one Remote filter,
 
 test("the Remote filter waits for a chat that runs somewhere else", () => {
   flag(true);
-  const none = world({ data: { pod: { up: false, name: "" }, sessions: [seat("a")], archived: [] }, blocks: [{ id: "b1", ws: "w0", keys: ["a"] }] });
+  const none = world({ data: { pod: { up: false, name: "" }, sessions: [seat("a")], archived: [] }, blocks: [{ id: "b1", keys: ["a"] }] });
   assert.deepEqual(none.shows.map((one) => one.label), ["All", "Local"]);
-  const one = world({ data: { pod: { up: false, name: "" }, sessions: [seat("a"), seat("r", { where: "cloud", host: "ada@devbox" })], archived: [] }, blocks: [{ id: "b1", ws: "w0", keys: ["a", "r"] }] });
+  const one = world({ data: { pod: { up: false, name: "" }, sessions: [seat("a"), seat("r", { where: "cloud", host: "ada@devbox" })], archived: [] }, blocks: [{ id: "b1", keys: ["a", "r"] }] });
   assert.deepEqual(one.shows.map((it) => it.label), ["All", "Local", "Remote"]);
 });
 
-test("a block of another workspace is named after it and has no key, and a seat in no block comes last", () => {
+test("every block is on the rail in its own order with its key, and a seat in no block comes last", () => {
   flag(true);
-  const spaces = st.spaces;
-  st.spaces = [{ id: "w0", name: "" }, { id: "w1", name: "side" }];
   const model = world({
     data: { pod: { up: false, name: "" }, sessions: [seat("loose"), seat("far"), seat("a")], archived: [] },
-    blocks: [{ id: "x1", ws: "w1", keys: ["far"] }, { id: "b1", ws: "w0", keys: ["a"] }]
+    blocks: [{ id: "x1", keys: ["far"] }, { id: "b1", keys: ["a"] }]
   });
-  st.spaces = spaces;
-  assert.deepEqual(rows(model), ["a", "far", "loose"], "the workspace on screen first, then the others, then the seats in no block");
-  assert.deepEqual(model.groups.map((g) => [g.label, g.keys]), [["block 1", keyLabel(st.keys.block, 1)], ["side · block 1", ""], ["off screen", ""]]);
-  assert.equal(model.groups[1].i, -1, "a block of another workspace is not reached by clicking its title");
+  assert.deepEqual(rows(model), ["far", "a", "loose"], "the blocks in their order, then the seats in no block");
+  assert.deepEqual(model.groups.map((g) => [g.label, g.keys]), [["block 1", keyLabel(st.keys.block, 1)], ["block 2", keyLabel(st.keys.block, 2)], ["off screen", ""]]);
+  assert.deepEqual(model.groups.slice(0, 2).map((g) => g.i), [0, 1], "every block is reached by clicking its title");
 });
 
 test("a seat row keeps the state in its tip and on its dot, and the corner stays empty unless the chat works", () => {
   flag(true);
   const model = world({
     data: { pod: { up: false, name: "" }, sessions: [seat("a", { title: "Ana", state: "needs", live: [1, 2] }), seat("b", { state: "answered" }), seat("c", { state: "done" }), seat("d", { state: "ready" }), seat("e")], archived: [] },
-    blocks: [{ id: "b1", ws: "w0", keys: ["b", "c", "d", "e"] }, { id: "b2", ws: "w0", keys: ["a"] }],
+    blocks: [{ id: "b1", keys: ["b", "c", "d", "e"] }, { id: "b2", keys: ["a"] }],
     block: 1
   });
   const row = (key) => model.groups.flatMap((g) => g.items).find((it) => it.key === key);
@@ -151,7 +147,7 @@ test("the meta counts how long: working since the rail saw it, stalled since the
   flag(true);
   assert.deepEqual([spanOf(41000), spanOf(120000), spanOf(3 * 3600000), spanOf(3 * 86400000)], ["41s", "2m", "3h", "3d"]);
   sawWorking.set("s", Date.now() - 12 * 60000);
-  const model = world({ data: { pod: { up: false, name: "" }, sessions: [seat("w", { state: "working" }), seat("s", { state: "stalled" })], archived: [] }, blocks: [{ id: "b1", ws: "w0", keys: ["w", "s"] }] });
+  const model = world({ data: { pod: { up: false, name: "" }, sessions: [seat("w", { state: "working" }), seat("s", { state: "stalled" })], archived: [] }, blocks: [{ id: "b1", keys: ["w", "s"] }] });
   const [w, s] = model.groups[0].items;
   assert.match(w.meta, /^\d+s$/);
   assert.equal(s.meta, "");
@@ -162,7 +158,7 @@ test("the meta counts how long: working since the rail saw it, stalled since the
 
 test("the seat on screen is the selected row, and nothing is selected while reading a mate's hive", () => {
   flag(true);
-  const blocks = [{ id: "b1", ws: "w0", keys: ["a", "b"] }];
+  const blocks = [{ id: "b1", keys: ["a", "b"] }];
   const data = { pod: { up: false, name: "" }, sessions: [seat("a"), seat("b")], archived: [] };
   assert.deepEqual(world({ data, blocks, focus: 1 }).groups[0].items.map((it) => it.sel), [false, true]);
   assert.deepEqual(world({ data, blocks, open: "a" }).groups[0].items.map((it) => it.sel), [true, false]);
@@ -183,7 +179,7 @@ test("the search keeps the blocks, marks what matched, and puts the cursor on th
   flag(true);
   const model = world({
     data: { pod: { up: false, name: "" }, sessions: [seat("a", { title: "grafico share editora" }), seat("b", { title: "Livreiro" }), seat("c", { title: "validar editoras" })], archived: [{ name: "old", title: "editar nota", where: "local", archivedAt: 0 }] },
-    blocks: [{ id: "b1", ws: "w0", keys: ["a", "b"] }, { id: "b2", ws: "w0", keys: ["c"] }],
+    blocks: [{ id: "b1", keys: ["a", "b"] }, { id: "b2", keys: ["c"] }],
     query: "EDIT"
   });
   assert.equal(model.searching, true);
@@ -287,7 +283,7 @@ test("the worktrees foot carries the keys and the three numbers only with the fl
 
 test("/ opens the rail search only with the flag", async () => {
   const { bootSolid } = await app("shared");
-  world({ data: { pod: { up: false, name: "" }, sessions: [seat("a", { title: "Ana" })], archived: [] }, blocks: [{ id: "b1", ws: "w0", keys: ["a"] }] });
+  world({ data: { pod: { up: false, name: "" }, sessions: [seat("a", { title: "Ana" })], archived: [] }, blocks: [{ id: "b1", keys: ["a"] }] });
   if (!mirror.railSolid) bootSolid();
   flag(false);
   document.activeElement?.blur?.();
@@ -332,7 +328,7 @@ test("every chat with no place on the grid sits under off screen, each saying wh
   mirror.setHiddenOpen(true);
   world({
     data: { pod: { up: false, name: "" }, sessions: [seat("a", { title: "Ana" }), seat("ends", { state: "working" }), seat("works"), seat("kid", { by: "gone" }), seat("away")], archived: [] },
-    blocks: [{ id: "b1", ws: "w0", keys: ["a", "ends", "works"] }],
+    blocks: [{ id: "b1", keys: ["a", "ends", "works"] }],
     detached: ["away"]
   });
   hideSeat("ends", "ends");
@@ -364,7 +360,7 @@ test("a chat another chat opened sits under its opener, and the caret folds its 
       seat("other")
     ]
   };
-  let model = world({ data, blocks: [{ id: "b1", ws: "w0", keys: ["bucket", "other"] }] });
+  let model = world({ data, blocks: [{ id: "b1", keys: ["bucket", "other"] }] });
   assert.deepEqual(rows(model), ["bucket", "other"], "a subchat is no row of a block of its own");
   assert.ok(!model.groups.some((g) => g.key === "loose"), "a subchat whose opener is on the rail is not off screen");
   const opener = model.groups[0].items[0];
@@ -381,7 +377,7 @@ test("a chat another chat opened sits under its opener, and the caret folds its 
   assert.equal(model.groups[0].items[0].kids.open, false, "the caret folds them");
   assert.equal(model.groups[0].items[0].kids.toggleSay, "Show its subchats");
 
-  model = world({ data, blocks: [{ id: "b1", ws: "w0", keys: ["bucket", "other"] }], open: "capas" });
+  model = world({ data, blocks: [{ id: "b1", keys: ["bucket", "other"] }], open: "capas" });
   const unfolded = model.groups[0].items[0];
   assert.equal(unfolded.kids.open, true, "the open subchat unfolds its opener");
   assert.equal(unfolded.kids.items.find((it) => it.key === "capas").sel, true);
@@ -399,7 +395,7 @@ test("a settled subchat folds into its opener as a count, not into the settled s
     sessions: [seat("desk", { title: "Produção de texto" }), seat("review", { title: "Review do papel", by: "desk" }), seat("alone")],
     marks: { review: { settledAt: at, at }, alone: { settledAt: at, at } }
   };
-  world({ data, blocks: [{ id: "b1", ws: "w0", keys: ["desk"] }] });
+  world({ data, blocks: [{ id: "b1", keys: ["desk"] }] });
   adoptSeatMarks();
   let model = mirror.railViewModel();
   const desk = model.groups.find((g) => g.key === "b1").items[0];
@@ -425,7 +421,7 @@ test("folding the opener of the open subchat goes back to the opener", () => {
   st.subchatsShut.clear();
   world({
     data: { pod: { up: false, name: "" }, archived: [], sessions: [seat("bucket", { title: "Migração de Bucket" }), seat("files", { title: "Migrar fileslivros", by: "bucket" }), seat("deep", { by: "files" }), seat("other")] },
-    blocks: [{ id: "b1", ws: "w0", keys: ["other", "bucket"] }],
+    blocks: [{ id: "b1", keys: ["other", "bucket"] }],
     open: "deep"
   });
   mirror.toggleSubchats("bucket");
@@ -444,7 +440,7 @@ test("the rail draws the subchats under their opener, and the caret click folds 
   st.subchatsShut.clear();
   world({
     data: { pod: { up: false, name: "" }, archived: [], sessions: [seat("bucket", { title: "Migração de Bucket" }), seat("files", { title: "Migrar fileslivros", by: "bucket" })] },
-    blocks: [{ id: "b1", ws: "w0", keys: ["bucket"] }]
+    blocks: [{ id: "b1", keys: ["bucket"] }]
   });
   mirror.paintRail();
   const host = $("rail-sessions");
@@ -461,7 +457,7 @@ test("off screen folds to a count, and a search opens it again", () => {
   flag(true);
   hidden.clear();
   const data = { pod: { up: false, name: "" }, sessions: [seat("a"), seat("b", { title: "Bia" })], archived: [] };
-  world({ data, blocks: [{ id: "b1", ws: "w0", keys: ["a", "b"] }] });
+  world({ data, blocks: [{ id: "b1", keys: ["a", "b"] }] });
   hideSeat("b");
   mirror.setHiddenOpen(false);
   const shut = mirror.railViewModel().groups.find((g) => g.key === "loose");
@@ -485,7 +481,7 @@ test("a parked chat says on the rail until when it is parked", () => {
   const until = new Date(Date.now() + 2 * 60 * 60 * 1000);
   world({
     data: { pod: { up: false, name: "" }, sessions: [seat("a"), seat("p", { parked: { until: until.getTime(), task: "measure", at: 1 } })], archived: [] },
-    blocks: [{ id: "b1", ws: "w0", keys: ["a", "p"] }]
+    blocks: [{ id: "b1", keys: ["a", "p"] }]
   });
   hideSeat("p", "parked");
   const off = mirror.railViewModel().groups.find((g) => g.key === "loose");
@@ -500,7 +496,7 @@ test("a row draws no state word: the dot says it to a screen reader, and only a 
   flag(true);
   world({
     data: { pod: { up: false, name: "" }, sessions: [seat("a", { title: "Ana", state: "needs" }), seat("w", { title: "Wil", state: "working" }), seat("d", { title: "Dora", state: "ready" }), seat("z", { title: "Zeca" })], archived: [] },
-    blocks: [{ id: "b1", ws: "w0", keys: ["a", "w", "d", "z"] }]
+    blocks: [{ id: "b1", keys: ["a", "w", "d", "z"] }]
   });
   mirror.paintRail();
   const host = $("rail-sessions");
@@ -518,7 +514,7 @@ test("a row draws no state word: the dot says it to a screen reader, and only a 
 test("a block title is its name alone: no on-screen tag, the key stays", async () => {
   if (!mirror.railSolid) (await app("shared")).bootSolid();
   flag(true);
-  const model = world({ data: { pod: { up: false, name: "" }, sessions: [seat("a"), seat("b")], archived: [] }, blocks: [{ id: "b1", ws: "w0", keys: ["a"] }, { id: "b2", ws: "w0", keys: ["b"] }] });
+  const model = world({ data: { pod: { up: false, name: "" }, sessions: [seat("a"), seat("b")], archived: [] }, blocks: [{ id: "b1", keys: ["a"] }, { id: "b2", keys: ["b"] }] });
   assert.equal(model.groups.some((g) => "hereSaid" in g), false);
   mirror.paintRail();
   const title = $("rail-sessions").querySelector(".rail-blk.cur > .group-title");
@@ -584,7 +580,7 @@ test("a block group knows its block even in another workspace, and the other gro
   flag(true);
   const model = world({
     data: { pod: { up: false, name: "" }, sessions: [seat("a"), seat("b"), seat("loose")], archived: [] },
-    blocks: [{ id: "b1", ws: "w0", keys: ["a"] }, { id: "b2", ws: "w1", keys: ["b"] }]
+    blocks: [{ id: "b1", keys: ["a"] }, { id: "b2", keys: ["b"] }]
   });
   const group = (key) => model.groups.find((g) => g.key === key);
   assert.equal(group("b1").to, 0);
@@ -608,7 +604,7 @@ test("a chat dragged on the rail onto a block's name moves there, and a full blo
   const title = (i) => host.querySelector(`.rail-blk[data-to='${i}'] > .group-title`);
   const kept = () => st.blocks.map((b) => [...b.keys]);
 
-  paint([{ id: "b1", ws: "w0", keys: ["a", "b"] }, { id: "b2", ws: "w0", keys: ["c"] }]);
+  paint([{ id: "b1", keys: ["a", "b"] }, { id: "b2", keys: ["c"] }]);
   let carried = row("a");
   railDrag("dragstart", carried);
   assert.equal(st.dragSeat, "a");
@@ -625,7 +621,7 @@ test("a chat dragged on the rail onto a block's name moves there, and a full blo
   assert.equal(host.querySelector(".lifting, .drop"), null);
   assert.equal(document.body.classList.contains("seat-dragging"), false);
 
-  paint([{ id: "b1", ws: "w0", keys: ["a", "b"] }, { id: "b2", ws: "w0", keys: ["c", "d"] }]);
+  paint([{ id: "b1", keys: ["a", "b"] }, { id: "b2", keys: ["c", "d"] }]);
   carried = row("a");
   railDrag("dragstart", carried);
   railDrag("dragover", title(1));
@@ -641,7 +637,7 @@ test("a chat dragged on the rail onto a block's name moves there, and a full blo
   assert.equal(st.dragSeat, null, "the drag ends even when its row left the rail");
   assert.equal(document.body.classList.contains("seat-dragging"), false);
 
-  paint([{ id: "b1", ws: "w0", keys: ["a", "b"] }, { id: "b2", ws: "w0", keys: ["c", "d"] }]);
+  paint([{ id: "b1", keys: ["a", "b"] }, { id: "b2", keys: ["c", "d"] }]);
   carried = row("a");
   railDrag("dragstart", carried);
   railDrag("dragover", title(1));
@@ -659,7 +655,7 @@ test("a chat with no place in a block, or in a mate's hive, is carried only as c
   st.dragSeat = null;
   world({
     data: { pod: { up: false, name: "" }, sessions: [seat("a"), seat("b"), seat("loose")], archived: [] },
-    blocks: [{ id: "b1", ws: "w0", keys: ["a"] }, { id: "b2", ws: "w0", keys: ["b"] }]
+    blocks: [{ id: "b1", keys: ["a"] }, { id: "b2", keys: ["b"] }]
   });
   mirror.paintRail();
   const host = $("rail-sessions");
@@ -694,7 +690,7 @@ test("a block dragged by its name on the rail moves above or below another, and 
   st.dragSeat = null;
   world({
     data: { pod: { up: false, name: "" }, sessions: [seat("a"), seat("b"), seat("c")], archived: [] },
-    blocks: [{ id: "b1", ws: "w0", keys: ["a"], manual: true }, { id: "b2", ws: "w0", keys: ["b"], manual: true }, { id: "b3", ws: "w0", keys: ["c"], manual: true }]
+    blocks: [{ id: "b1", keys: ["a"], manual: true }, { id: "b2", keys: ["b"], manual: true }, { id: "b3", keys: ["c"], manual: true }]
   });
   mirror.paintRail();
   const host = $("rail-sessions");
@@ -732,16 +728,16 @@ test("a block dragged by its name on the rail moves above or below another, and 
   flag(false);
 });
 
-test("a block from another workspace is shown on the rail but cannot be dragged", () => {
+test("every block on the rail can be dragged", () => {
   flag(true);
   world({
     data: { pod: { up: false, name: "" }, sessions: [seat("a"), seat("b")], archived: [] },
-    blocks: [{ id: "b1", ws: "w0", keys: ["a"] }, { id: "b2", ws: "w1", keys: ["b"] }]
+    blocks: [{ id: "b1", keys: ["a"] }, { id: "b2", keys: ["b"] }]
   });
   mirror.paintRail();
   const head = (i) => $("rail-sessions").querySelector(`.rail-blk[data-to='${i}'] > .group-title`);
   assert.equal(head(0).getAttribute("draggable"), "true");
-  assert.equal(head(1).getAttribute("draggable"), null);
+  assert.equal(head(1).getAttribute("draggable"), "true");
   flag(false);
 });
 
@@ -764,7 +760,7 @@ test("a block dropped in the gap between blocks lands by the nearest one, and fa
   st.dragSeat = null;
   world({
     data: { pod: { up: false, name: "" }, sessions: [seat("a"), seat("b"), seat("c")], archived: [] },
-    blocks: [{ id: "b1", ws: "w0", keys: ["a"], manual: true }, { id: "b2", ws: "w0", keys: ["b"], manual: true }, { id: "b3", ws: "w0", keys: ["c"], manual: true }]
+    blocks: [{ id: "b1", keys: ["a"], manual: true }, { id: "b2", keys: ["b"], manual: true }, { id: "b3", keys: ["c"], manual: true }]
   });
   mirror.paintRail();
   const host = $("rail-sessions");

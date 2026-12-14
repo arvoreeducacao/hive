@@ -27,9 +27,7 @@ const seat = (name, where = "local") => ({ name, title: name, where, state: "idl
 function hive(sessions, { open = null, focus = 0 } = {}) {
   st.LIMIT = 4;
   st.data = { sessions, spawning: [], archived: [], pod: { up: false, name: "" } };
-  st.spaces = [{ id: "w0", name: "" }];
-  st.space = "w0";
-  st.blocks = [{ id: "b0", ws: "w0", label: "", manual: true, keys: sessions.map((s) => s.name) }];
+  st.blocks = [{ id: "b0", label: "", manual: true, keys: sessions.map((s) => s.name) }];
   st.block = 0;
   st.focus = focus;
   st.open = open;

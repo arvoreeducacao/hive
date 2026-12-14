@@ -3,7 +3,6 @@ import { IS_MAC, esc, phrase } from "./core.js";
 import { askActive, askBanner, confirmAsk, foldAsk, goToStep, pickOption, stepAsk } from "./composer-ask.js";
 import { composerIcon } from "./composer-icons.js";
 import { composerLive, onComposerMode, paintComposer } from "./composer-modes.js";
-import { planBanner } from "./composer-plan.js";
 import { cancelEdit, editingBanner } from "./composer-queue.js";
 import { ago } from "./pod.js";
 import { readStash, stashPrompt, stashSnippet, takeStash } from "./prompt-stash.js";
@@ -43,7 +42,6 @@ function stashMenuHtml(e, entries) {
 
 addDrawerBanner({ order: 10, html: (e) => (askActive(e) || e.ask?.waiting ? askBanner(e) : "") });
 addDrawerBanner({ order: 20, html: (e) => (e.editing ? editingBanner() : "") });
-addDrawerBanner({ order: 30, html: (e) => (e.planAsk && !e.ask ? planBanner(e) : "") });
 addDrawerBanner({ order: 90, html: (e) => (e.stashOpen ? stashMenuHtml(e, readStash()) : "") });
 
 function stashTabHtml(e) {

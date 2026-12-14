@@ -40,20 +40,17 @@ function manualClock() {
   return { armed, wait, fireAll };
 }
 
-test("a state change in a chat nudges the fleet: turn end, questions, sleep, title and mode", () => {
+test("a state change in a chat nudges the fleet: turn end, questions, sleep, title and model", () => {
   const moves = createTurnWatch();
   for (const event of [
     { type: "result" },
     { type: "driver", subtype: "question", id: "q1" },
     { type: "driver", subtype: "question_answered", id: "q1" },
-    { type: "driver", subtype: "plan", id: "p1" },
-    { type: "driver", subtype: "plan_approved", id: "p1" },
     { type: "driver", subtype: "slept" },
     { type: "driver", subtype: "woke" },
     { type: "driver", subtype: "started" },
     { type: "driver", subtype: "exit" },
     { type: "driver", subtype: "title_changed", title: "Fix the login form" },
-    { type: "driver", subtype: "mode_changed", mode: "plan" },
     { type: "driver", subtype: "model_changed", model: "claude-sonnet-4-5" },
     { type: "system", subtype: "background_tasks_changed", tasks: [] }
   ]) assert.equal(moves("demo-chat", event), true, `${event.type}/${event.subtype || ""} should nudge`);

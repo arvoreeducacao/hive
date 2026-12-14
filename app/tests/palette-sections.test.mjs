@@ -31,9 +31,7 @@ function hive() {
     ]
   };
   st.prs = [{ key: "sdr#2648", session: "retry", repo: "acme/lead-engine", number: 2648, title: "fix: retry da cadência", url: "https://github.com/acme/lead-engine/pull/2648", state: "open" }];
-  st.spaces = [{ id: "w0", name: "sales", tint: "#000" }];
-  st.space = "w0";
-  st.blocks = [{ id: "b0", ws: "w0", label: "", manual: true, keys: ["funil", "retry", "orq"] }];
+  st.blocks = [{ id: "b0", label: "", manual: true, keys: ["funil", "retry", "orq"] }];
   st.block = 0;
   st.focus = 0;
   st.open = "";
@@ -82,7 +80,7 @@ for (const raycast of [false, true]) {
       assert.equal(funil.current, true);
       assert.equal(under(palModel("cadencia"), phrase("chats"))[0].current, false);
       assert.ok(under(palModel("bloco 1"), phrase("blocks")).length || under(palModel("block 1"), phrase("blocks")).length, "the blocks are still searchable");
-      assert.ok(under(palModel("workspace"), phrase("workspaces")).length, "so are the workspaces");
+      assert.equal(under(palModel("workspace"), phrase("workspaces")).length, 0, "there are no workspaces to find any more");
       assert.ok(under(palModel("fix retry"), phrase("pull requests")).length, "and the pull requests");
     } finally { turn(false); }
   });

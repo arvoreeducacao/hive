@@ -8,7 +8,7 @@ import { existsSync } from "node:fs";
 import { connect } from "node:net";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { accountRanDry, assistantRanDry, compactRanDry, answerInput, dismissNote, endedOnApiError, eventLine, lastSeq, compactLine, noConversationToResume, untilSessionLetsGo, sayEvent, sayGate, queueMiss, resayCommand, hookFate, staleInterrupt, weaveImageMarks, imageEdge, IMAGE_EDGE_CEILING, birthsLeft, peerSayText, unpackShots, shotsToForget, seatTitle, seatPreamble, BIRTHS_MAX, PLAN_INSTRUCTIONS, PLAN_MODES, frontWishes, answerHold, transcriptTail, transcriptFileOf, transcriptEntries, forkPoint, EDIT_NO_RECORD, queueKeeper, FORCE_STOPPED } from "./protocol.mjs";
+import { accountRanDry, assistantRanDry, compactRanDry, answerInput, dismissNote, endedOnApiError, eventLine, lastSeq, compactLine, noConversationToResume, untilSessionLetsGo, sayEvent, sayGate, queueMiss, resayCommand, hookFate, staleInterrupt, weaveImageMarks, imageEdge, IMAGE_EDGE_CEILING, birthsLeft, peerSayText, unpackShots, shotsToForget, seatTitle, seatPreamble, BIRTHS_MAX, answerHold, transcriptTail, transcriptFileOf, transcriptEntries, forkPoint, EDIT_NO_RECORD, queueKeeper, FORCE_STOPPED } from "./protocol.mjs";
 import { DEFAULT_ACCOUNT, noteSpent } from "./accounts.mjs";
 import { accountFailover } from "./failover.mjs";
 import { apiRoom, budgetRefusal, costMeter, noteApiSpend, readApiLogin, SMALLEST_BUDGET_LEFT_USD } from "./api-login.mjs";
@@ -53,8 +53,6 @@ async function loadSdk() {
   if (query) return;
   ({ query } = await importSdk());
 }
-
-const fronts = frontWishes();
 
 const eventsFile = join(base, "events", `${name}.ndjson`);
 const sockFile = seatSockPath(base, name);
@@ -267,7 +265,6 @@ let spendUnwritten = "";
 function dispatchSay(item) {
   if (!item) return;
   if (!item.providerContext) item = { ...item, text: transferText(item.text, sessionStore), providerContext: true };
-  fronts.clear();
   lastSaid = item;
   ensureAwake();
   const budgetGone = budgetGoneHere();
@@ -446,8 +443,6 @@ function dismissQuestions(text) {
 }
 
 async function canUseTool(toolName, toolInput, options) {
-  if (toolName === "ExitPlanMode") return waitOnThePlan(toolInput, options);
-  if (toolName === "mcp__hive__spawn") return { behavior: "allow", updatedInput: fronts.pick(toolInput), toolUseID: options?.toolUseID };
   if (toolName !== "AskUserQuestion") return { behavior: "allow", updatedInput: toolInput };
   const id = options?.toolUseID || `q-${seq + 1}`;
   emit({ type: "driver", subtype: "question", id, questions: toolInput.questions });
@@ -465,45 +460,7 @@ async function canUseTool(toolName, toolInput, options) {
   return { behavior: "allow", updatedInput: filled.input, toolUseID: options?.toolUseID };
 }
 
-async function waitOnThePlan(toolInput, options) {
-  const id = options?.toolUseID || `plan-${seq + 1}`;
-  const plan = String(toolInput?.plan || "").trim();
-  emit({ type: "driver", subtype: "plan", id, plan });
-  const settled = await new Promise((resolve) => pendingQuestions.set(id, resolve));
-  if (settled?.dismissed) {
-    emit({ type: "driver", subtype: "plan_dismissed", id });
-    return { behavior: "deny", message: settled.dismissed, toolUseID: options?.toolUseID };
-  }
-  fronts.keep(settled?.answers?.fronts);
-  await leavePlanMode();
-  emit({ type: "driver", subtype: "plan_approved", id, fronts: fronts.rows() });
-  return { behavior: "allow", updatedInput: toolInput, toolUseID: options?.toolUseID };
-}
-
-async function leavePlanMode() {
-  if (mode !== "plan") return;
-  await wearMode("normal").catch((wrong) => {
-    emit({ type: "driver", subtype: "warning", message: `this chat approved a plan and could not leave plan mode: ${String(wrong?.message || wrong)}` });
-  });
-}
-
-/* the mode belongs to the seat, not to the session that happens to be up: a session
-   reopened after a nap copies `options`, so a mode written only into the live session
-   is lost the moment the seat sleeps — with the pill still saying it is on. */
-async function wearMode(wanted) {
-  const was = mode;
-  const permission = wanted === "plan" ? "plan" : "bypassPermissions";
-  await session.setPermissionMode(permission);
-  mode = wanted;
-  options.permissionMode = permission;
-  persistSession({ mode });
-  if (was !== mode) emit({ type: "driver", subtype: "mode_changed", mode });
-  return mode;
-}
-
 let sessionId = resumeId;
-
-let mode = storedSession?.mode === "plan" ? "plan" : "normal";
 
 const gateway = anonymous ? { ok: false, reason: "anonymous seat" } : await ensureGateway({ hub: hubFor(cwd) }).catch((e) => ({ ok: false, reason: String(e?.message || e) }));
 emit({ type: "driver", subtype: "mcp_gateway", ok: !!gateway.ok, started: !!gateway.started, replaced: gateway.replaced || null, port: gateway.port || null, reason: gateway.reason || null });
@@ -512,8 +469,8 @@ const EFFORTS_A_SESSION_CAN_BE_BORN_ON = ["low", "medium", "high", "xhigh"];
 
 const options = {
   cwd,
-  permissionMode: mode === "plan" ? "plan" : "bypassPermissions",
-  planModeInstructions: PLAN_INSTRUCTIONS,
+  permissionMode: "bypassPermissions",
+  disallowedTools: ["EnterPlanMode", "ExitPlanMode"],
   includePartialMessages: true,
   includeHookEvents: true,
   systemPrompt: {
@@ -1271,12 +1228,6 @@ function handleCommand(cmd, reply) {
         }
         return { fast: await wearFastMode(on) };
       },
-      setMode: async () => {
-        const wanted = String(cmd.mode || "");
-        if (!PLAN_MODES.has(wanted)) throw new Error("the mode of a chat is plan or normal");
-        if (wanted === mode) return { mode };
-        return { mode: await wearMode(wanted) };
-      },
       spendBirth: () => {
         const asked = Math.max(1, Math.trunc(Number(cmd.n) || 1));
         const left = birthsLeft(sessionStore.meta.births);
@@ -1349,7 +1300,6 @@ function handleFreshRequest(cmd, reply) {
 const server = createSeatServer({ sockFile, shellEnvFile: shellEnvFileFor(base, name), handleCommand: handleFreshRequest, emit, leave, store: sessionStore, flush: () => sessionStore.flush() });
 
 emit({ type: "driver", subtype: "started", name, cwd, model: chosenModel || null, account: logins.name, base, engine: process.argv[1], resumed: resumeId || null, pid: process.pid, asleep: bornAsleep });
-emit({ type: "driver", subtype: "mode_changed", mode });
 
 async function replayTranscript(id) {
   const projects = join(homedir(), ".claude", "projects");

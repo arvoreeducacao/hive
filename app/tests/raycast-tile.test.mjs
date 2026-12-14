@@ -284,7 +284,7 @@ test("hovering the head shows only the close: browser, phone, pencil and fold st
   try {
     const st2 = await state();
     st2.data = { pod: { up: false, name: "" }, sessions: [{ name: "ana", where: "local", state: "idle" }], archived: [] };
-    st2.blocks = [{ id: "b1", ws: "w0", keys: ["ana"] }];
+    st2.blocks = [{ id: "b1", keys: ["ana"] }];
     st2.open = "";
     const labels = seatMenuRows({ name: "ana", where: "local", state: "idle" }).map((row) => row.label);
     for (const label of ["rename…", "open the browser here", "open the phone here"]) assert.ok(labels.includes(label), `${label} left the seat menu, and the head no longer offers it`);

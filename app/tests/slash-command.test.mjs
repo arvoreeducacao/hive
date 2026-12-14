@@ -158,6 +158,6 @@ test("a command in the menu is a command the app answers, and the two lists cann
     assert.ok(decides.test(`/${name}`), `/${name} is in the menu and would be typed straight to the model`);
     assert.ok(isNativeCommand(name), `/${name} is answered by the app but the menu does not know it`);
   }
-  assert.ok(decides.test("/plane-mode off"), "an argument comes through with the command");
-  assert.equal(decides.test("/plan"), false, "there is one name for the mode, and it is /plane-mode");
+  assert.ok(decides.test("/model opus"), "an argument comes through with the command");
+  assert.equal(decides.test("/plane-mode"), false, "the hive has no plan mode command");
 });

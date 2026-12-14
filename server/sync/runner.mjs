@@ -62,8 +62,6 @@ export function slim(event, pageCalls = new Set()) {
     if (event.subtype === "question") {
       return [{ ...head, type: "question", id: event.id, questions: (event.questions || []).slice(0, 4).map((q) => ({ question: cut(q.question, 800), header: cut(q.header, 24), multiSelect: !!q.multiSelect, options: (q.options || []).slice(0, 6).map((o) => ({ label: cut(o.label, 120), description: cut(o.description, 300) })) })) }];
     }
-    if (event.subtype === "plan") return [{ ...head, type: "plan", id: event.id, plan: cut(event.plan, 4000) }];
-    if (["plan_approved", "plan_dismissed"].includes(event.subtype)) return [{ ...head, type: "plan-closed", id: event.id, went: event.subtype === "plan_approved" }];
     if (["question_answered", "question_dismissed", "question_failed"].includes(event.subtype)) return [{ ...head, type: "question-closed", id: event.id }];
     if (event.subtype === "title_changed") return [{ ...head, type: "title", title: cut(event.title, 160) }];
     if (event.subtype === "commands_changed" && Array.isArray(event.commands)) {
@@ -222,13 +220,13 @@ export function createRunner({ device, base, seats, say, spawn = null, answer = 
       if (one.type === "title") held.title = one.title;
       if (one.type === "user") held.said = "";
       if (one.type === "assistant") held.said = oneLine(one.text);
-      if (one.type === "question" || one.type === "plan") {
+      if (one.type === "question") {
         held.asking = true;
-        held.asked = oneLine(one.type === "plan" ? one.plan : one.questions?.[0]?.question || one.questions?.[0]?.header);
+        held.asked = oneLine(one.questions?.[0]?.question || one.questions?.[0]?.header);
         asked = true;
         ended = false;
       }
-      if (one.type === "question-closed" || one.type === "plan-closed") {
+      if (one.type === "question-closed") {
         held.asking = false;
         asked = false;
       }
@@ -240,7 +238,7 @@ export function createRunner({ device, base, seats, say, spawn = null, answer = 
   }
 
   function carrierOf(ones, wake) {
-    const kinds = wake === "needs" ? ["question", "plan"] : ["result"];
+    const kinds = wake === "needs" ? ["question"] : ["result"];
     for (let at = ones.length - 1; at >= 0; at -= 1) if (kinds.includes(ones[at].type)) return ones[at];
     return null;
   }

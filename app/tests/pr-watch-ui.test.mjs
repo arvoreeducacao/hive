@@ -72,9 +72,7 @@ test("Stop asks the hive to stop watching this chat and the strip goes away", as
 
 test("the chat's row on the rail carries the eye while it watches", () => {
   st.data = { sessions: [seatWith({ keys: KEYS, wakes: 0, cap: 12, since: 1 })], spawning: [], archived: [], pod: { up: false, name: "" } };
-  st.spaces = [{ id: "w0", name: "" }];
-  st.space = "w0";
-  st.blocks = [{ id: "b0", ws: "w0", keys: ["turmas"] }];
+  st.blocks = [{ id: "b0", keys: ["turmas"] }];
   st.block = 0;
   document.body.classList.add("experience-raycast");
   const watching = JSON.stringify(railViewModel());

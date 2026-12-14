@@ -103,9 +103,8 @@ const world = ({ sessions, known, query = "" }) => {
   st.railQuery = query;
   st.railSearching = !!query;
   st.block = 0;
-  st.space = "w0";
   st.open = null;
-  st.blocks = [{ id: "b1", ws: "w0", keys: sessions.map((s) => s.name) }];
+  st.blocks = [{ id: "b1", keys: sessions.map((s) => s.name) }];
   st.data = { pod: { up: false, name: "" }, sessions, archived: [], spawning: [] };
   st.seatsKnown = known;
 };

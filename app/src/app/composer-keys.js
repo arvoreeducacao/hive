@@ -1,9 +1,8 @@
-import { openSeatPicker, seatAgent, setPlanMode } from "./chat-and-panes.js";
+import { openSeatPicker } from "./chat-and-panes.js";
 import { IS_MAC } from "./core.js";
 import { advanceAsk } from "./composer-ask.js";
 import { stashBox, stashMenuKeys } from "./composer-drawer.js";
 import { composerLive, composerMode, requiresModifier, sendIntent } from "./composer-modes.js";
-import { implementPlan } from "./composer-plan.js";
 import { cancelEdit, editLatest, sendFirstQueued, updateEdit } from "./composer-queue.js";
 import { structPool } from "./structured-seats.js";
 
@@ -19,10 +18,6 @@ function composerKeys(e, kev) {
     return true;
   }
   if (e.stashOpen && stashMenuKeys(e, kev)) return true;
-  if (kev.key === "Tab" && kev.shiftKey && !kev.metaKey && !kev.ctrlKey && !kev.altKey && seatAgent(e) === "claude") {
-    setPlanMode(e, e.mode !== "plan");
-    return true;
-  }
   if (kev.key === "Enter" && mod && kev.shiftKey && !kev.altKey && !requiresModifier(e.box?.textarea.value)) return sendFirstQueued(e);
   if (kev.key === "ArrowUp" && kev.altKey && !kev.metaKey && !kev.ctrlKey && !kev.shiftKey) return editLatest(e);
   if (kev.key === "Escape" && e.editing) {
@@ -39,10 +34,6 @@ function composerKeys(e, kev) {
     const intent = sendIntent(kev, { text: e.box?.textarea.value || "" });
     if (intent) updateEdit(e);
     return !!intent;
-  }
-  if (mode === "plan" && bare(kev) && !e.box?.textarea.value.trim()) {
-    implementPlan(e);
-    return true;
   }
   if (mode === "resume" && bare(kev)) {
     e.box?.say(false);
@@ -84,7 +75,7 @@ function claimComposerKeys(ev) {
     } else if (mode === "edit") {
       updateEdit(e);
       took = true;
-    } else if (mode === "question" || mode === "plan") {
+    } else if (mode === "question") {
       took = true;
     }
   }

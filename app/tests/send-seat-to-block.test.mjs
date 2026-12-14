@@ -9,7 +9,7 @@ const { sendSeatToBlockAt, stepSendSeat } = await app("focus-navigation");
 st.LIMIT = 4;
 
 const lay = (shape, block = 0, focus = 0) => {
-  st.blocks = shape.map((keys, i) => ({ id: `b${i}`, ws: st.space, label: "", manual: false, keys: [...keys] }));
+  st.blocks = shape.map((keys, i) => ({ id: `b${i}`, label: "", manual: false, keys: [...keys] }));
   st.data = { sessions: shape.flat().map((n) => ({ name: n, where: "local", state: "idle" })), spawning: [], archived: [], pod: { up: false, name: "" } };
   st.seatsKnown = true;
   st.open = null;
