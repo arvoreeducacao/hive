@@ -2,6 +2,7 @@ import { gatewayEntries } from "../gateway/mcp-gateway.mjs";
 import { peerEntry } from "./peer-module.mjs";
 import { modelsFromConfigOptions as parseKimiConfigOptions, setModelParams } from "./kimi-acp.mjs";
 import * as agy from "./antigravity-stream.mjs";
+import * as agyAcp from "./antigravity-acp.mjs";
 
 export { parseKimiConfigOptions };
 
@@ -538,7 +539,27 @@ agents.antigravity = {
     const models = await this.listCatalog({ run, ...io });
     return models.map((m) => ({ value: m.value, displayName: m.label, description: m.description }));
   },
-  async listCatalog({ run }) {
+  async listCatalog({ rpc, run }) {
+    if (rpc) {
+      try {
+        return await rpc(agy.BINARY, agyAcp.acpArgs(), async (call) => {
+          await call("initialize", agyAcp.initializeParams());
+          const opened = await call("session/new", agyAcp.newSessionParams({ cwd: process.cwd(), mcpServers: [], systemPromptAppend: "" }));
+          const rows = agyAcp.modelsFromSession(opened);
+          if (!agyAcp.modelOption(opened?.configOptions)) return rows;
+          for (const row of rows) {
+            if (row.isDefault) continue;
+            const changed = await call("session/set_config_option", agyAcp.setModelConfigParams(opened.sessionId, row.value, opened.configOptions));
+            const selected = agyAcp.modelsFromSession(changed).find((item) => item.value === row.value);
+            if (selected) Object.assign(row, { efforts: selected.efforts, defaultEffort: selected.defaultEffort });
+          }
+          return rows;
+        });
+      } catch (e) {
+        if (agy.needsLogin(e?.message || e)) throw new Error(agy.LOGIN_HINT);
+        throw e;
+      }
+    }
     const out = await run(agy.BINARY, ["models"]);
     if (agy.needsLogin(out)) throw new Error(agy.LOGIN_HINT);
     return agy.parseAgyModels(out);
@@ -634,6 +655,12 @@ export function withCodeMode(settings) {
   const held = settings && typeof settings === "object" ? settings : {};
   const env = held.env && typeof held.env === "object" ? held.env : {};
   return { ...held, env: { ...env, [CLAUDE_CODE_MODE_ENV]: "1" } };
+}
+
+export const CODE_MODE_NEEDS_A_PLAN = "this chat runs in Code Mode, and Claude Code does not resume a Code Mode chat on a login by API key";
+
+export function codeModeRefusesLogin({ codeMode = false, apiKey = false } = {}) {
+  return codeMode && apiKey ? CODE_MODE_NEEDS_A_PLAN : "";
 }
 
 export function codeModeRefusal(text) {

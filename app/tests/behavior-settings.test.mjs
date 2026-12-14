@@ -27,6 +27,7 @@ test("a config with none of the new settings paints the hive of today", () => {
   assert.equal(document.getElementById("f-provider-check").value, "auto");
   assert.equal(document.getElementById("f-text-writer").value, "");
   assert.equal(flipOn("t-slash-skills"), true);
+  assert.equal(flipOn("t-routing"), true);
   assert.equal(flipOn("t-devices"), true);
   assert.equal(flipOn("t-device-agents"), true);
   assert.equal(flipOn("t-confirm-unpin"), false);
@@ -78,5 +79,15 @@ test("the segments move with the arrows, Home and End, and keep the focus", asyn
   await settle();
   assert.equal(st.background, "performance");
   assert.equal([...host.querySelectorAll("button")].filter((one) => one.tabIndex === 0).length, 1, "one stop in the tab order");
+  adoptBehavior({ config: {} });
+});
+
+test("the routing switch saves routing alone and paints what the file says", async () => {
+  adoptBehavior({ config: { routing: false } });
+  assert.equal(flipOn("t-routing"), false);
+  sent.length = 0;
+  document.getElementById("t-routing").click();
+  await settle();
+  assert.deepEqual(sent.find((one) => one.url.includes("/api/config")).body, { config: { routing: true } });
   adoptBehavior({ config: {} });
 });

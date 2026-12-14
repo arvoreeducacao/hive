@@ -80,3 +80,21 @@ test("no colour that follows the focus or the state of a chat is set on the whol
   }
   assert.deepEqual(found, [], "a variable set on the tile is inherited by every message in it, so a change of focus or state restyles the whole conversation: set it on the element that reads it, or register it with inherits: false when only the tile reads it");
 });
+
+test("the room a chat keeps under its last line stays on the scroll, so a composer that grows restyles none of the messages", () => {
+  for (const name of ["--sv-fade", "--sv-air"]) assert.ok(KEPT_ON_THE_TILE.has(name), `${name} is rewritten on the scroll each time the composer changes height: register it with inherits: false`);
+});
+
+const EVERYWHERE_IN_A_CHAT = /^(span|div|p|a|code|li)(?![\w-])/;
+
+test("a focus move never restyles every span, paragraph or link in a chat", () => {
+  const found = [];
+  for (const [file, css] of sheets) {
+    for (const [selector] of rules(css)) {
+      const subject = subjectOf(selector);
+      if (!EVERYWHERE_IN_A_CHAT.test(subject) || /[.#[]/.test(subject.replace(/\([^()]*\)/g, ""))) continue;
+      if (/\.focused(?![\w-])/.test(selector.slice(0, selector.length - subject.length))) found.push(`${file}: ${selector}`);
+    }
+  }
+  assert.deepEqual(found, [], "the browser marks every element of that tag in the chat each time the focus moves: give the element a class, or set a variable on its parent and read it here");
+});

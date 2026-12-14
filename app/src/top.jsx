@@ -160,29 +160,130 @@ function PaceTick(props) {
   return <Show when={props.at}><span class="pace-tick" aria-hidden="true" style={{ left: `clamp(0.5px, ${props.at}, calc(100% - 0.5px))` }}></span></Show>;
 }
 
+function MiniMeter(props) {
+  return (
+    <span class={`lp-mini ${props.meter.heat}`}>
+      <Show when={props.meter.usd}><span class="usd">{props.meter.usd}</span></Show>
+      <Show when={props.meter.k}><span class="k">{props.meter.k}</span></Show>
+      <span class="bar" classList={{ wide: props.meter.wide }}>
+        <i style={{ width: props.meter.width }}></i>
+        <PaceTick at={props.meter.tick} />
+      </span>
+      <b>{props.meter.pct}</b>
+    </span>
+  );
+}
+
 function LimPop(props) {
   return (
     <Show when={!props.model.empty} fallback={<p class="lp-empty">{props.model.empty}</p>}>
-      <For each={props.model.accounts}>{(row) => (
-        <div class="lp-acc">
-          <Show when={row.named}><h4>{row.account}</h4></Show>
-          <Show when={row.note}><p class="lp-note">{row.note}</p></Show>
-          <For each={row.limits}>{(one) => (
-            <button type="button" class={`limit ${one.heat}`} classList={{ sub: one.sub }} data-account={row.key} title={props.model.opensSay} onClick={() => props.actions?.open(row.key)}>
-              <span class="top"><span class="name">{one.label}</span><span class="pct">{one.pct}</span></span>
-              <span class="track"><i class="fill" style={{ width: one.width }}></i><PaceTick at={one.tick} /></span>
-              <Show when={one.pace}><span class="pace">{one.pace}</span></Show>
-              <Show when={one.resets}><span class="resets">{one.resets}</span></Show>
-            </button>
-          )}</For>
+      <For each={props.model.groups}>{(group) => (
+        <div class="lp-group" classList={{ open: group.open }} style={{ "--pv-c": group.color || undefined }}>
+          <button
+            type="button"
+            class="lp-ghead"
+            aria-expanded={group.open ? "true" : "false"}
+            onClick={() => props.actions?.toggle?.(group.provider)}
+          >
+            <svg class="ic" viewBox="0 0 16 16" aria-hidden="true" style={{ color: group.color || undefined }}>
+              <use href={`#${group.icon}`} />
+            </svg>
+            <span class="gn">{group.label}</span>
+            <Show when={group.count}><span class="gc">{group.count}</span></Show>
+            <span class={`gs ${group.summaryHeat}`}>
+              <Show when={group.summaryBar}>{(bar) => <MiniMeter meter={bar()} />}</Show>
+              <Show when={group.summary}>{group.summary}</Show>
+            </span>
+            <svg class="chev" viewBox="0 0 12 12" aria-hidden="true"><use href="#i-chev" /></svg>
+          </button>
+          <Show when={group.open}>
+            <div class="lp-gbody">
+              <For each={group.rows}>{(row) => (
+                <Show
+                  when={row.limits.length}
+                  fallback={(
+                    <div class="lp-status">
+                      <span><Show when={row.compact}><b>{row.account}</b> · </Show>{row.note}</span>
+                      <button type="button" class="lp-retry" onClick={() => props.actions?.retry?.()}>{props.model.retrySay}</button>
+                    </div>
+                  )}
+                >
+                  <Show
+                    when={row.compact}
+                    fallback={(
+                      <>
+                        <Show when={row.note}><p class="lp-note">{row.note}</p></Show>
+                        <For each={row.limits}>{(one) => (
+                          <button type="button" class={`limit ${one.heat}`} classList={{ sub: one.sub }} data-account={row.key} title={props.model.opensSay} onClick={() => props.actions?.open?.(row.key)}>
+                            <span class="top"><span class="name">{one.label}</span><span class="pct">{one.pct}</span></span>
+                            <span class="track"><i class="fill" style={{ width: one.width }}></i><PaceTick at={one.tick} /></span>
+                            <Show when={one.pace}><span class="pace">{one.pace}</span></Show>
+                            <Show when={one.resets}><span class="resets">{one.resets}</span></Show>
+                          </button>
+                        )}</For>
+                      </>
+                    )}
+                  >
+                    <button type="button" class="limit lp-brow" data-account={row.key} title={props.model.opensSay} onClick={() => props.actions?.open?.(row.key)}>
+                      <span class="lp-brow-top">
+                        <span class="lp-brow-name">
+                          <span class="nm">{row.account}</span>
+                          <Show when={row.apiKey}><span class="lp-tag">API</span></Show>
+                        </span>
+                        <span class="lp-minis">
+                          <For each={row.inlineMeters}>{(m) => <MiniMeter meter={m} />}</For>
+                        </span>
+                      </span>
+                      <Show when={row.subLine}><span class="lp-brow-sub">{row.subLine}</span></Show>
+                    </button>
+                  </Show>
+                </Show>
+              )}</For>
+            </div>
+          </Show>
         </div>
       )}</For>
+      <Show when={props.model.others?.length}>
+        <div class="lp-others">
+          <div class="lp-odiv">
+            <span>{props.model.othersHead}</span>
+            <span>{props.model.othersMeta}</span>
+          </div>
+          <div class="lp-opills">
+            <For each={props.model.others}>{(one) => (
+              <button type="button" class="lp-opill" title={one.title} onClick={() => props.actions?.openProvider?.(one.provider)}>
+                <svg viewBox="0 0 16 16" aria-hidden="true" style={{ color: one.color || undefined }}>
+                  <use href={`#${one.icon}`} />
+                </svg>
+                <span>{one.label}</span>
+                <i class={`lp-odot ${one.state}`} aria-hidden="true"></i>
+              </button>
+            )}</For>
+          </div>
+        </div>
+      </Show>
     </Show>
   );
 }
 
 export function mountLimPop(host, extras = {}) {
-  return mountView(host.querySelector(".lp-body"), LimPop, { key: "limpop", empty: "", opensSay: "", accounts: [] }, extras);
+  return mountView(
+    host.querySelector(".lp-body"),
+    LimPop,
+    {
+      key: "limpop",
+      empty: "",
+      opensSay: "",
+      openProviderSay: "",
+      retrySay: "",
+      othersHead: "",
+      othersMeta: "",
+      accounts: [],
+      groups: [],
+      others: []
+    },
+    extras
+  );
 }
 
 function ResPop(props) {

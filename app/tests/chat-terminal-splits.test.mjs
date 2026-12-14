@@ -130,6 +130,41 @@ test("new opens a terminal in a group of its own; the list shows both groups and
   assert.ok(document.activeElement === hostOf("ada-1"), "with the group's first terminal focused");
 });
 
+test("⌃Tab and ⌃⇧Tab walk every terminal of the drawer in the list's order on the Mac, and wrap at both ends", async () => {
+  const cycle = (name, shiftKey = false) => press(inside(name), "Tab", { key: "Tab", ctrlKey: true, shiftKey });
+  if (!IS_MAC) {
+    assert.equal(cycle("ada-1").defaultPrevented, false, "off the Mac ctrl+Tab stays with the shell");
+    assert.equal(side().title, "", "off the Mac the list promises no key");
+    return;
+  }
+  assert.equal(side().title, "Next terminal (⌃Tab), previous (⌃⇧Tab)");
+  assert.ok(cycle("ada-1").defaultPrevented);
+  await settle();
+  assert.ok(document.activeElement === hostOf("ada-3"), "the next one in the list takes the keyboard");
+  assert.equal(side().querySelector('[aria-current="true"]').textContent, "Terminal 3");
+  cycle("ada-3", true);
+  await settle();
+  assert.ok(document.activeElement === hostOf("ada-1"));
+  cycle("ada-1", true);
+  await settle();
+  assert.deepEqual(paneNames("ada"), ["ada-5"], "going back from the first wraps to the last group and shows it");
+  assert.ok(document.activeElement === hostOf("ada-5"));
+  cycle("ada-5");
+  await settle();
+  assert.deepEqual(paneNames("ada"), ["ada-1", "ada-3", "ada-2", "ada-4"], "going on from the last wraps to the first");
+  assert.ok(document.activeElement === hostOf("ada-1"));
+  const name = side().querySelector(".ct-tab-name");
+  name.focus();
+  assert.ok(press(name, "Tab", { key: "Tab", ctrlKey: true }).defaultPrevented, "the list counts as the drawer");
+  await settle();
+  assert.ok(document.activeElement === hostOf("ada-3"));
+  cycle("ada-3", true);
+  await settle();
+  const composer = composerOf("ada");
+  composer.focus();
+  assert.equal(press(composer, "Tab", { key: "Tab", ctrlKey: true }).defaultPrevented, false, "outside the drawer the key is not the drawer's");
+});
+
 test("the terminals belong to the chat: another chat has none, and coming back finds every one in its place", async () => {
   read("bea");
   await settle();

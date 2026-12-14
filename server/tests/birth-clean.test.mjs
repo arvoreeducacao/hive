@@ -132,8 +132,9 @@ test("reopening a seat with no mission still resumes what the name held", async 
 const kimiDriver = readFileSync(join(HERE, "engine/kimi-driver.mjs"), "utf8");
 const kiroDriver = readFileSync(join(HERE, "engine/kiro-driver.mjs"), "utf8");
 const cursorDriver = readFileSync(join(HERE, "engine/cursor-driver.mjs"), "utf8");
+const antigravityDriver = readFileSync(join(HERE, "engine/antigravity-driver.mjs"), "utf8");
 const opencodeDriver = readFileSync(join(HERE, "engine/opencode-driver.mjs"), "utf8");
-const OTHER_ENGINES = { "turn-driver.mjs": turnDriver, "codex-driver.mjs": codexDriver, "kimi-driver.mjs": kimiDriver, "kiro-driver.mjs": kiroDriver, "cursor-driver.mjs": cursorDriver, "opencode-driver.mjs": opencodeDriver };
+const OTHER_ENGINES = { "turn-driver.mjs": turnDriver, "codex-driver.mjs": codexDriver, "kimi-driver.mjs": kimiDriver, "kiro-driver.mjs": kiroDriver, "cursor-driver.mjs": cursorDriver, "antigravity-driver.mjs": antigravityDriver, "opencode-driver.mjs": opencodeDriver };
 
 async function turnDriverBirth(argv, seat, file = "turn-driver.mjs") {
   const text = OTHER_ENGINES[file];

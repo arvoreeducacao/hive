@@ -1,4 +1,4 @@
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { closeSync, fstatSync, mkdirSync, openSync, readFileSync, readSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { gatewayEntries } from "../gateway/mcp-gateway.mjs";
@@ -53,26 +53,52 @@ function warning(message) {
 const TOOL_KINDS = {
   run_command: "shell",
   send_command_input: "shell",
+  manage_task: "shell",
   view_file: "read",
   read_file: "read",
   write_to_file: "write",
+  write_file: "write",
   replace_file_content: "edit",
   multi_replace_file_content: "edit",
+  edit_file: "edit",
   sed_file: "edit",
   grep_search: "search",
   find_by_name: "search",
   list_dir: "search",
   read_url_content: "web_fetch",
   search_web: "web_search",
+  update_steps: "plan",
+  exit_plan_mode: "plan",
+  invoke_subagent: "agent",
+  run_workflow: "agent",
 };
 
 const FIRST = (params, keys) => keys.map((key) => params[key]).find((value) => typeof value === "string" && value);
+const ENV_MARK = /\$\{([A-Za-z_][A-Za-z0-9_]*)(?::-(.*?))?\}/g;
+const HAS_ENV_MARK = /\$\{[A-Za-z_][A-Za-z0-9_]*(?::-.*?)?\}/;
+
+function formatPlanSteps(steps) {
+  if (!Array.isArray(steps)) return "";
+  return steps
+    .map((step) => {
+      const title = String(step?.title || "").trim();
+      if (!title) return "";
+      const mark = step?.status === "done" ? "✓" : step?.status === "in_progress" ? "→" : "·";
+      return `${mark} ${title}`;
+    })
+    .filter(Boolean)
+    .join(" · ");
+}
 
 export function toolCard(said, params) {
   const name = String(said || "").trim() || "tool";
   const held = params && typeof params === "object" ? params : {};
   if (name === "call_mcp_tool" && held.ServerName && held.ToolName) {
     return { name: `mcp__${held.ServerName}__${held.ToolName}`, input: held.Arguments && typeof held.Arguments === "object" ? held.Arguments : {} };
+  }
+  if (name.startsWith("mcp_") && !name.startsWith("mcp__")) {
+    const match = /^mcp_([a-z0-9-]+?)_(.+)$/i.exec(name);
+    if (match) return { name: `mcp__${match[1]}__${match[2]}`, input: held };
   }
   const kind = TOOL_KINDS[name] || name;
   if (kind === "shell") {
@@ -84,8 +110,16 @@ export function toolCard(said, params) {
     if (file) return { name: kind, input: { file_path: file } };
   }
   if (kind === "search" || kind === "web_search" || kind === "web_fetch") {
-    const said = FIRST(held, ["Query", "Pattern", "Url", "URL", "DirectoryPath", "SearchPath", "SearchDirectory", "query", "url"]);
-    if (said) return { name: kind, input: { description: said } };
+    const query = FIRST(held, ["Query", "Pattern", "Url", "URL", "DirectoryPath", "SearchPath", "SearchDirectory", "query", "url"]);
+    if (query) return { name: kind, input: { description: query } };
+  }
+  if (kind === "plan") {
+    const description = formatPlanSteps(held.steps) || FIRST(held, ["plan", "reason", "Description", "description"]);
+    if (description) return { name: kind, input: { description } };
+  }
+  if (kind === "agent") {
+    const description = FIRST(held, ["Role", "Description", "Prompt", "description", "prompt"]);
+    if (description) return { name: kind, input: { description } };
   }
   return { name: kind, input: Object.keys(held).length ? held : { description: name } };
 }
@@ -98,7 +132,13 @@ export function mcpConfig({ seat = "", base = "", peerMcp = "", gateway = null, 
     for (const { name, url } of gatewayEntries(gateway)) servers[name] = { serverUrl: url, ...(token ? { headers: { Authorization: `Bearer ${token}` } } : {}) };
   }
   for (const one of remote) {
-    const headers = Object.fromEntries(Object.entries(one.headers || {}).map(([k, v]) => [k, String(v).replace(/\$\{([A-Za-z_][A-Za-z0-9_]*)\}/g, (_, key) => env[key] || "")]));
+    const headers = {};
+    for (const [k, raw] of Object.entries(one.headers || {})) {
+      const text = String(raw);
+      const value = text.replace(ENV_MARK, (_, key, fallback = "") => env[key] || fallback);
+      if (HAS_ENV_MARK.test(text) && !value) continue;
+      headers[k] = value;
+    }
     servers[one.name] = { serverUrl: one.url, ...(Object.keys(headers).length ? { headers } : {}) };
   }
   return { mcpServers: servers };
@@ -123,8 +163,71 @@ export function writeSeatHome({ seat, base, home = homedir(), ...rest }) {
 }
 
 function agyOf(ctx) {
-  if (!ctx.agy) ctx.agy = { text: "", thought: "", said: false, open: new Map() };
+  if (!ctx.agy) ctx.agy = { text: "", thought: "", said: false, open: new Map(), seenErrors: new Set(), retryAttempt: 0 };
   return ctx.agy;
+}
+
+const TRANSCRIPT_TAIL_BYTES = 64 * 1024;
+const SAFE_CONV_ID = /^[a-z0-9][a-z0-9._-]*$/i;
+
+function readTranscriptError(home, conversationId, stepIndex) {
+  if (!home || !conversationId || !SAFE_CONV_ID.test(String(conversationId)) || !Number.isInteger(stepIndex)) return "";
+  const file = join(home, ".gemini", "antigravity-cli", "brain", String(conversationId), ".system_generated", "logs", "transcript.jsonl");
+  let fd;
+  try {
+    fd = openSync(file, "r");
+    const size = fstatSync(fd).size;
+    if (!size) return "";
+    const len = Math.min(size, TRANSCRIPT_TAIL_BYTES);
+    const buf = Buffer.allocUnsafe(len);
+    const got = readSync(fd, buf, 0, len, size - len);
+    const lines = buf.toString("utf8", 0, got).split("\n");
+    for (let i = lines.length - 1; i >= 0; i--) {
+      const line = lines[i].trim();
+      if (!line) continue;
+      let entry;
+      try { entry = JSON.parse(line); } catch { continue; }
+      if (entry?.step_index === stepIndex) return String(entry.error || entry.content || "").trim();
+    }
+  } catch {
+    return "";
+  } finally {
+    if (fd !== undefined) { try { closeSync(fd); } catch {} }
+  }
+  return "";
+}
+
+export function parseAgyError(raw) {
+  const text = String(raw || "").replace(/\s+/g, " ").trim();
+  if (!text) return { attempt: 0, status: 0, reason: "API error" };
+  const attempt = Number(/\(attempt\s+(\d+)\)/i.exec(text)?.[1]) || 0;
+  const status = Number(/\bHTTP\s+(\d{3})\b/i.exec(text)?.[1] || /\bcode\s+(\d{3})\b/i.exec(text)?.[1]) || 0;
+  let cleaned = text
+    .replace(/^API error(?:\s*\(attempt\s+\d+\))?\s*:\s*/i, "")
+    .replace(/^transport error\s*\([^)]*\)\s*:\s*/i, "")
+    .trim();
+  const dup = /^(.+?):\s+[A-Z][A-Z0-9_]+\s*\(code\s+\d+\)\s*:\s*(.+)$/.exec(cleaned);
+  if (dup && dup[1].trim()) cleaned = dup[1].trim();
+  const base = cleaned || text;
+  const reason = (status && !new RegExp(`\\b${status}\\b`).test(base) ? `${status} · ${base}` : base).slice(0, 200);
+  return { attempt, status, reason };
+}
+
+function errorOut(step, ctx, mine) {
+  const inline = FIRST(step, ["error", "error_message", "message", "text_delta"]) || "";
+  if (step.state === "ACTIVE" && !inline) return [];
+  const key = step.step_index ?? `n:${mine.seenErrors.size}`;
+  if (mine.seenErrors.has(key)) return [];
+  mine.seenErrors.add(key);
+  const raw = inline || readTranscriptError(ctx.home, step.conversation_id || ctx.sessionId, step.step_index);
+  const parsed = parseAgyError(raw);
+  mine.retryAttempt = parsed.attempt || mine.retryAttempt + 1;
+  return [{
+    type: "system",
+    subtype: "api_retry",
+    attempt: mine.retryAttempt,
+    error: parsed.reason,
+  }];
 }
 
 function flushText(mine) {
@@ -151,21 +254,28 @@ function closeOpenTools(mine, failed) {
 
 function stepOut(step, ctx, mine) {
   if (step.conversation_id && !ctx.sessionId) ctx.sessionId = step.conversation_id;
+  if (step.step_type === "error_message" || step.step_type === "error") return errorOut(step, ctx, mine);
   if (step.step_type === "agent_response") {
     const out = [];
     if (step.thinking_delta) {
+      mine.retryAttempt = 0;
       mine.thought += step.thinking_delta;
       out.push(streamDelta("thinking", step.thinking_delta));
     }
     if (step.text_delta) {
+      mine.retryAttempt = 0;
       mine.text += step.text_delta;
       mine.said = true;
       out.push(streamDelta("text", step.text_delta));
     }
-    if (step.state === "DONE") out.push(...flushText(mine));
+    if (step.state === "DONE") {
+      mine.retryAttempt = 0;
+      out.push(...flushText(mine));
+    }
     return out;
   }
   if (step.step_type !== "tool" && step.step_type !== "tool_call") return [];
+  mine.retryAttempt = 0;
   const id = `${step.conversation_id || ctx.sessionId || "agy"}:${step.step_index ?? mine.open.size}`;
   const out = mine.open.has(id) ? [] : openTool(mine, id, step);
   if (step.state === "DONE" || step.state === "ERROR") {

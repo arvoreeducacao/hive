@@ -1,5 +1,6 @@
-import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { mkdirSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { memoFile } from "./file-memo.mjs";
 import { checkStatus, isFailing } from "./pr-checks.mjs";
 import { PR_WAKE_KINDS, readWake, wakeText } from "../assets/pr-wake.mjs";
 
@@ -10,7 +11,6 @@ export const PR_WATCH_EVERY_MS = 2 * 60 * 1000;
 export const PR_WATCH_WAKE_CAP = 12;
 export const PR_WATCH_FAILURES_MAX = 8;
 export const PR_WATCH_RATE_PAUSE_MS = 10 * 60 * 1000;
-export const PR_WATCH_FIELDS = "state,mergeable,statusCheckRollup,reviewDecision,comments,reviews,headRefOid";
 export const PR_WATCH_SAID_MAX = 120;
 
 const SEAT_NAME = /^[a-z0-9][a-z0-9_-]{0,79}$/;
@@ -48,9 +48,12 @@ function keptWatch(one) {
   };
 }
 
+const heldJson = memoFile((text) => {
+  try { return JSON.parse(text); } catch { return null; }
+});
+
 export function readWatches(home) {
-  let raw;
-  try { raw = JSON.parse(readFileSync(join(home, PR_WATCH_FILE), "utf8")); } catch { return {}; }
+  const raw = heldJson(join(home, PR_WATCH_FILE));
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return {};
   const watches = {};
   for (const [name, one] of Object.entries(raw)) {

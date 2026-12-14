@@ -1,6 +1,7 @@
-import { readFile, writeFile, mkdir } from "node:fs/promises";
-import { join } from "node:path";
+import { readFile, writeFile, mkdir, rename } from "node:fs/promises";
+import { dirname, join } from "node:path";
 import { HUB } from "./env.mjs";
+import { memoFile } from "./file-memo.mjs";
 
 const PRS_FILE = join(HUB, ".hive/prs.json");
 
@@ -29,10 +30,24 @@ function mergeArgs({ number, repository, method, head, auto = false, admin = fal
   return ["pr", "merge", String(number), "-R", repository, `--${method}`, "--match-head-commit", head, ...(auto ? ["--auto"] : []), ...(admin ? ["--admin"] : [])];
 }
 
+function registryIn(text) {
+  try {
+    const raw = JSON.parse(text);
+    return Array.isArray(raw) ? raw.filter((p) => p && p.key) : [];
+  } catch { return []; }
+}
+
+function byKey(list) {
+  const found = new Map();
+  for (const one of list) if (!found.has(one.key)) found.set(one.key, one);
+  return found;
+}
+
+const heldRegistry = memoFile((text) => byKey(registryIn(text)));
+
 async function readPrRegistry() {
   try {
-    const raw = JSON.parse(await readFile(PRS_FILE, "utf8"));
-    return Array.isArray(raw) ? raw.filter((p) => p && p.key) : [];
+    return registryIn(await readFile(PRS_FILE, "utf8"));
   } catch { return []; }
 }
 
@@ -94,10 +109,14 @@ function ownersWithLinks(owners, links) {
 
 let storing = false;
 
+const prOwesAWrite = (old, p) => !old || (!old.retired && !old.session && !!p.session);
+
 async function storeSessionPrs(sessions) {
   if (storing) return;
   const seen = sessions.flatMap((s) => s.prs.map((link) => ({ key: prKey(link), session: s.name }))).filter((p) => p.key);
   if (!seen.length) return;
+  const known = heldRegistry(PRS_FILE);
+  if (!seen.some((p) => prOwesAWrite(known.get(p.key), p))) return;
   storing = true;
   try {
     const registry = await readPrRegistry();
@@ -122,4 +141,26 @@ async function retirePrs(keys) {
   if (changed) await writePrRegistry(registry);
 }
 
-export { prKey, MERGE_SETTINGS, allowedMergeMethod, isCommitSha, headIs, mergeArgs, readPrRegistry, writePrRegistry, readPrNotes, writePrNotes, storeSessionPrs, retirePrs, readPrLinks, writePrLinks, prLinkOf, withLink, withoutLink, ownersWithLinks };
+const PR_CACHE_KEEP = 7 * 24 * 60 * 60 * 1000;
+
+const keptOnDisk = (key, one, at) => prKey(key) === key && Number.isFinite(one?.at) && at - one.at <= PR_CACHE_KEEP && !!one.data && typeof one.data === "object" && one.data.key === key;
+
+async function readPrCache(file, at = Date.now()) {
+  const kept = new Map();
+  if (!file) return kept;
+  let raw;
+  try { raw = JSON.parse(await readFile(file, "utf8")); } catch { return kept; }
+  for (const [key, one] of Object.entries(raw?.prs || {})) if (keptOnDisk(key, one, at)) kept.set(key, { at: one.at, data: one.data });
+  return kept;
+}
+
+async function writePrCache(file, entries, at = Date.now()) {
+  const prs = {};
+  for (const [key, one] of entries) if (keptOnDisk(key, one, at)) prs[key] = { at: one.at, data: one.data };
+  await mkdir(dirname(file), { recursive: true });
+  const fresh = `${file}.${process.pid}.tmp`;
+  await writeFile(fresh, JSON.stringify({ prs }));
+  await rename(fresh, file);
+}
+
+export { prKey, MERGE_SETTINGS, allowedMergeMethod, isCommitSha, headIs, mergeArgs, readPrRegistry, writePrRegistry, readPrNotes, writePrNotes, storeSessionPrs, retirePrs, readPrLinks, writePrLinks, prLinkOf, withLink, withoutLink, ownersWithLinks, readPrCache, writePrCache };

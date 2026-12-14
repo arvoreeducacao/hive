@@ -7,34 +7,47 @@ import { fullTimeOf } from "./timeline-rows.js";
 import { spokenNow } from "/assets/i18n.mjs";
 import { ago } from "./pod.js";
 import { splitPeerHandle } from "./pure-helpers.js";
-import { structPool } from "./seat-pool.js";
+import { seatPart, structPool } from "./seat-pool.js";
 import { screenReaderHeard } from "./screen-reader.js";
 import { blockText, toClipboard } from "./terminal-history.js";
+import { putText } from "./dom-writes.js";
 
 
 function forgetStruct(name) {
   const e = structPool.get(name);
   if (!e) return false;
   try { e.talkOff?.(); } catch {}
+  e.tailWatch?.disconnect();
   return structPool.delete(name);
 }
+
+const activityState = (e) => `${e.activity}\n${e.activitySince}\n${!!e.turnOpen}`;
 
 function svActivity(e, verb) {
   const changed = (verb || "") !== e.activity;
   e.activity = verb || "";
   if (!verb) e.activitySince = 0;
   else if (changed || !e.activitySince) e.activitySince = Date.now();
-  paintActivity(e);
-  screenReaderHeard(e);
+  const now = activityState(e);
+  if (e.activityHeard !== now) {
+    e.activityHeard = now;
+    screenReaderHeard(e);
+  }
+  if (e.activityFrame || e.activityShown === now) return;
+  e.activityFrame = requestAnimationFrame(() => {
+    e.activityFrame = 0;
+    paintActivity(e);
+  });
 }
 
 function paintActivity(e) {
-  const strip = e.host.querySelector(".sv-activity");
+  e.activityShown = activityState(e);
+  const strip = seatPart(e, ".sv-activity");
   if (!strip) return;
-  const composer = e.host.querySelector(".sv-composer");
+  const composer = seatPart(e, ".sv-composer");
   composer.classList.toggle("running", !!e.turnOpen);
   composerHeard(e);
-  const gauge = e.host.querySelector(".sv-ctx");
+  const gauge = seatPart(e, ".sv-ctx");
   if (e.context) {
     const { t, m, p } = e.context;
     gauge.classList.add("on");
@@ -51,9 +64,9 @@ function paintActivity(e) {
   if (raycastOn()) return paintRaycastActivity(e, strip);
   if (!e.activity) { strip.classList.remove("on"); return; }
   strip.classList.add("on");
-  strip.querySelector(".verb").textContent = e.activity;
+  putText(seatPart(e, ".sv-activity .verb"), e.activity);
   const secs = e.activitySince ? Math.floor((Date.now() - e.activitySince) / 1000) : 0;
-  strip.querySelector(".clock").textContent = secs > 2 ? `· ${secs}s` : "";
+  putText(seatPart(e, ".sv-activity .clock"), secs > 2 ? `· ${secs}s` : "");
 }
 
 const ASKS = ["waiting for your answer", "waiting for you to read the plan"];
@@ -64,9 +77,9 @@ function paintRaycastActivity(e, strip) {
   strip.classList.toggle("asks", ASKS.some((one) => phrase(one) === e.activity));
   const tool = /^running (.+)$/.exec(e.activity);
   strip.classList.toggle("tool", !!tool);
-  strip.querySelector(".verb").textContent = tool ? tool[1] : e.activity === "writing" ? phrase("writing the answer") : phrase(e.activity);
+  putText(seatPart(e, ".sv-activity .verb"), tool ? tool[1] : e.activity === "writing" ? phrase("writing the answer") : phrase(e.activity));
   const secs = e.activitySince ? Math.floor((Date.now() - e.activitySince) / 1000) : 0;
-  strip.querySelector(".clock").textContent = secs > 2 ? `· ${secs}s` : "";
+  putText(seatPart(e, ".sv-activity .clock"), secs > 2 ? `· ${secs}s` : "");
 }
 
 function refreshContext(e) {

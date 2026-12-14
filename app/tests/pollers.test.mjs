@@ -66,3 +66,56 @@ test("stopping what never ran is a no-op", () => {
   stopBeat("never-was");
   assert.equal(beatOn("never-was"), false);
 });
+
+test("a beat whose last pull has not answered yet is skipped, and the next one after the answer runs", async (t) => {
+  t.mock.timers.enable({ apis: ["setInterval"] });
+  let calls = 0;
+  let answer = null;
+  every("t5", 10, () => { calls += 1; return new Promise((done) => { answer = done; }); });
+  t.mock.timers.tick(10);
+  assert.equal(calls, 1);
+  t.mock.timers.tick(40);
+  assert.equal(calls, 1, "four beats passed while the server was still answering, and none asked again");
+  answer();
+  await new Promise((done) => setImmediate(done));
+  t.mock.timers.tick(10);
+  stopBeat("t5");
+  assert.equal(calls, 2);
+});
+
+test("a pull that failed frees the beat the same as one that answered", async (t) => {
+  t.mock.timers.enable({ apis: ["setInterval"] });
+  let calls = 0;
+  every("t6", 10, () => { calls += 1; return Promise.reject(new Error("offline")); });
+  t.mock.timers.tick(10);
+  await new Promise((done) => setImmediate(done));
+  t.mock.timers.tick(10);
+  stopBeat("t6");
+  assert.equal(calls, 2);
+});
+
+test("a pull that never answers does not silence its beat for good", (t) => {
+  t.mock.timers.enable({ apis: ["setInterval", "Date"] });
+  let calls = 0;
+  every("t7", 1000, () => { calls += 1; return new Promise(() => {}); });
+  t.mock.timers.tick(1000);
+  assert.equal(calls, 1);
+  t.mock.timers.tick(20000);
+  assert.equal(calls, 1, "still waiting inside the patience window");
+  t.mock.timers.tick(10000);
+  stopBeat("t7");
+  assert.equal(calls, 2, "after half a minute the beat asks again");
+});
+
+test("coming back to the window does not stack a pull on one still running", (t) => {
+  t.mock.timers.enable({ apis: ["setInterval"] });
+  let calls = 0;
+  every("t8", 10, () => { calls += 1; return new Promise(() => {}); });
+  t.mock.timers.tick(10);
+  document.hidden = true;
+  onVisibility();
+  document.hidden = false;
+  onVisibility();
+  stopBeat("t8");
+  assert.equal(calls, 1);
+});

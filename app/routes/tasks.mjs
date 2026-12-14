@@ -4,9 +4,11 @@ import {
   readSharedTasks, readTold, seatOfErrand, seatsToTell, seesTask, TASK_SHELF_DIR, taskCommitLine, taskLabel, taskMission,
   tasksOf, writeLocalTasks, writeSharedTask
 } from "../lib/tasks.mjs";
+import { createStaleWhileRefresh } from "../lib/stale-while-refresh.mjs";
 
 export const TASKS_PULL_EVERY = 30000;
 const NO_SHELF = /no shelf repo/;
+const SHELF_PULL = "shelf";
 
 export function registerTaskRoutes(on, context) {
   const {
@@ -17,15 +19,13 @@ export function registerTaskRoutes(on, context) {
   const readHook = taskHooks.read || (async () => {});
   const changedHook = taskHooks.changed || (async () => {});
   const announce = (change, task, before = null) => { Promise.resolve().then(() => changedHook({ change, task, before })).catch(() => {}); };
-  let pulledAt = 0;
-  let pullError = "";
+  const pulls = createStaleWhileRefresh({ freshFor: TASKS_PULL_EVERY, now, load: () => shelf.pull() });
+  let warnedAbout = null;
 
-  const pullNow = async (force = false) => {
-    if (!force && now() - pulledAt < TASKS_PULL_EVERY) return { home: shelf.home() };
-    const opened = await shelf.pull();
-    pulledAt = now();
-    pullError = opened.error || "";
-    return opened;
+  const lastPull = async (fresh) => {
+    const read = await pulls.read(SHELF_PULL, fresh ? { freshFor: 0 } : {});
+    if (!read.has) throw read.error;
+    return read;
   };
 
   const everyTask = () => ({ local: readLocalTasks(home), shared: readSharedTasks(shelf.home()) });
@@ -78,7 +78,7 @@ export function registerTaskRoutes(on, context) {
   const onShelf = (work, line) => shelf.turn(async () => {
     const opened = await shelf.pull();
     if (opened.error) return { error: "the team's tasks live in the shelf repo, and it is not reachable", why: opened.error };
-    pulledAt = now();
+    pulls.set(SHELF_PULL, opened);
     const done = await work(opened.home);
     if (done.error) return done;
     const sent = await shelf.push(line(done), [TASK_SHELF_DIR]);
@@ -140,14 +140,16 @@ export function registerTaskRoutes(on, context) {
     if (!who) return json({ me: "", tasks: [], error: "this hive has no name for you yet — set HIVE_DEV before writing tasks" });
     const fresh = url.searchParams.get("fresh") === "1";
     if (fresh) await readHook({ tasks: ownTasks }).catch(() => {});
-    const pulled = await pullNow(fresh);
+    const { value: pulled, refreshing, at: pulledAt } = await lastPull(fresh);
     const { local, shared } = everyTask();
     const groups = readGroups(shelf.home());
     const tasks = resolveSeats(tasksOf({ local, shared, groups, me: who, now: now() }));
     tellMentions(tasks).catch(() => {});
-    const missing = NO_SHELF.test(pulled.error || pullError);
-    const shelfSays = missing ? "none" : pulled.error || pullError ? "offline" : "ok";
-    return json({ me: who, tasks, groups, shelf: shelfSays, ...(pulled.error && !missing ? { warning: pulled.error } : {}) });
+    const missing = NO_SHELF.test(pulled.error || "");
+    const shelfSays = missing ? "none" : pulled.error ? "offline" : "ok";
+    const warnNow = !!pulled.error && !missing && warnedAbout !== pulled;
+    if (warnNow) warnedAbout = pulled;
+    return json({ me: who, tasks, groups, shelf: shelfSays, refreshing, pulledAt, ...(warnNow ? { warning: pulled.error } : {}) });
   });
 
   on("POST", "/api/tasks", async (req, res, url, json) => {

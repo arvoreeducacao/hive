@@ -8,16 +8,16 @@ import { existsSync } from "node:fs";
 import { connect } from "node:net";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { accountRanDry, compactRanDry, answerInput, dismissNote, endedOnApiError, eventLine, lastSeq, compactLine, noConversationToResume, sayEvent, sayGate, queueMiss, resayCommand, hookFate, staleInterrupt, weaveImageMarks, imageEdge, IMAGE_EDGE_CEILING, birthsLeft, peerSayText, unpackShots, shotsToForget, seatTitle, seatPreamble, BIRTHS_MAX, PLAN_INSTRUCTIONS, PLAN_MODES, frontWishes, answerHold, transcriptTail, transcriptFileOf, transcriptEntries, forkPoint, EDIT_NO_RECORD, queueKeeper, FORCE_STOPPED } from "./protocol.mjs";
+import { accountRanDry, assistantRanDry, compactRanDry, answerInput, dismissNote, endedOnApiError, eventLine, lastSeq, compactLine, noConversationToResume, untilSessionLetsGo, sayEvent, sayGate, queueMiss, resayCommand, hookFate, staleInterrupt, weaveImageMarks, imageEdge, IMAGE_EDGE_CEILING, birthsLeft, peerSayText, unpackShots, shotsToForget, seatTitle, seatPreamble, BIRTHS_MAX, PLAN_INSTRUCTIONS, PLAN_MODES, frontWishes, answerHold, transcriptTail, transcriptFileOf, transcriptEntries, forkPoint, EDIT_NO_RECORD, queueKeeper, FORCE_STOPPED } from "./protocol.mjs";
 import { DEFAULT_ACCOUNT, noteSpent } from "./accounts.mjs";
 import { accountFailover } from "./failover.mjs";
 import { apiRoom, budgetRefusal, costMeter, noteApiSpend, readApiLogin, SMALLEST_BUDGET_LEFT_USD } from "./api-login.mjs";
-import { normalizeClaudeModels, effortFromSettings, pickModelRow, autocompactFromConfig, withAppliedDefault, promptSuggestionsWanted, codeModeWanted, withCodeMode, codeModeRefusal } from "./agents.mjs";
+import { normalizeClaudeModels, effortFromSettings, pickModelRow, autocompactFromConfig, withAppliedDefault, promptSuggestionsWanted, codeModeWanted, withCodeMode, codeModeRefusal, codeModeRefusesLogin } from "./agents.mjs";
 import { ensureGateway, hubFor } from "../gateway/mcp-gateway.mjs";
 import { withHubSettings } from "./hub-settings.mjs";
 import { claudeConfigPath, readClaudeConfig, hubServers, peerServerFor, routedThroughGateway } from "./mcp-routing.mjs";
 import { readsOnly, wakesTheSeat, answerWhileAsleep } from "./seat-memory.mjs";
-import { sleepVerdict, restVerdict, sleepAfterMs, rebornArgs, rebornScript, canBeReborn, childrenGone, REBIRTH_CHILD_GRACE_MS } from "../sleep.mjs";
+import { sleepVerdict, restVerdict, sleepAfterMs, rebornArgs, rebornScript, canBeReborn, childrenGone, REBIRTH_CHILD_GRACE_MS, warmedActivityAt } from "../sleep.mjs";
 import { idleCompactSettings, idleCompactVerdict, noteForIdleCompact, idleTagged } from "../idle-compact.mjs";
 import { stateDir, sideOf, hiveRoot, seatSockPath } from "./paths.mjs";
 import { builtinClaudePath, chosenClaude, unmountable } from "./claude-binary.mjs";
@@ -25,6 +25,8 @@ import { peerEntry } from "./peer-module.mjs";
 import { importSdk } from "./sdk-module.mjs";
 import { callResultOf, captureMcpApp, mcpAppOps, mightCarryApp } from "./mcp-apps.mjs";
 import { prepareShellEnv, shellEnvFileFor } from "./shell-env.mjs";
+import { ROUTE_WAIT_MS, askRouter, subagentRewrite, within } from "./route-door.mjs";
+import { effortCommand } from "./routing.mjs";
 import { aBirthCarriesAMission, aFullPaneMustNeverWedgeTheSeat, arg, forgetWhatTheNameHeld, missionShots, tailOfFile, makeSessionStore, makeWarnOnce, makeEventsTrouble, createSeatServer, makeDirsTrail, inputDirs } from "./seat-core.mjs";
 
 aFullPaneMustNeverWedgeTheSeat();
@@ -61,12 +63,14 @@ const shotsDir = join(base, "shots", name);
 const logins = accountFailover({
   base,
   bornIn: process.env.CLAUDE_CONFIG_DIR || "",
+  leavesGoneLogin: true,
   emit: (event) => emit(event),
   persist: (patch) => persistSession(patch),
   apply: ({ dir }) => sessionTakesLogin(dir),
   redo: () => { if (lastSaid) dispatchSay(underAFreshName(lastSaid)); return !!lastSaid; },
   keep: () => (lastSaid ? { text: lastSaid.text, images: lastSaid.images || [] } : null),
   busy: () => gate.busy || gate.queued || pendingQuestions.size > 0,
+  refuses: (account, dir) => codeModeRefusesLogin({ codeMode, apiKey: !!readApiLogin(dir) }),
 });
 
 await mkdir(join(base, "events"), { recursive: true });
@@ -256,6 +260,7 @@ let lastSaid = null;
 const plannedResume = storedSession.resume_after_limit;
 if (plannedResume?.said?.text && logins.restoreResume(plannedResume)) lastSaid = { text: plannedResume.said.text, images: plannedResume.said.images || [], providerContext: true };
 let compactRefused = null;
+let assistantRefused = null;
 let pendingEdit = null;
 let spendUnwritten = "";
 
@@ -272,11 +277,102 @@ function dispatchSay(item) {
     gate.left(item.cid);
     emit({ type: "driver", subtype: "dispatched", cid: item.cid });
   }
-  userMessage(item.text, item.images, item.uuid).then((message) => input.push(message));
+  sending = sending
+    .then(() => routeTheTurn(item))
+    .catch(() => {})
+    .then(() => userMessage(item.text, item.images, item.uuid))
+    .then((message) => input.push(message));
 }
 
 const SILENCE_IS_A_WEDGE_MS = 180000;
 const SILENCE_AFTER_AN_API_ERROR_MS = 30000;
+
+let sending = Promise.resolve();
+let routedEffort = "";
+let midTurn = false;
+
+const effortPinned = () => sessionStore.meta.effort_pinned === true;
+
+function levelOffered(level) {
+  try {
+    const catalog = remembered.get("catalog");
+    if (!catalog?.models?.length) return true;
+    const row = pickModelRow(catalog.models, currentModel);
+    const levels = (row?.efforts || []).map((one) => one.value);
+    return levels.includes(level);
+  } catch {
+    return true;
+  }
+}
+
+let sessionWaiters = [];
+
+function sessionUp() {
+  if (session) return Promise.resolve();
+  return new Promise((resolve) => sessionWaiters.push(resolve));
+}
+
+function sessionArrived() {
+  const waiting = sessionWaiters;
+  sessionWaiters = [];
+  for (const resolve of waiting) resolve();
+}
+
+async function routeTheTurn(item) {
+  const running = midTurn;
+  midTurn = true;
+  if (running || anonymous || effortPinned()) return;
+  if (!session) await within(sessionUp(), ROUTE_WAIT_MS);
+  if (!session) return;
+  midTurn = true;
+  const said = await askRouter({ base, path: "/api/route/turn", payload: { seat: name, text: item.text, mission: item.mission === true } });
+  if (said?.source === "pinned" || said?.source === "skipped") return;
+  const wanted = said?.effort && levelOffered(said.effort) ? said.effort : "";
+  if (wanted) return wearRoutedEffort(wanted, said);
+  if (!routedEffort) return;
+  const back = effortLevel || (await settingsEffort()) || null;
+  return wearRoutedEffort(back, said || { source: "fallback", reason: "the router did not answer, account default kept" }, true);
+}
+
+async function wearRoutedEffort(level, said, leaving = false) {
+  if (!leaving && level === routedEffort) return;
+  const asked = session;
+  let refused = false;
+  const applied = await within(asked.applyFlagSettings({ effortLevel: level }).catch(() => { refused = true; }));
+  if (applied.late || refused || asked !== session) return;
+  routedEffort = leaving ? "" : level;
+  emit({ type: "driver", subtype: "effort_routed", level: level || "", source: said?.source || "", reason: said?.reason || "", ...(Number.isFinite(said?.probability) ? { probability: said.probability } : {}) });
+}
+
+function pinEffort(reason) {
+  if (effortPinned()) return;
+  routedEffort = "";
+  persistSession({ effort_pinned: true });
+  if (!anonymous) askRouter({ base, path: "/api/route/pin", payload: { seat: name, reason } }).catch(() => {});
+}
+
+async function routeSubagent(hookInput) {
+  if (anonymous || hookInput?.tool_input?.model) return {};
+  const agents = agentsHeld || [];
+  const said = await askRouter({ base, path: "/api/route/subagent", payload: { seat: name, input: hookInput?.tool_input || {}, agents } });
+  const rewrite = subagentRewrite(hookInput, said);
+  if (rewrite.hookSpecificOutput) emit({ type: "driver", subtype: "subagent_routed", model: said.model, source: said.source || "", reason: said.reason || "" });
+  return rewrite;
+}
+
+let agentsHeld = null;
+
+async function agentDefinitions() {
+  if (agentsHeld) return agentsHeld;
+  const asked = session;
+  const listed = await Promise.race([
+    Promise.resolve(asked?.supportedAgents?.()).catch(() => null),
+    new Promise((resolve) => setTimeout(() => resolve(null), 1000).unref?.()),
+  ]);
+  const rows = Array.isArray(listed) ? listed.map((one) => ({ name: String(one?.name || ""), model: String(one?.model || "") })) : [];
+  if (rows.length && asked === session) agentsHeld = rows;
+  return rows;
+}
 
 let silenceTimer = null;
 let awaited = null;
@@ -330,7 +426,7 @@ async function deliverMission() {
   if (!mission && !images.length) return;
   const said = sayEvent(mission, images);
   emit(said);
-  dispatchSay(gate.push({ text: mission, images, uuid: said.uuid }));
+  dispatchSay(gate.push({ text: mission, images, uuid: said.uuid, mission: true }));
 }
 
 if (!resumeId) await deliverMission();
@@ -426,7 +522,7 @@ const options = {
     append: seatPreamble(name, side),
   },
   canUseTool,
-  hooks: { PostToolUse: [{ hooks: [async (hookInput) => {
+  hooks: { PreToolUse: [{ matcher: "Agent|Task", hooks: [routeSubagent] }], PostToolUse: [{ hooks: [async (hookInput) => {
     dirsTrail.note(hookInput.cwd, ...inputDirs(hookInput.tool_input, hookInput.cwd || cwd));
     return {};
   }] }] },
@@ -489,7 +585,11 @@ if (autocompact) extraArgs["autocompact"] = autocompact;
 const givenSessionId = arg("--session-id");
 if (givenSessionId && !resumeId) extraArgs["session-id"] = givenSessionId;
 if (Object.keys(extraArgs).length) options.extraArgs = extraArgs;
-if (readApiLogin(logins.dir)) wearLogin(logins.dir);
+if (logins.lost || readApiLogin(logins.dir)) wearLogin(logins.dir);
+if (logins.lost) {
+  persistSession({ account: logins.name });
+  emit({ type: "driver", subtype: "warning", message: `this chat ran on the login ${logins.lost}, which is no longer on this machine, so it opens on ${logins.name || DEFAULT_ACCOUNT}` });
+}
 
 /* the level a seat runs at when nobody set one this session is the level Claude
    Code itself would pick: the settings files, later file winning. Read fresh —
@@ -531,7 +631,7 @@ async function wearFastMode(on) {
 let effortRestored = false;
 
 function restoreEffort() {
-  if (effortRestored || !effortLevel) return;
+  if (effortRestored || !effortLevel || routedEffort) return;
   effortRestored = true;
   persistSession({ effort: effortLevel });
   session.applyFlagSettings({ effortLevel })
@@ -548,15 +648,32 @@ function openSession(withFreshInput = false, pickUpAt = "") {
     fresh.extraArgs = rest;
   }
   if (!fresh.resume) costs.restart();
+  routedEffort = "";
+  midTurn = false;
+  agentsHeld = null;
   generation += 1;
   suspect = false;
   backgroundTasks.clear();
   session = query({ prompt: input, options: fresh });
+  sessionArrived();
 }
 
 function touch() {
   lastActivity = Date.now();
   armSleep();
+}
+
+const WARM_GRACE_MS = 3 * 60 * 1000;
+
+function touchBriefly(graceMs) {
+  lastActivity = warmedActivityAt(Date.now(), sleepAfter(), graceMs);
+  armSleep(graceMs);
+}
+
+function warmUp() {
+  if (!sleeping || leaving) return false;
+  ensureAwake({ graceMs: WARM_GRACE_MS });
+  return true;
 }
 
 function armSleep(inMs = sleepAfter()) {
@@ -654,15 +771,16 @@ async function rebornAsleep() {
   process.execve(process.execPath, [process.execPath, ...rebornArgs(process.argv.slice(1), sessionId, script)], rebornEnv);
 }
 
-function ensureAwake() {
+function ensureAwake({ graceMs = 0 } = {}) {
   if (!sleeping) return;
   sleeping = false;
-  emit({ type: "driver", subtype: "woke", slept_ms: Date.now() - sleptAt, sdk_loaded: !!query });
+  emit({ type: "driver", subtype: "woke", slept_ms: Date.now() - sleptAt, sdk_loaded: !!query, warm: graceMs > 0 });
   persistSession({ asleep: false });
+  const settle = () => (graceMs ? touchBriefly(graceMs) : touch());
   if (query) {
     openSession(true);
     runConsume();
-    touch();
+    settle();
     return;
   }
   const fresh = input;
@@ -670,7 +788,7 @@ function ensureAwake() {
     if (sleeping || input !== fresh) return;
     openSession(false);
     runConsume();
-    touch();
+    settle();
   }).catch((e) => {
     sleeping = true;
     emit({ type: "driver", subtype: "error", error: `the seat could not load the agent sdk to wake up: ${String(e?.message || e)}` });
@@ -770,23 +888,31 @@ function countTheCost(message) {
   }
 }
 
+function reopenOnceTheOldSessionLetsGo() {
+  const stale = session;
+  const staleInput = input;
+  const fresh = channel();
+  input = fresh;
+  generation += 1;
+  staleInput.close();
+  effortRestored = false;
+  if (sleeping) return;
+  untilSessionLetsGo(stale).then(() => {
+    if (sleeping || leaving || input !== fresh) return;
+    openSession(false);
+    runConsume();
+  });
+}
+
 function sessionTakesLogin(dir) {
   wearLogin(dir);
   options.mcpServers = seatMcpServers(dir);
-  const stale = input;
-  openSession(true);
-  stale.close();
-  effortRestored = false;
-  runConsume();
+  reopenOnceTheOldSessionLetsGo();
 }
 
 function sessionRereadsMcp() {
   options.mcpServers = seatMcpServers(logins.dir || process.env.CLAUDE_CONFIG_DIR || "");
-  const stale = input;
-  openSession(true);
-  stale.close();
-  effortRestored = false;
-  runConsume();
+  reopenOnceTheOldSessionLetsGo();
 }
 
 function moveToAccount(wanted, why = "asked") {
@@ -794,8 +920,9 @@ function moveToAccount(wanted, why = "asked") {
 }
 
 async function theTurnEnded(message) {
-  const spent = accountRanDry(message) || budgetRanDry(message) || compactRefused;
+  const spent = accountRanDry(message) || budgetRanDry(message) || compactRefused || (endedOnApiError(message) ? assistantRefused : null);
   compactRefused = null;
+  assistantRefused = null;
   if (await logins.turnEnded(spent)) return true;
   if (endedOnApiError(message)) suspect = true;
   if (pendingEdit && await editNow()) return true;
@@ -911,6 +1038,7 @@ function forceStop(reply) {
 
 function handleCommand(cmd, reply) {
   if (cmd.type === "forceStop") return forceStop(reply);
+  if (cmd.type === "warm") return reply({ ok: true, woke: warmUp() });
   if (wakesTheSeat(cmd) && sleeping && !query) {
     loadSdk().then(() => handleCommand(cmd, reply), (e) => reply({ ok: false, error: `the seat could not load the agent sdk to wake up: ${String(e?.message || e)}` }));
     return;
@@ -942,6 +1070,7 @@ function handleCommand(cmd, reply) {
     const text = String(cmd.text || "").trim() || "(image)";
     const from = typeof cmd.from === "string" && cmd.from.trim() ? cmd.from.trim() : null;
     if (!from) persistSession({ births: BIRTHS_MAX });
+    if (!from && effortCommand(text)) pinEffort("the person typed /effort");
     if (expecting.take(from, { text, images, side: cmd.side })) {
       emit(sayEvent(text, images, cmd.cid, from, true));
       return reply({ ok: true, consumed: true });
@@ -1040,7 +1169,7 @@ function handleCommand(cmd, reply) {
     return reply({ ok: true });
   }
   if (cmd.type === "state") {
-    return reply({ ok: true, name, side, agent: "claude", model: currentModel || chosenModel || "", effort: effortLevel, fast: fastMode, session_id: sessionId, seq, questions: [...pendingQuestions.keys()], queued: gate.queued, held: gate.held, queue: gate.items(), working: gate.busy, asleep: sleeping, watched, tasks: backgroundTasks.size, expecting: expecting.waitingOn(), events_write_failed: eventsTrouble.broken, rests: !anonymous });
+    return reply({ ok: true, name, side, agent: "claude", model: currentModel || chosenModel || "", effort: effortLevel, fast: fastMode, session_id: sessionId, seq, questions: [...pendingQuestions.keys()], queued: gate.queued, held: gate.held, queue: gate.items(), working: gate.busy, asleep: sleeping, watched, tasks: backgroundTasks.size, expecting: expecting.waitingOn(), events_write_failed: eventsTrouble.broken, rests: !anonymous, pid: process.pid });
   }
   if (cmd.type === "control") {
     const appOps = () => mcpAppOps({ session: () => session, base, seat: name });
@@ -1127,6 +1256,7 @@ function handleCommand(cmd, reply) {
         if (!levels.includes(level)) throw new Error(`this model takes ${levels.join(", ")}`);
         await session.applyFlagSettings({ effortLevel: level });
         effortLevel = level;
+        pinEffort("the person picked the effort");
         persistSession({ effort: effortLevel });
         emit({ type: "driver", subtype: "effort_changed", level: effortLevel });
         return { level: effortLevel };
@@ -1186,7 +1316,8 @@ const readers = {
     const row = pickModelRow(models, currentModel);
     const levels = (row?.efforts || []).map((x) => x.value);
     const inherited = effortLevel ? "" : await settingsEffort();
-    const effort = effortLevel || (levels.includes(inherited) ? inherited : "");
+    const routed = !effortPinned() && levels.includes(routedEffort) ? routedEffort : "";
+    const effort = routed || effortLevel || (levels.includes(inherited) ? inherited : "");
     if (!effort) withAppliedDefault(row, await appliedEffort());
     return {
       agent: "claude",
@@ -1267,6 +1398,7 @@ async function runConsume(mine = generation) {
         persistSession({ session_id: sessionId, cwd, model: chosenModel || null, model_id: message.model || null });
         dirsTrail.note(message.cwd || cwd);
         restoreEffort();
+        agentDefinitions().catch(() => {});
         readers.catalog().then((data) => remember("catalog", data)).catch(() => {});
         session.supportedCommands?.()
           .then((commands) => {
@@ -1275,6 +1407,7 @@ async function runConsume(mine = generation) {
           .catch(() => {});
       }
       compactRefused = compactRanDry(message) || compactRefused;
+      if (message.type === "assistant" && !message.parent_tool_use_id) assistantRefused = assistantRanDry(message);
       noteTasks(message);
       emit(idleCompactTurn ? idleTagged(message) : message);
       noteMcpApps(message);
@@ -1282,6 +1415,7 @@ async function runConsume(mine = generation) {
       if (message.type === "result") readers.context().then((data) => { if (mine === generation) keepContextGauge(remember("context", data)); }).catch(() => {});
       if (message.type === "result" && !message.is_error && sessionStore.meta.restart_recoveries) persistSession({ restart_recoveries: 0 });
       if (message.type === "result") countTheCost(message);
+      if (message.type === "result") midTurn = false;
       if (message.type === "result" && await theTurnEnded(message)) return;
     }
     if (sleeping || mine !== generation) return;

@@ -3,8 +3,10 @@ import assert from "node:assert/strict";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { PR_WATCH_FAILURES_MAX, PR_WATCH_FIELDS, PR_WATCH_RATE_PAUSE_MS, PR_WATCH_WAKE_CAP, readWake, readWatches } from "../lib/pr-watch.mjs";
-import { createPrWatchDomain, githubPrReader } from "../routes/pr-watch.mjs";
+import { PR_WATCH_FAILURES_MAX, PR_WATCH_RATE_PAUSE_MS, PR_WATCH_WAKE_CAP, readWake, readWatches, snapshotOf } from "../lib/pr-watch.mjs";
+import { createPrWatchDomain } from "../routes/pr-watch.mjs";
+import { createPrDomain } from "../routes/prs.mjs";
+import { askedOf, githubAnswer, prNode } from "./github-graphql-fake.mjs";
 
 const ME = "jonasc";
 const NOW = Date.parse("2026-11-30T12:00:00Z");
@@ -84,7 +86,7 @@ test("news on several pull requests wakes the chat once, with one line per event
     const { domain, prs, spoken } = domainFor(dir, { prs: { [API]: rawPr(), [WEB]: rawPr(), [INFRA]: rawPr() } });
     await domain.start("a");
     prs[API] = rawPr({ statusCheckRollup: [failed("test"), failed("lint")] });
-    prs[WEB] = rawPr({ comments: [said(ME, 1, "done"), said("marina-lima", 2, "a coluna de total pode ir para a direita?")] });
+    prs[WEB] = rawPr({ comments: [said(ME, 1, "done"), said("marina-souza", 2, "a coluna de total pode ir para a direita?")] });
     const woke = await domain.tick(later(2));
     assert.equal(woke.length, 1);
     assert.equal(spoken.length, 1);
@@ -95,7 +97,7 @@ test("news on several pull requests wakes the chat once, with one line per event
       cap: PR_WATCH_WAKE_CAP,
       events: [
         { key: API, kind: "check-failed", detail: "lint, test" },
-        { key: WEB, kind: "comment", detail: 'marina-lima: "a coluna de total pode ir para a direita?"' }
+        { key: WEB, kind: "comment", detail: 'marina-souza: "a coluna de total pode ir para a direita?"' }
       ]
     });
     assert.equal(readWatches(dir).a.wakes, 1);
@@ -324,21 +326,29 @@ test("the routes list the watches, start and stop one, and the stop button stops
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 
-test("the GitHub reader asks for every field in one gh call and tells a rate limit from a failure", async () => {
+test("the watch reads through the panel's reader, which asks for the conversation and tells a rate limit from a failure", async () => {
   const calls = [];
-  const answers = [
-    { ok: true, out: JSON.stringify({ state: "OPEN" }), error: "" },
-    { ok: false, out: "", error: "GraphQL: API rate limit exceeded for user ID 1." },
-    { ok: false, out: "", error: "some noise\nGraphQL: Could not resolve to a PullRequest with the number of 9." },
-    { ok: true, out: "not json", error: "" }
-  ];
-  const read = githubPrReader(async (cmd, args, opts) => { calls.push({ cmd, args, opts }); return answers.shift(); });
-  assert.deepEqual(await read(API), { raw: { state: "OPEN" } });
-  assert.deepEqual(calls[0], { cmd: "gh", args: ["pr", "view", "4482", "-R", "acme/api-acme", "--json", PR_WATCH_FIELDS], opts: { timeout: 25000 } });
+  let answer = () => prNode({ comments: { nodes: [said("kody-bot", 3, "found a bug")] }, reviews: { nodes: [] } });
+  const prs = createPrDomain({
+    sh: async (cmd, args) => (args.join(" ") === "api user -q .login" ? ME : String(Math.floor((Date.now() + 900000) / 1000))),
+    shr: async (cmd, args, opts) => {
+      calls.push(askedOf(opts.input));
+      return githubAnswer(opts.input, answer);
+    },
+    extractJson: (raw) => JSON.parse(raw),
+    languageOf: () => "",
+    paintLines: (text) => text.split("\n")
+  });
+  const read = (key) => prs.readForWatch(key);
+  const open = await read(API);
+  assert.equal(open.raw.state, "OPEN");
+  assert.equal(snapshotOf(open.raw, ME).heard.said, "found a bug");
+  assert.deepEqual(calls[0].map((place) => [place.key, place.talk]), [[API, true]]);
+  answer = () => ({ notFound: "Could not resolve to a PullRequest with the number of 4482." });
+  assert.deepEqual(await read(API), { error: "Could not resolve to a PullRequest with the number of 4482." });
+  answer = () => ({ fail: "GraphQL: API rate limit exceeded for user ID 1." });
   assert.equal((await read(API)).rateLimited, true);
-  assert.deepEqual(await read(API), { error: "GraphQL: Could not resolve to a PullRequest with the number of 9." });
-  assert.match((await read(API)).error, /unreadable/);
-  assert.equal(calls.length, 4);
+  assert.equal(calls.length, 3);
 });
 
 test("the pull requests of one chat are read at the same time, so one slow answer does not hold the others", async () => {

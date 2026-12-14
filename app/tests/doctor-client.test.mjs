@@ -16,7 +16,7 @@ function fakeDoctor(dir, items) {
   writeFileSync(script, `import { existsSync } from "node:fs";
 const green = ${JSON.stringify(join(dir, "green"))};
 const items = ${JSON.stringify(items)}.map((item) => (item.greenWhenFixed && existsSync(green) ? { ...item, state: "ok", detail: "all set", fix: null } : item));
-process.stdout.write(JSON.stringify({ dev: "rafael", pod: "ws-rafael-0", generatedAt: new Date().toISOString(), items }));
+process.stdout.write(JSON.stringify({ dev: "renata", pod: "ws-renata-0", generatedAt: new Date().toISOString(), items }));
 `);
   return { script, green: join(dir, "green") };
 }
@@ -169,4 +169,71 @@ test("um conserto que roda dentro do servidor vai pela porta do servidor, nao pe
   const r = await client.applyFix("flags");
   assert.equal(r.ok, true, `o conserto caiu no comando de cluster: ${r.error}`);
   assert.deepEqual(ran, [`touch ${green}`]);
+});
+
+async function countingClient() {
+  const dir = mkdtempSync(join(tmpdir(), "hive-doctor-runs-"));
+  const at = (name) => JSON.stringify(join(dir, name));
+  const script = join(dir, "doctor.mjs");
+  writeFileSync(script, `import { appendFileSync, existsSync } from "node:fs";
+appendFileSync(${at("runs")}, "x");
+if (existsSync(${at("broken")})) { process.stderr.write("the doctor broke\\n"); process.stdout.write("not json"); process.exit(1); }
+const detail = existsSync(${at("moved")}) ? "moved" : "first";
+process.stdout.write(JSON.stringify({ dev: "renata", pod: "ws-renata-0", generatedAt: new Date().toISOString(), items: [{ id: "disk", title: "disk", state: "ok", detail, fix: null }] }));
+`);
+  process.env.HIVE_DOCTOR = script;
+  const client = await import(`../lib/doctor-client.mjs?fresh=${++dispensed}`);
+  delete process.env.HIVE_DOCTOR;
+  const runs = () => (existsSync(join(dir, "runs")) ? readFileSync(join(dir, "runs"), "utf8").length : 0);
+  const flag = (name) => writeFileSync(join(dir, name), "");
+  return { client, runs, flag };
+}
+
+const detailOf = (report) => report.items.find((item) => item.id === "disk")?.detail;
+
+test("reads that arrive together share one run of the doctor", async () => {
+  const { client, runs } = await countingClient();
+  const [one, two, three] = await Promise.all([client.readDoctor(false), client.readDoctor(false), client.readDoctor(true)]);
+  assert.equal(runs(), 1);
+  assert.deepEqual([detailOf(one), detailOf(two), detailOf(three)], ["first", "first", "first"]);
+});
+
+test("a held report is answered without starting the doctor again", async () => {
+  const { client, runs, flag } = await countingClient();
+  await client.readDoctor(false);
+  flag("moved");
+  assert.equal(detailOf(await client.readDoctor(false)), "first");
+  assert.equal(runs(), 1);
+});
+
+test("after the server acts, the next read waits for a check made after it", async () => {
+  const { client, runs, flag } = await countingClient();
+  await client.readDoctor(false);
+  flag("moved");
+  client.invalidateDoctor();
+  assert.equal(detailOf(await client.readDoctor(false)), "moved");
+  assert.equal(runs(), 2);
+});
+
+test("check again asks the doctor for a new report", async () => {
+  const { client, runs, flag } = await countingClient();
+  await client.readDoctor(false);
+  flag("moved");
+  assert.equal(detailOf(await client.readDoctor(true)), "moved");
+  assert.equal(runs(), 2);
+});
+
+test("a doctor that breaks keeps the last report and says why, and a doctor that never answered gives an empty one", async () => {
+  const { client, flag } = await countingClient();
+  await client.readDoctor(false);
+  flag("broken");
+  const kept = await client.readDoctor(true);
+  assert.equal(detailOf(kept), "first");
+  assert.equal(kept.error, "the doctor broke");
+  assert.deepEqual(kept.automatic, []);
+
+  const never = await countingClient();
+  never.flag("broken");
+  const empty = await never.client.readDoctor(false);
+  assert.deepEqual({ ...empty, generatedAt: "" }, { dev: "", pod: "", generatedAt: "", items: [], automatic: [], error: "the doctor broke" });
 });

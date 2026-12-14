@@ -9,7 +9,8 @@ export const SLASH_COMMANDS = ["model", "effort", "compact", "mcp", "context"];
 export const GATEWAY_TOKEN_ENV = "HIVE_MCP_GATEWAY_TOKEN";
 export const YOLO_MODE = "yolo";
 
-const ENV_MARK = /\$\{([A-Za-z_][A-Za-z0-9_]*)\}/g;
+const ENV_MARK = /\$\{([A-Za-z_][A-Za-z0-9_]*)(?::-(.*?))?\}/g;
+const HAS_ENV_MARK = /\$\{[A-Za-z_][A-Za-z0-9_]*(?::-.*?)?\}/;
 
 export function acpArgs() {
   return ["acp"];
@@ -19,7 +20,12 @@ export function initializeParams() {
   return { protocolVersion: 1, clientCapabilities: {}, clientInfo: { ...CLIENT_INFO } };
 }
 
-const headerList = (headers, env) => Object.entries(headers || {}).map(([name, value]) => ({ name, value: String(value).replace(ENV_MARK, (_, key) => env[key] || "") }));
+const headerList = (headers, env) => Object.entries(headers || {}).flatMap(([name, raw]) => {
+  const text = String(raw);
+  const value = text.replace(ENV_MARK, (_, key, fallback = "") => env[key] || fallback);
+  if (HAS_ENV_MARK.test(text) && !value) return [];
+  return [{ name, value }];
+});
 
 export function mcpServersFor({ seat = "", base = "", gateway = null, remote = [], env = process.env } = {}) {
   const servers = [];

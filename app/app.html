@@ -4,6 +4,11 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>Hive</title>
+<link rel="preload" href="/assets/fonts/hack-regular.woff2" as="font" type="font/woff2" crossorigin />
+<link rel="preload" href="/assets/fonts/hack-bold.woff2" as="font" type="font/woff2" crossorigin />
+<link rel="preload" href="/assets/fonts/hack-italic.woff2" as="font" type="font/woff2" crossorigin />
+<link rel="preload" href="/assets/fonts/hack-bolditalic.woff2" as="font" type="font/woff2" crossorigin />
+<link rel="preload" href="/assets/fonts/geistmono-normal-latin.woff2" as="font" type="font/woff2" crossorigin />
 <link rel="stylesheet" href="/vendor/xterm.css" />
 <style>
   @font-face { font-family: Hack; font-style: normal; font-weight: 400; font-display: block; src: url("/assets/fonts/hack-regular.woff2") format("woff2"); }
@@ -1246,6 +1251,8 @@
 
   .well.structured .cover, .well.structured .badge { display: none; }
   .sv { --sv-bar: 0px; position: absolute; inset: 0; display: grid; grid-template-rows: minmax(0, 1fr) auto auto auto auto; font-size: 14px; }
+  @property --sv-fade { syntax: "*"; inherits: false; }
+  @property --sv-air { syntax: "*"; inherits: false; }
   .sv-scroll { --sv-fade: 0px; --sv-air: 0px; position: absolute; inset: 0; overflow-y: auto; overflow-x: hidden; display: flex; flex-direction: column; scrollbar-width: thin; gap: var(--chat-gap, 10px); padding: 12px 14px 8px; mask-image: linear-gradient(to bottom, #000 0, #000 calc(100% - var(--sv-fade)), transparent calc(100% - var(--sv-fade) + var(--sv-air))); -webkit-mask-image: linear-gradient(to bottom, #000 0, #000 calc(100% - var(--sv-fade)), transparent calc(100% - var(--sv-fade) + var(--sv-air))); }
   .sv-msg { white-space: pre-wrap; overflow-wrap: anywhere; line-height: var(--chat-line, 1.55); color: var(--txt); }
   .sv-msg.streaming:not(.md)::after, .sv-msg.streaming.md:empty::after, .sv-msg.streaming.md > :last-child:not(ul):not(ol):not(.md-codebox)::after, .sv-msg.streaming.md > :is(ul, ol):last-child > li:last-child::after, .sv-msg.streaming.md > .md-codebox:last-child .md-code::after { content: "▍"; color: var(--accent); animation: pulse 1.1s var(--ease) infinite; }
@@ -2280,19 +2287,71 @@
   .prpop .pp-foot .all { all: unset; cursor: pointer; margin-left: auto; color: var(--txt-2); }
   .prpop .pp-foot .all:hover { color: var(--txt); }
 
-  .limpop { width: 306px; }
-  .limpop .lp-head { display: flex; align-items: baseline; gap: 9px; padding: 13px 15px 11px; border-bottom: 1px solid var(--line); }
+  .limpop { width: 348px; max-width: calc(100vw - 12px); }
+  .limpop .lp-head { display: flex; align-items: baseline; gap: 8px; padding: 12px 14px 10px; border-bottom: 1px solid var(--line); }
   .limpop .lp-head b { font-size: 13px; font-weight: 620; letter-spacing: -.01em; }
+  .limpop .lp-head .lp-age { font-family: var(--mono); font-size: 9.5px; color: var(--txt-3); }
+  .limpop .lp-head .lp-age:empty { display: none; }
   .limpop .lp-head .again { all: unset; cursor: pointer; display: grid; place-items: center; width: 22px; height: 22px; margin: -4px -6px -4px auto; border-radius: var(--r1); color: var(--txt-3); }
   .limpop .lp-head .again:is(:hover, :focus-visible) { color: var(--txt); background: color-mix(in srgb, var(--txt) 6%, transparent); }
   .limpop .lp-head .again svg { width: 12px; height: 12px; }
-  .limpop .lp-body { display: grid; gap: 16px; padding: 14px 15px; max-height: 62vh; overflow-y: auto; }
+  .limpop .lp-body { display: grid; gap: 8px; padding: 10px 12px 12px; max-height: 68vh; overflow-y: auto; }
   .limpop .lp-acc { display: grid; gap: 12px; }
   .limpop .lp-acc h4 { margin: 0; font-family: var(--mono); font-size: 9px; font-weight: 400; letter-spacing: .12em; text-transform: uppercase; color: var(--txt-3); }
   .limpop .limit .track { height: 5px; }
+  .limpop .limit .fill { background: color-mix(in srgb, var(--pv-c, var(--accent)) 72%, transparent); }
+  .limpop .limit.hot .fill { background: var(--yellow); }
+  .limpop .limit.full .fill { background: var(--red); }
   .limpop .lp-note { margin: 0; font-family: var(--mono); font-size: 10px; color: var(--txt-3); }
-  .limpop .lp-empty { margin: 0; font-size: 12.5px; line-height: 1.5; color: var(--txt-3); }
-  .limpop .lp-foot { display: flex; align-items: center; gap: 12px; padding: 10px 14px; border-top: 1px solid var(--line); background: rgba(11, 11, 11, .35); font-family: var(--mono); font-size: 10px; color: var(--txt-3); }
+  .limpop .lp-empty { margin: 0; font-size: 12.5px; line-height: 1.5; color: var(--txt-3); padding: 4px 2px; }
+  .limpop .lp-group { border: 1px solid color-mix(in srgb, var(--txt) 7%, transparent); border-radius: 8px; overflow: hidden; background: color-mix(in srgb, var(--txt) 2%, transparent); }
+  .limpop .lp-ghead { all: unset; box-sizing: border-box; width: 100%; cursor: pointer; display: flex; align-items: center; gap: 7px; padding: 8px 10px; background: color-mix(in srgb, var(--txt) 2%, transparent); }
+  .limpop .lp-ghead:hover, .limpop .lp-ghead:focus-visible { background: color-mix(in srgb, var(--txt) 5%, transparent); }
+  .limpop .lp-ghead:focus-visible { outline: 2px solid var(--accent-d); outline-offset: -2px; }
+  .limpop .lp-ghead svg.ic { width: 12px; height: 12px; flex: none; }
+  .limpop .lp-ghead .gn { font-size: 12px; font-weight: 600; color: var(--txt); }
+  .limpop .lp-ghead .gc { font-family: var(--mono); font-size: 9.5px; color: var(--txt-3); }
+  .limpop .lp-ghead .gs { margin-left: auto; display: inline-flex; align-items: center; gap: 6px; font-family: var(--mono); font-size: 10px; color: var(--txt-2); }
+  .limpop .lp-ghead .gs.hot { color: var(--yellow); }
+  .limpop .lp-ghead .gs.full, .limpop .lp-ghead .gs.err { color: var(--red); }
+  .limpop .lp-ghead .chev { width: 10px; height: 10px; flex: none; color: var(--txt-3); transition: transform 140ms var(--ease); }
+  .limpop .lp-group.open .lp-ghead .chev { transform: rotate(180deg); }
+  .limpop .lp-gbody { display: grid; gap: 6px; padding: 6px 10px 9px; border-top: 1px solid color-mix(in srgb, var(--txt) 6%, transparent); }
+  .limpop .lp-brow { display: grid; gap: 3px; width: calc(100% + 12px); margin: -2px -6px; padding: 5px 6px; border-radius: 6px; }
+  .limpop .lp-brow + .lp-brow { border-top: 1px solid color-mix(in srgb, var(--txt) 5%, transparent); padding-top: 7px; margin-top: 0; border-radius: 0 0 6px 6px; }
+  .limpop .lp-brow-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-width: 0; }
+  .limpop .lp-brow-name { display: inline-flex; align-items: center; gap: 5px; min-width: 0; font-family: var(--mono); font-size: 10px; color: var(--txt); }
+  .limpop .lp-brow-name .nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .limpop .lp-tag { font-family: var(--mono); font-size: 8.5px; text-transform: uppercase; letter-spacing: .06em; color: var(--txt-3); border: 1px solid color-mix(in srgb, var(--txt) 12%, transparent); border-radius: 4px; padding: 0 4px; line-height: 14px; flex: none; }
+  .limpop .lp-minis { display: flex; align-items: center; gap: 8px; flex: none; }
+  .limpop .lp-mini { display: inline-flex; align-items: center; gap: 4px; font-family: var(--mono); font-size: 10px; font-variant-numeric: tabular-nums; }
+  .limpop .lp-mini .k { font-size: 9px; color: var(--txt-3); min-width: 14px; text-align: right; }
+  .limpop .lp-mini .usd { font-size: 9.5px; color: var(--txt-2); }
+  .limpop .lp-mini .bar { position: relative; width: 34px; height: 4px; border-radius: 3px; background: color-mix(in srgb, var(--txt) 10%, transparent); }
+  .limpop .lp-mini .bar.wide { width: 52px; }
+  .limpop .lp-mini .bar i { display: block; height: 100%; border-radius: 3px; background: color-mix(in srgb, var(--pv-c, var(--accent)) 74%, transparent); }
+  .limpop .lp-mini.hot .bar i { background: var(--yellow); }
+  .limpop .lp-mini.full .bar i { background: var(--red); }
+  .limpop .lp-mini .pace-tick { top: -2px; bottom: -2px; }
+  .limpop .lp-mini b { font-weight: 500; color: var(--txt); min-width: 24px; text-align: right; }
+  .limpop .lp-mini.hot b { color: var(--yellow); }
+  .limpop .lp-mini.full b { color: var(--red); }
+  .limpop .lp-brow-sub { display: block; font-family: var(--mono); font-size: 9px; color: var(--txt-3); }
+  .limpop .lp-status { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 8px; border-radius: 6px; background: color-mix(in srgb, var(--red) 8%, transparent); border: 1px solid color-mix(in srgb, var(--red) 25%, transparent); font-family: var(--mono); font-size: 10px; color: color-mix(in srgb, var(--red) 55%, var(--txt)); }
+  .limpop .lp-status b { font-weight: 600; color: var(--txt); }
+  .limpop .lp-retry { all: unset; cursor: pointer; flex: none; font-size: 9.5px; color: var(--txt); padding: 2px 7px; border-radius: 4px; border: 1px solid color-mix(in srgb, var(--txt) 16%, transparent); background: color-mix(in srgb, var(--txt) 5%, transparent); }
+  .limpop .lp-retry:is(:hover, :focus-visible) { background: color-mix(in srgb, var(--txt) 11%, transparent); }
+  .limpop .lp-others { display: grid; gap: 6px; padding-top: 2px; }
+  .limpop .lp-odiv { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 2px 0; border-top: 1px solid color-mix(in srgb, var(--txt) 7%, transparent); font-family: var(--mono); font-size: 9px; letter-spacing: .08em; text-transform: uppercase; color: var(--txt-3); }
+  .limpop .lp-opills { display: flex; flex-wrap: wrap; gap: 5px; }
+  .limpop .lp-opill { all: unset; cursor: pointer; display: inline-flex; align-items: center; gap: 5px; padding: 3px 8px; border-radius: 999px; background: color-mix(in srgb, var(--txt) 3%, transparent); border: 1px solid color-mix(in srgb, var(--txt) 8%, transparent); font-size: 10.5px; color: var(--txt-2); }
+  .limpop .lp-opill:is(:hover, :focus-visible) { color: var(--txt); background: color-mix(in srgb, var(--txt) 7%, transparent); border-color: color-mix(in srgb, var(--txt) 14%, transparent); }
+  .limpop .lp-opill svg { width: 10px; height: 10px; flex: none; }
+  .limpop .lp-odot { width: 5px; height: 5px; border-radius: 50%; flex: none; }
+  .limpop .lp-odot.ready { background: var(--green); }
+  .limpop .lp-odot.cool { background: var(--yellow); }
+  .limpop .lp-foot { display: flex; align-items: center; gap: 12px; padding: 9px 14px; border-top: 1px solid var(--line); background: rgba(11, 11, 11, .35); font-family: var(--mono); font-size: 10px; color: var(--txt-3); }
+  .limpop .lp-foot .lp-count:empty { display: none; }
   .limpop .lp-foot .all { all: unset; cursor: pointer; margin-left: auto; color: var(--txt-2); white-space: nowrap; }
   .limpop .lp-foot .all:hover { color: var(--txt); }
 
@@ -2434,8 +2493,10 @@
   .limit .pace + .resets { margin-top: 2px; }
   .limit.sub { margin-top: -5px; padding-left: 10px; border-left: 1px solid var(--line); }
   .pace-tick { position: absolute; top: -3px; bottom: -3px; width: 1px; transform: translateX(-50%); background: color-mix(in srgb, var(--txt) 75%, transparent); pointer-events: none; }
-  .limpop button.limit { appearance: none; display: block; box-sizing: border-box; width: calc(100% + 16px); margin: -6px -8px; padding: 6px 8px; border: 0; border-radius: 6px; background: none; font: inherit; color: inherit; text-align: left; cursor: pointer; }
-  .limpop button.limit.sub { width: calc(100% + 8px); margin: -11px -8px -6px 0; padding-left: 10px; border-left: 1px solid var(--line); border-radius: 0 6px 6px 0; }
+  .limpop button.limit { appearance: none; display: block; box-sizing: border-box; width: calc(100% + 12px); margin: -4px -6px; padding: 5px 6px; border: 0; border-radius: 6px; background: none; font: inherit; color: inherit; text-align: left; cursor: pointer; }
+  .limpop button.limit.lp-brow { display: grid; gap: 3px; margin: -2px -6px; padding: 5px 6px; }
+  .limpop button.limit.lp-brow + button.limit.lp-brow { border-top: 1px solid color-mix(in srgb, var(--txt) 5%, transparent); padding-top: 7px; margin-top: 0; border-radius: 0 0 6px 6px; }
+  .limpop button.limit.sub { width: calc(100% + 4px); margin: -8px -6px -4px 0; padding-left: 10px; border-left: 1px solid var(--line); border-radius: 0 6px 6px 0; }
   .limpop button.limit:hover, .limpop button.limit:focus-visible { background: color-mix(in srgb, var(--txt) 6%, transparent); }
   .limpop button.limit:active { background: color-mix(in srgb, var(--txt) 10%, transparent); }
   .limpop button.limit:focus-visible { outline: 2px solid var(--accent-d); outline-offset: -2px; }
@@ -2589,19 +2650,87 @@
   .pv-count { font-family: var(--mono); font-size: 10px; color: var(--txt-3); border: 1px solid var(--line-2); border-radius: 9px; padding: 0 6px; line-height: 15px; }
   .pv-body { max-width: 860px; }
   .pv-body .panel-sub { margin: 0 0 14px; font-size: 12px; line-height: 1.5; color: var(--txt-3); max-width: 78ch; }
-  .acc-row.pv-acc { grid-template-columns: auto minmax(0, 1fr) auto; }
-  .pv-acc.out b { color: var(--txt-2); }
-  .pv-acc-order { display: grid; gap: 2px; }
-  .nbtn.tiny { padding: 0 6px; font-size: 10px; line-height: 16px; min-width: 0; }
-  .pv-acc-body { min-width: 0; }
+  .pv-queue-bar { display: flex; align-items: flex-start; justify-content: space-between; gap: 14px; margin-bottom: 14px; }
+  .pv-queue-copy { min-width: 0; display: grid; gap: 3px; }
+  .pv-queue-copy h3 { margin: 0; font-size: 13.5px; font-weight: 600; color: var(--txt); }
+  .pv-queue-copy .panel-sub { margin: 0; }
+  .pv-add-btn { all: unset; box-sizing: border-box; cursor: pointer; height: 30px; padding: 0 13px; border-radius: var(--r1); background: var(--accent); color: var(--bg); font-size: 12px; font-weight: 600; display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; flex: none; transition: opacity 120ms var(--ease), background 120ms var(--ease); }
+  .pv-add-btn:hover { opacity: .92; }
+  .pv-add-btn.open { background: transparent; color: var(--txt-2); border: 1px solid var(--line-2); font-weight: 500; }
+  .pv-add-btn.open:hover { color: var(--txt); border-color: var(--line-3); opacity: 1; }
+  .pv-add-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+  .pv-add-box { margin-bottom: 14px; padding: 14px; border: 1px solid var(--line-2); border-radius: var(--r2); background: var(--panel); display: grid; gap: 12px; }
+  .pv-add-box[hidden] { display: none; }
+  .pv-add-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+  .pv-add-head b { font-size: 13px; font-weight: 600; }
+  .pv-seg { display: inline-flex; gap: 3px; padding: 3px; border-radius: var(--r1); background: var(--well); border: 1px solid var(--line); }
+  .pv-seg-btn { all: unset; cursor: pointer; padding: 5px 10px; border-radius: calc(var(--r1) - 1px); font-size: 11.5px; color: var(--txt-3); white-space: nowrap; transition: background 120ms var(--ease), color 120ms var(--ease); }
+  .pv-seg-btn:hover { color: var(--txt); }
+  .pv-seg-btn[aria-selected="true"] { background: var(--panel-3); color: var(--txt); font-weight: 540; }
+  .pv-add-pane { display: grid; gap: 12px; }
+  .pv-add-pane[hidden] { display: none; }
+  .pv-add-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .pv-acc-field { display: grid; gap: 5px; min-width: 0; }
+  .pv-acc-field label { font-size: 11px; font-weight: 540; color: var(--txt-2); display: block; margin: 0; }
+  .pv-acc-field input { width: 100%; background: var(--well); border: 1px solid var(--line-2); border-radius: var(--r1); color: var(--txt); font-family: var(--mono); font-size: 12.5px; padding: 8px 10px; outline: none; }
+  .pv-acc-field input:focus { border-color: var(--accent); }
+  .pv-acc-field input.wrong, .pv-acc-field input.wrong:focus { border-color: var(--red); }
+  .pv-acc-field .hint { margin: 0; font-size: 11px; line-height: 1.45; color: var(--txt-3); }
+  .pv-add-foot, .pv-drawer-foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+  .pv-add-foot .hint, .pv-drawer-foot .hint { margin: 0; font-size: 11px; color: var(--txt-3); }
+  .pv-add-acts, .pv-drawer-acts { display: flex; align-items: center; gap: 8px; margin-left: auto; }
+  .pv-add-acts .nbtn, .pv-drawer-acts .nbtn { height: 30px; padding: 0 11px; display: inline-flex; align-items: center; }
+  .pv-add-acts .btn, .pv-drawer-acts .btn { height: 30px; padding: 0 13px; border-radius: var(--r1); border: 1px solid transparent; background: var(--accent); color: var(--bg); font-size: 12px; font-weight: 600; display: inline-flex; align-items: center; white-space: nowrap; }
+  .pv-add-acts .btn:hover, .pv-drawer-acts .btn:hover { opacity: .92; }
+  .acc-row.pv-acc { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0; padding: 0; border-radius: var(--r2); background: var(--panel-2); border: 1px solid var(--line); transition: border-color 140ms var(--ease), background 140ms var(--ease); }
+  .acc-row.pv-acc.primary { border-color: color-mix(in srgb, var(--green) 36%, var(--line)); background: color-mix(in srgb, var(--green) 5%, var(--panel-2)); }
+  .acc-row.pv-acc.dry { border-color: color-mix(in srgb, var(--red) 34%, var(--line)); }
+  .acc-row.pv-acc.paused { opacity: .72; }
+  .pv-acc-main { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 12px; align-items: center; padding: 11px 12px; }
+  .pv-acc.out .pv-acc-name { color: var(--txt-2); }
+  .pv-acc-order { display: flex; align-items: center; gap: 6px; }
+  .pv-rank { width: 22px; height: 22px; border-radius: var(--r1); display: grid; place-items: center; font-family: var(--mono); font-size: 11px; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--txt-3); background: color-mix(in srgb, var(--txt) 5%, transparent); }
+  .acc-row.pv-acc.primary .pv-rank { color: var(--green); background: color-mix(in srgb, var(--green) 16%, transparent); }
+  .pv-arrows { display: grid; gap: 2px; }
+  .nbtn.tiny { padding: 0 5px; font-size: 10px; line-height: 15px; min-width: 0; }
+  .nbtn.tiny:disabled { opacity: .28; cursor: default; }
+  .pv-acc-body { min-width: 0; display: grid; gap: 3px; }
   .pv-acc-body b { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
-  .pv-add-row { margin-top: 14px; align-items: start; }
-  .pv-add-row label { font-size: 10px; letter-spacing: .12em; text-transform: uppercase; color: var(--txt-3); display: block; margin-bottom: 6px; }
-  .pv-add-row input { width: 100%; background: var(--well); border: 1px solid var(--line-2); border-radius: 4px; color: var(--txt); font-family: var(--mono); font-size: 13px; padding: 9px 11px; outline: none; }
-  .pv-add-row input:focus { border-color: var(--accent); }
-  .pv-add-row input.wrong, .pv-add-row input.wrong:focus { border-color: var(--accent); }
-  .pv-add-row .btn { box-sizing: border-box; width: 100%; min-width: 0; white-space: normal; text-align: center; }
-  .pv-login { margin-top: 14px; display: grid; gap: 10px; padding: 14px; border: 1px solid var(--line-2); border-radius: 8px; background: var(--panel); }
+  .pv-acc-name { font-size: 13px; font-weight: 600; color: var(--txt); }
+  .wt-badge.cli { font-family: var(--mono); color: var(--yellow); background: color-mix(in srgb, var(--yellow) 12%, transparent); border-color: color-mix(in srgb, var(--yellow) 32%, transparent); }
+  .wt-badge.plan { font-family: var(--mono); color: var(--txt-2); background: color-mix(in srgb, var(--txt) 5%, transparent); border-color: var(--line-2); }
+  .wt-badge.paused { color: var(--txt-3); border-style: dashed; border-color: var(--line-3); }
+  .pv-acc-meta { margin: 0; color: var(--txt-3); }
+  .pv-meter-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 2px; }
+  .pv-meter-row small { margin: 0; display: inline; font-variant-numeric: tabular-nums; }
+  .pv-mtrack { display: block; width: 96px; height: 5px; border-radius: 999px; background: color-mix(in srgb, var(--txt) 11%, transparent); overflow: hidden; flex: none; }
+  .pv-mfill { display: block; height: 100%; border-radius: 999px; background: var(--green); }
+  .pv-mfill.warm { background: var(--yellow); }
+  .pv-mfill.full { background: var(--red); }
+  .pv-mfill.api { background: var(--blue); }
+  .pv-mtext { color: var(--txt-2); }
+  .pv-mpaused, .pv-mchats { color: var(--txt-3); }
+  .pv-act { all: unset; box-sizing: border-box; cursor: pointer; height: 28px; padding: 0 10px; border-radius: var(--r1); border: 1px solid var(--line-2); background: color-mix(in srgb, var(--txt) 4%, transparent); color: var(--txt); font-size: 11.5px; font-weight: 500; white-space: nowrap; display: inline-flex; align-items: center; transition: border-color 120ms var(--ease), background 120ms var(--ease), color 120ms var(--ease); }
+  .pv-act:hover { border-color: var(--line-3); background: color-mix(in srgb, var(--txt) 8%, transparent); }
+  .pv-act.ghost { background: transparent; color: var(--txt-2); }
+  .pv-act.ghost:hover { color: var(--txt); }
+  .pv-act.primary { border-color: transparent; background: var(--accent); color: var(--bg); font-weight: 600; }
+  .pv-act.primary:hover { opacity: .92; }
+  .pv-act:focus-visible, .pv-more:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+  .pv-menu-wrap { position: relative; }
+  .pv-more { all: unset; box-sizing: border-box; cursor: pointer; width: 28px; height: 28px; border-radius: var(--r1); border: 1px solid var(--line-2); color: var(--txt-3); display: grid; place-items: center; transition: color 120ms var(--ease), border-color 120ms var(--ease), background 120ms var(--ease); }
+  .pv-more:hover, .pv-more[aria-expanded="true"] { color: var(--txt); border-color: var(--line-3); background: color-mix(in srgb, var(--txt) 6%, transparent); }
+  .pv-more svg { width: 14px; height: 14px; }
+  .pv-row-menu { position: absolute; top: calc(100% + 5px); right: 0; z-index: 30; min-width: 196px; padding: 4px; border-radius: var(--r2); border: 1px solid var(--line-2); background: var(--panel); box-shadow: 0 14px 36px rgba(0,0,0,.5); display: grid; gap: 2px; }
+  .pv-row-menu.up { top: auto; bottom: calc(100% + 5px); }
+  .pv-rm-item { all: unset; box-sizing: border-box; cursor: pointer; padding: 6px 9px; border-radius: var(--r1); font-size: 12px; color: var(--txt); white-space: nowrap; display: flex; align-items: center; }
+  .pv-rm-item:hover, .pv-rm-item:focus-visible { background: var(--panel-3); }
+  .pv-rm-item.danger { color: var(--red); }
+  .pv-rm-sep { height: 1px; background: var(--line); margin: 3px 4px; }
+  .pv-drawer { border-top: 1px solid var(--line); padding: 12px; background: color-mix(in srgb, var(--well) 70%, transparent); border-radius: 0 0 var(--r2) var(--r2); display: grid; gap: 10px; }
+  .pv-cli-notice { padding: 8px 10px; border-radius: var(--r1); background: color-mix(in srgb, var(--yellow) 10%, transparent); border: 1px solid color-mix(in srgb, var(--yellow) 30%, transparent); font-size: 11.5px; color: var(--txt); line-height: 1.45; }
+  .pv-toast { margin: 12px 0 0; font-family: var(--mono); font-size: 11px; color: var(--green); }
+  .pv-login { margin: 0 0 14px; display: grid; gap: 10px; padding: 14px; border: 1px solid var(--line-2); border-radius: 8px; background: var(--panel); }
   .pv-login-top { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 10px; align-items: center; }
   .pv-login-top b { font-size: 13px; }
   .pv-login-top .hint { grid-column: 1; font-size: 11.5px; color: var(--txt-3); }
@@ -3267,7 +3396,8 @@
   .tile.open.threading { grid-template-columns: minmax(0, var(--open-side)) minmax(0, var(--x-thread-width, 392px)) minmax(0, 1fr); }
   body.x-info-sized .tile.open.arting .side { max-height: var(--x-info-height); }
   body:not([data-experience-off~="resizeInfo"]) .tile.open:not(.folded:not(.arting), .deviced) > .x-split,
-  body:not([data-experience-off~="resizeInfo"]) .tile.open.threading > .x-split-thread { display: block; position: absolute; top: 0; bottom: 0; left: calc(var(--open-side) - 4px); width: 8px; cursor: col-resize; touch-action: none; z-index: 12; outline: none; }
+  body:not([data-experience-off~="resizeInfo"]) .tile.open.threading > .x-split-thread { display: block; position: absolute; top: 0; bottom: 0; width: 8px; cursor: col-resize; touch-action: none; z-index: 12; outline: none; }
+  .tile.open > :is(.x-split, .x-split-thread) { left: calc(var(--open-side) - 4px); }
   .tile.open:is(.reviewing, .threading, .arting) > .x-split { left: calc(12px + var(--open-side) + 2px); }
   .tile.open.threading > .x-split-thread { left: calc(12px + var(--open-side) + 12px + var(--x-thread-width, 392px) + 2px); }
   body:not([data-experience-off~="resizeInfo"]) .tile.open.arting > .y-split { display: block; position: absolute; grid-area: 2 / 1 / 3 / 2; left: 0; right: 0; top: -10px; height: 8px; cursor: row-resize; touch-action: none; z-index: 12; outline: none; }
@@ -3843,7 +3973,7 @@
   #btn-lim-alert.hot { color: var(--yellow); }
   #btn-lim-alert.full { color: var(--red); }
   .res-alert[hidden] { display: none; }
-  .res-alert svg { width: 14px; height: 14px; display: block; }
+  .res-alert svg { width: 16px; height: 16px; display: block; }
   .res-alert.hot { color: var(--yellow); }
   .res-alert.full { color: var(--red); }
   #top:has(> #respop:not([hidden])) { position: relative; }
@@ -4385,7 +4515,12 @@
   body.look-dimension .pr-msg { border-radius: var(--r-card); }
   body.look-dimension .prpop .pp-head b { font-weight: 500; }
   body.look-dimension .prpop li[data-key] { border-radius: var(--r-card); }
-  body.look-dimension .limpop .lp-head b { font-weight: 500; }
+  body.look-dimension .limpop .lp-head b, body.look-dimension .limpop .lp-ghead .gn { font-weight: 500; }
+  body.look-dimension .limpop .lp-group { border-color: var(--ln); border-radius: var(--r-card); background: var(--glass-1); }
+  body.look-dimension .limpop .lp-ghead { background: transparent; }
+  body.look-dimension .limpop .lp-gbody { border-top-color: var(--ln); }
+  body.look-dimension .limpop .lp-mini .bar { background: var(--glass-3); border-radius: var(--r-card); }
+  body.look-dimension .limpop .lp-mini .bar i { border-radius: var(--r-card); }
   body.look-dimension .md-h { font-weight: 500; }
   body.look-dimension .diff .hljs-strong { font-weight: 500; }
   body.look-dimension .diff .shot figcaption { border-radius: var(--r-card); }
@@ -4803,6 +4938,7 @@
 <link rel="stylesheet" href="/assets/seat-marks.css">
 <link rel="stylesheet" href="/assets/chat-as-context.css">
 <link rel="stylesheet" href="/assets/seat-hover-card.css">
+<link rel="stylesheet" href="/assets/chats-logins.css">
 <link rel="stylesheet" href="/assets/behavior.css">
 <link rel="stylesheet" href="/assets/appearance.css">
 </head>
@@ -4818,6 +4954,7 @@ try {
 } catch {}</script>
 
 <svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+  <symbol id="i-hive" viewBox="0 0 16 16"><path d="M8 1.8 13.4 4.9v6.2L8 14.2 2.6 11.1V4.9Z" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"/><circle cx="8" cy="8" r="1.8" fill="currentColor"/></symbol>
   <symbol id="i-anon" viewBox="0 0 16 16"><path d="M2 7.2h12M3.6 7.2 5 3.4h6l1.4 3.8" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/><circle cx="5" cy="10.6" r="2" fill="none" stroke="currentColor" stroke-width="1.2"/><circle cx="11" cy="10.6" r="2" fill="none" stroke="currentColor" stroke-width="1.2"/><path d="M7 10.6h2" stroke="currentColor" stroke-width="1.2"/></symbol>
   <symbol id="i-local" viewBox="0 0 16 16"><rect x="2.2" y="3.4" width="11.6" height="7.6" rx="1.1" fill="none" stroke="currentColor" stroke-width="1.2"/><path d="M1 13.2h14" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/></symbol>
   <symbol id="i-screen" viewBox="0 0 16 16"><rect x="1.8" y="2.6" width="12.4" height="8.2" rx="1.2" fill="none" stroke="currentColor" stroke-width="1.2"/><path d="M5.6 13.6h4.8M8 10.8v2.8" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/></symbol>
@@ -4894,8 +5031,8 @@ try {
   <symbol id="i-hand" viewBox="0 0 16 16"><path d="M6.2 8V2.9a1.1 1.1 0 0 1 2.2 0V7M8.4 7V2.2a1.1 1.1 0 0 1 2.2 0V7.4M10.6 7.6V3.9a1.1 1.1 0 0 1 2.2 0v5.6a5 5 0 0 1-5 5 4.4 4.4 0 0 1-3.4-1.6L2.2 10a1.1 1.1 0 0 1 1.6-1.6L6.2 10.4" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
   <symbol id="i-image" viewBox="0 0 16 16"><rect x="1.8" y="3.2" width="12.4" height="9.6" rx="1.3" fill="none" stroke="currentColor" stroke-width="1.2"/><circle cx="5.6" cy="6.4" r="1.1" fill="none" stroke="currentColor" stroke-width="1.1"/><path d="M2.2 11.2 6 7.9l3 2.6 2.3-1.9 2.5 2.2" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
   <symbol id="i-gauge" viewBox="0 0 16 16"><path d="M2.8 12.2a6 6 0 1 1 10.4 0" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/><path d="M8 9.2l2.6-2.6" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></symbol>
-  <symbol id="i-memory" viewBox="0 0 16 16"><rect x="1.6" y="4.4" width="12.8" height="6.4" rx="1" fill="none" stroke="currentColor" stroke-width="1.2"/><path d="M4.4 6.6v2M6.8 6.6v2M9.2 6.6v2M11.600 6.6v2M4 10.8v2M6.700 10.8v2M9.300 10.8v2M12 10.8v2" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/></symbol>
-  <symbol id="i-disk" viewBox="0 0 16 16"><rect x="2" y="2.8" width="12" height="10.4" rx="1.4" fill="none" stroke="currentColor" stroke-width="1.2"/><path d="M2 9.4h12" fill="none" stroke="currentColor" stroke-width="1.2"/><path d="M4.700 11.300h.01M7 11.300h.01" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></symbol>
+  <symbol id="i-memory" viewBox="0 0 16 16"><rect x="1" y="3" width="14" height="8.4" rx="1.3" fill="none" stroke="currentColor" stroke-width="1.35"/><rect x="3.5" y="5.4" width="3.4" height="3.6" rx=".5" fill="currentColor"/><rect x="9.1" y="5.4" width="3.4" height="3.6" rx=".5" fill="currentColor"/><path d="M3.4 11.4v2.6M6.2 11.4v2.6M9.8 11.4v2.6M12.6 11.4v2.6" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round"/></symbol>
+  <symbol id="i-disk" viewBox="0 0 16 16"><rect x="1.4" y="1.8" width="13.2" height="12.4" rx="1.7" fill="none" stroke="currentColor" stroke-width="1.35"/><path d="M1.4 9.6h13.2" fill="none" stroke="currentColor" stroke-width="1.35"/><path d="M4.4 11.9h.01M7 11.9h.01" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></symbol>
   <symbol id="i-warn" viewBox="0 0 16 16"><path d="M8 2.1 14.6 13H1.4Z" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"/><path d="M8 6.3v3.1" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/><circle cx="8" cy="11.2" r=".75" fill="currentColor"/></symbol>
   <symbol id="i-close" viewBox="0 0 16 16"><path d="M4.2 4.2l7.6 7.6M11.8 4.2l-7.6 7.6" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></symbol>
   <symbol id="i-minus" viewBox="0 0 16 16"><path d="M3.6 8h8.8" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></symbol>
@@ -4931,8 +5068,8 @@ try {
     </button>
     <button class="ghost" id="btn-agents" hidden aria-haspopup="dialog" aria-expanded="false" title="agents with a newer version out"><svg class="hex" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5 20.2 7.25v9.5L12 21.5 3.8 16.75v-9.5Z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg><span id="agents-say" data-no-t></span></button>
     <button class="ghost" id="btn-lim-alert" hidden aria-haspopup="dialog" aria-expanded="false" aria-label="a plan is almost spent"><svg aria-hidden="true"><use href="#i-gauge"/></svg></button>
-    <button class="ghost res-alert" id="btn-memory" hidden aria-haspopup="dialog" aria-expanded="false" aria-label="the memory of this machine is running short"><svg aria-hidden="true"><use href="#i-memory"/></svg></button>
-    <button class="ghost res-alert" id="btn-disk" hidden aria-haspopup="dialog" aria-expanded="false" aria-label="the disk of this machine is running short"><svg aria-hidden="true"><use href="#i-disk"/></svg></button>
+    <button class="ghost res-alert" id="btn-memory" hidden aria-haspopup="dialog" aria-expanded="false" aria-label="memory on this machine"><svg aria-hidden="true"><use href="#i-memory"/></svg></button>
+    <button class="ghost res-alert" id="btn-disk" hidden aria-haspopup="dialog" aria-expanded="false" aria-label="disk on this machine"><svg aria-hidden="true"><use href="#i-disk"/></svg></button>
     <button class="ghost" id="btn-pal" title="search anything — sessions, blocks, commands" aria-label="search anything — sessions, blocks, commands"><svg width="13" height="13" aria-hidden="true"><use href="#i-mag"/></svg><kbd id="k-pal"></kbd></button>
     <span class="ghost" id="clock">—</span>
     <button class="ghost" id="btn-more" title="everything else" aria-label="everything else" aria-haspopup="true" aria-expanded="false"><svg aria-hidden="true"><use href="#i-more"/></svg></button><span id="win-btns" hidden><button type="button" class="ghost wb" data-act="min" title="minimize" aria-label="minimize"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 5h8"/></svg></button><button type="button" class="ghost wb" data-act="max" title="maximize" aria-label="maximize"><svg viewBox="0 0 10 10" aria-hidden="true"><rect x="1.5" y="1.5" width="7" height="7"/></svg></button><button type="button" class="ghost wb" data-act="close" title="close the window" aria-label="close the window"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M2 2l6 6M8 2l-6 6"/></svg></button></span>
@@ -5017,9 +5154,9 @@ try {
   <button class="ghost" id="btn-lim" data-no-t hidden aria-haspopup="dialog" aria-expanded="false" aria-label="how much of each plan is spent"></button>
   <button class="ghost" id="lim-again" data-no-t aria-label="ask the plans again" title="ask the plans again"><svg aria-hidden="true"><use href="#i-reload"/></svg></button>
   <div class="relpop limpop" id="limpop" role="dialog" aria-label="how much of each plan is left" hidden>
-    <div class="lp-head"><b>Plan limits</b><button type="button" class="again" id="lp-again" aria-label="ask the plans again" title="ask the plans again"><svg aria-hidden="true"><use href="#i-reload"/></svg></button></div>
+    <div class="lp-head"><b>Plan limits</b><span class="lp-age" id="lp-age"></span><button type="button" class="again" id="lp-again" aria-label="ask the plans again" title="ask the plans again"><svg aria-hidden="true"><use href="#i-reload"/></svg></button></div>
     <div class="lp-body"></div>
-    <div class="lp-foot"><button class="all" id="lp-all">open the whole panel</button></div>
+    <div class="lp-foot"><span class="lp-count" id="lp-count"></span><button class="all" id="lp-all">open the whole panel</button></div>
   </div>
 </footer>
 
@@ -5439,7 +5576,7 @@ try {
       <h3 class="set-head" data-t>Composer</h3>
       <div class="set-card">
         <div class="set-row" data-control="f-send-shortcut"><div class="set-text"><label class="set-title" for="f-send-shortcut" data-t>Send shortcut</label><p class="set-says" data-t>Choose when Enter sends a prompt or inserts a new line</p></div><div class="set-ctl"><select id="f-send-shortcut"></select></div></div>
-        <div class="set-row" data-control="t-prompt-suggestions"><div class="set-text"><label class="set-title" for="t-prompt-suggestions" data-t>Suggest next prompt</label><p class="set-says">After each answer, the empty composer shows a guess of your next message.</p><details class="set-more"><summary>More about this</summary><p class="hint">On, the empty composer shows a guess of your next message after each answer. <code>Tab</code> or a click on the Tab key takes it into the composer, <code>esc</code> drops it, and nothing is ever sent on its own. A Claude chat guesses with its own cached request, and takes the setting when it comes back; a Codex, Kimi, Kiro, Cursor, Gemini or OpenCode chat on this machine asks its small model once per answer. Off unless you turn it on.</p></details></div><div class="set-ctl"><div class="sound-row"><span class="fixed" id="s-prompt-suggestions-say"></span><button class="ghost flip" id="t-prompt-suggestions" type="button"></button></div></div></div>
+        <div class="set-row" data-control="t-prompt-suggestions"><div class="set-text"><label class="set-title" for="t-prompt-suggestions" data-t>Suggest next prompt</label><p class="set-says">After each answer, the empty composer shows a guess of your next message.</p><details class="set-more"><summary>More about this</summary><p class="hint">On, the empty composer shows a guess of your next message after each answer. <code>Tab</code> or a click on the Tab key takes it into the composer, <code>esc</code> drops it, and nothing is ever sent on its own. A Claude chat guesses with its own cached request, and takes the setting when it comes back; a Codex, Kimi, Kiro, Cursor, Gemini or OpenCode chat on this machine asks its small model once per answer. On unless you turn it off.</p></details></div><div class="set-ctl"><div class="sound-row"><span class="fixed" id="s-prompt-suggestions-say"></span><button class="ghost flip" id="t-prompt-suggestions" type="button"></button></div></div></div>
       </div>
     </div>
     <div class="set-group">
@@ -5483,6 +5620,7 @@ try {
         <div class="set-row" data-control="f-compact"><div class="set-text"><label class="set-title" for="f-compact">sum up the conversation at</label><p class="set-says">Empty leaves the choice to the agent; 100k to 1000k sets your own.</p><details class="set-more"><summary>More about this</summary><p class="hint">Everything a seat has read since it opened is read again on every answer, so a seat left open for days gets slower and dearer each turn. The field below says how far a conversation runs before it is summed up and carried on from the summary.</p><p class="hint">Empty leaves the choice to the agent; 100k to 1000k sets your own. A lower ceiling sums up more often — cheaper and quicker, at the cost of reading again what it still needs. A seat takes a new ceiling when it comes back, not while it runs.</p><p class="hint">Every native chat takes the ceiling, on Claude, Codex, Kimi, Kiro or Cursor; a terminal takes it only on Claude. The field is off while none of yours does.</p><p class="hint">To start over without a summary, type <code>/fresh</code> in a chat. A new session takes an extract of the old one and the path of the whole conversation, which it searches when it needs more.</p></details></div><div class="set-ctl"><div class="unit-row"><input id="f-compact" type="number" min="100" max="1000" step="50" placeholder="auto" /><span class="unit">k</span></div></div></div>
         <div class="set-row" data-control="f-start-over"><div class="set-text"><label class="set-title" for="f-start-over">start over with an extract of</label><p class="set-says">When the context does not fit, the chat opens a new session with this much of the conversation and sends your message whole. 0 sums it up instead.</p></div><div class="set-ctl"><div class="unit-row"><input id="f-start-over" type="number" min="0" max="128" step="8" placeholder="48" /><span class="unit">k</span></div></div></div>
         <div class="set-row" data-control="t-context-usage"><div class="set-text"><label class="set-title" for="t-context-usage">tell a Claude chat how full it is</label><p class="set-says">A Claude chat on this machine is told how full its context is, so it can wrap up before the summary.</p><details class="set-more"><summary>More about this</summary><p class="hint">On, a Claude chat on this machine is told how full its context is, counted against the ceiling above. It reads a line like <code>Token usage: 120000/180000; 60000 remaining</code> and can finish a step or write down what matters before the summary. Off unless you turn it on; a chat takes it when it comes back.</p></details></div><div class="set-ctl"><div class="sound-row"><span class="fixed" id="s-context-usage-say"></span><button class="ghost flip" id="t-context-usage" type="button"></button></div></div></div>
+        <div class="set-row" data-control="t-routing"><div class="set-text"><label class="set-title" for="t-routing">pick the model and effort for me</label><p class="set-says">Chats opened by other chats run on Sonnet when the mission is routine, each Claude turn gets the effort it needs, and subagents run on Haiku or Sonnet.</p><details class="set-more"><summary>More about this</summary><p class="hint">A chat that another chat opens without naming a model asks a small decision model first: it goes on Sonnet only when the mission is clearly routine, and stays on Opus otherwise. The model never changes after that.</p><p class="hint">Before each turn of a Claude chat, the effort is set again: medium for Hive notices, messages from other chats and short replies such as ok, high by default, and xhigh for planning, design or debugging across repositories. The prompt cache holds across these changes. Picking the effort yourself, or typing /effort, keeps that chat on your level.</p><p class="hint">Subagents run on Haiku when they only read or search, and on Sonnet otherwise, unless the chat asks for a model. Each choice shows in the chat details. If the decision model does not answer in two seconds, the chat runs as it would with this off.</p></details></div><div class="set-ctl"><div class="sound-row"><span class="fixed"></span><button class="ghost flip" id="t-routing" type="button" data-default="true"></button></div></div></div>
       </div>
     <div class="set-group">
       <h3 class="set-head" data-t>Titles</h3>
@@ -5584,6 +5722,12 @@ try {
       <div class="set-card">
         <div class="set-row wide info"><ul class="devices-here" id="devices-here" data-no-t></ul></div>
         <div class="set-row" id="perm-row" hidden><div class="set-text"><label class="set-title" for="perm-open">System permissions</label><p class="set-says">Microphone, screen, accessibility and disk.</p></div><div class="set-ctl"><button class="ghost" id="perm-open" type="button">see</button></div></div>
+      </div>
+    </div>
+    <div class="set-group" id="devices-on-group" hidden>
+      <h3 class="set-head">Turned on</h3>
+      <div class="set-card">
+        <div class="set-row wide info"><ul class="devices-here devices-on" id="devices-on" data-no-t></ul></div>
       </div>
     </div>
     </section>

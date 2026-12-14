@@ -10,6 +10,12 @@ const ENTRIES_KEPT = 600;
 const TEXT_KEPT = 20000;
 const CHARS_KEPT = 2000000;
 
+const SCREEN_TOOLS = {
+  write_screen: "editing", write_part: "editing", read_screen: "reading",
+  inspect_screen: "reading", screenshot: "checking", read_part: "reading"
+};
+const SCREEN_VERSION = /"version"\s*:\s*(\d+)/;
+
 const watchers = new Set();
 
 const whenOf = (e, ev) => Date.parse(ev?.ts || "") || e.at || Date.now();
@@ -59,6 +65,30 @@ function textOf(content) {
   return content.filter((b) => b?.type === "text").map((b) => b.text).join("\n");
 }
 
+function screenOf(name, input) {
+  const parts = String(name || "").split("__");
+  if (parts[0] !== "mcp" || !/screenbook/i.test(parts[1] || "")) return null;
+  const verb = SCREEN_TOOLS[parts.slice(2).join("__")];
+  if (!verb) return null;
+  const inp = input && typeof input === "object" ? input : {};
+  const id = String(inp.screen || inp.name || "").trim();
+  if (!id) return null;
+  const label = oneLine(inp.screen && inp.name ? inp.name : id).slice(0, 160);
+  return { verb, product: oneLine(inp.product || "").slice(0, 60), id: id.slice(0, 160), label };
+}
+
+function picturesOf(content) {
+  if (!Array.isArray(content)) return [];
+  return content.filter((piece) => piece?.type === "image" && typeof piece.path === "string" && piece.path).map((piece) => piece.path);
+}
+
+function seeView(run, entry, block) {
+  const path = picturesOf(block.content).at(-1);
+  if (!path) return;
+  const version = Number(SCREEN_VERSION.exec(textOf(block.content))?.[1]) || 0;
+  run.view = { path, screen: entry.screen || null, version, tool: entry.label };
+}
+
 function startRun(e, block, ev) {
   const runs = runsOf(e);
   const id = String(block.id);
@@ -77,6 +107,7 @@ function startRun(e, block, ev) {
     task: "",
     entries: [],
     result: "",
+    view: null,
     rev: 0
   };
   runs.set(id, run);
@@ -111,7 +142,8 @@ function noteChildAssistant(e, run, ev) {
       pushEntry(run, {
         kind: "tool", id: String(block.id), name: String(block.name || ""), glyph: face.glyph, face: face.kind,
         label: face.server ? `${face.server} ${face.label}` : face.label,
-        arg: toolArg(block.name, block.input).slice(0, 300), title: toolTitle(block.name, block.input), state: "running"
+        arg: toolArg(block.name, block.input).slice(0, 300), title: toolTitle(block.name, block.input), state: "running",
+        screen: screenOf(block.name, block.input)
       });
       moved = true;
     }
@@ -126,6 +158,7 @@ function noteChildUser(e, run, ev) {
     const entry = run.entries.findLast((one) => one.kind === "tool" && one.id === String(block.tool_use_id));
     if (!entry) continue;
     entry.state = block.is_error ? "bad" : "done";
+    if (!block.is_error) seeView(run, entry, block);
     moved = true;
   }
   if (moved) changed(e, run);

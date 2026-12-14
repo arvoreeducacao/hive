@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { app } from "./dom.mjs";
 
-const { closeSeatPicker, openSeatPicker, paintPills } = await app("chat-and-panes");
+const { catalogRow, closeSeatPicker, openSeatPicker, paintPills } = await app("chat-and-panes");
 
 const LEVELS = ["low", "medium", "high", "xhigh", "max"].map((value) => ({ value, label: value[0].toUpperCase() + value.slice(1), description: `${value} thinking` }));
 
@@ -42,5 +42,37 @@ test("a chat on the model's default names the level on the pill and says it is t
   paintPills(e);
   assert.equal(pill.querySelector(".txt").textContent, "Low");
   assert.equal(pill.querySelector(".dim").textContent, "", "a level picked by hand is not the default");
+  clear();
+});
+
+test("an antigravity draft chat enables the thinking pill and maps legacy suffixed model ids to their base model", () => {
+  clear();
+  const e = draft("");
+  e.agent = "antigravity";
+  e.draft = true;
+  e.draftKind = "structured";
+  e.model = "gemini-4-neon-xhigh";
+  e.catalog = [
+    {
+      value: "gemini-4-neon",
+      label: "Gemini 4 Neon",
+      group: "antigravity",
+      isDefault: true,
+      efforts: [
+        { value: "low", label: "Low", description: "" },
+        { value: "medium", label: "Medium", description: "" },
+        { value: "high", label: "High", description: "" },
+        { value: "xhigh", label: "Extra", description: "" },
+      ],
+      defaultEffort: "high",
+    },
+  ];
+  assert.equal(catalogRow(e)?.value, "gemini-4-neon");
+  paintPills(e);
+  const pill = e.host.querySelector(".sv-pill-effort");
+  assert.equal(pill.disabled, false);
+  openSeatPicker(e, "effort");
+  assert.equal(document.querySelectorAll(".sv-menu .sv-row").length, 4);
+  closeSeatPicker(e);
   clear();
 });

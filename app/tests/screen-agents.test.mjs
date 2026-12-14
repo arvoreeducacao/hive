@@ -115,7 +115,9 @@ test("codex and kiro say their model on the footer; kimi keeps the model the sea
 
 test("the server reads every terminal through the chrome of the agent that runs it", () => {
   const server = readFileSync(new URL("../server.mjs", import.meta.url), "utf8");
-  assert.match(server, /readScreen\(screen, seatRecord\("local", name\)\?\.agent \|\| "claude"\)/);
+  assert.match(server, /const agent = seatRecord\("local", name\)\?\.agent \|\| "claude";/);
+  assert.match(server, /structuredScreen\(name, agent, events\) : readScreen\(await \(screen \|\| localScreen\(name\)\), agent\)/);
+  assert.match(server, /const seen = readScreen\(await localScreen\(name\), agent\);/);
   assert.match(server, /readScreen\(d\.screen, seatRecord\("cloud", name\)\?\.agent \|\| "claude"\)/);
   assert.match(server, /deriveState\(lines, status, thinking, running, agent\)/);
   assert.match(server, /findModel\(name, lines, agent\)/);

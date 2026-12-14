@@ -747,7 +747,7 @@ export function cleanPatch(patch) {
   if (patch.quitShortcut !== undefined) clean.quitShortcut = cleanQuitShortcut(patch.quitShortcut, "patch", problems);
   if (patch.screenReaderAnnouncements !== undefined) clean.screenReaderAnnouncements = cleanScreenReader(patch.screenReaderAnnouncements, "patch", problems);
   if (patch.screenReaderWindowTitle !== undefined) clean.screenReaderWindowTitle = cleanFlag(patch.screenReaderWindowTitle, "screenReaderWindowTitle", "patch", problems, false);
-  if (patch.promptSuggestions !== undefined) clean.promptSuggestions = cleanFlag(patch.promptSuggestions, "promptSuggestions", "patch", problems, false);
+  if (patch.promptSuggestions !== undefined) clean.promptSuggestions = cleanFlag(patch.promptSuggestions, "promptSuggestions", "patch", problems, true);
   if (patch.codeMode !== undefined) clean.codeMode = cleanFlag(patch.codeMode, "codeMode", "patch", problems, false);
   if (patch.continueAfterRestart !== undefined) clean.continueAfterRestart = cleanFlag(patch.continueAfterRestart, "continueAfterRestart", "patch", problems, true);
   if (patch.multiplexer !== undefined) clean.multiplexer = cleanMultiplexer(patch.multiplexer, "patch", problems);

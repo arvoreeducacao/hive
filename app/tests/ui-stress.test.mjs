@@ -53,7 +53,8 @@ test("a pair of columns can shrink below what it holds", () => {
   assert.match(rule(".pair.trio"), /minmax\(0, 1fr\) minmax\(0, 1fr\) minmax\(0, 1fr\)/);
   assert.match(rule(".rt-field"), /grid-template-columns: minmax\(0, 1fr\);/);
   assert.match(rule(".pv-hint"), /overflow-wrap: anywhere;/);
-  assert.match(rule(".pv-add-row .btn"), /box-sizing: border-box; width: 100%; min-width: 0; white-space: normal;/);
+  assert.match(rule(".pv-add-grid"), /grid-template-columns: repeat\(2, minmax\(0, 1fr\)\);/);
+  assert.match(rule(".pv-acc-field"), /min-width: 0;/);
   assert.match(mirror, /import \{ openBlockMenu, openSeatMenu, openSpaceMenu, openTeamMenu \} from "\.\/seat-menu\.js";/);
 });
 

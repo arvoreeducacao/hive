@@ -10,7 +10,7 @@ import { createSessions, marksTurn } from "../sessions.mjs";
 import { seatSockPath } from "../engine/paths.mjs";
 
 const HERE = fileURLToPath(new URL("..", import.meta.url));
-const DRIVERS = ["driver", "codex-driver", "cursor-driver", "gemini-driver", "kimi-driver", "kiro-driver", "opencode-driver", "turn-driver"];
+const DRIVERS = ["driver", "codex-driver", "cursor-driver", "gemini-driver", "kimi-driver", "kiro-driver", "antigravity-driver", "opencode-driver", "turn-driver"];
 const sourceOf = (name) => readFileSync(join(HERE, "engine", `${name}.mjs`), "utf8");
 
 test("a stop holds the queue: the turn ends and the next message waits", () => {
@@ -150,7 +150,7 @@ test("the force stop the drivers answer ends only their own agent process", () =
   const stop = claude.slice(claude.indexOf("function forceStop("), claude.indexOf("function handleCommand("));
   assert.match(stop, /stale\.close\(\)/, "the sdk session closes and takes its CLI with it");
   assert.match(stop, /openSession\(true\)/, "the same conversation opens again");
-  for (const name of ["cursor-driver", "gemini-driver", "kimi-driver", "kiro-driver", "codex-driver"]) {
+  for (const name of ["cursor-driver", "gemini-driver", "kimi-driver", "kiro-driver", "antigravity-driver", "codex-driver"]) {
     const source = sourceOf(name);
     const one = source.slice(source.indexOf("function forceStop("), source.indexOf("function handleCommand("));
     assert.match(one, /rpc\?\.close\(\)/, name);

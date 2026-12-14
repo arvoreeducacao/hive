@@ -319,7 +319,7 @@ test("a close the server refused reaches the caller, and the fleet keeps the sea
   const hive = seatHarness();
   hive.state.kill = { ok: false, error: "the pod hung up" };
   assert.deepEqual(await hive.call("/api/kill", { name: "seat", where: "cloud" }), [{ value: { error: "the pod hung up" }, status: 502 }]);
-  assert.deepEqual(hive.calls.killed, [["seat", "cloud"]]);
+  assert.deepEqual(hive.calls.killed, [["seat", "cloud", { reapLater: true }]]);
   assert.deepEqual(hive.calls.forgotten, [], "a seat that did not close was forgotten anyway");
   assert.deepEqual(hive.calls.archiveFixed, []);
   assert.equal(hive.state.invalidations, 0);
@@ -328,7 +328,7 @@ test("a close the server refused reaches the caller, and the fleet keeps the sea
 test("kill, archive, unarchive and archived forgetting preserve lifecycle side effects", async () => {
   const hive = seatHarness();
   assert.deepEqual(await hive.call("/api/kill", { name: "seat", where: "other" }), [{ value: { ok: true }, status: 200 }]);
-  assert.deepEqual(hive.calls.killed, [["seat", "other"]]);
+  assert.deepEqual(hive.calls.killed, [["seat", "other", { reapLater: true }]]);
   assert.deepEqual(hive.calls.forgotten, [["local", "seat"]]);
   assert.deepEqual(hive.calls.archiveFixed, [["local", "seat"]], "the history keeps a snapshot that predates the close");
   assert.equal(hive.state.invalidations, 1);
@@ -375,7 +375,7 @@ test("a chat closes a chat it opened, and the person's close needs no opener", a
   const hive = seatHarness();
   hive.state.errands = { seat: { errand: "", by: "from" } };
   assert.deepEqual(await hive.call("/api/kill", { name: "seat", where: "local", by: "from" }), [{ value: { ok: true }, status: 200 }]);
-  assert.deepEqual(hive.calls.killed, [["seat", "local"]]);
+  assert.deepEqual(hive.calls.killed, [["seat", "local", { reapLater: true }]]);
   assert.deepEqual(hive.calls.forgotten, [["local", "seat"]]);
 });
 
@@ -396,7 +396,7 @@ test("a chat closing itself is answered before its window goes, and answered onc
   const hive = seatHarness();
   const answers = await hive.call("/api/kill", { name: "seat", where: "local", by: "seat" });
   assert.deepEqual(answers, [{ value: { ok: true, leaving: true }, status: 200 }]);
-  assert.deepEqual(hive.calls.killed, [["seat", "local"]]);
+  assert.deepEqual(hive.calls.killed, [["seat", "local", { reapLater: true }]]);
   assert.deepEqual(hive.calls.archiveFixed, [["local", "seat"]]);
   assert.deepEqual(hive.calls.forgotten, [["local", "seat"]]);
 });

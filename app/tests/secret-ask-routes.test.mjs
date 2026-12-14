@@ -6,12 +6,12 @@ import { join } from "node:path";
 import { createSecretAsks } from "../lib/secret-asks.mjs";
 import { registerSecretAskRoutes } from "../routes/secret-asks.mjs";
 
-function door({ keep, placeOf } = {}) {
+function door({ keep, placeOf, moved } = {}) {
   const routes = new Map();
   let body = {};
   let n = 0;
   const secrets = createSecretAsks({ dir: join(mkdtempSync(join(tmpdir(), "secret-routes-")), "secrets"), keep, token: () => `id${++n}` });
-  registerSecretAskRoutes((method, path, handler) => routes.set(`${method} ${path}`, handler), { bodyOf: async () => body, secrets, placeOf });
+  registerSecretAskRoutes((method, path, handler) => routes.set(`${method} ${path}`, handler), { bodyOf: async () => body, secrets, placeOf, moved });
   const call = async (route, asked = {}, query = "") => {
     body = asked;
     let answer = null;
@@ -61,4 +61,18 @@ test("a request with no key still ends in a private file", async () => {
   assert.equal(answered.value.ask.state, "saved");
   const seen = await call("GET /api/secrets/ask", {}, "?id=id1&seat=a");
   assert.match(seen.value.ask.path, /a-id1$/);
+});
+
+test("every request that opens, closes or answers a secret tells the fleet, and a refused one does not", async () => {
+  let told = 0;
+  const { call } = door({ moved: () => { told += 1; } });
+  const opened = await call("POST /api/secrets/ask", { seat: "a", label: "tracker" });
+  assert.equal(told, 1);
+  await call("POST /api/secrets/ask", { seat: "a", label: "" });
+  assert.equal(told, 1, "a request the door refused changes nothing the window shows");
+  await call("POST /api/secrets/answer", { id: opened.value.ask.id, decline: true });
+  assert.equal(told, 2);
+  const again = await call("POST /api/secrets/ask", { seat: "a", label: "other" });
+  await call("POST /api/secrets/cancel", { id: again.value.ask.id, seat: "a" });
+  assert.equal(told, 4);
 });

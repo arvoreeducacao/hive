@@ -133,16 +133,18 @@ Every chat gets `hive`, the gateway's `hub` when the gateway is up (a Claude cha
 
 - **Claude.** The Hive opens the session with every settings source on, so Claude loads `.mcp.json` and its user config by itself. The Hive adds `hive`. In the user config (`~/.claude.json`, or `<account dir>/.claude.json` for another account), stdio servers under `mcpServers` and under `projects.<folder>.mcpServers` whose name matches a `servers.json` server (or that name plus `-direnv`) are replaced, in that chat, by the gateway route `http://127.0.0.1:4671/mcp/<name>`. The other entries start as usual.
 - **Codex.** The Hive passes `-c mcp_servers.<name>=...` to `codex app-server`: `hive` as a command, `hub` as a url with `bearer_token_env_var = "HIVE_MCP_GATEWAY_TOKEN"`, and each remote server with `http_headers`. In `$CODEX_HOME/config.toml` (default `~/.codex/config.toml`), stdio servers that the gateway also serves are turned off for the chat (`enabled=false`). Codex names change every character other than letters, digits and `_` into `_`.
-- **Kimi, Kiro, Cursor, Gemini.** The Hive passes the servers in the `mcpServers` list of the ACP `session/new` and `session/load` calls: `hive` as a command, `hub` and the remote servers as `http` with headers. It does not touch their own config files.
+- **Kimi, Kiro, Cursor, Gemini, Antigravity.** The Hive passes the servers in the `mcpServers` list of the ACP `session/new` and `session/load` calls: `hive` as a command, `hub` and the remote servers as `http` with headers. It does not touch their own config files.
 - **Kiro only.** Servers named in `HIVE_KIRO_MCP_SKIP` (comma-separated) are left out, with a warning `mcp <name> left out of this kiro seat`. The variable replaces a built-in default list. Use it for a server whose tool schema has `oneOf`, `allOf` or `anyOf` at the top level, which makes the model refuse the whole tool list.
 - **OpenCode.** The Hive passes `OPENCODE_CONFIG_CONTENT` with an `mcp` map: `hive` as `local`, the others as `remote`. A key that does not start with a letter gets `mcp_` in front. OpenCode names each tool `<server>_<tool>`.
-- **Antigravity.** Each chat gets its own HOME at `<state dir>/agy/<seat>/home`. The Hive writes `.gemini/config/mcp_config.json` there: the servers of the person's `~/.gemini/config/mcp_config.json`, plus `hive`, `hub` and the remote servers (remote ones use `serverUrl`). On the same name, the Hive's entry wins.
+- **Antigravity.** See above: structured chats receive `hive`, `hub` and remote servers over ACP `mcpServers`. Terminal (`agy`) chats keep using `~/.gemini/config/mcp_config.json`.
 
 For the non-Claude providers, the Hive fills `${VAR}` in remote headers from the chat's environment when the chat opens. It skips `.mcp.json` entries whose url points at the gateway (`http://127.0.0.1:4671/...`), because it adds `hub` itself. When the running gateway is an old one without the `hub` route, providers get one entry per gateway server instead.
 
 ## Servers that need an OAuth login
 
 In a chat, `/mcp` shows a server that waits for a login as `needs authorization`, with an `authenticate` button. Claude, Codex, Kiro and OpenCode report this status. Kimi, Cursor and Gemini do not report per-server status, so their servers show as `connecting`.
+
+Antigravity does not report per-server status over ACP either, so the Hive reads it from `agy` itself. A server whose tool list `agy` wrote to `~/.gemini/antigravity-cli/mcp/<server>/` after the chat's `agy acp` started shows `connected` with its tool count. A server with an `OAuth setup failed` or `connection closed unexpectedly` line in that process's log (`~/.gemini/antigravity-cli/log/acp-server-*-<pid>.log`) shows `failed` with the message. A server with neither shows `connecting` for 20 seconds, then `failed` with a hint to log in from an `agy` terminal.
 
 What `authenticate` runs, in the chat's own folder:
 
@@ -362,6 +364,8 @@ OAuth logins for server chats run in a tmux session named `mcp-auth-<seat>` on t
 - `server/engine/kimi-acp.mjs`
 - `server/engine/kiro-acp.mjs`
 - `server/engine/agents.mjs`
+- `server/engine/antigravity-driver.mjs`
+- `server/engine/antigravity-acp.mjs`
 - `server/engine/antigravity-stream.mjs`
 - `server/engine/opencode-server.mjs`
 - `server/peer/peer-tools.mjs`

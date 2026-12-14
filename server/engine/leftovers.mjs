@@ -58,7 +58,7 @@ function environOf(pid, procRoot) {
 
 export function exec(cmd, args, { timeout = 8000 } = {}) {
   return new Promise((resolve) => {
-    execFile(cmd, args, { timeout, maxBuffer: 16 << 20 }, (err, out) => resolve({ ok: !err, out: String(out || "") }));
+    execFile(cmd, args, { timeout, maxBuffer: 16 << 20, windowsHide: true }, (err, out) => resolve({ ok: !err, out: String(out || "") }));
   });
 }
 

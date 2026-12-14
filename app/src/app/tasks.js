@@ -7,6 +7,7 @@ import { capsOf, followRaycast, leavePanel, openActions, panelOf, registerPanel,
 import { personFace } from "./person-face.js";
 import { devFace, wearsBlob } from "./team.js";
 import { clockHM } from "./clock-format.js";
+import { createRefreshFollower } from "./tasks-follow.js";
 
 const TASKS_POLL = 60000;
 const PR_IN_URL = /github\.com\/[\w.-]+\/([\w.-]+)\/pull\/(\d+)/;
@@ -27,6 +28,8 @@ const ui = {
 const NOTE_KEY = { alt: true, code: "KeyN" };
 
 const tasksOn = () => $("tasks").classList.contains("on");
+
+const refreshFollower = createRefreshFollower({ pull: () => pullTasks(), isOpen: () => tasksOn() });
 
 function clock(at) {
   if (!at) return "";
@@ -52,10 +55,11 @@ async function ask(path, body) {
 
 async function pullTasks(fresh = false) {
   const said = await ask(`/api/tasks${fresh ? "?fresh=1" : ""}`);
-  if (said.error) { tell(said.error, true); return; }
+  if (said.error) { refreshFollower.heard(null); tell(said.error, true); return; }
   st.tasks = { me: said.me || "", list: said.tasks || [], groups: said.groups || [], shelf: said.shelf || "ok", at: Date.now() };
   if (said.warning && tasksOn()) tell(phrase("the team's tasks could not be refreshed: {why}", { why: said.warning }), true);
   paintTasks();
+  refreshFollower.heard(said);
 }
 
 function tell(text, bad = false) {
@@ -853,6 +857,7 @@ function openTasks() {
 }
 
 function closeTasks() {
+  refreshFollower.stop();
   if (raycastOn()) leavePanel($("tasks"));
   $("tasks").classList.remove("on");
   $("btn-tasks")?.setAttribute("aria-expanded", "false");
@@ -888,4 +893,4 @@ $("tasks").addEventListener("keydown", (ev) => {
 setTimeout(() => pullTasks(), 1500);
 setInterval(() => pullTasks(), TASKS_POLL);
 
-export { closeTasks, myOpenTasks, openTasks, paintTasks, pullTasks, shownTasks, stepTask, taskActions, taskMatches, taskBrief, tasksModel, tasksOn, ui as tasksUi };
+export { closeTasks, myOpenTasks, openTasks, paintTasks, pullTasks, refreshFollower as tasksRefreshFollower, shownTasks, stepTask, taskActions, taskMatches, taskBrief, tasksModel, tasksOn, ui as tasksUi };

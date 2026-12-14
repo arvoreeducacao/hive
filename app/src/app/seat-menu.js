@@ -1,6 +1,6 @@
 import { arrangeOn, openArrange, paintArrange, render } from "./arrange.js";
 import { lentFace } from "./avatars.js";
-import { blockNumber, blocksOf, canGiveBack, forgetSeat, giveSeatBack, hideSeat, itemOf, labelOf, moveSeatToBlock, moveToNewBlock, ofBlock, openSpace, seatsOf, shutSpace, soloSeat, spaceName, spaceOf, subchatOf } from "./blocks.js";
+import { blockNumber, blocksOf, canGiveBack, giveSeatBack, hideSeat, itemOf, labelOf, moveSeatToBlock, moveToNewBlock, ofBlock, openSpace, seatsOf, shutSpace, soloSeat, spaceName, spaceOf, subchatOf } from "./blocks.js";
 import { keyLabel } from "./brand-face.js";
 import { artifactTabOf, canopy, drivingNow, markArtRows, openBrowser, openCockpit, openKeptPage, pagesOfChat, paintCanopyOfChat, paintCockpitOfChat, paintDeviceChipOfChat, paintDeviceOfChat, paintFrontsOfChat, paintWebChipOfChat, paintWebOfChat, showingArtifact, startDevice, wireLinks } from "./chat-and-panes.js";
 import { paintName, retitle, retitlingNow, startRename } from "./chat-name.js";
@@ -8,7 +8,7 @@ import { branchPlaceOf } from "./draft-place.js";
 import { openDraftOnBranchOf } from "./draft-seat.js";
 import { mountStructured } from "./chat-stretches.js";
 import { $, GLYPH, LABEL, PILL_LABEL, esc, markFinishSeen, paintFold, phrase, previewOf, raycastOn, renderMarkdown, saveUnfolded, sideShut, solidMounts, st, statusFolded, svgIcon, unfolded } from "./core.js";
-import { closeTile, focusSeat, goTo, goToBlock, goToSpace, openTile, pull, takeKeyboard } from "./focus-navigation.js";
+import { closeTile, focusSeat, goTo, goToBlock, goToSpace, hideClosingSeats, openTile, pull, releaseClosingSeats, takeKeyboard } from "./focus-navigation.js";
 import { keyHint, keyParts, keyTip, liveBadge, liveOf, liveTitle, pool, receiving, tiles } from "./leader-key.js";
 import { archiveSeatNow, cancelParking, parkWhen, wakeParkedNow } from "./mirror.js";
 import { paneOnField, planeShown } from "./plane.js";
@@ -585,6 +585,8 @@ async function closeBlock(i, at) {
   );
   for (const settle of settles) settle();
   if (!ok) return;
+  const names = seats.map((s) => s.name);
+  hideClosingSeats(names);
   const left = await Promise.all(pending);
   const drops = seats.map((s, k) => worktreesToDrop(left[k]));
   for (const s of seats) unfolded.delete(s.name);
@@ -593,10 +595,9 @@ async function closeBlock(i, at) {
     method: "POST", headers: { "content-type": "application/json" },
     body: JSON.stringify({ name: s.name, where: s.where, ...(drops[k].length ? { dropWorktrees: drops[k] } : {}) })
   }).then((answer) => answer.json()).catch(() => null)));
-  seats.forEach((s, k) => { if (answers[k] && !answers[k].error) forgetSeat(s.name); });
+  seats.forEach((s, k) => releaseClosingSeats([s.name], { closed: !!answers[k] && !answers[k].error }));
   const stayed = answers.map((said) => worktreesThatStayed(said)).join("");
   if (stayed) ask(phrase("The seat closed, but a worktree stayed"), stayed, phrase("understood"), { at });
-  if (seats.some((s) => s.name === st.open)) closeTile();
   pull();
 }
 

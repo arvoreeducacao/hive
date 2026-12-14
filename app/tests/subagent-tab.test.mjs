@@ -154,6 +154,99 @@ test("the subagent card in the conversation opens the subagent, and shows its an
   structPool.delete(NAME);
 });
 
+const screenLanded = (parent, id, path, version) => ({ type: "user", parent_tool_use_id: parent, message: { role: "user", content: [{ type: "tool_result", tool_use_id: id, content: [{ type: "text", text: `{"screen":"star-map","version":${version}}` }, { type: "image", media_type: "image/jpeg", path }] }] } });
+
+function screenDrawer(e, id = "toolu_s1", path = "/shots/toolu_s1-a-1.jpg") {
+  noteSubagentEvent(e, call(id, { subagent_type: "general-purpose", description: "Constellation drawer", prompt: "Draw the drawer." }));
+  noteSubagentEvent(e, childTool(id, `${id}-a`, "mcp__screenbook__write_screen", { product: "reader", screen: "star-map", name: "8 · Edit the part · Star map", html: "<div></div>" }));
+  noteSubagentEvent(e, screenLanded(id, `${id}-a`, path, 2));
+}
+
+test("a subagent that draws a screen says which screen, and the card shows the picture the screenbook sent back", () => {
+  const e = seatChat();
+  e.conv = svConvSeed();
+  e.convView = mountConversation(e.scroll, svConvActions(e));
+  const block = { id: "toolu_s1", name: "Agent", input: { subagent_type: "general-purpose", description: "Constellation drawer", prompt: "Draw the drawer." } };
+  svConvTool(e, block, true);
+  screenDrawer(e);
+  noteSubagentEvent(e, childTool("toolu_s1", "toolu_s1-b", "mcp__screenbook__screenshot", { product: "reader", screen: "star-map", mobile: true }));
+  svConvFlushAll();
+  const card = e.scroll.querySelector(".tl-sub");
+  assert.equal(card.querySelector(".tl-sub-detail").textContent, "Checking Reader › 8 · Edit the part · Star map · v2");
+  const shot = card.querySelector(".tl-sub-shot");
+  assert.ok(shot, "the card shows the last picture of the screen");
+  assert.equal(shot.getAttribute("src"), `/api/image?path=${encodeURIComponent("/shots/toolu_s1-a-1.jpg")}&where=local&name=${NAME}`);
+  const run = subagentRun(e, "toolu_s1");
+  assert.deepEqual(run.view, { path: "/shots/toolu_s1-a-1.jpg", screen: { verb: "editing", product: "reader", id: "star-map", label: "8 · Edit the part · Star map" }, version: 2, tool: "screenbook write_screen" });
+  e.convView.dispose();
+  structPool.delete(NAME);
+});
+
+test("the card names the screen being written with the version the screenbook saved", () => {
+  const e = seatChat();
+  e.conv = svConvSeed();
+  e.convView = mountConversation(e.scroll, svConvActions(e));
+  svConvTool(e, { id: "toolu_s2", name: "Agent", input: { description: "Constellation drawer" } }, true);
+  screenDrawer(e, "toolu_s2", "/shots/one.jpg");
+  noteSubagentEvent(e, childTool("toolu_s2", "toolu_s2-b", "mcp__screenbook__write_screen", { product: "reader", screen: "star-map", name: "8 · Edit the part · Star map", amend: true }));
+  svConvFlushAll();
+  assert.equal(e.scroll.querySelector(".tl-sub-detail").textContent, "Editing Reader › 8 · Edit the part · Star map · v2");
+  e.convView.dispose();
+  structPool.delete(NAME);
+});
+
+test("a picture path from Windows reaches the image route whole", () => {
+  const e = seatChat();
+  e.conv = svConvSeed();
+  e.convView = mountConversation(e.scroll, svConvActions(e));
+  svConvTool(e, { id: "toolu_s3", name: "Agent", input: { description: "Constellation drawer" } }, true);
+  const windows = "C:\\Users\\Ana Maria\\.hive\\shots\\toolu_s3-a-1.jpg";
+  screenDrawer(e, "toolu_s3", windows);
+  svConvFlushAll();
+  const src = e.scroll.querySelector(".tl-sub-shot").getAttribute("src");
+  assert.equal(new URL(src, "http://hive.local").searchParams.get("path"), windows);
+  e.convView.dispose();
+  structPool.delete(NAME);
+});
+
+test("a failed screen write keeps the picture the subagent had, and a step without a picture changes nothing", () => {
+  const e = seatChat();
+  screenDrawer(e, "toolu_s4", "/shots/first.jpg");
+  noteSubagentEvent(e, childTool("toolu_s4", "toolu_s4-b", "mcp__screenbook__write_screen", { product: "reader", screen: "star-map", html: "<p>" }));
+  noteSubagentEvent(e, { type: "user", parent_tool_use_id: "toolu_s4", message: { role: "user", content: [{ type: "tool_result", tool_use_id: "toolu_s4-b", content: [{ type: "image", media_type: "image/png", path: "/shots/broken.png" }], is_error: true }] } });
+  noteSubagentEvent(e, childTool("toolu_s4", "toolu_s4-c", "Grep", { pattern: "x" }));
+  noteSubagentEvent(e, childLanded("toolu_s4", "toolu_s4-c"));
+  assert.equal(subagentRun(e, "toolu_s4").view.path, "/shots/first.jpg");
+  structPool.delete(NAME);
+});
+
+test("the subagent tab shows the screen big above its steps, and a click opens the picture", async () => {
+  lay();
+  const e = seatChat();
+  screenDrawer(e, "toolu_s5", "/shots/drawer.jpg");
+  openSubagent(NAME, "toolu_s5");
+  await settle();
+  const root = pane();
+  const figure = root.querySelector(".sa-view");
+  assert.equal(figure.hidden, false);
+  assert.equal(figure.querySelector("img").getAttribute("src"), `/api/image?path=${encodeURIComponent("/shots/drawer.jpg")}&where=local&name=${NAME}`);
+  assert.equal(figure.querySelector("figcaption").textContent, "Reader › 8 · Edit the part · Star map · v2");
+  assert.ok(figure.compareDocumentPosition(root.querySelector(".sa-log")) & Node.DOCUMENT_POSITION_FOLLOWING, "the picture comes before the steps");
+  panel.closeTabs(NAME, "all");
+  structPool.delete(NAME);
+});
+
+test("a subagent that never got a picture has no preview in its card or its tab", async () => {
+  lay();
+  const e = seatChat();
+  finishedExplore(e, "toolu_s6");
+  openSubagent(NAME, "toolu_s6");
+  await settle();
+  assert.equal(pane().querySelector(".sa-view").hidden, true);
+  panel.closeTabs(NAME, "all");
+  structPool.delete(NAME);
+});
+
 test("opening a subagent puts it in a tab of the side panel, read only, with what it was asked and each step", async () => {
   lay();
   const e = seatChat();

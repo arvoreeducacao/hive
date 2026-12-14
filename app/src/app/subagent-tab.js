@@ -2,6 +2,7 @@ import { svCmd } from "./chat-stretches.js";
 import { svConvShow } from "./conversation-model.js";
 import { esc, phrase, renderMarkdown } from "./core.js";
 import { lucide } from "./lucide.js";
+import { openShotFrom } from "./picture-preview.js";
 import { kindedTabOn, openKindedTab, registerTabKind, sidePanelMaxed, toggleMax } from "./side-panel.js";
 import { structPool } from "./structured-seats.js";
 import { onSubagentChange, runLabel, subagentRun, subagentRuns } from "./subagent-runs.js";
@@ -48,7 +49,7 @@ function tabFace(key, s) {
 function frame(pane) {
   if (pane.querySelector(":scope > .sa")) return pane.querySelector(":scope > .sa");
   pane.innerHTML = `<div class="sa"><div class="sa-head"><span class="sa-ico">${lucide("bot")}</span><div class="sa-who"><span class="sa-type"></span><span class="sa-meta"></span></div><span class="sa-acts"></span></div>`
-    + `<div class="sa-scroll"><div class="sa-ask md"></div><div class="sa-log"></div><div class="sa-now" hidden></div><div class="sa-end md" hidden></div><p class="sa-empty" hidden></p></div>`
+    + `<div class="sa-scroll"><figure class="sa-view" hidden><button type="button" class="sa-view-pic" data-act="sa-view"><img alt="" decoding="async"></button><figcaption></figcaption></figure><div class="sa-ask md"></div><div class="sa-log"></div><div class="sa-now" hidden></div><div class="sa-end md" hidden></div><p class="sa-empty" hidden></p></div>`
     + `<div class="sa-foot">${lucide("lock")}<span></span></div></div>`;
   const root = pane.querySelector(".sa");
   root.querySelector(".sa-scroll").addEventListener("scroll", (event) => {
@@ -124,11 +125,29 @@ function paintActs(acts, e, run) {
   }
 }
 
+function paintView(figure, e, run) {
+  const view = viewOf(e, run);
+  figure.hidden = !view;
+  if (!view) return;
+  const img = figure.querySelector("img");
+  if (img.dataset.src !== view.src) {
+    img.dataset.src = view.src;
+    img.src = view.src;
+    figure.classList.remove("fresh");
+    void figure.offsetWidth;
+    figure.classList.add("fresh");
+  }
+  img.alt = view.alt;
+  figure.querySelector(".sa-view-pic").setAttribute("aria-label", phrase("See {what} big", { what: view.alt }));
+  figure.querySelector("figcaption").textContent = view.caption;
+}
+
 function paintMissing(root) {
   root.dataset.state = "missing";
   root.querySelector(".sa-type").textContent = phrase("Subagent");
   root.querySelector(".sa-meta").textContent = "";
   root.querySelector(".sa-ask").hidden = true;
+  root.querySelector(".sa-view").hidden = true;
   root.querySelector(".sa-log").replaceChildren();
   nodesOf.delete(root.querySelector(".sa-log"));
   root.querySelector(".sa-now").hidden = true;
@@ -160,6 +179,7 @@ function paint(pane, s, key) {
     ask.innerHTML = renderMarkdown(run.prompt);
     ask.dataset.for = run.id;
   }
+  paintView(root.querySelector(".sa-view"), e, run);
   paintLog(root.querySelector(".sa-log"), run);
   const now = root.querySelector(".sa-now");
   now.hidden = run.state !== "running";
@@ -202,19 +222,46 @@ function armTicker() {
 
 const plainWords = (text) => oneLine(String(text || "").replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1").replace(/\*\*|__|~~|[`*]/g, "").replace(/^#+\s*|[>|]+/gm, " ")).slice(0, 240);
 
+const SCREEN_VERBS = { editing: "Editing {screen}", reading: "Reading {screen}", checking: "Checking {screen}" };
+
+const productSays = (product) => (product ? product.charAt(0).toUpperCase() + product.slice(1) : "");
+
+function screenSays(screen, view) {
+  const same = view?.screen?.id === screen.id;
+  const label = same && screen.label === screen.id ? view.screen.label : screen.label;
+  const where = [productSays(screen.product), label].filter(Boolean).join(" › ");
+  const version = same && view.version ? ` · v${view.version}` : "";
+  return phrase(SCREEN_VERBS[screen.verb] || SCREEN_VERBS.editing, { screen: where }) + version;
+}
+
 function cardDetail(run) {
   if (run.state !== "running") return plainWords(run.result || run.entries.findLast((one) => one.kind === "text")?.text || "");
   const last = run.entries.at(-1);
   if (!last) return "";
+  if (last.kind === "tool" && last.screen) return screenSays(last.screen, run.view);
   return last.kind === "text" ? plainWords(last.text) : oneLine(`${last.label} ${last.arg}`).slice(0, 240);
+}
+
+const imageSrc = (e, path) => `/api/image?path=${encodeURIComponent(path)}&where=${e.where === "cloud" ? "cloud" : "local"}&name=${encodeURIComponent(e.name || "")}`;
+
+function viewOf(e, run) {
+  if (!run.view?.path) return null;
+  const view = run.view;
+  return {
+    src: imageSrc(e, view.path),
+    path: view.path,
+    alt: view.screen ? screenSays({ ...view.screen, verb: "checking" }, null) : phrase("The last picture this subagent saw"),
+    caption: view.screen ? [productSays(view.screen.product), view.screen.label].filter(Boolean).join(" › ") + (view.version ? ` · v${view.version}` : "") : view.tool
+  };
 }
 
 function syncCard(e, run) {
   const card = e?.tools?.get(run.id);
   if (!card?.subagent) return;
-  const next = { id: run.id, title: runLabel(run), state: run.state, detail: cardDetail(run), t0: run.t0, t1: run.t1 };
+  const view = viewOf(e, run);
+  const next = { id: run.id, title: runLabel(run), state: run.state, detail: cardDetail(run), t0: run.t0, t1: run.t1, shot: view?.src || "" };
   const was = card.subagent;
-  if (was.title === next.title && was.state === next.state && was.detail === next.detail && was.t0 === next.t0 && was.t1 === next.t1) return;
+  if (was.title === next.title && was.state === next.state && was.detail === next.detail && was.t0 === next.t0 && was.t1 === next.t1 && was.shot === next.shot) return;
   card.subagent = next;
   if (e.convView) svConvShow(e);
 }
@@ -256,6 +303,12 @@ async function stopRun(s, key) {
 
 function acts(act, hit, s, key) {
   if (act === "sa-place") return toggleMax(s.name);
+  if (act === "sa-view") {
+    const e = chatOf(s);
+    const path = subagentRun(e, key)?.view?.path;
+    if (path) openShotFrom(hit, path, e.where, e.name);
+    return true;
+  }
   if (act !== "sa-stop") return false;
   void stopRun(s, key);
   return true;

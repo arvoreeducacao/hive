@@ -7,6 +7,7 @@ import { closeUsage, usageOnScreen } from "./usage.js";
 import { closeWorktrees, worktreesOnScreen } from "./worktrees.js";
 import { providerName, readyAgents } from "./providers.js";
 import { clockOptions } from "./clock-format.js";
+import { openWebPage } from "./chat-and-panes.js";
 
 const RT_BEAT = 30000;
 
@@ -50,6 +51,9 @@ st.routinePick = "";
 st.routineQuery = "";
 
 st.routineService = null;
+
+st.hiveAgent = null;
+st.agentScreenTrouble = "";
 
 const routinesOnScreen = () => !$("routines").hidden;
 
@@ -119,9 +123,28 @@ const routineShown = () => (st.routines || []).filter((r) => {
 
 const routineWindowRow = (r, now) => ({ ...routineRowModel(r, now), here: r.id === st.routinePick, agent: providerName(r.agent || "claude"), prompt: r.prompt || "" });
 
+const AGENT_PICK = "hive-agent";
+const AGENT_LEVELS = [["alone", "Alone"], ["ask", "Asks first"], ["never", "Never"]];
+
+function agentRulesModel() {
+  const v = st.hiveAgent;
+  if (!v?.agent || !Array.isArray(v.sources)) return null;
+  return {
+    title: phrase("Hive Agent rules"),
+    watchCap: phrase("What it watches"),
+    doCap: phrase("What it does alone"),
+    wakeCap: phrase("When it wakes"),
+    sources: v.sources.map((one) => ({ key: one.key, label: phrase(one.label), hint: phrase(one.hint), on: !!one.on, flipSay: phrase("watch {name}", { name: phrase(one.label) }) })),
+    actions: (v.actions || []).map((one) => ({ key: one.key, label: phrase(one.label), levels: AGENT_LEVELS.map(([key, say]) => ({ key, say: phrase(say), on: one.level === key })) })),
+    locked: (v.locked || []).map((one) => ({ key: one.key, label: phrase(one.label), say: one.level === "alone" ? phrase("always alone") : phrase("always asks"), icon: one.level === "alone" ? "i-check" : "i-lock" })),
+    morning: { label: phrase("Morning summary"), hint: phrase("weekdays, before you open the Hive"), value: v.agent.morning || "" }
+  };
+}
+
 function routineChrome(title, rows) {
-  if (!rows.some((row) => row.id === st.routinePick)) st.routinePick = rows[0]?.id || "";
-  const picked = rows.find((row) => row.id === st.routinePick) || null;
+  const agentHere = st.routinePick === AGENT_PICK && !!st.hiveAgent?.agent;
+  if (!agentHere && !rows.some((row) => row.id === st.routinePick)) st.routinePick = rows[0]?.id || "";
+  const picked = agentHere ? null : rows.find((row) => row.id === st.routinePick) || null;
   return {
     raycast: true,
     head: {
@@ -132,7 +155,9 @@ function routineChrome(title, rows) {
     rows: rows.map((row) => ({ ...row, here: row.id === st.routinePick })),
     picked, editing: !!st.routineEdit, loaded: !!st.routines,
     labels: { where: phrase("Where it runs"), local: st.routineService?.on ? phrase("local · your machine, also with the Hive closed") : phrase("local · your machine"), conversation: phrase("Conversation"), agent: phrase("Agent"), precheck: phrase("Precheck"), last: phrase("Last round"), never: phrase("never ran"), mission: phrase("The mission") },
-    bar: footModel(panelOf("routines"), { icon: "i-clock", title, trail: [picked?.name || ""] })
+    rules: agentHere ? agentRulesModel() : null,
+    agentRow: st.hiveAgent?.agent ? { id: AGENT_PICK, title: "Hive Agent", state: st.hiveAgent.agent.on ? phrase("on") : phrase("off"), on: !!st.hiveAgent.agent.on, here: agentHere } : null,
+    bar: footModel(panelOf("routines"), { icon: "i-clock", title, trail: [agentHere ? "Hive Agent" : picked?.name || ""] })
   };
 }
 
@@ -150,10 +175,14 @@ function routinesWindowModel() {
   const service = st.routineService?.supported
     ? { on: !!st.routineService.on, title: phrase("Background server"), say: phrase("stays on with the Hive closed and starts at login, so routines fire on time"), toggleSay: st.routineService.on ? phrase("turn the background server off") : phrase("turn the background server on") }
     : null;
+  const agent = st.hiveAgent?.agent
+    ? { on: !!st.hiveAgent.agent.on, title: "Hive Agent", say: phrase("your engineering agent: watches your pull requests, Slack and alerts, solves what its rules allow and asks you the rest"), toggleSay: st.hiveAgent.agent.on ? phrase("turn the Hive Agent off") : phrase("turn the Hive Agent on"), seat: st.hiveAgent.agent.on && st.hiveAgent.alive ? st.hiveAgent.seat : "", openSay: phrase("open its chat"), screenSay: phrase("see its computer"), screenTrouble: st.agentScreenTrouble }
+    : null;
   return {
     ...routinesViewModel(),
     ...routineChrome(title, rows),
     service,
+    agent,
     ...(service ? { foot: "" } : {}),
     blank: list.length
       ? { icon: "i-clock", head: phrase("Nothing matches"), say: phrase("No routine by that name.") }
@@ -185,8 +214,47 @@ async function turnService(on) {
   if (routinesOnScreen()) paintRoutines();
 }
 
+async function pullAgent() {
+  try {
+    st.hiveAgent = await (await fetch("/api/hive-agent")).json();
+  } catch {
+    st.hiveAgent = null;
+  }
+}
+
+async function turnAgent(on) {
+  const d = await fetch("/api/hive-agent", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ on }) })
+    .then((r) => r.json()).catch((e) => ({ error: e.message }));
+  if (d.error) st.routineTrouble = d.error;
+  else st.hiveAgent = d;
+  await pullRoutines();
+  if (on && d.alive && d.seat) { closeRoutines(); goTo(d.seat); }
+}
+
+async function setAgent(patch) {
+  const d = await fetch("/api/hive-agent", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(patch) })
+    .then((r) => r.json()).catch((e) => ({ error: e.message }));
+  if (!d.error) st.hiveAgent = d;
+  if (routinesOnScreen()) paintRoutines();
+}
+
+async function showAgentScreen() {
+  const seat = st.hiveAgent?.seat || "";
+  const d = await fetch("/api/hive-agent/screen", { method: "POST" }).then((r) => r.json()).catch((e) => ({ error: e.message }));
+  if (d.error || !d.url || !seat) {
+    st.agentScreenTrouble = phrase(d.error || "the cloud computer would not show its screen");
+    if (routinesOnScreen()) paintRoutines();
+    return;
+  }
+  st.agentScreenTrouble = "";
+  closeRoutines();
+  goTo(seat);
+  openWebPage(seat, d.url);
+}
+
 async function pullRoutines() {
   pullService().then(() => { if (routinesOnScreen()) paintRoutines(); });
+  pullAgent().then(() => { if (routinesOnScreen()) paintRoutines(); });
   try {
     const r = await fetch("/api/routines");
     const d = await r.json();
@@ -414,6 +482,11 @@ solidMounts.push((hive) => {
       pick: (id) => { pickRoutine(id); $("routines").querySelector("[data-pw-search]")?.focus(); },
       search: (text) => { st.routineQuery = text; paintRoutines(); },
       service: (on) => turnService(on),
+      agent: (on) => turnAgent(on),
+      screen: () => showAgentScreen(),
+      watch: (key, on) => setAgent({ sources: { [key]: on } }),
+      level: (key, level) => setAgent({ actions: { [key]: level } }),
+      morning: (time) => setAgent({ morning: time }),
       act: (key) => runAction(panelOf("routines"), key),
       more: () => openActions(panelOf("routines"))
     }
@@ -427,4 +500,4 @@ followRaycast((on) => {
 
 $("btn-routines")?.addEventListener("click", () => (routinesOnScreen() ? closeRoutines() : openRoutines()));
 
-export { turnService, pickRoutine, routineActions, routinesWindowModel, stepRoutine, RT_BEAT, closeRoutines, inSay, lastRunModel, openRoutineForm, openRoutines, paintRoutines, pullRoutines, routineFormHtml, routineRowModel, routinesOnScreen, routinesViewModel, saveRoutine };
+export { AGENT_PICK, agentRulesModel, setAgent, showAgentScreen, turnAgent, turnService, pickRoutine, routineActions, routinesWindowModel, stepRoutine, RT_BEAT, closeRoutines, inSay, lastRunModel, openRoutineForm, openRoutines, paintRoutines, pullRoutines, routineFormHtml, routineRowModel, routinesOnScreen, routinesViewModel, saveRoutine };

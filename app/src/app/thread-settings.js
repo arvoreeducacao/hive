@@ -61,7 +61,7 @@ function paintOptions() {
   host.innerHTML = options.map(optionRowHtml).join("");
   $("snooze-option-add").disabled = options.length >= SNOOZE_OPTIONS_MAX;
   const menu = snoozeChoicesNow().map((one) => one.says);
-  $("snooze-options-say").textContent = phrase("In the menu: {list}", { list: [...menu, phrase("Custom…")].join(" · ") });
+  $("snooze-options-say").textContent = phrase("In the menu: {list}", { list: [...menu, phrase("Indefinitely"), phrase("Custom…")].join(" · ") });
 }
 
 function optionOf(row) {

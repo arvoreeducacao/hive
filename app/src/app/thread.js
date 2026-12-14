@@ -555,14 +555,22 @@ function keepPrBeat() {
   every("prs", beat, pullPrs);
 }
 
+let prsStamp = "";
+
 async function pullPrs() {
   try {
-    const d = await apiGet("/api/prs");
-    forgetWhatMoved(d.prs || []);
-    st.prs = d.prs || [];
+    const d = await apiGet(prsStamp ? `/api/prs?seen=${prsStamp}` : "/api/prs");
+    const hadTrouble = !!st.prsTrouble;
     st.prsRead = true;
     st.prsReadAt = Date.now();
     st.prsTrouble = "";
+    if (d.same) {
+      if (hadTrouble && prVisible()) paintPrs();
+      return;
+    }
+    forgetWhatMoved(d.prs || []);
+    st.prs = d.prs || [];
+    prsStamp = d.stamp || "";
   } catch (wrong) {
     st.prsRead = true;
     st.prsTrouble = String(wrong?.message || wrong || phrase("could not reach the server"));
@@ -1592,6 +1600,7 @@ async function pullDiff(key) {
 async function hidePr(p) {
   await fetch("/api/prs/forget", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ key: p.key }) });
   st.prs = st.prs.filter((x) => x.key !== p.key);
+  prsStamp = "";
   if (st.openPr === p.key) st.openPr = st.prs[0]?.key || null;
   if (st.reviewChat && !prsOfChat(st.reviewChat).length) exitReview();
   paintPrs();

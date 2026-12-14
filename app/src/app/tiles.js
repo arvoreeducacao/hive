@@ -1,9 +1,9 @@
 import { render } from "./arrange.js";
-import { activeItems, detachSeat, forgetSeat, giveSeatBack, saveBlocks, soloSeat } from "./blocks.js";
+import { activeItems, detachSeat, giveSeatBack, saveBlocks, soloSeat } from "./blocks.js";
 import { keyLabel } from "./brand-face.js";
 import { $, esc, phrase, raycastOn, saveSidesShut, saveUnfolded, sidesShut, st, unfolded } from "./core.js";
 import { askNewChat, hiveMark } from "./draft-seat.js";
-import { closeTile, pull, releaseKeyboard } from "./focus-navigation.js";
+import { closeTile, hideClosingSeats, pull, releaseClosingSeats, releaseKeyboard } from "./focus-navigation.js";
 import { disarmLeader, keyCaps, keyHint, keyParts, tiles } from "./leader-key.js";
 import { closeTrade, reviveArchived } from "./mirror.js";
 import { openPal } from "./palette.js";
@@ -130,6 +130,7 @@ async function closeSeat(s, at) {
     );
   settle();
   if (!ok) return;
+  hideClosingSeats([s.name]);
   const dropWorktrees = worktreesToDrop(await pending, asks ? undefined : document.createElement("div"));
   unfolded.delete(s.name);
   saveUnfolded();
@@ -140,7 +141,9 @@ async function closeSeat(s, at) {
     body: JSON.stringify({ name: s.name, where: s.where, ...(dropWorktrees.length ? { dropWorktrees } : {}) })
   }).catch(() => null);
   const said = answer ? await answer.json().catch(() => null) : null;
-  if (!answer || said?.error) {
+  const closed = !!answer && !said?.error;
+  releaseClosingSeats([s.name], { closed });
+  if (!closed) {
     ask(
       phrase("The seat did not close"),
       esc(said?.error || phrase("the app could not reach its own server — try again")),
@@ -150,10 +153,8 @@ async function closeSeat(s, at) {
     pull();
     return;
   }
-  forgetSeat(s.name);
   const stayed = worktreesThatStayed(said);
   if (stayed) ask(phrase("The seat closed, but a worktree stayed"), stayed, phrase("understood"), { who: s.title || s.name, at });
-  if (st.open === s.name) closeTile();
   pull();
 }
 

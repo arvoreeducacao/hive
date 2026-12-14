@@ -87,7 +87,7 @@ export function seatCommand({
     const session = agent === "claude" && !resumed && sessionId ? ` --session-id ${quoteForShell(sessionId)}` : "";
     const compact = compactAt ? ` --autocompact ${quoteForShell(compactAt)}` : "";
     words.push(`${carried}${held}${mine} node ${quoteForShell(driver)}${asAgent} --name ${quoteForShell(name)} --cwd ${quoteForShell(hub)}${model_}${resumed}${session}${compact}`);
-    if (["claude", "codex", "kimi"].includes(agent) && effort) words.push(` --effort ${quoteForShell(effort)}`);
+    if (["claude", "codex", "kimi", "antigravity"].includes(agent) && effort) words.push(` --effort ${quoteForShell(effort)}`);
     if (agent === "claude" && fast === true) words.push(" --fast");
     if (promptFile) words.push(` --prompt-file ${quoteForShell(promptFile)}`);
     if (anonymous) words.push(" --anon");
@@ -118,7 +118,8 @@ export function seatCommand({
     if (promptFile && !back) words.push(` ${readPrompt(promptFile)}`);
   } else if (agent === "antigravity") {
     const back = resumeId ? ` --conversation ${quoteForShell(resumeId)}` : continueLast ? " --continue" : "";
-    words.push(`${carried}${held}${mine} agy --dangerously-skip-permissions${model_}${back}`);
+    const withEffort = effort && !/-(?:low|medium|high|xhigh|max)$/i.test(model) ? ` --effort ${quoteForShell(effort)}` : "";
+    words.push(`${carried}${held}${mine} agy --dangerously-skip-permissions${model_}${withEffort}${back}`);
     if (promptFile && !back) words.push(` ${readPrompt(promptFile)}`);
   } else {
     const seen = remoteControl ? ` --remote-control ${quoteForShell(name)}` : "";
@@ -189,7 +190,7 @@ export function seatArgv({
     if (resumeId) args.push("--resume-id", resumeId);
     else if (agent === "claude" && sessionId) args.push("--session-id", sessionId);
     if (compactAt) args.push("--autocompact", compactAt);
-    if (["claude", "codex", "kimi"].includes(agent) && effort) args.push("--effort", effort);
+    if (["claude", "codex", "kimi", "antigravity"].includes(agent) && effort) args.push("--effort", effort);
     if (agent === "claude" && fast === true) args.push("--fast");
     if (promptFile) args.push("--prompt-file", promptFile);
     if (anonymous) args.push("--anon");
@@ -233,7 +234,8 @@ export function seatArgv({
   }
   if (agent === "antigravity") {
     const back = resumeId ? ["--conversation", resumeId] : continueLast ? ["--continue"] : [];
-    args.push("--dangerously-skip-permissions", ...withModel, ...back);
+    const withEffort = effort && !/-(?:low|medium|high|xhigh|max)$/i.test(model) ? ["--effort", effort] : [];
+    args.push("--dangerously-skip-permissions", ...withModel, ...withEffort, ...back);
     if (promptFile && !back.length) args.push(promptText(promptFile, readPrompt));
     return { program: "agy", args, env, cwd, fallback };
   }

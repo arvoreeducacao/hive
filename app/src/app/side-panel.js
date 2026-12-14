@@ -10,6 +10,7 @@ import { ART_WEBVIEW } from "./subagents-dock.js";
 import { openPrSide, prSideAct, prSideDraft, prSideHtml, prSideKey, prSideKeys, prSideTyped } from "./pr-side.js";
 import { openTile } from "./focus-navigation.js";
 import { prOf as prOfLink } from "./context-chips.js";
+import { movedTabs, pickedRange, steppedTabs } from "./side-panel-picks.js";
 
 const STATE_KEY = "hive.sidePanel";
 const MAX_KEY = "hive.sidePanel.max";
@@ -23,6 +24,7 @@ const DIFF_ID = "diff";
 const WEB_ID = "browser";
 const PR_PREFIX = "pr:";
 const PR_ICONS = { open: "prArrow", merged: "merge", closed: "prClosed", draft: "prDraft" };
+const DRAG_FROM = 6;
 
 const surfaces = new Map();
 
@@ -72,6 +74,7 @@ const panel = {
   lastWeb: "",
   closingWeb: "",
   menu: null,
+  pick: null,
   nodes: new Map()
 };
 
@@ -99,6 +102,13 @@ function registerTabKind(def) {
 
 function registerSurface(def) {
   surfaces.set(def.id, { order: 50, letter: "", ...surfaces.get(def.id), ...def });
+}
+
+function pickedOf(name) {
+  const s = stateOf(name);
+  const pick = panel.pick;
+  if (!s?.open || !pick || pick.name !== name || pick.anchor !== s.active) return [];
+  return pickedRange(s.tabs, pick.anchor, pick.end);
 }
 
 const surfaceList = () => [...surfaces.values()].sort((a, b) => a.order - b.order);
@@ -183,7 +193,7 @@ const sidePanelWebHost = (name) => {
   return panel.nodes.get(name)?.querySelector('.sp-pane[data-surface="browser"]') || null;
 };
 
-function tabHtml(id, active, reachable) {
+function tabHtml(id, active, reachable, picked) {
   const key = prKeyOfTab(id);
   const on = id === active;
   let label = "";
@@ -207,7 +217,7 @@ function tabHtml(id, active, reachable) {
     title = said?.title || label;
     face = said?.face || `<span class="sp-ti">${lucide(def.icon)}</span>`;
   }
-  return `<div class="sp-tab${on ? " on" : ""}" data-tab="${esc(id)}"><button type="button" role="tab" class="sp-tb" data-act="sp-tab" data-tab="${esc(id)}" aria-selected="${on}" tabindex="${reachable ? 0 : -1}" title="${esc(title)}">${face}<span class="sp-tl">${esc(label)}</span></button><button type="button" class="sp-tx" data-act="sp-close" data-tab="${esc(id)}" tabindex="-1" aria-label="${esc(phrase("Close tab"))}" title="${esc(phrase("Close tab"))}">${lucide("x")}</button></div>`;
+  return `<div class="sp-tab${on ? " on" : ""}${picked ? " picked" : ""}" data-tab="${esc(id)}"><button type="button" role="tab" class="sp-tb" data-act="sp-tab" data-tab="${esc(id)}" aria-selected="${on}" tabindex="${reachable ? 0 : -1}" title="${esc(title)}">${face}<span class="sp-tl">${esc(label)}</span></button><button type="button" class="sp-tx" data-act="sp-close" data-tab="${esc(id)}" tabindex="-1" aria-label="${esc(phrase("Close tab"))}" title="${esc(phrase("Close tab"))}">${lucide("x")}</button></div>`;
 }
 
 function launcherHtml(s) {
@@ -240,12 +250,13 @@ function mount(el, name, sheet) {
   node.dataset.panelHost = "";
   node.dataset.name = name;
   node.setAttribute("aria-label", phrase("Workspace panel"));
-  node.innerHTML = `<div class="sp-bar"><div class="sp-tabs" role="tablist" aria-label="${esc(phrase("Panel tabs"))}"></div><button type="button" class="sp-add sp-ib" data-act="sp-new" aria-label="${esc(phrase("New tab"))}" title="${esc(phrase("New tab"))}">${lucide("plus")}</button><span class="sp-fill"></span><button type="button" class="sp-ib sp-max" data-act="sp-max"></button><button type="button" class="sp-ib" data-act="sp-hide" aria-label="${esc(phrase("Close the panel"))}" title="${esc(withKey(phrase("Close the panel"), "sidePanel"))}">${lucide("x")}</button></div>
+  node.innerHTML = `<div class="sp-bar"><div class="sp-tabs" role="tablist" aria-label="${esc(phrase("Panel tabs"))}"></div><button type="button" class="sp-add sp-ib" data-act="sp-new" aria-label="${esc(phrase("New tab"))}" title="${esc(phrase("New tab"))}">${lucide("plus")}</button><span class="sp-fill"></span><button type="button" class="sp-ib sp-max" data-act="sp-max"></button><button type="button" class="sp-ib" data-act="sp-hide" aria-label="${esc(phrase("Close the panel"))}" title="${esc(withKey(phrase("Close the panel"), "sidePanel"))}">${lucide("x")}</button><span class="sp-sr sp-picked" role="status" aria-live="polite"></span></div>
     <div class="sp-body" role="tabpanel"><div class="sp-launch" tabindex="-1"></div></div>`;
   node.insertAdjacentHTML("afterbegin", `<div class="sp-grip" role="separator" aria-orientation="vertical" aria-label="${esc(phrase("Resize panel"))}"></div>`);
   node.querySelector(".sp-grip").addEventListener("pointerdown", (event) => dragWidth(event, node));
   node.querySelector(".sp-grip").addEventListener("dblclick", () => keepWidth(node, 0));
   node.addEventListener("click", (event) => clicked(event, name));
+  node.querySelector(".sp-tabs").addEventListener("pointerdown", (event) => dragTabs(event, name));
   node.addEventListener("auxclick", (event) => {
     if (event.button !== 1) return;
     const tab = event.target.closest?.(".sp-tab");
@@ -358,8 +369,13 @@ function paintSidePanelOfChat(el, s) {
   panel.painting = name;
   const tabs = node.querySelector(".sp-tabs");
   const reach = state.tabs.includes(state.active) ? state.active : state.tabs[0];
-  const tabsHtml = state.tabs.map((id) => tabHtml(id, state.active, id === reach)).join("");
+  const picked = pickedOf(name);
+  if (!picked.length && panel.pick?.name === name) panel.pick = null;
+  const tabsHtml = state.tabs.map((id) => tabHtml(id, state.active, id === reach, picked.includes(id))).join("");
   if (tabs.dataset.h !== tabsHtml) { tabs.innerHTML = tabsHtml; tabs.dataset.h = tabsHtml; }
+  const pickedSaid = picked.length ? phrase("{n} tabs selected", { n: picked.length }) : "";
+  const live = node.querySelector(".sp-picked");
+  if (live.textContent !== pickedSaid) live.textContent = pickedSaid;
   paintMaxButton(node);
   const launch = node.querySelector(".sp-launch");
   launch.hidden = !!state.active;
@@ -477,6 +493,101 @@ function focusActiveTab(name) {
   panel.nodes.get(name)?.querySelector(".sp-tab.on .sp-tb")?.focus();
 }
 
+function focusTab(name, id) {
+  panel.nodes.get(name)?.querySelector(`.sp-tabs .sp-tb[data-tab="${CSS.escape(id)}"]`)?.focus({ preventScroll: true });
+}
+
+function pickTab(name, id) {
+  const s = stateOf(name);
+  if (!s?.tabs.includes(id)) return false;
+  if (!s.active) return activate(name, id);
+  panel.pick = id === s.active ? null : { name, anchor: s.active, end: id };
+  render();
+  focusTab(name, id);
+  return true;
+}
+
+function swallowNextClick() {
+  const swallow = (event) => {
+    event.stopPropagation();
+    event.preventDefault();
+  };
+  window.addEventListener("click", swallow, { capture: true, once: true });
+  setTimeout(() => window.removeEventListener("click", swallow, { capture: true }), 0);
+}
+
+const tabAt = (strip, x, moving) => [...strip.children].find((one) => {
+  if (moving.includes(one.dataset.tab)) return false;
+  const box = one.getBoundingClientRect();
+  return x >= box.left && x < box.right;
+})?.dataset.tab || "";
+
+function lineUp(strip, order) {
+  const byId = new Map([...strip.children].map((one) => [one.dataset.tab, one]));
+  for (const id of order) if (byId.has(id)) strip.appendChild(byId.get(id));
+}
+
+function dragTabs(event, name) {
+  const grabbed = event.target.closest?.(".sp-tab");
+  const strip = event.currentTarget;
+  if (event.button !== 0 || !grabbed || event.target.closest(".sp-tx")) return;
+  const id = grabbed.dataset.tab;
+  const startX = event.clientX;
+  let moving = null;
+  let order = null;
+  let held = false;
+  const finish = (keep) => {
+    window.removeEventListener("pointermove", move);
+    window.removeEventListener("pointerup", drop);
+    window.removeEventListener("pointercancel", cancel);
+    window.removeEventListener("keydown", escape, true);
+    const s = stateOf(name);
+    if (!moving || !s) return;
+    strip.classList.remove("sp-dragging");
+    if (keep && order) {
+      if (!pickedOf(name).includes(id)) panel.pick = null;
+      s.tabs = order;
+      save();
+    }
+    strip.dataset.h = "";
+    render();
+    if (held) focusTab(name, id);
+  };
+  const move = (ev) => {
+    const s = stateOf(name);
+    if (!s) return;
+    if (!moving) {
+      if (Math.abs(ev.clientX - startX) < DRAG_FROM) return;
+      const picked = pickedOf(name);
+      moving = picked.includes(id) ? picked : [id];
+      order = [...s.tabs];
+      held = strip.contains(document.activeElement);
+      strip.classList.add("sp-dragging");
+      for (const one of strip.children) one.classList.toggle("sp-moving", moving.includes(one.dataset.tab));
+    }
+    const over = tabAt(strip, ev.clientX, moving);
+    const next = over ? movedTabs(order, moving, over) : order;
+    if (next === order) return;
+    order = next;
+    lineUp(strip, order);
+  };
+  const drop = () => {
+    if (moving) swallowNextClick();
+    finish(true);
+  };
+  const cancel = () => finish(false);
+  const escape = (ev) => {
+    if (ev.key !== "Escape" || !moving) return;
+    ev.preventDefault();
+    ev.stopImmediatePropagation();
+    finish(false);
+  };
+  window.addEventListener("pointermove", move);
+  window.addEventListener("pointerup", drop);
+  window.addEventListener("pointercancel", cancel);
+  window.addEventListener("keydown", escape, true);
+}
+
 function bringUp(name) {
   if (st.open !== name && !paneShownFor(name)) openTile(name, false);
 }
@@ -582,7 +693,9 @@ function closeTabs(name, which, id) {
   const at = s.tabs.indexOf(id);
   const doomed = which === "others" ? s.tabs.filter((one) => one !== id)
     : which === "right" ? s.tabs.slice(at + 1)
-      : which === "all" ? [...s.tabs] : [id];
+      : which === "all" ? [...s.tabs]
+        : which === "picked" ? pickedOf(name) : [id];
+  if (which === "picked") panel.pick = null;
   for (const one of doomed) dropTab(s, one);
   if (which !== "all" && s.tabs.includes(id)) s.active = id;
   if (s.active !== WEB_ID) releaseWeb(name);
@@ -611,10 +724,20 @@ function newTab(name) {
   requestAnimationFrame(() => focusLauncher(name));
 }
 
+function keepMax(max) {
+  panel.max = max;
+  try { localStorage.setItem(MAX_KEY, JSON.stringify(max)); } catch {}
+}
+
 function toggleMax(name = targetName()) {
-  if (!name || !panelShown(name)) return false;
-  panel.max = !panel.max;
-  try { localStorage.setItem(MAX_KEY, JSON.stringify(panel.max)); } catch {}
+  if (!name || !seatOf(name)) return false;
+  if (!panelShown(name)) {
+    keepMax(true);
+    toggleSidePanel(name);
+    if (stateOf(name)?.active) requestAnimationFrame(() => panel.nodes.get(name)?.querySelector('[data-act="sp-max"]')?.focus({ preventScroll: true }));
+    return true;
+  }
+  keepMax(!panel.max);
   render();
   requestAnimationFrame(() => panel.nodes.get(name)?.querySelector('[data-act="sp-max"]')?.focus({ preventScroll: true }));
   return true;
@@ -631,7 +754,7 @@ function openTabMenu(name, id, x, y) {
   if (!s) return;
   const at = s.tabs.indexOf(id);
   const items = [
-    ["one", phrase("Close"), IS_MAC ? "⌘W" : "Ctrl+W", true],
+    pickedOf(name).includes(id) ? ["picked", phrase("Close selected tabs"), IS_MAC ? "⌘W" : "Ctrl+W", true] : ["one", phrase("Close"), IS_MAC ? "⌘W" : "Ctrl+W", true],
     ["others", phrase("Close others"), "", s.tabs.length > 1],
     ["right", phrase("Close to the right"), "", at >= 0 && at < s.tabs.length - 1],
     ["all", phrase("Close all"), "", s.tabs.length > 0]
@@ -680,7 +803,11 @@ function clicked(event, name) {
   const hit = event.target.closest?.("[data-act]");
   if (!hit) return;
   const act = hit.dataset.act;
-  if (act === "sp-tab") return activate(name, hit.dataset.tab);
+  if (act === "sp-tab" && event.shiftKey) return pickTab(name, hit.dataset.tab);
+  if (act === "sp-tab") {
+    panel.pick = null;
+    return activate(name, hit.dataset.tab);
+  }
   if (act === "sp-close") return closeTab(name, hit.dataset.tab);
   if (act === "sp-new") return newTab(name);
   if (act === "sp-max") return toggleMax(name);
@@ -710,21 +837,29 @@ const TAB_STEPS = { ArrowLeft: -1, ArrowRight: 1 };
 
 function tabKeys(event, node) {
   const from = event.target?.closest?.(".sp-tb");
-  if (!from || !node.contains(from) || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return false;
-  const all = [...node.querySelectorAll(".sp-tabs .sp-tb")];
-  const at = all.indexOf(from);
-  let to = -1;
-  if (event.key in TAB_STEPS) to = (at + TAB_STEPS[event.key] + all.length) % all.length;
-  else if (event.key === "Home") to = 0;
-  else if (event.key === "End") to = all.length - 1;
-  else if (event.key === "Delete" || event.key === "Backspace") {
-    event.preventDefault();
-    closeTab(node.dataset.name, from.dataset.tab);
-    return true;
-  } else if (event.key === "ContextMenu" || (event.key === "F10" && event.shiftKey)) {
+  if (!from || !node.contains(from) || event.metaKey || event.ctrlKey || event.altKey) return false;
+  const name = node.dataset.name;
+  if (event.key === "ContextMenu" || (event.key === "F10" && event.shiftKey)) {
     const box = from.getBoundingClientRect();
     event.preventDefault();
-    openTabMenu(node.dataset.name, from.dataset.tab, box.left, box.bottom + 4);
+    openTabMenu(name, from.dataset.tab, box.left, box.bottom + 4);
+    return true;
+  }
+  const all = [...node.querySelectorAll(".sp-tabs .sp-tb")];
+  const at = all.indexOf(from);
+  const step = TAB_STEPS[event.key] || 0;
+  const to = step ? (event.shiftKey ? Math.max(0, Math.min(all.length - 1, at + step)) : (at + step + all.length) % all.length)
+    : event.key === "Home" ? 0 : event.key === "End" ? all.length - 1 : -1;
+  if (event.shiftKey) {
+    if (to < 0) return false;
+    event.preventDefault();
+    pickTab(name, all[to].dataset.tab);
+    return true;
+  }
+  if (event.key === "Delete" || event.key === "Backspace") {
+    event.preventDefault();
+    if (pickedOf(name).includes(from.dataset.tab)) closeTabs(name, "picked", from.dataset.tab);
+    else closeTab(name, from.dataset.tab);
     return true;
   }
   if (to < 0) return false;
@@ -779,7 +914,8 @@ function tabChords(event, name) {
   }
   if (!event.shiftKey && event.code === "KeyW") {
     const active = stateOf(name)?.active;
-    if (active) closeTab(name, active);
+    if (pickedOf(name).length) closeTabs(name, "picked", active);
+    else if (active) closeTab(name, active);
     else toggleSidePanel(name);
     return true;
   }
@@ -797,8 +933,32 @@ function escapeKeys(event) {
     return true;
   }
   const name = inPanelOf(document.activeElement);
+  const onTab = document.activeElement?.closest?.(".sp-tab")?.dataset.tab || "";
+  if (name && onTab && pickedOf(name).length) {
+    panel.pick = null;
+    render();
+    focusTab(name, onTab);
+    return true;
+  }
   if (!name || !panel.nodes.get(name)?.classList.contains("sp-sheet") || editing(document.activeElement)) return false;
   toggleSidePanel(name);
+  return true;
+}
+
+function moveKeys(event, name) {
+  if (!event.altKey || event.metaKey || event.ctrlKey || event.shiftKey || !(event.key in TAB_STEPS)) return false;
+  const id = document.activeElement?.closest?.(".sp-tab")?.dataset.tab || "";
+  const s = stateOf(name);
+  if (!id || !s) return false;
+  const picked = pickedOf(name);
+  if (!picked.includes(id)) panel.pick = null;
+  const order = steppedTabs(s.tabs, picked.includes(id) ? picked : [id], TAB_STEPS[event.key]);
+  if (order !== s.tabs) {
+    s.tabs = order;
+    save();
+  }
+  render();
+  focusTab(name, id);
   return true;
 }
 
@@ -806,7 +966,7 @@ function sidePanelKeys(event) {
   if (event.type !== "keydown" || event.repeat) return false;
   if (escapeKeys(event)) return true;
   const name = inPanelOf(document.activeElement);
-  return !!name && tabChords(event, name);
+  return !!name && (moveKeys(event, name) || tabChords(event, name));
 }
 
 const plainKey = (event) => !event.metaKey && !event.ctrlKey && !event.altKey && event.key !== "Tab";

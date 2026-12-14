@@ -90,7 +90,7 @@ process.on("SIGINT", leave);
 test("real driver sockets switch providers without deleting history and the next turn receives context", async (t) => {
   const { sessions, base } = await bench(t);
   await sessions.command("example", { type: "say", text: "The release must preserve the public API" });
-  const before = sessions.history("example").events;
+  const before = (await sessions.history("example")).events;
   assert.equal((await sessions.command("example", { type: "control", op: "switchProvider", agent: "codex", model: "gpt" })).ok, true);
   const job = await waitFor(async () => {
     const job = (await sessions.command("example", { type: "control", op: "transferStatus" })).data;
@@ -98,12 +98,12 @@ test("real driver sockets switch providers without deleting history and the next
   });
   assert.equal(job.phase, "done", job.error);
   assert.equal((await sessions.command("example", { type: "state" })).agent, "codex");
-  const events = sessions.history("example").events;
+  const events = (await sessions.history("example")).events;
   assert.deepEqual(events.slice(0, before.length), before);
   assert.equal((await sessions.one("example")).state, "idle");
   await sessions.command("example", { type: "say", text: "Continue implementing" });
   assert.match(await readFile(join(base, "received.txt"), "utf8"), /preserve the public API/);
-  const visibleUser = sessions.history("example").events.filter((event) => event.subtype === "say").at(-1);
+  const visibleUser = (await sessions.history("example")).events.filter((event) => event.subtype === "say").at(-1);
   assert.equal(visibleUser.message.content[0].text, "Continue implementing");
   await sessions.command("example", { type: "say", text: "Next step" });
   assert.equal(await readFile(join(base, "received.txt"), "utf8"), "Next step");
@@ -114,7 +114,7 @@ test("real driver sockets switch providers without deleting history and the next
 test("real driver sockets start a chat fresh on the same provider and the next turn receives the extract", async (t) => {
   const { sessions, base } = await bench(t);
   await sessions.command("example", { type: "say", text: "The release must preserve the public API" });
-  const before = sessions.history("example").events;
+  const before = (await sessions.history("example")).events;
   assert.equal((await sessions.command("example", { type: "control", op: "startFresh" })).ok, true);
   const job = await waitFor(async () => {
     const job = (await sessions.command("example", { type: "control", op: "transferStatus" })).data;
@@ -123,7 +123,7 @@ test("real driver sockets start a chat fresh on the same provider and the next t
   assert.equal(job.phase, "done", job.error);
   assert.equal(job.fresh, true);
   assert.equal((await sessions.command("example", { type: "state" })).agent, "claude");
-  const events = sessions.history("example").events;
+  const events = (await sessions.history("example")).events;
   assert.deepEqual(events.slice(0, before.length), before);
   assert.match(events.find((event) => event.subtype === "started_fresh")?.history || "", /conversation\.md$/);
   assert.equal(events.some((event) => event.subtype === "provider_changed"), false);

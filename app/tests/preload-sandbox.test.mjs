@@ -31,7 +31,7 @@ function runPreload({ withWebCrypto = true, webUtils } = {}) {
 
 test("every bridge survives the sandbox the window preload runs in", () => {
   const { exposed } = runPreload();
-  assert.deepEqual([...exposed.keys()].sort(), ["hiveAway", "hiveDock", "hiveFiles", "hiveGaze", "hiveLink", "hiveMacPermissions", "hiveMenu", "hiveMicrophone", "hiveQuit", "hiveSeatWindow", "hiveSystemSound", "hiveWindow", "seatBrowser"]);
+  assert.deepEqual([...exposed.keys()].sort(), ["hiveAway", "hiveDock", "hiveFiles", "hiveGaze", "hiveLink", "hiveMacPermissions", "hiveMenu", "hiveMicrophone", "hiveQuit", "hiveSeatWindow", "hiveSignInCode", "hiveSystemSound", "hiveWindow", "seatBrowser"]);
   assert.equal(typeof exposed.get("hiveLink").open, "function");
 });
 

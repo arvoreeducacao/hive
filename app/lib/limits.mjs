@@ -142,20 +142,54 @@ export function createPlanMemory({ now = () => Date.now() } = {}) {
 
 export const FULL = 100;
 
-const WINDOW_NAME = { session: "five-hour window", weekly_all: "week", monthly: "month" };
+const WINDOW_NAME = { session: "five-hour window", weekly_all: "week", weekly: "week", monthly: "month" };
+
+function groupDry(limits, now) {
+  const full = limits.filter((one) => one.percent >= FULL);
+  if (!full.length) return null;
+  const backAt = full.map((one) => Date.parse(one.resets_at) || 0);
+  const until = backAt.some((one) => !one) ? 0 : Math.max(...backAt);
+  if (until && until <= now) return null;
+  return { until, kinds: full.map((one) => WINDOW_NAME[one.kind] || one.kind) };
+}
 
 export function dryAccounts(rows, { now = Date.now() } = {}) {
   const dry = [];
   for (const row of rows || []) {
-    const full = (row.limits || []).filter((one) => one.kind !== "weekly_scoped" && one.percent >= FULL);
-    if (!full.length) continue;
-    const backAt = full.map((one) => Date.parse(one.resets_at) || 0);
-    const until = backAt.some((one) => !one) ? 0 : Math.max(...backAt);
-    if (until && until <= now) continue;
-    const which = full.map((one) => WINDOW_NAME[one.kind] || one.kind).join(" and its ");
+    const countable = (row.limits || []).filter((one) => one.kind !== "weekly_scoped");
+    const models = countable.length && countable.every((one) => one.model) ? [...new Set(countable.map((one) => one.model))] : [];
+    let until = 0;
+    let kinds = [];
+    if (models.length > 1) {
+      const groups = models.map((model) => groupDry(countable.filter((one) => one.model === model), now));
+      if (groups.some((one) => !one)) continue;
+      until = groups.some((one) => !one.until) ? 0 : Math.min(...groups.map((one) => one.until));
+      kinds = [...new Set(groups.flatMap((one) => one.kinds))];
+    } else {
+      const one = groupDry(countable, now);
+      if (!one) continue;
+      until = one.until;
+      kinds = [...new Set(one.kinds)];
+    }
+    const which = kinds.join(" and its ");
     dry.push({ account: row.account, until, says: row.apiKey ? "this API key reached its limit for the month" : `the plan says this login is out of its ${which}` });
   }
   return dry;
+}
+
+const PLAN_MARK = /^the plan says /;
+
+export function revivedAccounts(rows, ledger, { now = Date.now() } = {}) {
+  const dry = new Set(dryAccounts(rows, { now }).map((one) => one.account));
+  const revived = [];
+  for (const row of rows || []) {
+    if (!row?.signedIn || row.apiKey || row.error || dry.has(row.account)) continue;
+    if (!(row.limits || []).some((one) => one.kind !== "weekly_scoped")) continue;
+    const mark = ledger?.[row.account];
+    if (!mark) continue;
+    if (mark.why === "login" || PLAN_MARK.test(String(mark.says || ""))) revived.push(row.account);
+  }
+  return revived;
 }
 
 export const limitOf = (row, kind) => (row?.limits || []).find((one) => one.kind === kind) || null;
@@ -438,6 +472,73 @@ export async function kiroLimitsPerAccount({ accounts = [], run } = {}) {
       return { account: name, provider: "kiro", signedIn: true, plan, limits };
     } catch (wrong) {
       return { account: name, provider: "kiro", signedIn: true, limits: [], error: String(wrong?.message || wrong).slice(0, 140) };
+    }
+  }));
+}
+
+export const ANTIGRAVITY_USAGE_ARGS = ["usage", "--json"];
+
+const ANTIGRAVITY_WINDOWS = {
+  "5h": { kind: "session", minutes: 5 * 60 },
+  weekly: { kind: "weekly", minutes: 7 * 24 * 60 },
+};
+
+function parseAgyUsageJson(said) {
+  if (said && typeof said === "object") return said;
+  const text = String(said || "").replace(ANSI, "").trim();
+  if (!text) return null;
+  try { return JSON.parse(text); } catch {}
+  for (const line of text.split("\n").reverse()) {
+    const trimmed = line.trim();
+    if (!trimmed.startsWith("{")) continue;
+    try { return JSON.parse(trimmed); } catch {}
+  }
+  return null;
+}
+
+export function antigravityLimitsFromUsageJson(said) {
+  const payload = parseAgyUsageJson(said);
+  const groups = payload?.command?.data?.groups;
+  if (!Array.isArray(groups)) return [];
+  const limits = [];
+  for (const group of groups) {
+    const model = String(group?.name || "").trim();
+    for (const bucket of Array.isArray(group?.buckets) ? group.buckets : []) {
+      const shape = ANTIGRAVITY_WINDOWS[String(bucket?.window || "").trim()];
+      if (!shape) continue;
+      const raw = String(bucket?.remaining_fraction ?? "").trim();
+      if (!raw) continue;
+      const remaining = Number(raw);
+      if (!Number.isFinite(remaining)) continue;
+      const percent = Math.min(100, Math.max(0, Math.round((1 - remaining) * 100)));
+      const resetMs = bucket?.reset_time ? Date.parse(bucket.reset_time) : NaN;
+      const resets_at = Number.isFinite(resetMs) && resetMs > 0 ? String(bucket.reset_time) : "";
+      limits.push({
+        kind: shape.kind,
+        model,
+        percent,
+        severity: percent >= 100 ? "exceeded" : percent >= 80 ? "warning" : "normal",
+        resets_at,
+        window_minutes: shape.minutes,
+      });
+    }
+  }
+  return limits;
+}
+
+export async function antigravityLimitsPerAccount({ accounts = [], run } = {}) {
+  return Promise.all(accounts.map(async ({ name, env }) => {
+    try {
+      const said = await run(ANTIGRAVITY_USAGE_ARGS, env);
+      const limits = antigravityLimitsFromUsageJson(said);
+      if (!limits.length) {
+        const parsed = parseAgyUsageJson(said);
+        const msg = parsed?.error || parsed?.message || String(said || "").replace(ANSI, "").trim().split("\n").filter(Boolean).pop() || "antigravity printed no usage";
+        throw new Error(msg);
+      }
+      return { account: name, provider: "antigravity", signedIn: true, limits };
+    } catch (wrong) {
+      return { account: name, provider: "antigravity", signedIn: true, limits: [], error: String(wrong?.message || wrong).slice(0, 140) };
     }
   }));
 }

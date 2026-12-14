@@ -71,6 +71,7 @@ function jobs() {
     const CLOUD = false;
     const podCache = { at: 0, up: false };
     const cache = { at: 0 };
+    const invalidateFleetCache = () => { cache.at = 0; };
     const currentHost = () => "";
     const activateHost = () => {};
     const hostBook = { touch() {} };
@@ -151,6 +152,7 @@ test("closing an anonymous seat erases its folder, its diary and whatever claude
   const projectSlug = (path) => String(path).replace(/[/.]/g, "-");
   const kept = [
     join(home, "events", `${name}.ndjson`),
+    join(home, "events-index", `${name}.json`),
     join(home, "sessions", `${name}.json`),
     join(home, "shell-env", `${name}.sh`),
     join(hub, ".hive/prompts", `${name}.md`),

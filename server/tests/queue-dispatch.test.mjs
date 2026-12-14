@@ -10,7 +10,7 @@ const HERE = fileURLToPath(new URL("..", import.meta.url));
 const driver = readFileSync(join(HERE, "engine/driver.mjs"), "utf8");
 const turnDriver = readFileSync(join(HERE, "engine/turn-driver.mjs"), "utf8");
 
-function dispatcher({ budgetGone = null } = {}) {
+function dispatcher({ budgetGone = null, route = async () => {} } = {}) {
   const source = driver.slice(driver.indexOf("function dispatchSay("), driver.indexOf("const SILENCE_IS_A_WEDGE_MS"));
   const emitted = [];
   const handed = [];
@@ -18,8 +18,8 @@ function dispatcher({ budgetGone = null } = {}) {
   const gate = sayGate();
   const fronts = frontWishes();
   const dispatchSay = new Function(
-    "transferText", "sessionStore", "emit", "ensureAwake", "watchForSilence", "userMessage", "input", "gate", "fronts", "budgetGoneHere", "refuseForBudget",
-    source + "return dispatchSay;"
+    "transferText", "sessionStore", "emit", "ensureAwake", "watchForSilence", "userMessage", "input", "gate", "fronts", "budgetGoneHere", "refuseForBudget", "routeTheTurn",
+    "let sending = Promise.resolve();\n" + source + "return dispatchSay;"
   )(
     transferText,
     { meta: {} },
@@ -31,10 +31,13 @@ function dispatcher({ budgetGone = null } = {}) {
     gate,
     fronts,
     () => budgetGone,
-    (item, refusal) => refused.push({ item, refusal })
+    (item, refusal) => refused.push({ item, refusal }),
+    route
   );
   return { dispatchSay, emitted, handed, gate, fronts, refused };
 }
+
+const ticks = () => new Promise((done) => setTimeout(done, 5));
 
 test("a turn on an API key at its limit never reaches the model and goes to the refusal instead", async () => {
   const refusal = { why: "budget", until: 1, says: "this API key reached its limit of $1.00 for the month" };
@@ -72,8 +75,22 @@ test("the word comes before the handover, so the panel never sees a chip it coul
   d.dispatchSay({ text: "hi", images: [], cid: "c1-aa" });
   assert.equal(d.emitted.length, 1, "the event is out");
   assert.equal(d.handed.length, 0, "the model has not been handed anything yet");
-  await Promise.resolve();
+  await ticks();
   assert.equal(d.handed.length, 1);
+});
+
+test("the effort is routed before the message is handed over, and a routing that throws still hands it over", async () => {
+  const order = [];
+  const d = dispatcher({ route: async (item) => { order.push(`route ${item.text}`); } });
+  d.dispatchSay({ text: "one", images: [], cid: "c1-aa" });
+  d.dispatchSay({ text: "two", images: [], cid: "c2-bb" });
+  await ticks();
+  assert.deepEqual(order, ["route one", "route two"]);
+  assert.deepEqual(d.handed.map((one) => one.text), ["one", "two"], "the order the person sent them in holds");
+  const broken = dispatcher({ route: async () => { throw new Error("no door"); } });
+  broken.dispatchSay({ text: "still goes", images: [], cid: null });
+  await ticks();
+  assert.equal(broken.handed.length, 1);
 });
 
 test("the seats that run one process per turn say it too", () => {
@@ -102,4 +119,26 @@ test("send now on a message already in the turn is a yes, not a refusal", () => 
   assert.match(saynow, /gate\.alreadyLeft\(cmd\.target\) \? \{ ok: true, already: true \}/);
   const unsay = driver.slice(driver.indexOf('if (cmd.type === "unsay")'), driver.indexOf('if (cmd.type === "saynow")'));
   assert.match(unsay, /reply\(queueMiss\(gate, cmd\.target\)\)/);
+});
+
+function effortWearer(apply) {
+  const source = driver.slice(driver.indexOf("async function wearRoutedEffort("), driver.indexOf("function pinEffort("));
+  const emitted = [];
+  const session = { applyFlagSettings: apply };
+  const wear = new Function(
+    "within", "emit", "session",
+    "let routedEffort = '';\n" + source + "return { wear: wearRoutedEffort, routed: () => routedEffort };"
+  )(async (promise) => { await promise; return { late: false }; }, (event) => emitted.push(event), session);
+  return { ...wear, emitted };
+}
+
+test("a routed effort the session refuses is not recorded nor shown as worn", async () => {
+  const refused = effortWearer(() => Promise.reject(new Error("not offered")));
+  await refused.wear("xhigh", { source: "router" });
+  assert.equal(refused.routed(), "");
+  assert.deepEqual(refused.emitted, []);
+  const taken = effortWearer(() => Promise.resolve());
+  await taken.wear("medium", { source: "rule" });
+  assert.equal(taken.routed(), "medium");
+  assert.equal(taken.emitted[0].subtype, "effort_routed");
 });

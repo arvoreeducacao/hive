@@ -1,5 +1,10 @@
+const MOST_CHATS = 200;
+const LOGIN_NAME = /^[a-z0-9][a-z0-9-]{0,30}$/;
+
 export function registerAccountRoutes(on, context) {
   const {
+    accountWishes,
+    isSeatName,
     bodyOf,
     settingsEffort,
     agentCatalog,
@@ -46,5 +51,19 @@ export function registerAccountRoutes(on, context) {
     } catch (wrong) {
       return json({ error: String(wrong.message || wrong).slice(0, 200) }, 400);
     }
+  });
+
+  on("POST", "/api/seat/account", async (req, res, url, json) => {
+    const asked = await bodyOf(req);
+    const wishes = accountWishes?.();
+    if (!wishes) return json({ error: "the hive is still starting" }, 503);
+    const listed = Array.isArray(asked.names) ? asked.names.map(String) : [];
+    if (listed.length > MOST_CHATS) return json({ error: `move at most ${MOST_CHATS} chats at once` }, 400);
+    const names = listed.filter((name) => isSeatName(name));
+    if (!names.length || names.length !== listed.length) return json({ error: "name the chats to move" }, 400);
+    if (asked.cancel === true) return json({ results: names.map((name) => ({ name, ok: true, cancelled: wishes.cancel(name) })) });
+    const account = String(asked.account || "").trim();
+    if (!LOGIN_NAME.test(account)) return json({ error: "no login goes by that name" }, 400);
+    return json({ results: await wishes.move(names, account) });
   });
 }

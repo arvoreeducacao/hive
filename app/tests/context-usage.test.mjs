@@ -36,10 +36,13 @@ test("the setting reaches every local chat through the environment they inherit,
   assert.ok(SEAT_TUNING_ENVS.includes(CONTEXT_USAGE_ENV) && SEAT_TUNING_ENVS.includes(PROMPT_SUGGESTIONS_ENV));
 });
 
-test("a next-prompt guess rides the same environment, off unless the person turns it on", () => {
+test("a next-prompt guess rides the same environment, on unless the person turns it off", () => {
+  assert.match(server, /promptSuggestions: cleanFlag\(raw\.promptSuggestions, "promptSuggestions", tilde\(CONFIG_FILE\), problems, true\)/);
   assert.deepEqual(seatTuningEnv({}), {});
   assert.deepEqual(seatTuningEnv({ contextUsage: true, promptSuggestions: true }), { [CONTEXT_USAGE_ENV]: "1", [PROMPT_SUGGESTIONS_ENV]: "1" });
+  assert.deepEqual(seatTuningEnv({ promptSuggestions: false }), {});
   assert.equal(cleanPatch({ promptSuggestions: true }).clean.promptSuggestions, true);
+  assert.equal(cleanPatch({ promptSuggestions: false }).clean.promptSuggestions, false);
   assert.equal(promptSuggestionsWanted({ env: { [PROMPT_SUGGESTIONS_ENV]: "1" } }), true);
   assert.equal(promptSuggestionsWanted({ env: { [PROMPT_SUGGESTIONS_ENV]: "1" }, anonymous: true }), false, "an anonymous chat never asks for a guess");
   assert.equal(promptSuggestionsWanted({ env: {} }), false);

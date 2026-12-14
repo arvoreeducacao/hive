@@ -1,8 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { app, dom, state } from "./dom.mjs";
+import { app, dom, state, views } from "./dom.mjs";
 
 const st = await state();
+await views();
 const { filesSurface, inertDocument, resolvedFrom } = await app("side-panel-files");
 const { asMention, linesExcerpt, mentionPathOf, putInComposer } = await app("file-mentions");
 const { structPool } = await app("structured-seats");
@@ -32,6 +33,10 @@ globalThis.fetch = async (url) => {
     const q = at.searchParams.get("q");
     const head = { state: "ok", root: ROOT, git: true, cut: false, total: 5 };
     body = q ? { ...head, q, matches: ["src/lote.ts"], matched: 1 } : { ...head, listing: { dir: at.searchParams.get("dir") || "", ...LISTINGS[at.searchParams.get("dir") || ""] } };
+  } else if (at.pathname === "/api/tree/download") {
+    const path = at.searchParams.get("path");
+    if (path === "page.html") return { ok: false, status: 413, json: async () => ({ path, state: "big", size: 60 * 1048576 }) };
+    return { ok: true, status: 200, blob: async () => new Blob([FILES[path] || ""]) };
   } else if (at.pathname === "/api/tree/file") {
     const path = at.searchParams.get("path");
     const text = FILES[path];
@@ -241,4 +246,113 @@ test("a plain shell never takes a file mention, an agent in a terminal does", as
     pool.delete("agent-term");
     st.data = before;
   }
+});
+
+const copied = [];
+Object.defineProperty(navigator, "clipboard", { value: { writeText: async (text) => { copied.push(text); } }, configurable: true });
+
+const saved = [];
+document.addEventListener("click", (event) => {
+  const link = event.target.closest?.("a[download]");
+  if (!link) return;
+  event.preventDefault();
+  saved.push({ name: link.download, href: link.getAttribute("href") });
+}, true);
+
+const menu = () => document.querySelector(".md-menu.md-ctx");
+const menuLabels = () => [...(menu()?.querySelectorAll("button") || [])].map((one) => one.textContent);
+const pickItem = (label) => [...menu().querySelectorAll("button")].find((one) => one.textContent === label).click();
+const rightClick = (el) => {
+  const event = new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 30, clientY: 50 });
+  el.dispatchEvent(event);
+  return event;
+};
+
+test("a right click on a file row copies its relative or full path and downloads it", async () => {
+  const seat = seatNamed("menu-seat");
+  const { host, repaint } = mounted(seat);
+  repaint();
+  await settle();
+  const row = host.querySelector('.fx-item[data-path="README.md"]');
+  const event = rightClick(row);
+  assert.equal(event.defaultPrevented, true, "the browser's own menu stays shut");
+  assert.deepEqual(menuLabels(), ["Download", "Copy relative path", "Copy full path"]);
+  assert.equal(menu().getAttribute("aria-label"), "File actions");
+  copied.length = 0;
+  pickItem("Copy relative path");
+  await settle();
+  assert.deepEqual(copied, ["README.md"]);
+  rightClick(row);
+  pickItem("Copy full path");
+  await settle();
+  assert.deepEqual(copied, ["README.md", `${ROOT}/README.md`]);
+  asked.length = 0;
+  saved.length = 0;
+  rightClick(row);
+  pickItem("Download");
+  await settle();
+  assert.equal(menu(), null, "the menu closes while the file comes down");
+  assert.deepEqual(asked, [`/api/tree/download?name=menu-seat&where=local&path=README.md`]);
+  assert.equal(saved.length, 1);
+  assert.equal(saved[0].name, "README.md");
+  assert.match(saved[0].href, /^blob:/);
+});
+
+test("a folder row copies its paths and has nothing to download", async () => {
+  const seat = seatNamed("folder-menu-seat");
+  const { host, repaint } = mounted(seat);
+  repaint();
+  await settle();
+  rightClick(host.querySelector('.fx-dir[data-path="src"]'));
+  assert.deepEqual(menuLabels(), ["Copy relative path", "Copy full path"]);
+  assert.equal(menu().getAttribute("aria-label"), "Folder actions");
+  copied.length = 0;
+  pickItem("Copy full path");
+  await settle();
+  assert.deepEqual(copied, [`${ROOT}/src`]);
+});
+
+test("the menu key or ⇧F10 on a focused row opens the same menu under it", async () => {
+  const seat = seatNamed("key-menu-seat");
+  const { host, repaint } = mounted(seat);
+  repaint();
+  await settle();
+  const row = host.querySelector('.fx-item[data-path="page.html"]');
+  row.focus();
+  row.dispatchEvent(new KeyboardEvent("keydown", { key: "F10", shiftKey: true, bubbles: true, cancelable: true }));
+  assert.deepEqual(menuLabels(), ["Download", "Copy relative path", "Copy full path"]);
+  assert.ok(document.activeElement === menu().querySelector("button"), "the first item takes the keyboard");
+  menu().querySelector("button").dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+  await settle();
+  assert.equal(menu(), null);
+  row.dispatchEvent(new KeyboardEvent("keydown", { key: "ContextMenu", bubbles: true, cancelable: true }));
+  assert.deepEqual(menuLabels(), ["Download", "Copy relative path", "Copy full path"]);
+  menu().querySelector("button").dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+  await settle();
+});
+
+test("the open file downloads from its header, and a file the server will not hand over says why", async () => {
+  const seat = seatNamed("head-seat");
+  const { host, repaint, act } = mounted(seat);
+  repaint();
+  await settle();
+  act(host.querySelector('.fx-item[data-path="README.md"]'));
+  await settle();
+  const button = host.querySelector('.fx-head [data-act="files-download"]');
+  assert.ok(button);
+  assert.equal(button.getAttribute("aria-label"), "Download the file");
+  saved.length = 0;
+  act(button);
+  await settle();
+  assert.deepEqual(saved.map((one) => one.name), ["README.md"]);
+  assert.equal(host.querySelector('.fx-head [data-act="files-download"]').getAttribute("aria-label"), "Downloaded");
+  act(host.querySelector('.fx-head [data-act="files-back"]'));
+  await settle();
+  rightClick(host.querySelector('.fx-item[data-path="page.html"]'));
+  pickItem("Download");
+  await settle();
+  const toasts = [...document.querySelectorAll("#cp-toasts .cp-toast")];
+  assert.equal(toasts.at(-1).querySelector(".cp-toast-text b").textContent, "Could not download page.html");
+  assert.equal(toasts.at(-1).querySelector(".cp-toast-text span").textContent, "This file is too big to download (60.0 MB)");
+  assert.equal(saved.length, 1, "nothing is saved when the server refuses");
 });

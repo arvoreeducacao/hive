@@ -1,6 +1,6 @@
 import { IS_MAC, esc, phrase } from "./core.js";
 import { composerIcon } from "./composer-icons.js";
-import { structPool } from "./seat-pool.js";
+import { seatPart, structPool } from "./seat-pool.js";
 import { putAttr, putDisabled, putHidden } from "./dom-writes.js";
 
 const STOP_PENDING_MAX_MS = 10_000;
@@ -249,7 +249,7 @@ function paintStop(e, form, mode) {
 }
 
 function paintComposer(e) {
-  const form = e?.host?.querySelector(".sv-composer");
+  const form = seatPart(e, ".sv-composer");
   if (!form) return;
   const mode = composerMode(e);
   for (const hook of modeHooks) hook.before?.(e, mode);

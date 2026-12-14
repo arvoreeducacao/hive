@@ -12,7 +12,8 @@ import { askNewChat, drafts } from "./draft-seat.js";
 import { keyHint, liveOf, liveTitle, sawWorking } from "./leader-key.js";
 import { ago, ask } from "./pod.js";
 import { openBlockMenu, openSeatMenu, openSpaceMenu, openTeamMenu } from "./seat-menu.js";
-import { asksBefore, seatMark, seatSection, togglePinSeat, unsettleSeats, wakeSaid, wakeSeats } from "./seat-marks.js";
+import { asksBefore, backSaid, seatMark, seatSection, snoozedSaid, togglePinSeat, unsettleSeats, wakeSeats } from "./seat-marks.js";
+import { quotedPhrase } from "/assets/exact-phrase.mjs";
 import { hudUndo } from "./hud.js";
 import { isPicked, pickClick, selectionModel } from "./seat-selection.js";
 import { discardDraft, hasDraft } from "./draft-marks.js";
@@ -24,6 +25,7 @@ import { currentSubagents, onSubagentChange, runLabel } from "./subagent-runs.js
 import { avatar, goToTeam, leaveMirror, mirrorRow, paintKnocks, paintNudge, pullTeam } from "./team.js";
 import { paintWorktreeRail } from "./worktrees.js";
 import { clockOptions } from "./clock-format.js";
+import { railSnapshotStore } from "./rail-snapshot.js";
 
 const MIRROR_LIVE_TICK = 2000;
 
@@ -182,7 +184,7 @@ function parkWhen(ms, now = new Date()) {
 
 function offScreenWhy(name) {
   const section = seatSection(name);
-  if (section === "snoozed") return phrase("snoozed till {when}", { when: wakeSaid(seatMark(name).snoozeUntil) });
+  if (section === "snoozed") return snoozedSaid(seatMark(name).snoozeUntil);
   if (section === "settled") return phrase("settled");
   const until = hiddenUntil(name);
   const parked = st.data.sessions.find((one) => one.name === name)?.parked;
@@ -292,6 +294,7 @@ async function archiveSeatNow(s, { confirmed = false } = {}) {
 function paintRail() {
   railShown = railViewModel();
   railSolid.show(railShown);
+  if (st.seatsKnown && railShown.raycast && !railShown.searching && !railShown.loading) railSnapshot.keep(railShown.groups);
   paintWorktreeRail();
   paintRailPill();
   paintTeamRail();
@@ -303,6 +306,8 @@ function paintRail() {
 let railSolid = null;
 
 let railShown = null;
+
+const railSnapshot = railSnapshotStore(localStorage);
 
 const RAIL_SHOWS_KEY = "hive.railShows";
 
@@ -472,7 +477,7 @@ function shelfGroup(id, rows, picked, q) {
       const mark = seatMark(row.key);
       return {
         ...row, sel: row.key === picked, quiet: true, picked: isPicked(row.key),
-        why: snoozed ? phrase("back {when}", { when: wakeSaid(mark.snoozeUntil) }) : phrase("settled {when}", { when: ago(new Date(mark.settledAt || Date.now()).toISOString()) }),
+        why: snoozed ? backSaid(mark.snoozeUntil) : phrase("settled {when}", { when: ago(new Date(mark.settledAt || Date.now()).toISOString()) }),
         act: snoozed ? { act: "wake", say: phrase("Wake"), icon: "i-sun" } : { act: "unsettle", say: phrase("Reopen"), icon: "i-reply" }
       };
     }),
@@ -485,6 +490,23 @@ const FOLDERS_SHUT_KEY = "hive.railFoldersShut";
 st.railFoldersShut = new Set();
 
 try { st.railFoldersShut = new Set(JSON.parse(localStorage.getItem(FOLDERS_SHUT_KEY) || "[]")); } catch {}
+
+const FOLDER_SHOWN = 6;
+
+st.railFoldersMore = new Set();
+
+function toggleFolderMore(repo) {
+  if (st.railFoldersMore.has(repo)) st.railFoldersMore.delete(repo);
+  else st.railFoldersMore.add(repo);
+  paintRail();
+}
+
+function folderRows(repo, list, picked, q) {
+  if (list.length <= FOLDER_SHOWN) return { rows: list, more: "" };
+  if (q || st.railFoldersMore.has(repo)) return { rows: list, more: q ? "" : phrase("Show less") };
+  const rows = [...list.slice(0, FOLDER_SHOWN), ...list.slice(FOLDER_SHOWN).filter((row) => holdsPicked(row, picked))];
+  return { rows, more: phrase("Show {n} more", { n: list.length - rows.length }) };
+}
 
 function toggleRailFolder(repo) {
   if (st.railFoldersShut.has(repo)) st.railFoldersShut.delete(repo);
@@ -656,10 +678,12 @@ function projectGroups(rows, picked) {
   const q = st.railQuery.trim();
   return [...folders].sort(([a], [b]) => a.localeCompare(b)).map(([repo, list]) => {
     const open = !st.railFoldersShut.has(repo) || !!q;
+    const shown = folderRows(repo, list, picked, q);
     return {
       key: `project-${repo}`, i: -1, here: false, label: repo, keys: "", folder: repo, needsSaid: phrase("a chat here needs you"),
       fold: { open, count: list.length, needs: list.some((row) => row.state === "needs") },
-      items: open ? list.map(opened(picked)) : []
+      items: open ? shown.rows.map(opened(picked)) : [],
+      more: open ? shown.more : ""
     };
   });
 }
@@ -730,9 +754,13 @@ function treeHit(name, q) {
   return "";
 }
 
+const railHere = () => (st.mirrorDev ? "" : st.open || activeItems()[st.focus]?.key || "");
+
+const railNeedle = (query) => (quotedPhrase(query) || query.trim()).toLowerCase();
+
 function raycastRailViewModel() {
   const now = Date.now();
-  const q = st.railQuery.trim().toLowerCase();
+  const q = railNeedle(st.railQuery);
   const all = [...raycastDraftItems(), ...st.data.sessions.filter((s) => !s.of).map((s) => seatRailItem(s, now))];
   const tally = (where) => all.filter((row) => where === "all" || row.where === where).length;
   const shown = all.filter((row) => st.railShows === "all" || row.where === st.railShows);
@@ -748,7 +776,7 @@ function raycastRailViewModel() {
     const why = hitSays(said);
     return [{ ...row, parts: whole(row.title), why, whyParts: hitOf(why, q) }];
   });
-  const picked = st.mirrorDev ? "" : st.open || activeItems()[st.focus]?.key || "";
+  const picked = railHere();
   const groups = railGroups(found, picked);
   const order = groups.flatMap((g) => railOrder(g.items));
   st.railCursor = Math.max(0, Math.min(st.railCursor, order.length - 1));
@@ -766,6 +794,7 @@ function raycastRailViewModel() {
     searchSaid: phrase("search a seat"), searchHint: phrase("search a seat ({k})", { k: "/" }), clearSaid: phrase("Clear the search"),
     newSaid: phrase("New chat"), newKey: keyHint("new"), newHint: phrase("New chat ({k}) — shift-click starts it in the project you are in", { k: keyHint("new") || "⌘N" }),
     loading: loading ? `${phrase("block {n}", { n: 1 })} · ${phrase("loading…")}` : "",
+    ghosts: loading ? railSnapshot.ghosts() : [],
     groups,
     empty: !loading && !found.length && !(q && (parked || teamFound(q))) ? railEmpty(q) : null,
     snoozed: null, parked, note: st.archNote || "", selection: selectionModel()
@@ -820,12 +849,13 @@ function stepRailCursor(by) {
 function openRailCursor() {
   const key = railKeys()[st.railCursor];
   if (!key) return;
-  closeRailSearch();
   leaveMirror();
   goTo(key);
 }
 
-const railRows = () => [...$("rail-list").querySelectorAll(".item, [data-arch-toggle], [data-hidden-toggle], [data-shelf], [data-folder]")].filter((one) => one.offsetParent !== null);
+const RAIL_ROW = ".item, [data-arch-toggle], [data-hidden-toggle], [data-shelf], [data-folder], [data-folder-more]";
+
+const railRows = () => [...$("rail-list").querySelectorAll(RAIL_ROW)].filter((one) => one.offsetParent !== null);
 
 function stepRailFocus(from, by) {
   const rows = railRows();
@@ -959,6 +989,8 @@ $("rail-sessions").addEventListener("click", (e) => {
     if (e.target.closest("[data-rail-new]")) return askNewChat({ here: e.shiftKey });
   }
   if (e.target.closest("[data-arch-toggle]")) return setArchOpen(!st.archOpen);
+  const folderMore = e.target.closest("[data-folder-more]");
+  if (folderMore) return toggleFolderMore(folderMore.dataset.folderMore);
   const folder = e.target.closest("[data-folder]");
   if (folder) return toggleRailFolder(folder.dataset.folder);
   const shelf = e.target.closest("[data-shelf]");
@@ -978,7 +1010,6 @@ $("rail-sessions").addEventListener("click", (e) => {
   if (discard) return discardDraft(discard.dataset.discard);
   const term = e.target.closest("[data-terminal-of]");
   if (term) {
-    if (raycastOn() && st.railQuery) closeRailSearch();
     leaveMirror();
     return void document.dispatchEvent(new CustomEvent("hive:open-terminal", { detail: { name: term.dataset.terminalOf } }));
   }
@@ -997,8 +1028,7 @@ $("rail-sessions").addEventListener("click", (e) => {
   if (parked) return reviveArchived(parked.dataset.arch, parked.dataset.where);
   const item = e.target.closest(".item");
   if (!item || !item.dataset.name) return;
-  if (raycastOn() && pickClick(e, item.dataset.name, railKeys())) return;
-  if (raycastOn() && st.railQuery) closeRailSearch();
+  if (raycastOn() && pickClick(e, item.dataset.name, railKeys(), railHere())) return;
   leaveMirror();
   openFromList(item.dataset.name);
 });
@@ -1186,7 +1216,7 @@ const RAIL_KEYS = ["Escape", "ArrowDown", "ArrowUp", "Enter"];
 $("rail-list").addEventListener("keydown", (e) => {
   if (!raycastOn() || e.altKey || e.ctrlKey || e.metaKey || !RAIL_KEYS.includes(e.key)) return;
   const typing = e.target.id === "rail-q";
-  const row = typing ? null : e.target.closest(".item, [data-arch-toggle], [data-hidden-toggle], [data-shelf], [data-folder]");
+  const row = typing ? null : e.target.closest(RAIL_ROW);
   if (!typing && !row) return;
   e.preventDefault();
   e.stopPropagation();

@@ -241,7 +241,7 @@ test("a windowed event on a chat that already folded turns reuses the bar instea
 });
 
 test("every paint, the streaming frame included, goes through the blocks on screen and not the whole chat", () => {
-  assert.match(modules, /const blocks = svConvShown\(e\.conv\)\.map\(svConvSay\);/);
+  assert.match(modules, /const shown = svConvShown\(e\.conv\);/);
   assert.match(modules, /e\.convView\.show\(\{ key: e\.name, rows \}\);/);
   assert.match(modules, /const isHumanTurnContent = \(content\) => Array\.isArray\(content\) && content\.some\(\(b\) => b\.type === "text"\) && !content\.some\(\(b\) => b\.type === "tool_result"\);/);
 });

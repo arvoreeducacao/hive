@@ -16,7 +16,7 @@ test("the engine a caller names is only taken when the server knows it", () => {
 });
 
 test("the box opens every agent the drivers know, kimi and kiro included", () => {
-  for (const one of ["claude", "codex", "kimi", "kiro", "cursor", "opencode"]) assert.equal(agentOf(one), one, `${one} cannot open on the box`);
+  for (const one of ["claude", "codex", "kimi", "kiro", "cursor", "antigravity", "opencode"]) assert.equal(agentOf(one), one, `${one} cannot open on the box`);
 });
 
 test("claude runs the driver, codex its app-server driver and opencode its server driver", () => {
@@ -29,6 +29,8 @@ test("claude runs the driver, codex its app-server driver and opencode its serve
   assert.deepEqual(driverArgs({ name: "revisao", agent: "kiro" }), ["--agent", "kiro", "--name", "revisao"]);
   assert.equal(driverFor(DRIVER, "cursor"), "/app/server/engine/cursor-driver.mjs");
   assert.deepEqual(driverArgs({ name: "revisao", agent: "cursor" }), ["--agent", "cursor", "--name", "revisao"]);
+  assert.equal(driverFor(DRIVER, "antigravity"), "/app/server/engine/antigravity-driver.mjs");
+  assert.deepEqual(driverArgs({ name: "revisao", agent: "antigravity" }), ["--agent", "antigravity", "--name", "revisao"]);
 });
 
 test("the engine goes on the command line only when it is not claude", () => {

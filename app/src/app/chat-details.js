@@ -1,4 +1,5 @@
 import { chatDetailsView, mountDetailsSwitch } from "../views.js";
+import { agentTasksOf } from "./agent-tasks.js";
 import { render } from "./arrange.js";
 import { esc, phrase, solidMounts, st } from "./core.js";
 import { registerChatControl } from "./chat-bar.js";
@@ -22,10 +23,16 @@ const DETAIL_ITEMS = [
   { id: "branch", label: "Branch and pull request", on: true },
   { id: "changes", label: "Changes", on: true },
   { id: "servers", label: "Servers", on: true },
+  { id: "tasks", label: "Agent tasks", on: true },
+  { id: "routing", label: "Model and effort routing", on: true },
   { id: "usage", label: "Usage limits", on: false }
 ];
 
-const card = { view: null, name: "", anchor: null, menu: "", menuAt: null, copied: "", trouble: "" };
+const card = { view: null, name: "", anchor: null, menu: "", menuAt: null, copied: "", trouble: "", tasksOpen: false };
+
+const STEP_SAID = { completed: "Completed", in_progress: "In progress", pending: "Pending" };
+
+const STEP_ICONS = { completed: "check", in_progress: "circleDot", pending: "circle" };
 
 let usageSwitch = null;
 
@@ -181,9 +188,9 @@ function accountOfChat(s) {
 }
 
 function windowName(one) {
-  if (one.kind === "session") return "5h";
+  if (one.kind === "session") return one.model ? `5h · ${one.model}` : "5h";
   if (one.kind === "monthly") return one.model ? `${phrase("Month")} · ${one.model}` : phrase("Month");
-  if (one.kind === "weekly_scoped") return `${phrase("Week")} · ${one.model || ""}`.replace(/ · $/, "");
+  if (one.kind === "weekly_scoped" || one.model) return `${phrase("Week")} · ${one.model || ""}`.replace(/ · $/, "");
   return phrase("Week");
 }
 
@@ -201,6 +208,57 @@ function usageOf(s) {
   const windows = row.limits || [];
   if (!windows.length) return { none: { title: accountSaid(row), label: phrase("Limits"), value: phrase("unavailable") }, windows: [] };
   return { none: null, windows: windows.map(usageWindowOf) };
+}
+
+function tasksOfChat(s) {
+  const tasks = agentTasksOf(structPool.get(s.name));
+  if (!tasks) return null;
+  const { done, total } = tasks;
+  const open = card.tasksOpen;
+  const label = tasks.current || phrase("All done");
+  const toggle = open ? phrase("Show only the current task, {done} of {total} done", { done, total }) : phrase("Show every task, {done} of {total} done", { done, total });
+  return {
+    open,
+    count: `${done}/${total}`,
+    finished: done === total,
+    label,
+    title: phrase("Agent tasks"),
+    toggle: `${label}. ${toggle}`,
+    steps: open ? tasks.steps.map((step) => ({ key: step.key, state: step.state, icon: STEP_ICONS[step.state], text: step.text, said: phrase(STEP_SAID[step.state]) })) : []
+  };
+}
+
+const MODEL_NAMES = { sonnet: "Sonnet", opus: "Opus", haiku: "Haiku", fable: "Fable" };
+
+const modelSaid = (id) => MODEL_NAMES[String(id || "").toLowerCase()] || String(id || "");
+
+const sureOf = (line) => (Number.isFinite(line?.probability) ? ` (${Math.round(line.probability * 100)}%)` : "");
+
+const whyOf = (line) => [line?.reason || "", line?.at ? new Date(line.at).toLocaleString() : ""].filter(Boolean).join("\n");
+
+function spawnRouteRow(line) {
+  if (line.source === "opener") return { key: "spawn", icon: "sparkles", label: phrase("Model {model}, chosen by the chat that opened it", { model: modelSaid(line.model) }), title: whyOf(line) };
+  if (line.source === "router" && line.model) return { key: "spawn", icon: "sparkles", label: phrase("Model {model}, routine mission{sure}", { model: modelSaid(line.model), sure: sureOf(line) }), title: whyOf(line) };
+  if (line.source === "router") return { key: "spawn", icon: "sparkles", label: phrase("Account default model, mission not clearly routine{sure}", { sure: sureOf(line) }), title: whyOf(line) };
+  return { key: "spawn", icon: "sparkles", label: phrase("Account default model, not routed"), title: whyOf(line) };
+}
+
+function turnRouteRow(line, pinned) {
+  if (pinned) return { key: "turn", icon: "bars", label: phrase("Effort pinned in this chat"), title: String(pinned) };
+  if (!line) return null;
+  if (!line.effort) return { key: "turn", icon: "bars", label: phrase("Effort: account default"), title: whyOf(line) };
+  return { key: "turn", icon: "bars", label: phrase("Effort {effort} on the last turn{sure}", { effort: line.effort, sure: sureOf(line) }), title: whyOf(line) };
+}
+
+function routingOf(s) {
+  const route = s.route;
+  if (!route) return null;
+  const rows = [
+    route.spawn ? spawnRouteRow(route.spawn) : null,
+    turnRouteRow(route.turn, route.pinned),
+    route.subagent?.model ? { key: "subagent", icon: "bot", label: phrase("Last subagent on {model}", { model: modelSaid(route.subagent.model) }), title: whyOf(route.subagent) } : null
+  ].filter(Boolean);
+  return rows.length ? rows : null;
 }
 
 function itemsMenuOf(s) {
@@ -251,16 +309,20 @@ function cardModel(s) {
   const opener = itemOn("openIn") ? openerOf(s) : null;
   const version = versionOf(s, cloud);
   const serverRows = itemOn("servers") ? serversOf(s).map(serverOf) : [];
+  const tasks = itemOn("tasks") ? tasksOfChat(s) : null;
   const usage = itemOn("usage") ? usageOf(s) : null;
-  const shown = workspace || opener || version || serverRows.length || usage;
+  const routing = itemOn("routing") ? routingOf(s) : null;
+  const shown = workspace || opener || version || serverRows.length || tasks || usage || routing;
   return {
     label: phrase("Chat details"),
-    sections: { workspace: phrase("Workspace"), version: phrase("Version control"), servers: phrase("Servers"), usage: phrase("Usage limits") },
+    sections: { workspace: phrase("Workspace"), version: phrase("Version control"), servers: phrase("Servers"), tasks: phrase("Agent tasks"), usage: phrase("Usage limits"), routing: phrase("Model and effort routing") },
     workspace,
     opener,
     version,
     servers: serverRows,
+    tasks,
     usage,
+    routing,
     empty: shown ? "" : phrase("Choose what shows"),
     trouble: card.trouble,
     menu: itemsMenuOf(s)
@@ -366,6 +428,7 @@ function detailsAct(name, hit) {
   else if (act === "cd-pr") { closeCard(false); openPrTab(s.name, hit.pr); return true; }
   else if (act === "cd-server-open") { openInBrowser(s.name, hit.url); return true; }
   else if (act === "cd-server-stop") { stopServer(s, hit.pid); return true; }
+  else if (act === "cd-tasks") card.tasksOpen = !card.tasksOpen;
   else return false;
   repaint();
   return true;
@@ -424,6 +487,7 @@ solidMounts.push(() => {
 });
 document.getElementById("help")?.addEventListener("focusin", paintUsageSwitch);
 document.addEventListener("hive:limits", () => { if (card.view && itemOn("usage")) paintCard(); });
+document.addEventListener("hive:agent-tasks", (event) => { if (card.view && card.name === event.detail && itemOn("tasks")) paintCard(); });
 
 function detailsButtonHtml(name) {
   const on = !!card.view && card.name === name;

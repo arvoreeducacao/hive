@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { canRest, chatMood, chatRows, restsAfterReopen, diskHeat, freeable, memoryBySeat, memoryFromMeminfo, memoryFromSysctl, memoryHeat, parseRss, parseSwap, readDisk, readMemory, resourcesReport } from "../lib/resources.mjs";
+import { canRest, chatMood, chatRows, restsAfterReopen, diskHeat, driverRoots, freeable, memoryByRoot, memoryBySeat, parseWindowsProcesses, readRss, readWindowsProcesses, memoryFromMeminfo, memoryFromSysctl, memoryHeat, parseRss, parseSwap, readDisk, readMemory, resourcesReport } from "../lib/resources.mjs";
 
 const GIB = 1024 ** 3;
 const MIB = 1024 ** 2;
@@ -144,4 +144,43 @@ test("the report lists this machine's chats heaviest first, and offers to stop a
   assert.equal(report.disk.heat, "hot");
   assert.equal(report.at, 5);
   assert.equal(report.freeable.chatBytes, 200 * MIB);
+});
+
+test("a windows process list reads pid, parent and working set, and skips noise", () => {
+  const rows = parseWindowsProcesses("4 0 1000\r\n100 4 2048\r\nnot a row\r\n  200 100 4096  \r\n");
+  assert.deepEqual(rows, [{ pid: 4, ppid: 0, bytes: 1000 }, { pid: 100, ppid: 4, bytes: 2048 }, { pid: 200, ppid: 100, bytes: 4096 }]);
+});
+
+test("on windows the process list comes from powershell without a profile", async () => {
+  let asked = null;
+  const rows = await readWindowsProcesses({ run: async (cmd, args) => { asked = { cmd, args }; return { ok: true, out: "10 1 512\n" }; } });
+  assert.equal(asked.cmd, "powershell.exe");
+  assert.ok(asked.args.includes("-NoProfile"));
+  assert.deepEqual(rows, [{ pid: 10, ppid: 1, bytes: 512 }]);
+});
+
+test("a chat holds its driver and every process below it, once each", () => {
+  const rows = [
+    { pid: 10, ppid: 1, bytes: 100 },
+    { pid: 11, ppid: 10, bytes: 200 },
+    { pid: 12, ppid: 11, bytes: 300 },
+    { pid: 20, ppid: 1, bytes: 50 },
+    { pid: 21, ppid: 20, bytes: 5 },
+    { pid: 30, ppid: 30, bytes: 7 }
+  ];
+  const held = memoryByRoot(new Map([["alpha", 10], ["beta", 20], ["gone", 99], ["self", 30]]), rows);
+  assert.equal(held.get("alpha"), 600);
+  assert.equal(held.get("beta"), 55);
+  assert.equal(held.has("gone"), false);
+  assert.equal(held.get("self"), 7);
+});
+
+test("a chat is rooted at the pid its driver reports, and a driver without one is left out", () => {
+  const roots = driverRoots(new Map([["alpha", { ok: true, pid: 10 }], ["beta", { ok: true }], ["gamma", null], ["delta", { pid: 1 }]]));
+  assert.deepEqual([...roots], [["alpha", 10]]);
+});
+
+test("on windows the ps reading stays empty", async () => {
+  const rss = await readRss({ platform: "win32", run: async () => { throw new Error("ps must not run"); } });
+  assert.equal(rss.size, 0);
 });

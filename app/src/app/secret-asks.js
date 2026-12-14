@@ -9,6 +9,8 @@ let host = null;
 let typed = new Map();
 let plain = new Set();
 let polling = 0;
+const settledHere = new Map();
+const SETTLED_HOLD_MS = 10000;
 
 const KEY_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15.5 7.5 2.3 2.3a1 1 0 0 0 1.4 0l2.1-2.1a1 1 0 0 0 0-1.4L19 4"/><path d="m21 2-9.6 9.6"/><circle cx="7.5" cy="15.5" r="5.5"/></svg>';
 
@@ -96,12 +98,20 @@ async function send(card, decline) {
   }
   typed.delete(id);
   plain.delete(id);
+  settledHere.set(id, Date.now());
   await pull();
 }
 
-async function pull() {
-  const said = await apiGet("/api/secrets/pending").catch(() => null);
-  const asks = Array.isArray(said?.asks) ? said.asks : [];
+function stillOpen(ask) {
+  const at = settledHere.get(ask.id);
+  if (at === undefined) return true;
+  if (Date.now() - at < SETTLED_HOLD_MS) return false;
+  settledHere.delete(ask.id);
+  return true;
+}
+
+function take(listed) {
+  const asks = listed.filter(stillOpen);
   const changed = asks.map((one) => one.id).join(",") !== st.secretAsks.map((one) => one.id).join(",");
   st.secretAsks = asks;
   for (const id of [...typed.keys()]) if (!asks.some((one) => one.id === id)) typed.delete(id);
@@ -110,12 +120,28 @@ async function pull() {
   if (changed && st.seatsKnown) render({ animate: false });
 }
 
+async function pull() {
+  const said = await apiGet("/api/secrets/pending").catch(() => null);
+  take(Array.isArray(said?.asks) ? said.asks : []);
+}
+
 function startSecretAsks() {
   if (polling) return;
   pull();
   polling = setInterval(pull, POLL_MS);
 }
 
-startSecretAsks();
+function stopSecretAsks() {
+  clearInterval(polling);
+  polling = 0;
+}
 
-export { startSecretAsks };
+function takeSecretAsks(carried) {
+  if (!Array.isArray(carried)) return startSecretAsks();
+  stopSecretAsks();
+  take(carried);
+}
+
+pull();
+
+export { startSecretAsks, takeSecretAsks };

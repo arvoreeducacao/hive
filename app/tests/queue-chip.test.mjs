@@ -83,8 +83,8 @@ test("a refused queue button says why, and stays quiet when there was nothing to
 });
 
 test("the queue is drawn from the driver's answer, not from what the panel guesses", () => {
-  const deliver = slice(stretches, "svCmd(e, sending.length ?", "const dropFromTray", "chat-stretches.js");
-  assert.match(deliver, /const wentIn = svWasDequeuedEarly\(e, r\.cid\);/);
+  const deliver = slice(stretches, "const sayLanded", "const deliver", "chat-stretches.js");
+  assert.match(deliver, /const wentIn = svWasDequeuedEarly\(e, cid\);/);
   assert.match(deliver, /const waits = !wentIn && \(r\.queued \?\? \(e\.turnOpen && !r\.dismissed\)\);/);
 });
 

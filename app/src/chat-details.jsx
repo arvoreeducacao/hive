@@ -120,6 +120,32 @@ function Server(props) {
   );
 }
 
+function Tasks(props) {
+  const t = () => props.tasks;
+  return (
+    <>
+      <button type="button" class="cd-row cd-tasks-row" data-act="cd-tasks" aria-expanded={t().open ? "true" : "false"} aria-label={t().toggle} title={t().title}>
+        <Icon name="listChecks" class="cd-i" />
+        <span class="cd-label">{t().label}</span>
+        <span class={t().finished ? "cd-end cd-count all" : "cd-end cd-count"}>{t().count}</span>
+        <Icon name="chevronDown" class="cd-chev" />
+      </button>
+      <Show when={t().open}>
+        <ul class="cd-steps">
+          <For each={t().steps}>
+            {(step) => (
+              <li class={`cd-step ${step.state}`}>
+                <Icon name={step.icon} class="cd-step-i" />
+                <span class="cd-step-t"><span class="sr-only">{step.said}: </span>{step.text}</span>
+              </li>
+            )}
+          </For>
+        </ul>
+      </Show>
+    </>
+  );
+}
+
 function Usage(props) {
   const u = () => props.usage;
   return (
@@ -213,6 +239,14 @@ function ChatDetails(props) {
         <section class="cd-sec" aria-label={m.sections.servers}>
           <For each={m.servers}>{(server) => <Server server={server} />}</For>
         </section>
+      </Show>
+      <Show when={m.routing}>
+        <section class="cd-sec" aria-label={m.sections.routing}>
+          <For each={m.routing}>{(row) => <Row icon={row.icon} label={row.label} title={row.title} />}</For>
+        </section>
+      </Show>
+      <Show when={m.tasks}>
+        <section class="cd-sec" aria-label={m.sections.tasks}><Tasks tasks={m.tasks} /></section>
       </Show>
       <Show when={m.usage}>
         <section class="cd-sec" aria-label={m.sections.usage}><Usage usage={m.usage} /></section>

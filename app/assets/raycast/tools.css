@@ -255,7 +255,9 @@ body:where(.experience-raycast) { --term: #DCDCDC; --term-bg: #040506; }
 :where(body.experience-raycast) .well.structured .well-keys, :where(body.experience-raycast) .tile.opening .well-keys { display: none; }
 :where(body.experience-raycast) .cover { padding-bottom: unset; inset: 0 0 32px; place-items: start end; padding: 10px 12px; }
 :where(body.experience-raycast) .cover span, :where(body.experience-raycast) .hist-chip, :where(body.experience-raycast) .term-copied { display: inline-flex; align-items: center; gap: 8px; height: 28px; padding: 0 10px; border: 0; border-radius: 999px; background: color-mix(in srgb, var(--panel) 72%, transparent); backdrop-filter: var(--glass-blur, blur(48px)); -webkit-backdrop-filter: var(--glass-blur, blur(48px)); box-shadow: inset 0 0 0 1px var(--line-3); font: 400 11px/1 var(--mono); letter-spacing: 0; text-transform: none; color: var(--txt-2); white-space: nowrap; }
-:where(body.experience-raycast) .cover:hover span, :where(body.experience-raycast) .tile.focused .cover span { opacity: 1; }
+:where(body.experience-raycast) .cover span { opacity: var(--cover-label-opacity, 0); }
+:where(body.experience-raycast) .cover:hover span { opacity: 1; }
+:where(body.experience-raycast) .tile.focused .cover { --cover-label-opacity: 1; }
 :where(body.experience-raycast) .term-copied { position: absolute; left: 50%; bottom: 44px; z-index: 7; transform: translateX(-50%); opacity: 0; transition: opacity 160ms var(--ease); pointer-events: none; }
 :where(body.experience-raycast) .term-copied.on { opacity: 1; }
 :where(body.experience-raycast) .term-copied b, :where(body.experience-raycast) .hist-chip b { font-weight: 400; color: var(--txt); }

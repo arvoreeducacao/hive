@@ -3,15 +3,15 @@ import assert from "node:assert/strict";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { registerTaskRoutes } from "../routes/tasks.mjs";
-import { readLocalTasks, readSharedTasks } from "../lib/tasks.mjs";
+import { TASKS_PULL_EVERY, registerTaskRoutes } from "../routes/tasks.mjs";
+import { newTask, readLocalTasks, readSharedTasks, writeSharedTask } from "../lib/tasks.mjs";
 
-function harness({ me = "rafael", alive = [], pullError = "" } = {}) {
+function harness({ me = "renata", alive = [], pullError = "", pull } = {}) {
   const routes = new Map();
   const home = mkdtempSync(join(tmpdir(), "hive-task-home-"));
   const shelfHome = mkdtempSync(join(tmpdir(), "hive-task-shelf-"));
   const calls = { pushed: [], said: [], spawned: [], pulls: 0 };
-  let clock = 1000;
+  const time = { at: 1000 };
   const state = { me, alive };
 
   registerTaskRoutes((method, path, handler) => routes.set(`${method} ${path}`, handler), {
@@ -21,7 +21,7 @@ function harness({ me = "rafael", alive = [], pullError = "" } = {}) {
     shelf: {
       home: () => shelfHome,
       turn: (job) => job(),
-      pull: async () => { calls.pulls += 1; return pullError ? { error: pullError } : { home: shelfHome }; },
+      pull: pull || (async () => { calls.pulls += 1; return pullError ? { error: pullError } : { home: shelfHome }; }),
       push: async (message, paths) => { calls.pushed.push({ message, paths }); return { committed: true, pushed: true }; }
     },
     deliverSay: async (seat, from, text) => { calls.said.push({ seat, from, text }); return { ok: true }; },
@@ -29,7 +29,7 @@ function harness({ me = "rafael", alive = [], pullError = "" } = {}) {
     liveSeats: () => state.alive,
     readErrands: () => ({}),
     prsOf: () => [],
-    now: () => (clock += 1)
+    now: () => (time.at += 1)
   });
 
   const call = async (method, path, body = {}) => {
@@ -39,8 +39,10 @@ function harness({ me = "rafael", alive = [], pullError = "" } = {}) {
     return answer;
   };
 
-  return { call, calls, home, shelfHome, state };
+  return { call, calls, home, shelfHome, state, time };
 }
+
+const drained = () => new Promise((resolve) => setImmediate(resolve));
 
 test("a private task is kept on this machine and never touches the team's repo", async () => {
   const h = harness();
@@ -50,7 +52,7 @@ test("a private task is kept on this machine and never touches the team's repo",
   assert.equal(h.calls.pushed.length, 0);
   const listed = await h.call("GET", "/api/tasks");
   assert.deepEqual(listed.value.tasks.map((one) => one.text), ["trocar o token do cofre"]);
-  assert.equal(listed.value.me, "rafael");
+  assert.equal(listed.value.me, "renata");
 });
 
 test("a team task goes to the shelf, pushed from its own folder", async () => {
@@ -145,7 +147,7 @@ test("a group is created on the shelf, and its tasks reach its people", async ()
   const h = harness();
   const made = await h.call("POST", "/api/tasks/groups", { name: "Leitura", icon: "i-tree", colour: "green", members: ["mari"] });
   assert.equal(made.status, 200);
-  assert.deepEqual(made.value.group.members, ["rafael", "mari"]);
+  assert.deepEqual(made.value.group.members, ["renata", "mari"]);
   assert.match(h.calls.pushed.at(-1).message, /grupo novo · Leitura/);
   const task = await h.call("POST", "/api/tasks", { text: "revisar o RFC", who: "group", group: made.value.group.id });
   assert.equal(task.status, 200);
@@ -174,4 +176,80 @@ test("someone outside a group cannot rename it", async () => {
   h.state.me = "jonas";
   const edited = await h.call("POST", "/api/tasks/groups/edit", { id: made.value.group.id, name: "meu" });
   assert.equal(edited.status, 403);
+});
+
+test("the list answers from the last pull at once and fetches the team's repo behind the answer", async () => {
+  const pulls = [];
+  const h = harness({ pull: () => new Promise((resolve) => pulls.push(resolve)) });
+  const first = h.call("GET", "/api/tasks");
+  assert.equal(pulls.length, 1, "the very first list waits for one pull");
+  pulls[0]({ home: h.shelfHome });
+  assert.equal((await first).value.shelf, "ok");
+  await h.call("GET", "/api/tasks");
+  assert.equal(pulls.length, 1, "a pull younger than its window is reused");
+  h.time.at += TASKS_PULL_EVERY;
+  const listed = await h.call("GET", "/api/tasks");
+  assert.equal(listed.status, 200, "the answer did not wait for the fetch");
+  assert.equal(listed.value.shelf, "ok");
+  assert.equal(pulls.length, 2, "an old pull is refreshed behind the answer");
+  await h.call("GET", "/api/tasks");
+  assert.equal(pulls.length, 2, "a fetch already running is never started twice");
+});
+
+test("opening the tasks fetches the team's repo again but answers with what is here now", async () => {
+  const pulls = [];
+  const h = harness({ pull: () => new Promise((resolve) => pulls.push(resolve)) });
+  const first = h.call("GET", "/api/tasks");
+  pulls[0]({ home: h.shelfHome });
+  await first;
+  await h.call("POST", "/api/tasks", { text: "local" });
+  const opened = await h.call("GET", "/api/tasks?fresh=1");
+  assert.deepEqual(opened.value.tasks.map((one) => one.text), ["local"]);
+  assert.equal(pulls.length, 2, "the open asks for a new fetch");
+});
+
+test("a failed pull marks the shelf offline and warns once for each pull that failed", async () => {
+  const h = harness({ pullError: "network is down" });
+  const first = await h.call("GET", "/api/tasks");
+  assert.equal(first.value.shelf, "offline");
+  assert.equal(first.value.warning, "network is down");
+  const again = await h.call("GET", "/api/tasks");
+  assert.equal(again.value.shelf, "offline");
+  assert.equal(again.value.warning, undefined, "the same failed pull is not told twice");
+  h.time.at += TASKS_PULL_EVERY;
+  await h.call("GET", "/api/tasks");
+  await drained();
+  assert.equal(h.calls.pulls, 2);
+  const later = await h.call("GET", "/api/tasks");
+  assert.equal(later.value.warning, "network is down", "a new failed pull is told");
+});
+
+test("a write that just pulled the team's repo counts as the pull of the list", async () => {
+  const h = harness();
+  await h.call("POST", "/api/tasks", { text: "revisar o RFC", who: "team" });
+  assert.equal(h.calls.pulls, 1);
+  const listed = await h.call("GET", "/api/tasks");
+  assert.deepEqual(listed.value.tasks.map((one) => one.text), ["revisar o RFC"]);
+  assert.equal(h.calls.pulls, 1);
+});
+
+test("opening answers at once saying the team's fetch is running, and the next list carries what that fetch brought", async () => {
+  const pulls = [];
+  const h = harness({ pull: () => new Promise((resolve) => pulls.push(resolve)) });
+  const first = h.call("GET", "/api/tasks");
+  pulls[0]({ home: h.shelfHome });
+  const before = (await first).value;
+  assert.equal(before.refreshing, false);
+  const opened = (await h.call("GET", "/api/tasks?fresh=1")).value;
+  assert.equal(opened.refreshing, true);
+  assert.equal(opened.pulledAt, before.pulledAt);
+  assert.deepEqual(opened.tasks, []);
+  assert.deepEqual((await h.call("GET", "/api/tasks")).value.refreshing, true, "a follow-up while the fetch runs still says so");
+  writeSharedTask(h.shelfHome, newTask({ text: "veio do time", owner: "mari", who: "team", at: 5 }).task);
+  pulls[1]({ home: h.shelfHome });
+  await drained();
+  const next = (await h.call("GET", "/api/tasks")).value;
+  assert.equal(next.refreshing, false);
+  assert.ok(next.pulledAt > before.pulledAt);
+  assert.deepEqual(next.tasks.map((one) => one.text), ["veio do time"]);
 });

@@ -1,6 +1,6 @@
 import { render } from "./arrange.js";
 import { activeItems, blockWithRoom, openBlock, saveBlocks, soloSeat } from "./blocks.js";
-import { AGENT_NAMES, artifactTabOf, draftCarriesEffort, openSeatPicker, paintPills, paintWebOfChat, refreshCatalog, seatAgent, shelfLinkOf, weaveHandles, webOfSeat } from "./chat-and-panes.js";
+import { AGENT_NAMES, artifactTabOf, draftCarriesEffort, openBrowser, openSeatPicker, paintPills, paintWebOfChat, refreshCatalog, seatAgent, shelfLinkOf, weaveHandles, webOfSeat } from "./chat-and-panes.js";
 import { SV_FLOOR, drawInk, listInkMarks, loadingChips, shapeComposer, svRoom, svTypePath } from "./chat-stretches.js";
 import { COMPOSER_MIN, IS_MAC, esc, isImageName, phrase, st, svgIcon, composerShaped } from "./core.js";
 import { BEHIND_KEY, NO_PROJECT, baseItems, baseOf, branchPlaceOf, closePlaceMenu, isBehindKey, openPlaceMenu, paintPlace, placeMarkup, projectItems, projectNamed, projectOfSeat, projectsKnown, pullBranches, pullProjects, repaintPlaceMenu } from "./draft-place.js";
@@ -952,12 +952,13 @@ function createDraftTile(it) {
     <div class="side">
       <div class="t-head">
         <div class="t-ident"><div class="t-name"></div><div class="t-sub"></div></div>
-        <span class="t-tags"><button class="t-close" title="${phrase("discard this chat")}" aria-label="${phrase("discard this chat")}"><svg aria-hidden="true"><use href="#i-close"/></svg></button></span>
+        <span class="t-tags"><button class="t-web" title="${phrase("open the browser beside — the new chat keeps it")}" aria-label="${phrase("open the browser beside")}" aria-pressed="false"><svg aria-hidden="true"><use href="#i-browser"/></svg></button><button class="t-close" title="${phrase("discard this chat")}" aria-label="${phrase("discard this chat")}"><svg aria-hidden="true"><use href="#i-close"/></svg></button></span>
       </div>
     </div>
     <div class="well structured"></div>`;
   el.addEventListener("pointerdown", () => { if (focusSeat(it.key)) render(); });
   el.querySelector(".t-close").addEventListener("click", (ev) => { ev.stopPropagation(); discardDraft(d); });
+  el.querySelector(".t-web").addEventListener("click", (ev) => { ev.stopPropagation(); openBrowser(it.key); });
   el.querySelector(".well").appendChild(d.e.host);
   return el;
 }
@@ -973,6 +974,7 @@ function updateDraft(el, it, pos) {
   el.querySelector(".t-name").textContent = draftIsAnonymous(d) ? phrase("new anonymous chat") : phrase("new chat");
   el.querySelector(".t-sub").textContent = d.sending ? phrase("opening the chat") : d.error ? phrase("did not open") : phrase("nothing sent yet");
   paintWebOfChat(el, { name: it.key });
+  el.querySelector(".t-web")?.setAttribute("aria-pressed", String(st.webChat === it.key));
   paintDraftHost(d);
 }
 

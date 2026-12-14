@@ -7,7 +7,7 @@ import { newSessionContext as kimiContext, carryOver as kimiCarry, translate as 
 import { newSessionContext as kiroContext, translate as kiroTranslate } from "../engine/kiro-acp.mjs";
 
 const HERE = fileURLToPath(new URL("..", import.meta.url));
-const drivers = { kimi: readFileSync(join(HERE, "engine/kimi-driver.mjs"), "utf8"), kiro: readFileSync(join(HERE, "engine/kiro-driver.mjs"), "utf8"), cursor: readFileSync(join(HERE, "engine/cursor-driver.mjs"), "utf8") };
+const drivers = { kimi: readFileSync(join(HERE, "engine/kimi-driver.mjs"), "utf8"), kiro: readFileSync(join(HERE, "engine/kiro-driver.mjs"), "utf8"), cursor: readFileSync(join(HERE, "engine/cursor-driver.mjs"), "utf8"), antigravity: readFileSync(join(HERE, "engine/antigravity-driver.mjs"), "utf8") };
 
 const chunk = { method: "session/update", params: { update: { sessionUpdate: "agent_message_chunk", content: { type: "text", text: "olá" } } } };
 

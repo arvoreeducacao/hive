@@ -12,6 +12,7 @@ const DRIVERS = {
   "kimi-driver.mjs": { env: "childEnv", busy: /busy: \(\) => gate\.busy \|\| gate\.queued \|\| !!turning/ },
   "kiro-driver.mjs": { env: "childEnv", busy: /busy: \(\) => gate\.busy \|\| gate\.queued \|\| !!turning/ },
   "cursor-driver.mjs": { env: "childEnv", busy: /busy: \(\) => gate\.busy \|\| gate\.queued \|\| !!turning/ },
+  "antigravity-driver.mjs": { env: "childEnv", busy: /busy: \(\) => gate\.busy \|\| gate\.queued \|\| !!turning/ },
   "opencode-driver.mjs": { env: "childEnv", busy: /busy: \(\) => gate\.busy \|\| gate\.queued \|\| pendingQuestions\.size > 0/ },
   "turn-driver.mjs": { env: "turnEnv", busy: /busy: \(\) => !!current \|\| queue\.length > 0/ },
 };
@@ -45,7 +46,7 @@ for (const [file, shape] of Object.entries(DRIVERS)) {
 }
 
 test("the long-lived drivers close their child on a move, so the next message reopens it on the new login", () => {
-  for (const file of ["codex-driver.mjs", "kimi-driver.mjs", "kiro-driver.mjs", "cursor-driver.mjs", "opencode-driver.mjs"]) {
+  for (const file of ["codex-driver.mjs", "kimi-driver.mjs", "kiro-driver.mjs", "cursor-driver.mjs", "antigravity-driver.mjs", "opencode-driver.mjs"]) {
     assert.match(read(file), /function childTakesLogin\(dir\) \{[\s\S]*?childEnv = \{ \.\.\.inherited, \.\.\.providerEnv\(AGENT, dir\) \};\s*client\?\.close\(\);\s*client = null;/, file);
   }
 });

@@ -1,7 +1,10 @@
 import { readFile, writeFile, mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import { HUB } from "./env.mjs";
+import { memoFile } from "./file-memo.mjs";
 import { readVaultValue } from "./hub-vault.mjs";
+import { DEFAULT_GATEWAY_PORT } from "./hub-workspace.mjs";
+import { valueFor, vaultThroughGateway } from "./secrets.mjs";
 
 const SLACK_LINK = /https:\/\/[\w.-]+\.slack\.com\/archives\/[A-Z0-9]+\/p\d{16}(?:\?[\w=&.%-]*)?/g;
 
@@ -23,20 +26,35 @@ let slackTokenAsk = null;
 let slackTokenWhy = "";
 let slackWho = null;
 let storingThreads = false;
+const GATEWAY_VAULT_WAIT_MS = 125 * 1000;
 
-async function slackTokenAsWritten() {
-  const fromEnv = String(process.env.SLACK_USER_TOKEN || "").trim();
-  if (fromEnv) return fromEnv;
+async function hubEnvValue(key) {
   try {
     const env = await readFile(join(HUB, ".env"), "utf8");
-    const line = env.split("\n").find((l) => l.trim().startsWith("SLACK_USER_TOKEN="));
+    const line = env.split("\n").find((l) => l.trim().startsWith(`${key}=`));
     return (line || "").split("=").slice(1).join("=").trim().replace(/^["']|["']$/g, "");
   } catch {
     return "";
   }
 }
 
-async function tokenForSlack({ read = readVaultValue } = {}) {
+async function slackTokenAsWritten() {
+  return String(process.env.SLACK_USER_TOKEN || "").trim() || hubEnvValue("SLACK_USER_TOKEN");
+}
+
+async function readFromHubGateway(ref) {
+  const written = { HIVE_MCP_GATEWAY_TOKEN: await hubEnvValue("HIVE_MCP_GATEWAY_TOKEN") };
+  const read = vaultThroughGateway({
+    port: Number(process.env.HIVE_MCP_GATEWAY_PORT || DEFAULT_GATEWAY_PORT),
+    token: valueFor("HIVE_MCP_GATEWAY_TOKEN", { env: written, hub: HUB }).value,
+    waitMs: GATEWAY_VAULT_WAIT_MS
+  });
+  return read(ref);
+}
+
+const readSlackToken = (value) => readVaultValue(value, { gateway: readFromHubGateway });
+
+async function tokenForSlack({ read = readSlackToken } = {}) {
   if (slackToken !== null) return slackToken;
   slackTokenAsk ||= (async () => {
     const found = await read(await slackTokenAsWritten());
@@ -308,10 +326,24 @@ async function threadData(key, link, maxAge = 45000) {
   }
 }
 
+function threadsIn(text) {
+  try {
+    const raw = JSON.parse(text);
+    return Array.isArray(raw) ? raw.filter((t) => t && t.key) : [];
+  } catch { return []; }
+}
+
+const heldThreads = memoFile((text) => {
+  const found = new Map();
+  for (const one of threadsIn(text)) if (!found.has(one.key)) found.set(one.key, one);
+  return found;
+});
+
+const threadOwesAWrite = (old, t) => !old || (!old.session && !!t.session);
+
 async function readThreadRegistry() {
   try {
-    const raw = JSON.parse(await readFile(THREADS_FILE, "utf8"));
-    return Array.isArray(raw) ? raw.filter((t) => t && t.key) : [];
+    return threadsIn(await readFile(THREADS_FILE, "utf8"));
   } catch { return []; }
 }
 
@@ -324,6 +356,8 @@ async function storeSessionThreads(sessions) {
   if (storingThreads) return;
   const seen = sessions.flatMap((s) => (s.threads || []).map((link) => ({ key: threadKey(link), link, session: s.name }))).filter((t) => t.key);
   if (!seen.length) return;
+  const known = heldThreads(THREADS_FILE);
+  if (!seen.some((t) => threadOwesAWrite(known.get(t.key), t))) return;
   storingThreads = true;
   try {
     const registry = await readThreadRegistry();

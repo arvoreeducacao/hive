@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert";
-import { envWithValue, itemWithField, moveToVault, pickVault, readVaultValue, vaultSetupOf } from "../lib/hub-vault.mjs";
+import { envWithValue, itemWithField, moveToVault, pickVault, readVaultValue, vaultReasonOf, vaultSetupOf } from "../lib/hub-vault.mjs";
 
 function fakeOp(answers) {
   const calls = [];
@@ -121,6 +121,39 @@ test("readVaultValue reads an op:// reference from 1Password", async () => {
   const { op, calls } = fakeOp({ "read --no-newline": { ok: true, out: "xoxp-from-vault" } });
   assert.deepEqual(await readVaultValue("op://Employee/hub-env/SLACK_USER_TOKEN", { op }), { value: "xoxp-from-vault" });
   assert.deepEqual(calls[0].args, ["read", "--no-newline", "op://Employee/hub-env/SLACK_USER_TOKEN"]);
+});
+
+test("readVaultValue takes the value the gateway already holds and never opens its own 1Password session", async () => {
+  const { op, calls } = fakeOp({});
+  const asked = [];
+  const gateway = async (ref) => { asked.push(ref); return "xoxp-from-gateway"; };
+  assert.deepEqual(await readVaultValue("op://Employee/hub-env/SLACK_USER_TOKEN", { op, gateway }), { value: "xoxp-from-gateway" });
+  assert.deepEqual(asked, ["op://Employee/hub-env/SLACK_USER_TOKEN"]);
+  assert.equal(calls.length, 0);
+});
+
+test("readVaultValue reports the gateway's 1Password refusal without asking 1Password a second time", async () => {
+  const { op, calls } = fakeOp({});
+  const gateway = async () => {
+    throw Object.assign(new Error("nao consegui ler op://V/hub-env/K do 1Password: [ERROR] 2026/12/02 10:47:25 could not read secret 'op://V/hub-env/K': authorization timeout"), { status: 502 });
+  };
+  assert.deepEqual(await readVaultValue("op://V/hub-env/K", { op, gateway }), { value: "", error: "authorization timeout" });
+  assert.equal(calls.length, 0);
+});
+
+test("readVaultValue falls back to its own op read when the gateway is down or does not know the reference", async () => {
+  for (const wrong of [new TypeError("fetch failed"), Object.assign(new Error("unknown reference"), { status: 403 })]) {
+    const { op, calls } = fakeOp({ "read --no-newline": { ok: true, out: "xoxp-from-op" } });
+    const gateway = async () => { throw wrong; };
+    assert.deepEqual(await readVaultValue("op://V/hub-env/K", { op, gateway }), { value: "xoxp-from-op" });
+    assert.equal(calls.length, 1);
+  }
+});
+
+test("vaultReasonOf keeps only why 1Password refused", () => {
+  assert.equal(vaultReasonOf("[ERROR] 2026/12/02 11:22:13 could not read secret 'op://V/hub-env/K': error initializing client: connection reset"), "error initializing client: connection reset");
+  assert.equal(vaultReasonOf("authorization prompt dismissed"), "authorization prompt dismissed");
+  assert.equal(vaultReasonOf(""), "");
 });
 
 test("readVaultValue says why when 1Password cannot answer, and never hands back the reference", async () => {

@@ -218,8 +218,7 @@ start_server() {
         node -e "$DETACH" "$root/server.log" node "$root/server/server.mjs" > "$pidfile"
     else
       HIVE_WORKSPACE="$root/workspace" HIVE_BROKER_SOCKET="$root/server.sock" HIVE_SERVER_NAME="$NAME" HIVE_SEAT_WINDOWS=1 \
-        nohup node "$root/server/server.mjs" </dev/null >>"$root/server.log" 2>&1 &
-      echo $! > "$pidfile"
+        node -e "$DETACH" "$root/server.log" node "$root/server/server.mjs" > "$pidfile"
     fi
   )
   n=0

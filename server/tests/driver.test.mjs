@@ -100,7 +100,7 @@ test("the pictures a mission carries ride in a file beside the words", () => {
 
 test("every driver that reads a mission also reads the pictures beside it", () => {
   const engine = join(HERE, "..", "engine");
-  for (const file of ["driver.mjs", "codex-driver.mjs", "kimi-driver.mjs", "kiro-driver.mjs", "opencode-driver.mjs", "turn-driver.mjs"]) {
+  for (const file of ["driver.mjs", "codex-driver.mjs", "kimi-driver.mjs", "kiro-driver.mjs", "antigravity-driver.mjs", "opencode-driver.mjs", "turn-driver.mjs"]) {
     const src = readFileSync(join(engine, file), "utf8");
     assert.match(src, /missionShots\(promptFile\)/, `${file} opens a seat without the pictures the mission carried`);
     assert.doesNotMatch(src, /text: mission, images: \[\]/, `${file} throws away the pictures the mission carried`);

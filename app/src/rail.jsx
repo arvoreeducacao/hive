@@ -227,7 +227,9 @@ function RaycastGroup(props) {
         )}
       </Show>
       <For each={props.group.items}>{(seat) => <RaycastSeatTree seat={seat} />}</For>
-      <Show when={props.group.more}><div class="rail-more" data-shelf-more role="button" tabindex="-1">{props.group.more}</div></Show>
+      <Show when={props.group.more}>
+        <div class="rail-more" data-shelf-more={props.group.folder ? undefined : ""} data-folder-more={props.group.folder || undefined} role="button" tabindex="-1">{props.group.more}</div>
+      </Show>
     </div>
   );
 }
@@ -321,7 +323,9 @@ function RaycastRail(props) {
       <Show when={props.rail.loading}>
         <div class="rail-blk">
           <div class="group-title"><span>{props.rail.loading}</span></div>
-          <For each={[150, 110, 132]}>{(width) => <div class="rail-skel"><i></i><i style={{ width: `${width}px` }}></i></div>}</For>
+          <Show when={props.rail.ghosts?.length} fallback={<For each={[150, 110, 132]}>{(width) => <div class="rail-skel"><i></i><i style={{ width: `${width}px` }}></i></div>}</For>}>
+            <For each={props.rail.ghosts}>{(title) => <div class="rail-skel rail-ghost" aria-hidden="true"><i></i><span>{title}</span></div>}</For>
+          </Show>
         </div>
       </Show>
       <For each={props.rail.groups}>{(group) => <RaycastGroup group={group} />}</For>

@@ -281,6 +281,7 @@ The PR panel follows the pull requests of the Hive's chats, with CI, diff, revie
 - Views: "Views" in the panel's top bar keeps the filter and the search of the list under a name. "Save current view…" asks for the name (up to 80 characters, one name per view). Choosing a saved view brings back its filter and search. After a change the button shows `*` and the menu adds "Update saved view"; "Rename view…" and "Delete view" act on the chosen view. Enter or Space opens the menu, the arrows move in it, and Esc or Tab closes it and puts the focus back on the button.
 - The views live in the settings file under `prViews`, so every window of the Hive on this machine sees them.
 - The list is kept in `<hub>/.hive/prs.json` and the notes in `<hub>/.hive/pr-notes.json`.
+- The panel answers at once with what it last read and asks GitHub again in the background: an open PR after 1 minute (20 seconds while CI runs), a merged or closed one after 6 hours. One GitHub call reads up to 10 PRs. A PR the panel never read is read before it shows. What the panel read is kept in `~/.hive/pr-cache.json`, so the list is full right after the app starts. When GitHub fails, a PR keeps what was read before and shows "not refreshed".
 
 ## Pull request and CI tools for a chat
 
@@ -318,7 +319,7 @@ The answers are JSON. In the conversation each call shows as one line, such as "
 
 The Hive reads the memory and the disk of the machine it runs on every 30 seconds.
 
-- An icon comes to the top bar only when one of them runs short: one icon for memory, one for the disk. Yellow is a warning; red is the limit. With both at ease, nothing shows.
+- The top bar always has one icon for memory and one for the disk, in the plain color of the bar. An icon turns yellow as a warning and red at the limit.
 - Memory is yellow when the system itself warns (macOS memory pressure) or 80% is used, and red when the system says critical or 92% is used. On Linux the number counts what is available, so cache the kernel gives back is not used memory.
 - The disk is the one that holds your home folder. It is yellow under 10% free and red under 5% free.
 - Click an icon for the popover. The palette opens the same popovers at any time: "memory on this machine" and "disk on this machine".
@@ -330,6 +331,7 @@ The memory popover has two lists.
 - "Free about …" puts the ticked chats to sleep and stops the ticked servers. A sleeping chat frees its agent and keeps its session; its next message wakes it on the same conversation. A stopped server is started again by the chat that needs it.
 - A chat in a turn, with a queued message, an open question or background work is never put to sleep, and its servers are never stopped. The server checks this again on a fresh reading when you press the button.
 - The size of a chat is the memory its processes hold in RAM now. Memory the system moved to swap is not in that number, so the system can free more or less than the button says.
+- On Windows, memory is what the system reports as free, the size of a chat is its driver and every process below it, and the servers a chat left listening are not listed.
 
 The disk popover says how much room is left and opens "the worktrees on this machine", where idle worktrees are swept.
 

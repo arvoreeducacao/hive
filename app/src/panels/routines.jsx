@@ -86,6 +86,92 @@ function RtService(props) {
   );
 }
 
+function RtAgent(props) {
+  const a = () => props.agent;
+  return (
+    <div class="rt-svc rt-agent" data-rt-agent>
+      <Icon id="i-hive" />
+      <span class="rt-svc-txt"><b>{a().title}</b><span>{a().say}</span>
+        <Show when={a().seat}><span class="rt-agent-links"><a class="rt-seat-link" data-goto={a().seat} href="#" onClick={(ev) => { ev.preventDefault(); props.actions.goto(a().seat); }}>{a().openSay}</a><a class="rt-seat-link" data-rt-agent-screen href="#" onClick={(ev) => { ev.preventDefault(); props.actions.screen(); }}>{a().screenSay}</a></span></Show>
+        <Show when={a().screenTrouble}><span class="rt-agent-trouble" role="alert">{a().screenTrouble}</span></Show>
+      </span>
+      <button type="button" class="rt-svc-flip" classList={{ on: a().on }} role="switch" aria-checked={a().on ? "true" : "false"} aria-label={a().toggleSay} title={a().toggleSay}
+        onClick={() => props.actions.agent(!a().on)}><i aria-hidden="true" /></button>
+    </div>
+  );
+}
+
+function RtAgentRow(props) {
+  const r = () => props.row;
+  return (
+    <button type="button" class="pw-row rt" classList={{ off: !r().on }} role="option" aria-selected={r().here ? "true" : "false"}
+      data-routine={r().id} title={r().title} onClick={() => props.actions.pick(r().id)}>
+      <Icon id="i-hive" />
+      <span class="pw-txt"><span class="pw-t">{r().title}</span></span>
+      <span class="pw-st"><span class={`rc-dot ${r().on ? "done" : "idle"}`} aria-hidden="true" />{r().state}</span>
+    </button>
+  );
+}
+
+function RtLevels(props) {
+  return (
+    <span class="rt-level" role="radiogroup" aria-label={props.label}>
+      <For each={props.levels}>{(one) => (
+        <button type="button" role="radio" aria-checked={one.on ? "true" : "false"} data-level={one.key}
+          onClick={() => { if (!one.on) props.pick(one.key); }}>{one.say}</button>
+      )}</For>
+    </span>
+  );
+}
+
+function RtAgentRules(props) {
+  const m = () => props.rules;
+  return (
+    <div class="rt-rules" data-rt-rules>
+      <h2 class="pw-h1"><Icon id="i-hive" />{m().title}</h2>
+      <div class="rt-rules-cols">
+        <div class="rt-rules-col">
+          <div class="pw-cap">{m().watchCap}</div>
+          <div class="rt-rules-box">
+            <For each={m().sources}>{(one) => (
+              <div class="rt-rule" data-source={one.key}>
+                <span class="rt-rule-txt"><b>{one.label}</b><span>{one.hint}</span></span>
+                <button type="button" class="rt-svc-flip" classList={{ on: one.on }} role="switch" aria-checked={one.on ? "true" : "false"} aria-label={one.flipSay} title={one.flipSay}
+                  onClick={() => props.actions.watch(one.key, !one.on)}><i aria-hidden="true" /></button>
+              </div>
+            )}</For>
+          </div>
+          <div class="pw-cap">{m().wakeCap}</div>
+          <div class="rt-rules-box">
+            <label class="rt-rule" data-morning>
+              <span class="rt-rule-txt"><b>{m().morning.label}</b><span>{m().morning.hint}</span></span>
+              <input type="time" class="rt-time" value={m().morning.value} aria-label={m().morning.label}
+                onChange={(ev) => props.actions.morning(ev.currentTarget.value)} />
+            </label>
+          </div>
+        </div>
+        <div class="rt-rules-col">
+          <div class="pw-cap">{m().doCap}</div>
+          <div class="rt-rules-box">
+            <For each={m().actions}>{(one) => (
+              <div class="rt-rule" data-action={one.key}>
+                <span class="rt-rule-txt"><b>{one.label}</b></span>
+                <RtLevels label={one.label} levels={one.levels} pick={(level) => props.actions.level(one.key, level)} />
+              </div>
+            )}</For>
+            <For each={m().locked}>{(one) => (
+              <div class="rt-rule locked" data-locked={one.key}>
+                <span class="rt-rule-txt"><b>{one.label}</b></span>
+                <span class="rt-locked"><Icon id={one.icon} />{one.say}</span>
+              </div>
+            )}</For>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 function RtRow(props) {
   const r = () => props.row;
   return (
@@ -126,6 +212,7 @@ function RoutinesWindow(props) {
       <div class="pw-body">
         <div class="pw-list" role="listbox" aria-label={m().title}>
           <Show when={m().loaded} fallback={<Loading say={m().none} />}>
+            <Show when={m().agentRow}>{(row) => <RtAgentRow row={row()} actions={props.actions} />}</Show>
             <Show when={m().rows.length}><div class="pw-sec">{m().title}<span class="n">{m().rows.length}</span></div></Show>
             <For each={m().rows}>{(row) => <RtRow row={row} actions={props.actions} />}</For>
           </Show>
@@ -133,11 +220,14 @@ function RoutinesWindow(props) {
         <div class="pw-detail">
           <div id="rt-form" data-no-t></div>
           <Show when={!m().editing}>
-            <Show when={m().picked} fallback={<Show when={m().blank}><Empty empty={m().blank} /></Show>}>
-              <RtDetail row={m().picked} labels={m().labels} actions={props.actions} />
-            </Show>
+            <Show when={m().rules} fallback={
+              <Show when={m().picked} fallback={<Show when={m().blank}><Empty empty={m().blank} /></Show>}>
+                <RtDetail row={m().picked} labels={m().labels} actions={props.actions} />
+              </Show>
+            }>{(rules) => <RtAgentRules rules={rules()} actions={props.actions} />}</Show>
           </Show>
           <Show when={!m().editing && m().foot}><p class="usage-note" innerHTML={m().foot} /></Show>
+          <Show when={!m().editing && m().agent}>{(agent) => <RtAgent agent={agent()} actions={props.actions} />}</Show>
           <Show when={!m().editing && m().service}>{(service) => <RtService service={service()} actions={props.actions} />}</Show>
         </div>
       </div>

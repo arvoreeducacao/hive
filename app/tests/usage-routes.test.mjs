@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { registerUsageRoutes } from "../routes/usage.mjs";
 
 function usageHarness() {
@@ -61,4 +62,11 @@ test("limits passes the force flag through and names the tightest account", asyn
   hive.setTightest(null);
   assert.deepEqual(await hive.call("/api/limits"), [{ value: { accounts: [], tightest: "" }, status: 200 }]);
   assert.deepEqual(hive.forcedLimits, [true, false]);
+});
+
+test("the server answers limits from the last read, shares the read in flight, and waits only when asked to check again", () => {
+  const server = readFileSync(new URL("../server.mjs", import.meta.url), "utf8");
+  assert.match(server, /const limitsReader = createStaleWhileRefresh\(\{ freshFor: PLAN_BEAT, load: readLimitsNow \}\);/);
+  assert.match(server, /await limitsReader\.read\(LIMITS, force \? \{ wait: true, freshFor: PLAN_FLOOR \} : \{\}\)/);
+  assert.match(server, /accountCache = \{ at: 0, list: \[\] \};\n  limitsReader\.invalidate\(LIMITS\);/, "a new API key is read before the next answer");
 });

@@ -50,11 +50,20 @@ function show(next) {
   adoptResources(next);
 }
 
-test("with memory and disk at ease nothing about them is on the top bar", () => {
+test("with memory and disk at ease both icons stay on the top bar, plain", () => {
   show(report());
-  assert.equal(resourceAlertModel("memory").hidden, true);
-  assert.equal($("btn-memory").hidden, true);
-  assert.equal($("btn-disk").hidden, true);
+  assert.equal(resourceAlertModel("memory").hidden, false);
+  for (const id of ["btn-memory", "btn-disk"]) {
+    assert.equal($(id).hidden, false);
+    assert.ok(!$(id).classList.contains("hot"));
+    assert.ok(!$(id).classList.contains("full"));
+  }
+});
+
+test("before the first reading lands neither icon is on the top bar", () => {
+  closeResPop();
+  assert.deepEqual(resourceAlertModel("memory", null), { hidden: true, heat: "", title: "" });
+  assert.equal(resourceAlertModel("disk", null).hidden, true);
 });
 
 test("tight memory raises its own icon, yellow, and the hint says the number and what the system said", () => {
@@ -62,7 +71,8 @@ test("tight memory raises its own icon, yellow, and the hint says the number and
   assert.equal($("btn-memory").hidden, false);
   assert.ok($("btn-memory").classList.contains("hot"));
   assert.ok(!$("btn-memory").classList.contains("full"));
-  assert.equal($("btn-disk").hidden, true, "the disk is fine, so its icon stays away");
+  assert.equal($("btn-disk").hidden, false, "the disk is fine, so its icon stays plain");
+  assert.ok(!$("btn-disk").classList.contains("hot"));
   assert.deepEqual($("btn-memory").title.split("\n"), ["memory: 86% used", "the system says memory is getting tight", "click for the whole picture"]);
 });
 
@@ -119,9 +129,10 @@ test("freeing sends only what is ticked, and the popover follows the numbers tha
   assert.equal(model.act, null, "nothing is left to free");
   assert.ok(model.notes.includes("nothing here can be freed without stopping work"));
   assert.equal(resPopOpen(), true, "the popover stays open on the new numbers");
-  assert.equal($("btn-memory").hidden, false, "and its icon stays while it is open, even with memory at ease again");
+  assert.equal($("btn-memory").hidden, false);
+  assert.ok(!$("btn-memory").classList.contains("hot"), "memory at ease again turns its icon plain");
   closeResPop();
-  assert.equal($("btn-memory").hidden, true);
+  assert.equal($("btn-memory").hidden, false);
 });
 
 test("with nothing ticked, freeing asks the machine for nothing", async () => {
@@ -150,15 +161,14 @@ test("the disk popover says how much room is left and points at the worktrees", 
   assert.equal($("btn-disk").getAttribute("aria-expanded"), "false");
 });
 
-test("the popover opens from the palette even with both icons away, and closing hands the focus to the search", () => {
+test("closing the popover hands the focus back to its icon", () => {
   show(report());
   openResPop("memory");
-  assert.equal($("btn-memory").hidden, false, "the icon comes while its popover is open");
   $("respop").querySelector(".rs-body").setAttribute("tabindex", "-1");
   $("respop").querySelector(".rs-body").focus();
   closeResPop();
-  assert.equal($("btn-memory").hidden, true);
-  assert.ok(document.activeElement === $("btn-pal"));
+  assert.equal($("btn-memory").hidden, false);
+  assert.ok(document.activeElement === $("btn-memory"));
 });
 
 test("a report the machine could not give leaves the last one on the screen", async () => {

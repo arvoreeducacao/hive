@@ -85,11 +85,40 @@ test("the card carries no title or small print: copies sit on the rows and in th
   card().querySelector(".cd-sec").dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 40, clientY: 40 }));
   await settle();
   const items = [...card().querySelectorAll(".cd-ctx [data-act]")].map((one) => one.dataset.act + (one.dataset.item ? `:${one.dataset.item}` : ""));
-  assert.deepEqual(items, ["cd-copy-path", "cd-copy-branch", "cd-copy-id", "cd-item:workspace", "cd-item:openIn", "cd-item:branch", "cd-item:changes", "cd-item:servers", "cd-item:usage", "cd-items-reset"]);
+  assert.deepEqual(items, ["cd-copy-path", "cd-copy-branch", "cd-copy-id", "cd-item:workspace", "cd-item:openIn", "cd-item:branch", "cd-item:changes", "cd-item:servers", "cd-item:tasks", "cd-item:routing", "cd-item:usage", "cd-items-reset"]);
   press("Escape", {}, card().querySelector(".cd-ctx button"));
   await settle();
   assert.ok(card(), "Esc closes the menu first");
   assert.equal(card().querySelector(".cd-ctx"), null);
+});
+
+test("the routing rows say the model the chat was born on, the effort of its last turn and the last subagent, with the reason on hover", async () => {
+  const lote = st.data.sessions[0];
+  const reopen = async () => {
+    press("KeyB", { mod: true, shift: true });
+    await settle();
+    press("KeyB", { mod: true, shift: true });
+    await settle();
+  };
+  const routingRows = () => [...card().querySelectorAll('section[aria-label="Model and effort routing"] .cd-row')];
+  try {
+    lote.route = {
+      spawn: { source: "router", model: "sonnet", probability: 0.86, reason: "routine mission with a clear spec", at: 1 },
+      turn: { source: "rule", effort: "medium", reason: "Hive notice or message from another chat", at: 2 },
+      subagent: { source: "rule", model: "haiku", reason: "explore agents only read and search", at: 3 }
+    };
+    await reopen();
+    assert.deepEqual(routingRows().map((one) => one.textContent.trim()), ["Model Sonnet, routine mission (86%)", "Effort medium on the last turn", "Last subagent on Haiku"]);
+    assert.match(routingRows()[1].title, /Hive notice/);
+    lote.route = { pinned: "the person picked the effort", turn: { source: "router", effort: "xhigh", at: 4 } };
+    await reopen();
+    assert.deepEqual(routingRows().map((one) => one.textContent.trim()), ["Effort pinned in this chat"]);
+  } finally {
+    delete lote.route;
+    await reopen();
+  }
+  assert.ok(card());
+  assert.equal(card().querySelector('section[aria-label="Model and effort routing"]'), null);
 });
 
 test("usage limits stay off until asked, then show the windows of the chat's login at the bottom", async () => {
@@ -112,6 +141,56 @@ test("usage limits stay off until asked, then show the windows of the chat's log
   assert.equal(localStorage.getItem("hive.details.items"), null);
   press("Escape", {}, card().querySelector(".cd-ctx button"));
   await settle();
+});
+
+test("agent tasks show by default with the current step and how many are done, list every step on a click, and turn off from the card menu", async () => {
+  const { forgetAgentTasks, keepAgentTasks } = await app("agent-tasks");
+  const { structPool } = await app("structured-seats");
+  const held = structPool.get("lote");
+  assert.ok(held, "the open chat has its conversation in the pool");
+  const todos = [
+    { content: "Read the retry flow", activeForm: "Reading the retry flow", status: "completed" },
+    { content: "Handle the 429", activeForm: "Handling the 429", status: "completed" },
+    { content: "Write the retry test", activeForm: "Writing the retry test", status: "in_progress" },
+    { content: "Run the suite", activeForm: "Running the suite", status: "pending" },
+    { content: "Open the PR", activeForm: "Opening the PR", status: "pending" }
+  ];
+  keepAgentTasks(held, { name: "TodoWrite", input: { todos } }, 40);
+  await settle();
+  const row = card().querySelector('[data-act="cd-tasks"]');
+  assert.ok(row);
+  assert.equal(row.querySelector(".cd-label").textContent, "Writing the retry test");
+  assert.equal(row.querySelector(".cd-count").textContent, "2/5");
+  assert.equal(row.getAttribute("aria-expanded"), "false");
+  assert.equal(card().querySelector(".cd-steps"), null, "closed, only the current step shows");
+  row.click();
+  await settle();
+  const steps = [...card().querySelectorAll(".cd-step")];
+  assert.deepEqual(steps.map((one) => one.className), ["cd-step completed", "cd-step completed", "cd-step in_progress", "cd-step pending", "cd-step pending"]);
+  assert.match(steps[2].textContent, /In progress: Write the retry test/);
+  assert.equal(card().querySelector('[data-act="cd-tasks"]').getAttribute("aria-expanded"), "true");
+  keepAgentTasks(held, { name: "TodoWrite", input: { todos: todos.map((one) => ({ ...one, status: "completed" })) } }, 52);
+  await settle();
+  assert.equal(card().querySelector('[data-act="cd-tasks"] .cd-label').textContent, "All done", "a newer list repaints the open card");
+  assert.ok(card().querySelector(".cd-count.all"));
+  keepAgentTasks(held, { name: "TodoWrite", input: { todos } }, 12);
+  await settle();
+  assert.equal(card().querySelector('[data-act="cd-tasks"] .cd-count').textContent, "5/5", "an older list from an earlier page does not win");
+  keepAgentTasks(held, { name: "Bash", input: { command: "ls" } }, 60);
+  assert.equal(held.agentTasks.seq, 52, "a tool without a list leaves it alone");
+  card().querySelector('[data-act="cd-tasks"]').click();
+  await settle();
+  card().querySelector(".cd-sec").dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 40, clientY: 40 }));
+  await settle();
+  card().querySelector('.cd-ctx [data-item="tasks"]').click();
+  await settle();
+  assert.equal(card().querySelector('[data-act="cd-tasks"]'), null, "the card menu turns it off");
+  card().querySelector('.cd-ctx [data-act="cd-items-reset"]').click();
+  await settle();
+  assert.ok(card().querySelector('[data-act="cd-tasks"]'), "reset brings it back on");
+  press("Escape", {}, card().querySelector(".cd-ctx button"));
+  await settle();
+  forgetAgentTasks(held);
 });
 
 test("with every item off the card offers only the way back to the choice", async () => {

@@ -41,16 +41,19 @@ function clearPicks() {
   return true;
 }
 
-function pickClick(event, key, order) {
+function pickClick(event, key, order, open = "") {
   const mod = IS_MAC ? event.metaKey : event.ctrlKey;
+  const from = !pickedKeys().length && open && order.includes(open) && sessionOf(open) ? open : "";
   if (mod && !event.altKey && !event.shiftKey) {
     event.preventDefault();
+    if (from && from !== key) picked.add(from);
     pickToggle(key);
     return true;
   }
   if (event.shiftKey && !mod && !event.altKey) {
     event.preventDefault();
     document.getSelection()?.removeAllRanges();
+    if (from) anchor = from;
     pickRange(key, order);
     return true;
   }

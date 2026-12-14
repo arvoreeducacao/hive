@@ -110,6 +110,23 @@ test("clearing a Codex chat keeps it in the archive with its date and first mess
   assert.equal(row.title, "arruma o login do backoffice");
 });
 
+test("clearing a chat's diary takes its byte index with it, and a missing index is no error", async () => {
+  const home = mkdtempSync(join(tmpdir(), "diary-prune-"));
+  const eventsDir = join(home, "events");
+  const indexDir = join(home, "events-index");
+  const sessionsDir = join(home, "sessions");
+  mkdirSync(eventsDir);
+  mkdirSync(indexDir);
+  mkdirSync(sessionsDir);
+  writeFileSync(join(eventsDir, "indexed.ndjson"), "{}\n");
+  writeFileSync(join(indexDir, "indexed.json"), "{}");
+  writeFileSync(join(eventsDir, "unindexed.ndjson"), "{}\n");
+  await pruneDiary({ eventsDir, indexDir, sessionsDir, name: "indexed", meta: { session_id: CLAUDE_ID }, touchedAt: NOW - 40 * DAY });
+  await pruneDiary({ eventsDir, indexDir, sessionsDir, name: "unindexed", meta: { session_id: CLAUDE_ID }, touchedAt: NOW - 40 * DAY });
+  assert.equal(existsSync(join(indexDir, "indexed.json")), false);
+  assert.equal(existsSync(join(eventsDir, "unindexed.ndjson")), false);
+});
+
 test("clearing a Claude chat leaves its record untouched, since the archive reads the transcript", async () => {
   const home = mkdtempSync(join(tmpdir(), "diary-prune-"));
   const eventsDir = join(home, "events");

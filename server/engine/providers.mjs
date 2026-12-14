@@ -1,6 +1,7 @@
 import { existsSync, lstatSync, mkdirSync, readdirSync, symlinkSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { CLAUDE } from "./accounts.mjs";
+import { NO_BILLING, OUT_OF_ROOM, resetsAtFrom } from "./protocol.mjs";
 
 /* every agent the hive can seat, and how one login of it is kept apart from the
    next. `home` is where the CLI keeps itself under the person's home, and `homeOn`
@@ -20,7 +21,7 @@ export const PROVIDERS = {
     own: [],
     login: ["claude", "auth", "login"],
     logout: ["claude", "auth", "logout"],
-    spent: /you'?ve hit your (?:org'?s |individual )?(?:monthly |weekly |session |\d+-hour )?(?:spend )?limit|usage limit reached|credit balance is too low/i,
+    spent: OUT_OF_ROOM,
     gone: /failed to authenticate|oauth session expired|please run \/login|invalid api key/i,
   },
   codex: {
@@ -253,7 +254,7 @@ export function providerRanDry(provider, text) {
   const says = String(text || "").trim();
   if (!spec || !says) return null;
   if (spec.gone.test(says)) return { why: "login", says, until: 0 };
-  if (spec.spent.test(says)) return { why: "spent", says, until: 0 };
+  if (spec.spent.test(says) || OUT_OF_ROOM.test(says) || NO_BILLING.test(says)) return { why: "spent", says, until: resetsAtFrom(says) };
   return null;
 }
 

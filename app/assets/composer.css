@@ -232,6 +232,9 @@ body.experience-raycast .sv-composer .sv-btns .sv-talk { width: 32px; height: 32
 .sv .cp-q-more .cp-i { width: 14px; height: 14px; transition: transform .15s; }
 .sv .cp-q-more .cp-i.up { transform: rotate(180deg); }
 
+.sv .sv-user.sv-pending { outline: 1px dashed transparent; outline-offset: -1px; animation: sv-pending .2s ease-out .3s forwards; }
+@keyframes sv-pending { to { opacity: .72; outline-color: color-mix(in srgb, var(--cp-muted) 55%, transparent); } }
+.sv .sv-user.sv-failed { outline: 1px dashed color-mix(in srgb, var(--yellow) 70%, transparent); outline-offset: -1px; }
 .sv .sv-user:has(> .tl-steer-mark) { position: relative; margin-top: 26px; overflow: visible; }
 .sv .sv-user .tl-steer-mark { position: absolute; right: 4px; bottom: calc(100% + 6px); display: flex; align-items: center; gap: 4px; font: 400 12px/14px var(--cp-font); color: var(--cp-muted); white-space: nowrap; }
 .sv .sv-user .tl-steer-mark .tl-i { width: 12px; height: 12px; }

@@ -254,7 +254,8 @@ function Bubble(props) {
       <div
         ref={(node) => keepsTheStamp(node, props.block)}
         class="sv-user"
-        classList={{ peer: !!props.block.peer, stamped: !!props.block.stamped, "tl-steer": !!props.row?.steer }}
+        classList={{ peer: !!props.block.peer, stamped: !!props.block.stamped, "tl-steer": !!props.row?.steer, "sv-pending": props.block.sending === "pending", "sv-failed": props.block.sending === "failed" }}
+        aria-busy={props.block.sending === "pending" ? "true" : undefined}
         data-cid={props.block.dataset.cid || undefined}
         data-uuid={props.block.dataset.uuid || undefined}
         data-seq={props.block.seq || undefined}
@@ -575,6 +576,7 @@ function SubagentCard(props) {
         <span class="tl-sub-title">{sub().title}</span>
         <span class="tl-sub-detail">{sub().detail || stateSays()}</span>
       </span>
+      <Show when={sub().shot} keyed>{(src) => <img class="tl-sub-shot" src={src} alt="" decoding="async" on:error={(ev) => { ev.currentTarget.hidden = true; }} />}</Show>
       <Show when={sub().detail && !live()}><span class="tl-sub-state">{stateSays()}</span></Show>
       <span class="tl-sub-time" ref={(el) => subagentTick(el, () => (live() ? sub().t0 : 0), () => (sub().t1 && sub().t0 ? subagentClock(sub().t0, sub().t1) : ""))} />
       <TlIcon name="chevron" class="tl-sub-chev" />
@@ -638,7 +640,7 @@ function Retry(props) {
     <div class="tl-retry tl-quiet tl-log" data-state={props.block.state} role={props.block.state === "retrying" ? "status" : undefined}>
       <span class="tl-ico"><TlIcon name={props.block.state === "failed" ? "alert" : "refresh"} /></span>
       <span class="tl-label" classList={{ "tl-shine": props.block.state === "retrying" }}>{props.block.label}</span>
-      <Show when={props.block.why}><span class="tl-why">· {props.block.why}</span></Show>
+      <Show when={props.block.why}><span class="tl-why" title={props.block.why}>· {props.block.why}</span></Show>
     </div>
   );
 }
@@ -871,6 +873,8 @@ export function mountConversation(host, actions) {
   host.addEventListener("keydown", onKey);
   return {
     show(model) { view.show(model); },
+    showRow(at, row) { view.put(["rows", at], row); },
+    rows() { return view.model().rows; },
     dispose() { host.removeEventListener("click", onClick); host.removeEventListener("keydown", onKey); view.dispose(); }
   };
 }

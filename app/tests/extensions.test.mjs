@@ -484,7 +484,7 @@ test("the server wires the registry where the RFC says: the seat list, the birth
   const server = readFileSync(join(HERE, "server.mjs"), "utf8");
   assert.match(server, /registerExtensionRoutes\(on, \{/, "the routes are registered");
   const collect = server.slice(server.indexOf("async function collect()"), server.indexOf("const data = {", server.indexOf("async function collect()")));
-  assert.match(collect, /extensions\.title\(withErrands\(sessions, errands\)/, "titles are decorated after errands are known, so the hook sees the errand");
+  assert.match(collect, /extensions\.title\((withRoutes\()?withErrands\(sessions, errands\)/, "titles are decorated after errands are known, so the hook sees the errand");
   const runJob = server.slice(server.indexOf("async function runJob(job, body)"), server.indexOf("async function runJob(job, body)") + 2500);
   assert.match(runJob, /await extensions\.opening\(\{ body, prompt \}\)/, "the birth of a seat passes through seat.opening");
   assert.equal(server.includes("linear.enrich("), false, "the Linear enrichment is an extension now, not a line in the core");

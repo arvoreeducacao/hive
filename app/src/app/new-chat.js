@@ -65,11 +65,13 @@ document.addEventListener("visibilitychange", () => {
   nudge([]);
 });
 
-$("rail-toggle").addEventListener("click", () => {
-  const min = $("shell").classList.toggle("rail-min");
+function setRailMin(min) {
+  $("shell").classList.toggle("rail-min", !!min);
   try { localStorage.setItem(RAIL_MIN_KEY, min ? "1" : ""); } catch {}
   paintRailToggle();
-});
+}
+
+$("rail-toggle").addEventListener("click", () => setRailMin(!$("shell").classList.contains("rail-min")));
 
 try { if (localStorage.getItem(RAIL_MIN_KEY) === "1") $("shell").classList.add("rail-min"); } catch {}
 
@@ -127,4 +129,4 @@ if (window.hiveWindow && !IS_MAC) {
 
 $("btn-help").addEventListener("click", () => { releaseKeyboard(); openHelp(); });
 
-export { RAIL_MIN_KEY, closeMore, paintRailToggle, railToggleSolid, railToggleViewModel };
+export { setRailMin, RAIL_MIN_KEY, closeMore, paintRailToggle, railToggleSolid, railToggleViewModel };

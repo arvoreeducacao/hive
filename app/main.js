@@ -13,8 +13,10 @@ const { linkOf, deliverLink, LINK_WAIT } = require("./main/deeplink.js");
 const passkey = require("./main/passkey.js");
 const zoom = require("./main/zoom.js");
 const { watchAway } = require("./main/away.js");
+const { signInCodeFrom } = require("./main/sign-in-code.js");
 const { badgeText } = require("./main/dock-badge.js");
 const nodeLookup = require("./main/node-lookup.js");
+const loginShellCache = require("./main/login-shell.js");
 const { rexCliDirs } = require("./main/rex-cli.js");
 const { quitShortcut } = require("./main/quit-hold.js");
 const { bindingHits, cleanBinding, hiveAppMenu } = require("./main/app-menu.js");
@@ -34,6 +36,8 @@ const IS_WINDOWS = process.platform === "win32";
 const HOME = homedir();
 const PATH_SEP = IS_WINDOWS ? ";" : ":";
 const START_TIMEOUT = 12000;
+const FIRST_KNOCK_MS = 25;
+const LAST_KNOCK_MS = 400;
 const CANDIDATES = IS_WINDOWS
   ? String(process.env.PATH || "").split(";").filter(Boolean)
   : ["/opt/homebrew/bin", "/usr/local/bin", join(HOME, ".local/bin"), "/usr/bin", "/bin", "/usr/sbin", "/sbin", ...rexCliDirs({ home: HOME })];
@@ -167,6 +171,39 @@ async function loginShellGithubToken() {
   const asked = 'printf %s "${GH_TOKEN:-$GITHUB_TOKEN}"';
   const said = (await shellSaid("-ilc", asked)) || (await shellSaid("-lc", asked));
   return /^[A-Za-z0-9_]{20,255}$/.test(said) ? said : "";
+}
+
+function loginShellFile() {
+  return join(app.getPath("userData"), "login-shell.json");
+}
+
+function savedLoginShell() {
+  try {
+    return loginShellCache.loginShellSaved({ text: readFileSync(loginShellFile(), "utf8"), shell: loginShell(), home: HOME, now: Date.now() });
+  } catch { return null; }
+}
+
+async function probeLoginShell() {
+  const [shellPath, shellGithubToken] = await Promise.all([loginShellPath(), loginShellGithubToken()]);
+  path = nodeLookup.uniquePath([shellPath, CANDIDATES.join(PATH_SEP)]);
+  githubToken = shellGithubToken;
+  if (!shellPath) return;
+  try { writeFileSync(loginShellFile(), loginShellCache.loginShellToSave({ shell: loginShell(), home: HOME, path: shellPath, token: shellGithubToken, now: Date.now() })); } catch {}
+}
+
+let loginShellKnown = null;
+
+function knowLoginShell() {
+  if (loginShellKnown) return loginShellKnown;
+  const probing = probeLoginShell();
+  const saved = savedLoginShell();
+  if (!loginShellCache.skipsTheProbe(saved, { inheritedToken: process.env.GH_TOKEN || process.env.GITHUB_TOKEN })) {
+    loginShellKnown = probing;
+    return loginShellKnown;
+  }
+  path = nodeLookup.uniquePath([saved.path, CANDIDATES.join(PATH_SEP)]);
+  loginShellKnown = Promise.resolve();
+  return loginShellKnown;
 }
 
 function nodeFile() {
@@ -306,13 +343,12 @@ function answering() {
   });
 }
 
-async function waitForServer(tries = START_TIMEOUT / 400) {
-  for (let i = 0; i < tries; i++) {
+async function waitForServer() {
+  for (let knock = FIRST_KNOCK_MS, waited = 0; ; waited += knock, knock = Math.min(LAST_KNOCK_MS, knock * 2)) {
     if (await answering()) return true;
-    if (serverBroke) return false;
-    await new Promise((r) => setTimeout(r, 400));
+    if (serverBroke || waited >= START_TIMEOUT) return false;
+    await new Promise((r) => setTimeout(r, knock));
   }
-  return false;
 }
 
 function swapBundle(from) {
@@ -398,6 +434,7 @@ async function startServer() {
 }
 
 async function bootServer() {
+  await knowLoginShell();
   const node = await findNode();
   if (!node) {
     dialog.showErrorBox("Hive", nodeLookup.nodeMissingMessage(path));
@@ -901,6 +938,10 @@ function createWindow() {
     }
   });
   const fromMainWindow = (event) => !!window_ && !window_.isDestroyed() && event.sender === window_.webContents;
+  ipcMain.handle("hive:sign-in-code", (event) => {
+    if (!fromMainWindow(event)) return { code: "" };
+    return { code: signInCodeFrom(clipboard.readText()) };
+  });
   ipcMain.handle("hive:permissions", (event) => {
     if (!fromMainWindow(event)) return { error: "only the hive window may ask" };
     return IS_MAC ? { mac: true, now: macPermissions.permissionsNow(permissionDeps) } : { mac: false, now: {} };
@@ -958,7 +999,9 @@ function createWindow() {
     } catch (err) { return { error: String(err && err.message || err) }; }
   });
   window_.webContents.on("will-attach-webview", (_e, webPreferences, params) => {
-    if (String(params.partition || "").includes("seat-browser")) webPreferences.preload = join(HERE, "main", "seat-preload.js");
+    if (!String(params.partition || "").includes("seat-browser")) return;
+    webPreferences.preload = join(HERE, "main", "seat-preload.js");
+    webPreferences.zoomMode = "isolated";
   });
   window_.webContents.on("did-attach-webview", (_ev, guest) => {
     if (guest.session === pagesSession) return pageGuard.lockPageGuest(guest);
@@ -1214,9 +1257,6 @@ app.whenReady().then(async () => {
   awayWatch = watchAway({ power: powerMonitor, tell: (away) => BrowserWindow.getAllWindows().forEach((win) => tellAway(win, away)) });
 
   try {
-    const [shellPath, shellGithubToken] = await Promise.all([loginShellPath(), loginShellGithubToken()]);
-    path = nodeLookup.uniquePath([shellPath, CANDIDATES.join(PATH_SEP)]);
-    githubToken = shellGithubToken;
     if (!(await startServer())) return setBootStep({ type: "failed" });
 
     setBootStep({ type: "step", step: "pod" });

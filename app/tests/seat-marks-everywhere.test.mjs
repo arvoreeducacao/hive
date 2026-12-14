@@ -69,7 +69,7 @@ test("the menu of a chat offers pin, settle, snooze with the options, settle on 
   assert.deepEqual(rows.map((one) => one.label), ["Open beside", "Pin", "Settle", "Snooze", "Settle on its own"]);
   const snooze = rows[3].sub.filter((one) => !one.sep).map((one) => one.label);
   assert.ok(snooze.length >= 4, "the options of the menu plus Custom and Edit");
-  assert.deepEqual(snooze.slice(-2), ["Custom…", "Edit options…"]);
+  assert.deepEqual(snooze.slice(-3), ["Indefinitely", "Custom…", "Edit options…"]);
   assert.deepEqual(rows[4].sub.map((one) => one.label), ["Follow settings", "Never"]);
   assert.deepEqual(marksMenuRows({ name: "anon-1", anon: true }), [], "an anonymous chat is erased on close and has no marks");
 });
@@ -120,6 +120,23 @@ test("a snoozed chat waits on its shelf with Wake, and comes back marked when it
   marks.seenSeat("d");
   render();
   assert.equal(groupsOf().flatMap((g) => g.items).find((one) => one.key === "d").tag, null);
+});
+
+test("a chat snoozed indefinitely stays on its shelf until someone wakes it", () => {
+  const rows = marksMenuRows(st.data.sessions.find((one) => one.name === "d"));
+  rows.find((one) => one.label === "Snooze").sub.find((one) => one.label === "Indefinitely").go();
+  assert.equal(inBlocks("d"), false);
+  const row = shelf("snoozed").items.find((one) => one.key === "d");
+  assert.equal(row.why, "until you wake it");
+  assert.deepEqual(marks.marksStatusLines("d").map((one) => one.label), ["Snoozed"]);
+  assert.equal(marks.seatSection("d"), "snoozed");
+  const menu = marksMenuRows(st.data.sessions.find((one) => one.name === "d"));
+  const wake = menu.find((one) => one.label === "Wake now");
+  assert.equal(wake.note, "until you wake it");
+  wake.go();
+  render();
+  assert.equal(inBlocks("d"), true);
+  assert.equal(marks.seatSection("d"), "active");
 });
 
 test("a pinned chat sits in Pinned at the top, and its pin is the button that unpins", () => {

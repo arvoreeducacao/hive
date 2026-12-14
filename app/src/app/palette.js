@@ -6,10 +6,12 @@ import { setAnswered, setSound } from "./chimes-and-notices.js";
 import { $, ACTIONS, ACTION_SAID, DIGIT_ACTIONS, IS_MAC, LABEL, LANGUAGES, esc, phrase, raycastOn, solidMounts, st, stateColor, svgIcon } from "./core.js";
 import { openChatFind } from "./chat-find.js";
 import { baseName, fileKey, openInEditor } from "./files-editor.js";
-import { goTo, goToBlock, goToSpace, releaseKeyboard } from "./focus-navigation.js";
+import { closeTile, goTo, goToBlock, goToSpace, releaseKeyboard } from "./focus-navigation.js";
 import { shortDir } from "./history.js";
 import { keyCaps, keyHint, keyParts } from "./leader-key.js";
 import { archiveSeatNow, focusedSeat, reviveArchived } from "./mirror.js";
+import { snoozeRows } from "./seat-marks-menu.js";
+import { backSaid, seatMark, seatSection, settleSeats, togglePinSeat, unsettleSeats, wakeSeats } from "./seat-marks.js";
 import { openArchived } from "./archived.js";
 import { closeMore } from "./new-chat.js";
 import { ago, openWorkspace } from "./pod.js";
@@ -65,6 +67,7 @@ let palPrevSeq = 0;
 const PAL_PLACEHOLDER = {
   "": "Search commands, chats, and settings…",
   theme: "Search themes…",
+  snooze: "Snooze until…",
   file: "part of a path — cron-lock, service.ts, src/shared…",
   code: "a piece of code — runExclusively(, LOCK_PREFIX…",
   linear: "part of the title or the key — PED-661…"
@@ -94,7 +97,7 @@ function setPalMode(mode) {
   st.palSelId = "";
   st.palPrev = { key: "", at: 0, lines: [], loading: false, error: "" };
   $("pal").classList.toggle("wide", WIDE_MODES.has(st.palMode));
-  $("pal-scope").textContent = st.palMode === "file" ? phrase("open file") : st.palMode === "code" ? phrase("search code") : st.palMode === "linear" ? phrase("Linear issue") : st.palMode === "theme" ? phrase("change theme") : phrase("everything");
+  $("pal-scope").textContent = st.palMode === "file" ? phrase("open file") : st.palMode === "code" ? phrase("search code") : st.palMode === "linear" ? phrase("Linear issue") : st.palMode === "theme" ? phrase("change theme") : st.palMode === "snooze" ? phrase("snooze") : phrase("everything");
   if (raycastOn()) $("pal-scope").innerHTML = `<span>${esc($("pal-scope").textContent)}</span>`;
   $("pal-scope").classList.toggle("lit", !!st.palMode);
   $("pal-q").placeholder = phrase(PAL_PLACEHOLDER[st.palMode] || PAL_PLACEHOLDER[""]);
@@ -514,6 +517,40 @@ function messageRows(words, shown, subjects, now, query) {
     }));
 }
 
+function settleChat(key) {
+  if (st.open === key) closeTile();
+  settleSeats([key]);
+}
+
+function chatMarkRows(seat) {
+  if (!seat?.name || seat.anon) return [];
+  const key = seat.name;
+  const section = seatSection(key);
+  const ctx = seat.title || key;
+  const search = "chat conversa";
+  return [
+    section === "settled"
+      ? { id: "chat:unsettle", icon: "i-reload", name: phrase("reopen this chat"), ctx, search: `${search} reopen unsettle reabrir`, go: () => unsettleSeats([key]) }
+      : { id: "chat:settle", icon: "i-check", name: phrase("settle this chat"), ctx, search: `${search} settle done concluir`, go: () => settleChat(key) },
+    section === "pinned"
+      ? { id: "chat:unpin", icon: "i-pin", name: phrase("unpin this chat"), ctx, search: `${search} unpin desafixar`, go: () => togglePinSeat(key) }
+      : { id: "chat:pin", icon: "i-pin", name: phrase("pin this chat"), ctx, search: `${search} pin fixar`, go: () => togglePinSeat(key) },
+    section === "snoozed"
+      ? { id: "chat:wake", icon: "i-alarm", name: phrase("wake this chat now"), ctx: backSaid(seatMark(key).snoozeUntil), search: `${search} wake snooze acordar adiar`, go: () => wakeSeats([key]) }
+      : { id: "chat:snooze", icon: "i-alarm", name: phrase("snooze this chat…"), ctx, search: `${search} snooze later adiar soneca`, stay: true, go: () => { st.palSnoozeFor = key; $("pal-q").value = ""; setPalMode("snooze"); } }
+  ];
+}
+
+function snoozeModeRows(q) {
+  const key = st.palSnoozeFor;
+  const seat = st.data.sessions.find((one) => one.name === key);
+  const head = { sec: seat ? phrase("snooze “{title}”", { title: seat.title || key }) : phrase("snooze") };
+  if (!seat) return [head, { id: "snooze:none", icon: "i-alarm", quiet: true, name: phrase("No results"), go: () => {} }];
+  const rows = snoozeRows([key]).filter((one) => !one.sep).map((one, at) => ({ id: `snooze:${at}`, icon: one.icon, name: one.label, ctx: one.note || "", go: (opts) => one.go(opts) }));
+  const found = rankRows(rows, searchWords(q));
+  return [head, ...(found.length ? found : [{ id: "snooze:none", icon: "i-alarm", quiet: true, name: phrase("No results"), go: () => {} }])];
+}
+
 function rootActionRows() {
   const current = focusedSeat();
   return [
@@ -521,6 +558,7 @@ function rootActionRows() {
     { id: "mode:file", action: "openFile", icon: "i-file", name: phrase("open file…"), ctx: phrase("search by path in every repo — {what}", { what: st.palFiles.total ? phrase("{n} files indexed", { n: st.palFiles.total.toLocaleString() }) : phrase("this machine and the server") }), key: keyHint("openFile"), stay: true, go: () => setPalMode("file") },
     { id: "mode:code", action: "searchCode", icon: "i-mag", name: phrase("search code…"), ctx: phrase("a real grep in the repos, on both sides"), key: keyHint("searchCode"), stay: true, go: () => setPalMode("code") },
     ...(current ? [{ id: "root:find", action: "find", icon: "i-mag", name: phrase("find in the current chat"), ctx: current.title || current.name, key: keyHint("find"), go: () => run("find") }] : []),
+    ...chatMarkRows(current),
     { id: "root:theme", icon: "i-image", name: phrase("change theme…"), ctx: phrase("the colours of the app and the terminals"), search: "theme tema cores colors appearance aparência", stay: true, go: () => setPalMode("theme") },
     { id: "root:prs", icon: "i-pr", name: phrase("open pull requests"), ctx: phrase("ci, diff, review and merge"), go: () => openPrs() },
     { id: "root:usage", action: "usage", icon: "i-chart", name: phrase("usage and concurrency"), ctx: phrase("how many chats you really hold at once"), key: keyHint("usage"), go: () => run("usage") },
@@ -617,6 +655,7 @@ function palModel(q) {
   if (st.palMode === "code") return palCodeRows(q);
   if (st.palMode === "linear") return palLinearRows(q);
   if (st.palMode === "theme") return themeRows(q);
+  if (st.palMode === "snooze") return snoozeModeRows(q);
   const rows = [];
   const rc = raycastOn();
   const onlyActions = q.startsWith(">");

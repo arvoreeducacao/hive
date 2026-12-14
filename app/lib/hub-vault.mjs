@@ -93,12 +93,25 @@ async function hubItemOf(vault, op) {
   return item ? { item } : { error: current.error || `1Password did not return the ${VAULT_ITEM} item`, reason: "vault-failed" };
 }
 
-export async function readVaultValue(value, { op = runOp } = {}) {
+const GATEWAY_VAULT_REFUSED = 502;
+
+export function vaultReasonOf(text) {
+  return String(text || "").trim().replace(/^.*\[ERROR\] \S+ \S+ /, "").replace(/^could not read secret '[^']*': /, "");
+}
+
+export async function readVaultValue(value, { op = runOp, gateway } = {}) {
   const text = String(value ?? "").trim();
   if (!text.startsWith("op://")) return { value: text };
+  if (gateway) {
+    try {
+      return { value: await gateway(text) };
+    } catch (wrong) {
+      if (wrong?.status === GATEWAY_VAULT_REFUSED) return { value: "", error: vaultReasonOf(wrong.message) };
+    }
+  }
   const back = await op(["read", "--no-newline", text]);
   if (back.ok) return { value: back.out };
-  return { value: "", error: back.error === "ENOENT" ? "the op command is not installed" : back.error || "1Password did not answer" };
+  return { value: "", error: back.error === "ENOENT" ? "the op command is not installed" : vaultReasonOf(back.error) || "1Password did not answer" };
 }
 
 export async function moveToVault({ key, value, op = runOp }) {

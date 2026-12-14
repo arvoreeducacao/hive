@@ -11,7 +11,10 @@ function accountHarness() {
   let ledger = async () => ({ default: { cost: 7 } });
   let account = async (action, data) => ({ ok: true, action, name: data.name });
 
+  let wishes = null;
   registerAccountRoutes((method, path, handler) => routes.set(path, { method, handler }), {
+    accountWishes: () => wishes,
+    isSeatName: (name) => /^[A-Za-z0-9._-]{1,80}$/.test(String(name || "")),
     bodyOf: async (req) => req.body || {},
     settingsEffort: () => effort(),
     agentCatalog: (agent) => catalog(agent),
@@ -38,17 +41,19 @@ function accountHarness() {
     setCatalog: (next) => { catalog = next; },
     setAccounts: (next) => { accounts = next; },
     setLedger: (next) => { ledger = next; },
-    setAccount: (next) => { account = next; }
+    setAccount: (next) => { account = next; },
+    setWishes: (next) => { wishes = next; }
   };
 }
 
-test("the account room registers its four existing paths and methods", () => {
+test("the account room registers its paths and methods, the chat login move among them", () => {
   const { routes } = accountHarness();
   assert.deepEqual([...routes].map(([path, route]) => [path, route.method]), [
     ["/api/effort", null],
     ["/api/catalog", null],
     ["/api/accounts", null],
-    ["/api/account", "POST"]
+    ["/api/account", "POST"],
+    ["/api/seat/account", "POST"]
   ]);
 });
 
@@ -113,4 +118,22 @@ test("account actions invalidate first and preserve errors and action coercion",
   assert.equal(failed[0].status, 400);
   assert.equal(failed[0].value.error, "x".repeat(200));
   assert.deepEqual(hive.calls.slice(-2).map((call) => call.slice(0, 2)), [["invalidate"], ["account", ""]]);
+});
+
+test("moving chats to a login names the chats and a real login, and hands both to the wishes", async () => {
+  const hive = accountHarness();
+  assert.deepEqual(await hive.call("/api/seat/account", { body: { names: ["a"], account: "work" } }), [{ value: { error: "the hive is still starting" }, status: 503 }]);
+  const moved = [];
+  hive.setWishes({
+    move: async (names, account) => { moved.push([names, account]); return names.map((name) => ({ name, ok: true, account })); },
+    cancel: (name) => name === "a"
+  });
+  assert.deepEqual(await hive.call("/api/seat/account", { body: { names: [], account: "work" } }), [{ value: { error: "name the chats to move" }, status: 400 }]);
+  assert.deepEqual(await hive.call("/api/seat/account", { body: { names: ["../x"], account: "work" } }), [{ value: { error: "name the chats to move" }, status: 400 }]);
+  assert.deepEqual(await hive.call("/api/seat/account", { body: { names: ["ok", "bad/name"], account: "work" } }), [{ value: { error: "name the chats to move" }, status: 400 }]);
+  assert.deepEqual(await hive.call("/api/seat/account", { body: { names: Array.from({ length: 201 }, (_, at) => `c${at}`), account: "work" } }), [{ value: { error: "move at most 200 chats at once" }, status: 400 }]);
+  assert.deepEqual(await hive.call("/api/seat/account", { body: { names: ["a"], account: "Work Login" } }), [{ value: { error: "no login goes by that name" }, status: 400 }]);
+  assert.deepEqual(await hive.call("/api/seat/account", { body: { names: ["a", "Chat.2"], account: "default" } }), [{ value: { results: [{ name: "a", ok: true, account: "default" }, { name: "Chat.2", ok: true, account: "default" }] }, status: 200 }]);
+  assert.deepEqual(moved, [[["a", "Chat.2"], "default"]]);
+  assert.deepEqual(await hive.call("/api/seat/account", { body: { names: ["a", "b"], cancel: true } }), [{ value: { results: [{ name: "a", ok: true, cancelled: true }, { name: "b", ok: true, cancelled: false }] }, status: 200 }]);
 });

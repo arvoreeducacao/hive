@@ -64,6 +64,7 @@ import "./archived.js";
 import "./prs.js";
 import "./thread.js";
 import "./new-chat.js";
+import "./rail-edge.js";
 import "./page-in-a-seat.js";
 import "./providers.js";
 import "./agent-updates.js";

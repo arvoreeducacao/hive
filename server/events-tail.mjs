@@ -1,7 +1,10 @@
-import { closeSync, fstatSync, openSync, readSync, statSync } from "node:fs";
+import { closeSync, fstatSync, openSync, readSync } from "node:fs";
+import { open } from "node:fs/promises";
+import { setImmediate as yieldToLoop } from "node:timers/promises";
 import { isHumanTurn } from "./bridge.mjs";
 
 export const CHUNK_BYTES = 1 << 20;
+export const PARSE_SLICE_BYTES = 1 << 20;
 
 const NEWLINE = 10;
 
@@ -34,6 +37,41 @@ export function* linesBackward(file, chunkBytes = CHUNK_BYTES) {
   for (const [line] of linesBackwardAt(file, chunkBytes)) yield line;
 }
 
+export async function readExactly(handle, buffer, position) {
+  let filled = 0;
+  while (filled < buffer.length) {
+    const { bytesRead } = await handle.read(buffer, filled, buffer.length - filled, position + filled);
+    if (!bytesRead) break;
+    filled += bytesRead;
+  }
+  return filled;
+}
+
+export async function* linesBackwardFrom(file, { chunkBytes = CHUNK_BYTES, size = null } = {}) {
+  const handle = await open(file, "r");
+  try {
+    let at = size ?? (await handle.stat()).size;
+    let carry = Buffer.alloc(0);
+    while (at > 0) {
+      const length = Math.min(chunkBytes, at);
+      at -= length;
+      const chunk = Buffer.alloc(length);
+      await readExactly(handle, chunk, at);
+      const data = carry.length ? Buffer.concat([chunk, carry]) : chunk;
+      let end = data.length;
+      for (let i = data.length - 1; i >= 0; i--) {
+        if (data[i] !== NEWLINE) continue;
+        if (i + 1 < end) yield [data.toString("utf8", i + 1, end), at + i + 1];
+        end = i;
+      }
+      carry = Buffer.from(data.subarray(0, end));
+    }
+    if (carry.length) yield [carry.toString("utf8"), 0];
+  } finally {
+    await handle.close();
+  }
+}
+
 const SEQ_AT_START = /^\{"seq":(\d+)[,}]/;
 
 export function seqOf(line) {
@@ -43,11 +81,11 @@ export function seqOf(line) {
 
 const mentions = (line, type) => line.includes(`"type":"${type}"`);
 
-function parsed(line) {
+export function parsed(line) {
   try { return JSON.parse(line); } catch { return null; }
 }
 
-function countsAs(line) {
+export function countsAs(line) {
   const stream = mentions(line, "stream_event") && parsed(line)?.type === "stream_event";
   if (stream) return { row: false, human: false, result: false };
   const human = mentions(line, "user") && !line.includes('"tool_result"') && isHumanTurn(parsed(line));
@@ -61,71 +99,91 @@ function enough(want, tally) {
   return tally.results >= want.results && tally.earliestResultAt >= want.floor && tally.weight >= want.weight;
 }
 
-export function readHistory(file, { from = 0, before = 0, want = null, chunkBytes = CHUNK_BYTES, cache = null } = {}) {
+export async function scanHistory(file, { from = 0, want = null, size = null, chunkBytes = CHUNK_BYTES } = {}) {
   const kept = [];
   const tally = { humans: 0, results: 0, weight: 0, earliestResultAt: -1 };
-  const totals = { rows: 0, humans: 0, results: 0 };
-  const cacheable = cache && from === 0 && before === 0;
-  const size = cacheable ? statSync(file).size : 0;
-  const known = cacheable ? cache.get(file) : null;
-  const counted = known && known.bytes <= size ? known : null;
   let seq = 0;
   let collecting = true;
-  let scanned = 0;
-  let tailEnd = size;
-  let lastLine = true;
-  let seqUnchecked = true;
-  let countedStillHolds = !!counted;
-  for (const [line, start] of linesBackwardAt(file, chunkBytes)) {
+  for await (const [line] of linesBackwardFrom(file, { chunkBytes, size })) {
     if (!line.trim()) continue;
-    scanned += 1;
     const at = seqOf(line);
     if (at !== null) seq = Math.max(seq, at);
-    if (lastLine) {
-      lastLine = false;
-      if (!parsed(line)) tailEnd = start;
-    }
-    if (seqUnchecked && at !== null) {
-      seqUnchecked = false;
-      if (counted && at < counted.lastSeq) countedStillHolds = false;
-    }
     if (from > 0 && at !== null && at <= from) break;
-    if (before > 0 && at !== null && at >= before) continue;
-    const alreadyCounted = countedStillHolds && start < counted.bytes;
-    if (!collecting && alreadyCounted) break;
-    if (collecting) {
-      const event = parsed(line);
-      if (!event) continue;
-      if (event.type === "stream_event") continue;
-      const human = isHumanTurn(event);
-      const result = event.type === "result";
-      if (!alreadyCounted) {
-        totals.rows += 1;
-        if (human) totals.humans += 1;
-        if (result) totals.results += 1;
-      }
-      if (human) tally.humans += 1;
-      if (result) {
-        tally.results += 1;
-        tally.earliestResultAt = kept.length;
-      }
-      tally.weight += line.length + 1;
-      kept.push({ line, event });
-      if (enough(want, tally)) collecting = false;
-      continue;
+    const event = parsed(line);
+    if (!event || event.type === "stream_event") continue;
+    if (isHumanTurn(event)) tally.humans += 1;
+    if (event.type === "result") {
+      tally.results += 1;
+      tally.earliestResultAt = kept.length;
     }
-    const seen = countsAs(line);
-    if (!seen.row) continue;
-    totals.rows += 1;
-    if (seen.human) totals.humans += 1;
-    if (seen.result) totals.results += 1;
+    tally.weight += line.length + 1;
+    kept.push({ line, event });
+    if (enough(want, tally)) {
+      collecting = false;
+      break;
+    }
   }
-  if (countedStillHolds) {
-    totals.rows += counted.totals.rows;
-    totals.humans += counted.totals.humans;
-    totals.results += counted.totals.results;
-  }
-  if (cacheable) cache.set(file, { bytes: tailEnd, lastSeq: seq, totals: { ...totals } });
   kept.reverse();
-  return { rows: kept, seq, totals, whole: collecting, scanned };
+  return { rows: kept, seq, whole: collecting };
+}
+
+export async function readRows(file, start, end, { before = 0, sliceBytes = PARSE_SLICE_BYTES } = {}) {
+  const length = Math.max(0, end - start);
+  if (!length) return [];
+  const handle = await open(file, "r");
+  let data = Buffer.alloc(length);
+  try {
+    data = data.subarray(0, await readExactly(handle, data, start));
+  } finally {
+    await handle.close();
+  }
+  const rows = [];
+  let lineStart = 0;
+  let sinceYield = 0;
+  while (lineStart < data.length) {
+    const found = data.indexOf(NEWLINE, lineStart);
+    const lineEnd = found < 0 ? data.length : found;
+    if (lineEnd > lineStart) {
+      const line = data.toString("utf8", lineStart, lineEnd);
+      const at = line.trim() ? seqOf(line) : null;
+      const skipped = !line.trim() || (before > 0 && at !== null && at >= before);
+      const event = skipped ? null : parsed(line);
+      if (event && event.type !== "stream_event") rows.push({ line, event });
+    }
+    sinceYield += lineEnd + 1 - lineStart;
+    lineStart = lineEnd + 1;
+    if (sinceYield >= sliceBytes) {
+      sinceYield = 0;
+      await yieldToLoop();
+    }
+  }
+  return rows;
+}
+
+export function turnsCut({ marks, humans, size }, { turns, before = 0 }) {
+  let count = humans;
+  if (before > 0) while (count > 0 && marks[count - 1][1] !== null && marks[count - 1][1] >= before) count -= 1;
+  const end = before > 0 && count < humans ? marks[count][0] : size;
+  if (count > turns) {
+    const [start, , rowsBefore] = marks[count - turns];
+    return { start, end, more: true, shown: turns, total: count, rowsBefore };
+  }
+  if (count > 0) {
+    const [start, , rowsBefore] = marks[0];
+    return { start, end, more: false, shown: count, total: count, rowsBefore };
+  }
+  return { start: 0, end, more: false, shown: 0, total: 0, rowsBefore: 0 };
+}
+
+export async function readTurns(file, snapshot, { turns, before = 0, sliceBytes = PARSE_SLICE_BYTES }) {
+  const cut = turnsCut(snapshot, { turns, before });
+  const rows = await readRows(file, cut.start, cut.end, { before, sliceBytes });
+  return {
+    rows,
+    seq: Math.max(snapshot.maxSeq, snapshot.pendingSeq),
+    more: cut.more,
+    shown: cut.shown,
+    total: cut.total,
+    rowsTotal: cut.rowsBefore + rows.length
+  };
 }

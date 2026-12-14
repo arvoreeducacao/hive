@@ -12,6 +12,7 @@ const DRIVERS = [
   ["kimi-driver.mjs", "agent: AGENT", "model, effort"],
   ["kiro-driver.mjs", "agent: AGENT", "model, effort"],
   ["cursor-driver.mjs", "agent: AGENT", "model, effort"],
+  ["antigravity-driver.mjs", "agent: AGENT", "model, effort"],
   ["opencode-driver.mjs", "agent: AGENT", "model, effort"],
   ["turn-driver.mjs", "agent: agentName", "model, effort"],
 ];

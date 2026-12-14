@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { TAIL_BYTES, findInSeat, searchSeats, snippetAround } from "../lib/seat-search.mjs";
+import { TAIL_BYTES, askedWords, findInSeat, searchSeats, snippetAround } from "../lib/seat-search.mjs";
 
 const line = (event) => JSON.stringify(event);
 const said = (text) => line({ type: "user", subtype: "say", message: { role: "user", content: [{ type: "text", text }] } });
@@ -12,6 +12,15 @@ test("a chat is found by the words of its messages, the newest message first, an
   assert.deepEqual(findInSeat(raw, ["webhook"]), { who: "agent", text: "O webhook da cadência devolve 503 quando o WhatsApp cai." });
   assert.deepEqual(findInSeat(raw, ["revisa", "webhook"]), { who: "you", text: "revisa o webhook da cadência" });
   assert.equal(findInSeat(raw, ["jacaré"]), null);
+});
+
+test("a quoted search finds the chat whose message holds the phrase, not the one with the words apart", () => {
+  const apart = [said("o webhook caiu e a cadência parou")].join("\n");
+  const together = [answered("O webhook da cadência devolve 503.")].join("\n");
+  assert.deepEqual(askedWords("\"webhook da cadencia\""), ["webhook da cadencia"]);
+  assert.equal(findInSeat(apart, askedWords("\"webhook da cadencia\"")), null);
+  assert.equal(findInSeat(together, askedWords("\"webhook da cadencia\"")).text, "O webhook da cadência devolve 503.");
+  assert.ok(findInSeat(apart, askedWords("webhook cadencia")), "without quotes the words may be apart");
 });
 
 test("the search reads only the chats of this machine and needs a word of three letters", async () => {

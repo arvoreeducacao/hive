@@ -24,11 +24,12 @@ const refuseFile = (path) => {
 const BROWSER_OP_WAIT = 20000;
 const BROWSER_OP_HOLD = 12000;
 
-const holdBrowserOp = (seat, op, { wait = BROWSER_OP_WAIT, timeout = "" } = {}) => {
+const holdBrowserOp = (seat, op, { wait = BROWSER_OP_WAIT, timeout = "", moved = () => {} } = {}) => {
   const id = randomUUID();
   const ops = browserOps.get(seat) || [];
   ops.push({ id, ...op });
   browserOps.set(seat, ops);
+  moved();
   return new Promise((resolve) => {
     const timer = setTimeout(() => {
       browserJobs.delete(id);
@@ -59,14 +60,14 @@ const pointOf = (asked) => {
 };
 
 export function registerBrowserRoutes(on, ctx) {
-  const { isSeatName, bodyOf, fleet, saveFiles, onTheServer, cloudReach, typeText } = ctx;
+  const { isSeatName, bodyOf, fleet, saveFiles, onTheServer, cloudReach, typeText, moved = () => {} } = ctx;
 
   const held = (op, timeout, wait = BROWSER_OP_HOLD) => async (req, res, url, json) => {
     const asked = await bodyOf(req);
     if (!isSeatName(asked.name)) return json({ error: "unknown session" }, 400);
     const built = op(asked);
     if (built.error) return json({ error: built.error }, 400);
-    const done = await holdBrowserOp(asked.name, built, { wait, timeout });
+    const done = await holdBrowserOp(asked.name, built, { wait, timeout, moved });
     return json(done, done.error ? 502 : 200);
   };
   const waiting = (op) => held(op, "", BROWSER_OP_WAIT);
@@ -93,6 +94,7 @@ export function registerBrowserRoutes(on, ctx) {
     const target = String(asked.url || "").trim();
     if (!target) return json({ error: "there is nothing to open" }, 400);
     browserWants.set(asked.name, { url: target, seq: ++browserSeq });
+    moved();
     return json({ ok: true, url: target });
   });
 
@@ -213,7 +215,7 @@ export function registerBrowserRoutes(on, ctx) {
     const text = String(asked.text || "").trim();
     if (!text) return json({ error: "there is nothing to wait for" }, 400);
     const seconds = Math.min(60, Math.max(1, Number(asked.seconds) || 10));
-    const done = await holdBrowserOp(asked.name, { op: "wait", text, gone: asked.gone === true, seconds }, { wait: (seconds + 5) * 1000 });
+    const done = await holdBrowserOp(asked.name, { op: "wait", text, gone: asked.gone === true, seconds }, { wait: (seconds + 5) * 1000, moved });
     return json(done, done.error ? 502 : 200);
   });
 
@@ -236,7 +238,7 @@ export function registerBrowserRoutes(on, ctx) {
     if (!isSeatName(asked.name)) return json({ error: "unknown session" }, 400);
     const way = String(asked.way || "").trim();
     if (!["back", "forward", "reload"].includes(way)) return json({ error: "a step is back, forward or reload" }, 400);
-    const done = await holdBrowserOp(asked.name, { op: "step", way }, { wait: 30000 });
+    const done = await holdBrowserOp(asked.name, { op: "step", way }, { wait: 30000, moved });
     return json(done, done.error ? 502 : 200);
   });
 

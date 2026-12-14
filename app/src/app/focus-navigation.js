@@ -1,10 +1,10 @@
 import { render } from "./arrange.js";
-import { activeItems, attachSeat, bringSeatIn, bringShelvedIn, blocksOf, detached, landOnBlock, moveToNewBlock, saveBlockAt, saveBlocks, saveSpaceAt, spaceAt, subchatOf, subchatOpen } from "./blocks.js";
+import { activeItems, attachSeat, bringSeatIn, bringShelvedIn, blocksOf, detached, forgetSeat, landOnBlock, moveToNewBlock, saveBlockAt, saveBlocks, saveSpaceAt, spaceAt, subchatOf, subchatOpen } from "./blocks.js";
 import { reloadConfig } from "./brand-face.js";
 import { driveBrowsers, openBrowser, openCockpit, openDevice, stopDeviceFrames } from "./chat-and-panes.js";
 import { keepStructuredUp, soakDrafts } from "./chat-stretches.js";
-import { announceCanopy, announceChange } from "./chimes-and-notices.js";
-import { $, GLYPH, LABEL, ORDER, PILL_LABEL, apiGet, batch, markFinishSeen, paneOfSeat, perf, phrase, raycastOn, st } from "./core.js";
+import { announceCanopy, announceChange, announceSeatPages } from "./chimes-and-notices.js";
+import { $, GLYPH, LABEL, ORDER, PILL_LABEL, apiGet, batch, fontsLoaded, markFinishSeen, paneOfSeat, perf, phrase, raycastOn, st } from "./core.js";
 import { takePagePreviews } from "./html-pages.js";
 import { disarmLeader, markSeatRead, pool, receiving, stateOf, tiles } from "./leader-key.js";
 import { markHiveReach, paintLimitChip } from "./limit-chip.js";
@@ -13,6 +13,7 @@ import { calmly } from "./pure-helpers.js";
 import { inARow, inAStrip, inFocusMode } from "./seat-layout.js";
 import { isShelved, seenSeat } from "./seat-marks.js";
 import { markSeatLandedSeen, threadsOfChat } from "./seat-menu.js";
+import { takeSecretAsks } from "./secret-asks.js";
 import { takeShelfThumbs } from "./shelf-thumbs.js";
 import { stepAcrossLanes } from "./strip.js";
 import { structPool } from "./structured-seats.js";
@@ -21,6 +22,7 @@ import { exitReview, openThreadOf, pullPrs, reviewInChat } from "./thread.js";
 import { swapSeats } from "./tiles.js";
 import { clockOptions } from "./clock-format.js";
 import { followFocusedChat } from "./screen-reader.js";
+import { svConvLetGo } from "./conversation-model.js";
 import { putAttr, putText } from "./dom-writes.js";
 
 const RAYCAST_CLOCK = { hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23" };
@@ -298,8 +300,11 @@ function focusedSeatName() {
 }
 
 function scrollFocusedChat(d) {
-  const scroll = structPool.get(focusedSeatName())?.scroll;
-  if (scroll?.isConnected) scroll.scrollBy({ top: d * Math.round(scroll.clientHeight / 2) });
+  const seat = structPool.get(focusedSeatName());
+  const scroll = seat?.scroll;
+  if (!scroll?.isConnected) return;
+  if (d < 0) svConvLetGo(seat);
+  scroll.scrollBy({ top: d * Math.round(scroll.clientHeight / 2) });
 }
 
 function sendSeatToBlockAt(i) {
@@ -403,7 +408,8 @@ function restorePane(name) {
 
 async function pull() {
   try {
-    const raw = await apiGet("/api/hive");
+    const [raw] = await Promise.all([apiGet("/api/hive"), fontsLoaded]);
+    raw.sessions = withoutClosingSeats(raw.sessions);
     for (const s of raw.sessions) { s.raw = s.state; s.state = stateOf(s); }
     raw.sessions.sort((a, b) => (ORDER[a.state] - ORDER[b.state]) || a.name.localeCompare(b.name));
     const hive = withoutClock(raw);
@@ -414,7 +420,9 @@ async function pull() {
       st.seatsKnown = true;
     });
     soakDrafts();
-    if (prLinksMoved(raw.sessions)) pullPrs();
+    const linksMoved = prLinksMoved(raw.sessions);
+    if (prsMoved(raw.prsAt) || linksMoved) pullPrs();
+    takeSecretAsks(raw.secretAsks);
     takeShelfThumbs(raw.thumbs);
     takePagePreviews(raw.renderShots);
     if (raw.configAt !== undefined && raw.configAt !== st.cfgStamp && !st.capturing) {
@@ -424,13 +432,14 @@ async function pull() {
     }
     if (!document.hidden) {
       $("clock").textContent = new Date().toLocaleTimeString(undefined, clockOptions(raycastOn() ? RAYCAST_CLOCK : { hour: "2-digit", minute: "2-digit", second: "2-digit" }));
-      driveBrowsers();
+      const firstPages = driveBrowsers();
       const seen = pollKey(raw, Date.now());
       if (seen === pollSeen) perf.skip("poll");
       else {
         pollSeen = seen;
         render();
       }
+      announceSeatPages(firstPages);
       paintLimitChip();
     }
     markHiveReach(true);
@@ -456,15 +465,70 @@ function prLinksMoved(sessions) {
   return moved;
 }
 
+let prsSeenAt = null;
+
+function prsMoved(at) {
+  const moved = prsSeenAt !== null && at !== prsSeenAt;
+  prsSeenAt = at;
+  return moved;
+}
+
 let hiveShape = "";
+
+const CLOSED_SEAT_HIDDEN_MS = 10000;
+
+const seatsClosing = new Map();
+
+function withoutClosingSeats(sessions, now = Date.now()) {
+  const listed = new Set(sessions.map((one) => one.name));
+  for (const [name, closing] of seatsClosing) {
+    if (closing.closedAt && (!listed.has(name) || now - closing.closedAt > CLOSED_SEAT_HIDDEN_MS)) seatsClosing.delete(name);
+  }
+  return sessions.filter((one) => !seatsClosing.has(one.name));
+}
+
+function hideClosingSeats(names) {
+  if (names.includes(st.typing)) releaseKeyboard();
+  for (const name of names) {
+    const block = st.blocks.find((b) => b.keys.includes(name));
+    seatsClosing.set(name, { closedAt: 0, blockId: block?.id || "", at: block ? block.keys.indexOf(name) : -1 });
+    forgetSeat(name);
+  }
+  hiveShape = "";
+  batch(() => { st.data = { ...st.data, sessions: st.data.sessions.filter((one) => !seatsClosing.has(one.name)) }; });
+  if (names.includes(st.open)) closeTile();
+  else render();
+}
+
+function giveSlotBack(name, { blockId, at }) {
+  const block = st.blocks.find((b) => b.id === blockId);
+  if (!block || block.keys.length >= st.LIMIT || st.blocks.some((b) => b.keys.includes(name))) return;
+  block.keys.splice(Math.max(0, Math.min(at, block.keys.length)), 0, name);
+  saveBlocks();
+}
+
+function releaseClosingSeats(names, { closed }) {
+  for (const name of names) {
+    const closing = seatsClosing.get(name);
+    if (!closing) continue;
+    if (closed) {
+      closing.closedAt = Date.now();
+      continue;
+    }
+    seatsClosing.delete(name);
+    giveSlotBack(name, closing);
+    hiveShape = "";
+    pollSeen = "";
+  }
+}
 
 const POLL_STILL = 30000;
 
-const withoutClock = ({ at, ...answered }) => answered;
+const withoutClock = ({ at, prsAt, ...answered }) => answered;
 
 function pollKey(raw, now) {
   const beat = (raw.spawning || []).length ? 1 : POLL_STILL;
   return `${Math.floor(now / beat)}|${JSON.stringify(withoutClock(raw))}`;
 }
 
-export { GRID_ROWS, POLL_STILL, prLinksMoved, canvasLift, canvasSlide, clickLeavesKeyboard, closeTile, focusSeat, goTo, openBeside, openFromList, goToBlock, goToBlockAt, goToSeat, goToSpace, goToSpaceAt, keepPane, keyboardHome, liftCanvas, openTile, paneHere, pollKey, pollSeen, pull, reclaimSeat, releaseKeyboard, restorePane, scrollFocusedChat, sendSeatToBlockAt, slideCanvas, stepBlock, stepSendSeat, stepFocus, stepMove, takeKeyboard };
+export { GRID_ROWS, POLL_STILL, prLinksMoved, prsMoved, canvasLift, canvasSlide, clickLeavesKeyboard, closeTile, focusSeat, goTo, hideClosingSeats, openBeside, openFromList, goToBlock, goToBlockAt, goToSeat, goToSpace, goToSpaceAt, keepPane, keyboardHome, liftCanvas, openTile, paneHere, pollKey, pollSeen, pull, reclaimSeat, releaseClosingSeats, releaseKeyboard, restorePane, scrollFocusedChat, sendSeatToBlockAt, slideCanvas, stepBlock, stepSendSeat, stepFocus, stepMove, takeKeyboard };

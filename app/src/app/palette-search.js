@@ -1,3 +1,5 @@
+import { phraseRanges, quotedPhrase } from "/assets/exact-phrase.mjs";
+
 const MARKS = /\p{M}/gu;
 const WORD_CHAR = /[\p{L}\p{N}]/u;
 const WRAPPING_QUOTES = /^\s*["'`“”‘’]+|["'`“”‘’]+\s*$/g;
@@ -32,6 +34,8 @@ function foldText(text) {
 }
 
 function searchWords(query) {
+  const phrase = foldText(quotedPhrase(query));
+  if (phrase) return [phrase];
   return [...new Set(foldText(String(query ?? "").replace(WRAPPING_QUOTES, "")).split(/\s+/).filter(Boolean))];
 }
 
@@ -39,7 +43,13 @@ const startsWord = (text, at) => at === 0 || !WORD_CHAR.test(text[at - 1]);
 
 const endsWord = (text, end) => end >= text.length || !WORD_CHAR.test(text[end]);
 
+const isPhrase = (word) => word.includes(" ");
+
 function wordHit(folded, word, midWord) {
+  if (isPhrase(word)) {
+    const [hit] = phraseRanges(folded, word);
+    return hit ? { quality: WHOLE_WORD, at: hit[0], end: hit[1] } : null;
+  }
   let best = null;
   for (let at = folded.indexOf(word); at >= 0; at = folded.indexOf(word, at + 1)) {
     const start = startsWord(folded, at);
@@ -182,7 +192,8 @@ function wordRanges(text, words) {
   const folded = foldText(text);
   const ranges = [];
   for (const word of words) {
-    for (let at = folded.indexOf(word); at >= 0; at = folded.indexOf(word, at + word.length)) ranges.push([at, at + word.length]);
+    if (isPhrase(word)) ranges.push(...phraseRanges(folded, word));
+    else for (let at = folded.indexOf(word); at >= 0; at = folded.indexOf(word, at + word.length)) ranges.push([at, at + word.length]);
   }
   ranges.sort((a, b) => a[0] - b[0]);
   const merged = [];

@@ -86,10 +86,28 @@ test("⌘-click picks chats and ⇧-click picks the range, and the bar settles t
 });
 
 test("a plain click clears the picks and opens the chat, and Escape clears them too", () => {
-  click("a", { metaKey: true, ctrlKey: true });
+  click(mirror.focusedSeat().name, { metaKey: true, ctrlKey: true });
   assert.equal(selection.pickedKeys().length, 1);
   document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
   assert.equal(selection.pickedKeys().length, 0);
+});
+
+test("the chat open on screen counts when a selection starts, by ⌘-click or ⇧-click, and ⌘-click takes it back out", () => {
+  mirror.paintRail();
+  const [, here, next, last] = mirror.railKeys();
+  st.open = here;
+  click(next, { metaKey: true, ctrlKey: true });
+  click(last, { metaKey: true, ctrlKey: true });
+  assert.deepEqual(selection.pickedKeys().sort(), [here, next, last].sort());
+  assert.equal(mirror.railViewModel().selection.count, 3, "the bar counts what the rail highlights");
+  click(here, { metaKey: true, ctrlKey: true });
+  assert.deepEqual(selection.pickedKeys().sort(), [next, last].sort(), "once a selection exists the open chat is a plain toggle");
+  selection.clearPicks();
+  click(last, { shiftKey: true });
+  assert.deepEqual(selection.pickedKeys().sort(), [here, next, last].sort(), "the range starts at the open chat");
+  selection.clearPicks();
+  st.open = null;
+  render();
 });
 
 test("with the Working section on, the chat at work keeps its place in its block and also shows in Working, at the foot", () => {
@@ -108,6 +126,66 @@ test("grouped by project, the list is one folder per project, with a dot when a 
   lay();
 });
 
+test("a busy project folder lists six chats with Show more and Show less, and the open chat always stays listed", () => {
+  lay({ groupByProject: true });
+  const many = ["e", "f", "g", "h", "i", "j", "k", "l", "m"].map((name) => seat(name, { trees: [{ repo: "lead-engine" }] }));
+  st.data.sessions.push(...many);
+  st.blocks[0].keys.push(...many.map((one) => one.name));
+  render();
+  const folder = () => groups().find((g) => g.folder === "lead-engine");
+  assert.equal(folder().fold.count, 11);
+  assert.equal(folder().items.length, 6);
+  assert.equal(folder().more, "Show 5 more");
+  mirror.paintRail();
+  const more = () => document.querySelector('#rail-sessions [data-folder-more="lead-engine"]');
+  assert.ok(more(), "the reveal row is drawn");
+  more().click();
+  assert.equal(folder().items.length, 11);
+  assert.equal(folder().more, "Show less");
+  mirror.paintRail();
+  more().focus();
+  more().dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
+  assert.equal(folder().items.length, 6, "Enter on the reveal row folds it back");
+  st.open = "m";
+  const kept = folder();
+  assert.deepEqual(kept.items.map((one) => one.key).slice(-1), ["m"], "the open chat past the six stays listed");
+  assert.equal(kept.items.find((one) => one.key === "m").sel, true);
+  assert.equal(kept.more, "Show 4 more");
+  st.open = null;
+  st.railQuery = "chat";
+  assert.equal(folder().items.length, 11, "a search lists the whole folder");
+  assert.equal(folder().more, "");
+  st.railQuery = "";
+  assert.equal(groups().find((g) => g.folder === "api-acme").more, "", "a short folder has no reveal row");
+  lay();
+});
+
+test("a search in double quotes finds the chat whose title holds the phrase", () => {
+  st.railQuery = "\"chat a\"";
+  assert.ok(rowOf("a"), "the quotes are not part of what is searched");
+  assert.equal(rowOf("a").parts.hit, "chat a");
+  assert.equal(rowOf("b"), undefined);
+  st.railQuery = "";
+});
+
+test("opening a found chat keeps the search, so the next match is one click away, and Escape still clears it", () => {
+  mirror.openRailSearch();
+  mirror.searchRail("chat");
+  click("c");
+  assert.equal(mirror.focusedSeat()?.name, "c");
+  assert.equal(st.railQuery, "chat", "the query stays after a click");
+  assert.equal(st.railSearching, true);
+  st.railCursor = 0;
+  mirror.openRailCursor();
+  assert.equal(st.railQuery, "chat", "and after Enter");
+  const input = document.getElementById("rail-q");
+  input.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+  assert.equal(st.railQuery, "");
+  assert.equal(st.railSearching, false);
+  st.open = null;
+  render();
+});
+
 test("the row shows its PR, which opens on a click, and a pen while a draft waits in the composer", () => {
   assert.deepEqual(rowOf("a").pr && { say: rowOf("a").pr.say, state: rowOf("a").pr.state }, { say: "#812", state: "open" });
   assert.match(rowOf("a").pr.list, /#812 lote consignado/);
@@ -122,7 +200,10 @@ test("the search finds a chat by its branch and by the words of its messages, an
   assert.equal(rowOf("a").why, "branch jonas/lote");
   st.railQuery = "webhook";
   mirror.railViewModel();
-  await new Promise((go) => setTimeout(go, 400));
+  for (const deadline = Date.now() + 5000; !finds.length && Date.now() < deadline;) {
+    await new Promise((go) => setTimeout(go, 50));
+  }
+  await new Promise((go) => setTimeout(go, 0));
   assert.equal(finds.length, 1);
   assert.equal(rowOf("c").why, "Agent: o webhook da cadência devolve 503");
   assert.equal(rowOf("c").whyParts.hit, "webhook");

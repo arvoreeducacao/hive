@@ -515,3 +515,27 @@ body:where(.experience-raycast).look-dimension .pr-msg { border-radius: var(--r3
 :where(body.experience-raycast) .pr-conflict-go:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 :where(body.experience-raycast) .pr-conflict-go[disabled] { opacity: .6; cursor: default; }
 :where(body.experience-raycast) .pr-conflict-go svg { width: 14px; height: 14px; }
+:where(body.experience-raycast) #routines .rt-agent + .rt-svc { margin-top: 8px; }
+:where(body.experience-raycast) #routines .rt-agent .rt-seat-link { align-self: flex-start; font-size: 12.5px; color: var(--txt-2); text-decoration: underline; text-underline-offset: 2px; }
+:where(body.experience-raycast) #routines .rt-agent .rt-agent-links { display: flex; gap: 12px; align-self: flex-start; }
+:where(body.experience-raycast) #routines .rt-agent .rt-agent-trouble { font-size: 12px; color: var(--red, var(--txt-2)); }
+:where(body.experience-raycast) #routines .rt-rules { display: flex; flex-direction: column; gap: 16px; }
+:where(body.experience-raycast) #routines .rt-rules .pw-h1 { display: flex; align-items: center; gap: 10px; }
+:where(body.experience-raycast) #routines .rt-rules .pw-h1 svg { width: 16px; height: 16px; color: var(--txt-2); }
+:where(body.experience-raycast) #routines .rt-rules-cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(420px, 1fr)); gap: 20px; align-items: start; }
+:where(body.experience-raycast) #routines .rt-rules-col { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+:where(body.experience-raycast) #routines .rt-rules-col .pw-cap ~ .pw-cap { margin-top: 12px; }
+:where(body.experience-raycast) #routines .rt-rules-box { display: flex; flex-direction: column; border-radius: var(--r3); box-shadow: var(--e1); overflow: hidden; }
+:where(body.experience-raycast) #routines .rt-rule { display: flex; align-items: center; gap: 12px; padding: 10px 14px; min-height: 52px; box-sizing: border-box; }
+:where(body.experience-raycast) #routines .rt-rule + .rt-rule { border-top: 1px solid var(--line); }
+:where(body.experience-raycast) #routines .rt-rule-txt { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+:where(body.experience-raycast) #routines .rt-rule-txt b { font-size: 13px; font-weight: 500; color: var(--txt); }
+:where(body.experience-raycast) #routines .rt-rule-txt span { font-size: 12px; color: var(--txt-3); }
+:where(body.experience-raycast) #routines .rt-level { flex: none; display: flex; gap: 2px; padding: 2px; border-radius: var(--r2); background: var(--rail-well, var(--line)); }
+:where(body.experience-raycast) #routines .rt-level button { all: unset; box-sizing: border-box; padding: 4px 9px; border-radius: var(--r1); font-size: 12px; font-weight: 500; color: var(--txt-3); cursor: pointer; white-space: nowrap; }
+:where(body.experience-raycast) #routines .rt-level button:hover { color: var(--txt-2); }
+:where(body.experience-raycast) #routines .rt-level button[aria-checked="true"] { background: var(--rail-pick, var(--line-2)); color: var(--txt); box-shadow: inset 0 1px 0 color-mix(in srgb, var(--txt) 10%, transparent); }
+:where(body.experience-raycast) #routines .rt-level button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+:where(body.experience-raycast) #routines .rt-locked { flex: none; display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: var(--r2); box-shadow: var(--e1); font-size: 12px; color: var(--txt-2); white-space: nowrap; }
+:where(body.experience-raycast) #routines .rt-locked svg { width: 12px; height: 12px; }
+:where(body.experience-raycast) #routines .rt-time { flex: none; font-family: var(--mono); font-size: 12px; padding: 4px 8px; border-radius: var(--r1); border: 0; background: var(--rail-well, var(--line)); color: var(--txt); color-scheme: dark light; }
