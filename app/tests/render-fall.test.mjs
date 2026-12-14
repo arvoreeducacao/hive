@@ -12,9 +12,7 @@ const seat = (name) => ({ name, title: name, where: "local", state: "idle", kind
 function hive() {
   st.LIMIT = 4;
   st.data = { sessions: ["s1", "s2", "s3"].map(seat), spawning: [], archived: [], pod: { up: false, name: "" } };
-  st.spaces = [{ id: "a", name: "a", tint: "#111" }];
-  st.space = "a";
-  st.blocks = [["s1"], ["s2"], ["s3"]].map((keys, i) => ({ id: `blk${i}`, ws: "a", label: "", manual: true, keys }));
+  st.blocks = [["s1"], ["s2"], ["s3"]].map((keys, i) => ({ id: `blk${i}`, label: "", manual: true, keys }));
   st.block = 0;
   st.focus = 0;
   st.open = null;

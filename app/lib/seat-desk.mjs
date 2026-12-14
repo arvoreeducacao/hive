@@ -26,7 +26,7 @@ export function createDesk(sessions, { base = "", keep = null, now = () => Date.
       const asked = EVENTS_PATH.exec(String(path || ""));
       if (!asked) return { ok: false, status: 404, error: "the desk answers only for a seat's events" };
       const query = new URLSearchParams(asked[2] || "");
-      const held = sessions.history(decodeURIComponent(asked[1]), Number(query.get("from")) || 0, {
+      const held = await sessions.history(decodeURIComponent(asked[1]), Number(query.get("from")) || 0, {
         window: query.get("window") || "all",
         turns: Number(query.get("turns")) || 0,
         before: Number(query.get("before")) || 0

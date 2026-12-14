@@ -23,13 +23,17 @@ export function createRelay({ desk, sendTo, allow = () => true, mine = () => tru
     }
     close(who, seat);
 
-    held.set(keyOf(who, seat), desk.stream.follow(seat, (envelope) => {
+    let heldBack = [];
+    const following = desk.stream.follow(seat, (envelope) => {
       if (envelope?.kind !== "event" || envelope.body?.session !== seat) return;
-      sendTo(who, "seat-events", { seat, events: [envelope.body.event] });
-    }));
+      if (heldBack) heldBack.push(envelope.body.event);
+      else sendTo(who, "seat-events", { seat, events: [envelope.body.event] });
+    });
+    held.set(keyOf(who, seat), following);
 
     const reach = window === "tail" ? "tail" : "all";
     const said = await desk.client.get(`/api/sessions/${encodeURIComponent(seat)}/events?from=${Number(from) || 0}&window=${reach}`);
+    if (held.get(keyOf(who, seat)) !== following) return { ok: false, error: "the seat was closed while its history was read" };
     if (!said.ok) {
       close(who, seat);
       sendTo(who, "seat-gone", { seat, error: said.error });
@@ -42,6 +46,9 @@ export function createRelay({ desk, sendTo, allow = () => true, mine = () => tru
       sendTo(who, "seat-events", { seat, seq, events: events.slice(at, at + EVENTS_PER_ENVELOPE) });
     }
     if (!events.length) sendTo(who, "seat-events", { seat, seq, events: [] });
+    const early = heldBack.filter((event) => !(Number.isFinite(event?.seq) && event.seq <= seq));
+    heldBack = null;
+    if (early.length) sendTo(who, "seat-events", { seat, events: early });
     return { ok: true };
   }
 

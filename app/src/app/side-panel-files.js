@@ -1,8 +1,11 @@
 import { render } from "./arrange.js";
+import { openContextMenu } from "./chat-context-menu.js";
+import { toast } from "./composer-toast.js";
 import { esc, phrase, renderMarkdown } from "./core.js";
 import { asMention, linesExcerpt, mentionPathOf, putInComposer, startMentionDrag } from "./file-mentions.js";
 import { lucide } from "./lucide.js";
 import { enrichMarkdown, markdownClick } from "./markdown-rich.js";
+import { download } from "./media-menu.js";
 import { openSurface, registerSurface } from "./side-panel.js";
 import { toClipboard } from "./terminal-history.js";
 
@@ -228,6 +231,7 @@ function headHtml(v, path, kind, source, ready) {
     `<button type="button" class="fx-ib" data-act="files-back" title="${esc(phrase("Back to the files"))}" aria-label="${esc(phrase("Back to the files"))}">${lucide("arrowLeft")}</button>`,
     pathHtml(path),
     flip,
+    flashButton(v, "download", "files-download", "download", phrase("Download the file"), phrase("Downloaded")),
     flashButton(v, "copy", "files-copy", "copy", phrase("Copy the file path"), phrase("Path copied")),
     flashButton(v, "mention", "files-mention", "messagePlus", phrase("Add the file to the chat"), phrase("Added to the chat"))
   ].join("");
@@ -241,6 +245,24 @@ function fileTrouble(said) {
   if (said.state === "folder") return phrase("This is a folder");
   if (said.state === "gone") return phrase("The folder of this chat is not there any more");
   return phrase("Could not read the file: {why}", { why: said.error || phrase("no answer") });
+}
+
+function downloadTrouble(said) {
+  if (said?.state === "big") return phrase("This file is too big to download ({size})", { size: sizeSaid(said.size) });
+  return said ? fileTrouble(said) : phrase("no answer");
+}
+
+async function downloadFile(s, path) {
+  const name = path.split("/").pop();
+  let answer = null;
+  try { answer = await fetch(`/api/tree/download?${seatQuery(s)}&path=${encodeURIComponent(path)}`); } catch {}
+  if (!answer?.ok) {
+    const said = answer ? await answer.json().catch(() => null) : null;
+    toast({ title: phrase("Could not download {name}", { name }), description: downloadTrouble(said) });
+    return false;
+  }
+  download(await answer.blob(), name);
+  return true;
 }
 
 function withFrontMatter(text) {
@@ -372,6 +394,13 @@ function shellOf(host) {
     pick: root.querySelector(".fx-pick")
   };
   host.addEventListener("click", (event) => clickedInside(event, host));
+  host.addEventListener("contextmenu", (event) => {
+    const row = event.target.closest?.(".fx-list .fx-row");
+    if (!row) return;
+    event.preventDefault();
+    event.stopPropagation();
+    openRowMenu(host, row, { x: event.clientX, y: event.clientY });
+  });
   host.addEventListener("dragstart", (event) => dragFrom(event, host));
   host.addEventListener("keydown", (event) => keysOf(event, host));
   host.addEventListener("mouseup", () => pickFromSelection(host));
@@ -477,7 +506,9 @@ function acts(act, hit, s, extra, repaint, event) {
     v.found = null;
     listingOf(s, v, "", repaint, true);
   } else if (act === "files-collapse") v.open.clear();
-  else if (act === "files-copy" && path) {
+  else if (act === "files-download" && path) {
+    downloadFile(s, path).then((done) => { if (done) { flash(v, "download", repaint); repaint(); } });
+  } else if (act === "files-copy" && path) {
     toClipboard(path);
     flash(v, "copy", repaint);
   } else if (act === "files-mention" && path) {
@@ -563,6 +594,25 @@ function dragFrom(event, host) {
   startMentionDrag(event, { root: v.dirs.get("")?.said?.root || "", path: row.dataset.drag, folder: !!row.dataset.folder, where: sideOf(s) }, s);
 }
 
+function rowMenuItems(s, v, row) {
+  const path = row.dataset.path;
+  const root = String(v.dirs.get("")?.said?.root || "").replace(/\/+$/, "");
+  return [
+    row.classList.contains("fx-dir") ? null : { label: phrase("Download"), run: () => { downloadFile(s, path); } },
+    { label: phrase("Copy relative path"), copy: true, run: () => toClipboard(path) },
+    root ? { label: phrase("Copy full path"), copy: true, run: () => toClipboard(`${root}/${path}`) } : null
+  ].filter(Boolean);
+}
+
+function openRowMenu(host, row, at, byKey = false) {
+  const s = host.fxSeat;
+  if (!s || !row.dataset.path) return;
+  const label = row.classList.contains("fx-dir") ? phrase("Folder actions") : phrase("File actions");
+  openContextMenu(rowMenuItems(s, viewOf(s), row), { ...at, owner: row, label, byKey });
+}
+
+const asksForMenu = (event) => event.key === "ContextMenu" || (event.key === "F10" && event.shiftKey);
+
 const rowsOf = (host) => [...host.querySelectorAll(".fx-list .fx-row")];
 
 const depthOf = (row) => Number(row.style.getPropertyValue("--depth")) || 0;
@@ -608,6 +658,14 @@ function keysOf(event, host) {
       v.filter = "";
       host.fxRepaint?.();
     }
+    return;
+  }
+  const row = event.target.closest?.(".fx-list .fx-row");
+  if (row && asksForMenu(event)) {
+    event.preventDefault();
+    event.stopPropagation();
+    const box = row.getBoundingClientRect();
+    openRowMenu(host, row, { x: box.left, y: box.bottom + 2 }, true);
     return;
   }
   if (moveInTree(event, host)) return;

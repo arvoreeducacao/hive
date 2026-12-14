@@ -34,7 +34,7 @@ test("a revive opens the seat on the agent that started the conversation", () =>
   assert.match(revive, /resumeId: id, structured, compactAt, agent: other \|\| "claude"/, "the box is not told which agent to revive on");
   assert.match(revive, /driverFileFor\(other\)/, "a native revive on another agent does not reach that agent's driver");
   assert.match(revive, /agent: other \|\| "claude",\n\s+cwd: dir \|\| fallback/, "the fleet forgets which agent the revived seat runs on");
-  assert.match(revive, /JSON\.stringify\(\{ session_id: id, \.\.\.\(other \? \{ agent: other, cwd: dir \|\| fallback, \.\.\.\(wanted \? \{ model: wanted, model_id: wanted \} : \{\}\) \} : \{\}\) \}/);
+  assert.match(revive, /JSON\.stringify\(\{ session_id: id, \.\.\.\(typeof bornInCodeMode === "boolean" \? \{ codeMode: bornInCodeMode \} : \{\}\), \.\.\.\(other \? \{ agent: other, cwd: dir \|\| fallback, \.\.\.\(wanted \? \{ model: wanted, model_id: wanted \} : \{\}\) \} : \{\}\) \}/);
   assert.match(revive, /if \(wanted\) assertSpawnArgs\(\{ model: wanted \}\);/, "a model off a history row reaches the shell unchecked");
 });
 
@@ -68,4 +68,13 @@ test("the fleet learns the session id the agent named from the driver's init eve
   assert.match(tail, /sessionId = e\.session_id \|\| sessionId/);
   const collect = cut(server, "async function collect()", "const alive = new Set");
   assert.equal((collect.match(/rememberStructuredSession\(name, "(local|cloud)", structuredInfo\)/g) || []).length, 2);
+});
+
+test("a revive from the history keeps the Code Mode the conversation was born with", () => {
+  const revive = cut(server, "async function reviveSession(", "const PREVIEW_TAIL_BYTES");
+  const read = revive.indexOf('const bornInCodeMode = other ? undefined : codeModeOfSession(join(HIVE_HOME, "sessions"), id);');
+  const written = revive.indexOf('await writeFile(join(HIVE_HOME, "sessions", `${name}.json`)');
+  assert.ok(read > 0, "the revive no longer reads the mode the conversation was born with");
+  assert.ok(read < written, "the mode is read after the new session file was written");
+  assert.match(revive, /JSON\.stringify\(\{ \.\.\.\(typeof bornInCodeMode === "boolean" \? \{ codeMode: bornInCodeMode \} : \{\}\), \.\.\.\(seed\.meta \|\| \{\}\), session_id: id \}/, "a revive with a seed rewrites the file and dropped the mode");
 });

@@ -9,6 +9,10 @@ export const SNOOZE_OPTIONS_MAX = 8;
 export const IDLE_DAYS_CHOICES = [0, 1, 2, 3, 7, 14, 30];
 export const SETTLE_COMMAND_MAX = 400;
 
+export const INDEFINITE_SNOOZE_UNTIL = Date.UTC(9999, 11, 31, 23, 59, 59);
+
+export const isIndefiniteSnooze = (until) => Number(until) >= INDEFINITE_SNOOZE_UNTIL;
+
 export const SNOOZE_OPTIONS_DEFAULT = [
   { in: 1, unit: "hours" },
   { day: "today", at: "18:00" },

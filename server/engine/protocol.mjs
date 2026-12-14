@@ -95,66 +95,6 @@ export function answerHold({ deliver, pickupMs = ANSWER_PICKUP_MS, later = setTi
 
 export const BIRTHS_MAX = 3;
 
-export const PLAN_MODES = new Set(["plan", "normal"]);
-
-export const PLAN_INSTRUCTIONS = [
-  "Você está num chat do Hive, e o plano que você escrever vira um cartão que a pessoa aprova de uma vez.",
-  "Descreva as FRENTES do trabalho, uma por chat que vai nascer, não as etapas de uma mudança de código.",
-  "Cada frente é trabalho que não depende das outras: se duas só fazem sentido em ordem, elas são uma frente só.",
-  "Termine o plano com um bloco de frentes, uma linha por chat, exatamente neste formato:",
-  "",
-  "```frentes",
-  "nome-do-chat · agente/modelo · aqui|servidor · repo · o que ele faz, em uma linha",
-  "```",
-  "",
-  "O nome é minúsculo com hífen e diz o assunto, não o verbo. O agente e o modelo são os que a pessoa tem conectados;",
-  "sem certeza, escreva `padrão`. Nada roda até ela aprovar, então não abra chat nenhum antes disso.",
-].join("\n");
-
-/* the model wrote a table of fronts; the person edited it on the card before approving. What she
-   chose is the truth, and it cannot reach the model through the approval — a tool that is allowed
-   says nothing back. So it waits here, and every spawn of that turn is opened as she asked. */
-export function frontWishes() {
-  let rows = [];
-  return {
-    keep(list) {
-      rows = (Array.isArray(list) ? list : []).map((one) => ({
-        name: String(one?.name || "").trim().toLowerCase(),
-        agent: String(one?.agent || "").trim().toLowerCase(),
-        model: String(one?.model || "").trim(),
-        where: one?.where === "cloud" || one?.where === "local" ? one.where : "",
-        taken: false,
-      })).filter((one) => one.name);
-      return rows.length;
-    },
-    clear() { rows = []; },
-    rows() { return rows.map(({ taken, ...one }) => one); },
-    /* the name is what ties a spawn to a row, and it ties it for good: a spawn that was refused and
-       tried again is the same front, so its row is never spent — only a spawn that gave no name at
-       all takes the next row in order, and never across turns. */
-    pick(input) {
-      if (!rows.length) return input;
-      const asked = String(input?.name || "").trim().toLowerCase();
-      const named = asked
-        ? rows.find((one) => one.name === asked) || rows.find((one) => one.name.startsWith(asked) || asked.startsWith(one.name))
-        : null;
-      const wish = named || (asked ? null : rows.find((one) => !one.taken));
-      if (!wish) return input;
-      wish.taken = true;
-      const said = {
-        ...input,
-        ...(wish.agent ? { agent: wish.agent } : {}),
-        ...(wish.model ? { model: wish.model } : {}),
-        ...(wish.where ? { where: wish.where } : {}),
-      };
-      /* a login belongs to the program it was written for: carrying it into another agent points
-         that agent at a folder with no login of its own, and the seat opens signed out. */
-      if (said.agent && said.agent !== input?.agent && input?.account) delete said.account;
-      return said;
-    },
-  };
-}
-
 export function birthsLeft(held) {
   const n = Number(held);
   return Number.isFinite(n) ? Math.max(0, Math.min(BIRTHS_MAX, Math.trunc(n))) : BIRTHS_MAX;
@@ -488,6 +428,10 @@ export function compactLine(event) {
       const post = m.post_tokens != null ? `${Math.round(m.post_tokens / 1000)}k` : "?";
       return `compact boundary (${m.trigger || "manual"}) ${pre} → ${post}`;
     }
+    if (event.subtype === "api_retry") {
+      const why = event.error_status ? String(event.error_status) : event.error && event.error !== "unknown" ? clip(event.error, 80) : "";
+      return `retrying (${event.attempt || 1})${why ? `: ${why}` : ""}`;
+    }
     return null;
   }
   if (event.type === "driver") {
@@ -522,6 +466,15 @@ export function compactLine(event) {
   return `${event.type}${event.subtype ? "/" + event.subtype : ""}`;
 }
 
+export const OLD_SESSION_LET_GO_MS = 5000;
+
+export function untilSessionLetsGo(stale, { waitMs = OLD_SESSION_LET_GO_MS } = {}) {
+  let timer = null;
+  const gone = Promise.resolve().then(() => stale?.return?.()).catch(() => {});
+  const waited = new Promise((resolve) => { timer = setTimeout(resolve, waitMs); });
+  return Promise.race([gone, waited]).finally(() => clearTimeout(timer));
+}
+
 export function noConversationToResume(trouble) {
   return /No conversation found with session ID/i.test(String(trouble || ""));
 }
@@ -529,7 +482,8 @@ export function noConversationToResume(trouble) {
 export function endedOnApiError(result) {
   if (!result || result.type !== "result") return false;
   if (result.terminal_reason === "api_error") return true;
-  return result.is_error === true && Number.isFinite(result.api_error_status);
+  if (result.is_error !== true) return false;
+  return Number.isFinite(result.api_error_status) || /^\s*API Error:/i.test(String(result.result || ""));
 }
 
 const MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
@@ -561,8 +515,22 @@ function dateThereNow(zone, now) {
 
 const RESETS = /resets\s+(?:([A-Za-z]{3})[a-z]*\s+(\d{1,2})\s+at\s+)?(\d{1,2})(?::(\d{2}))?\s*(am|pm)\s*\(([^)]+)\)/i;
 
+const DATED_RESET = /(?:regain access|resets?|reset|try again|retry|available again|back|until|after)\b[^.\d]{0,40}?(\d{4})-(\d{2})-(\d{2})(?:(?:T|\s+at\s+|\s+)(\d{1,2}):(\d{2})(?::(\d{2}))?(?:\.\d+)?)?\s*(Z|UTC|GMT|[+-]\d{2}:?\d{2})?/i;
+
+function datedResetFrom(text, now) {
+  const m = DATED_RESET.exec(text);
+  if (!m) return 0;
+  const [, year, month, day, hour = "0", minute = "0", second = "0", zone = ""] = m;
+  const offset = /^[+-]/.test(zone) ? (zone[0] === "-" ? -1 : 1) * (+zone.slice(1, 3) * 60 + +zone.slice(-2)) * 60000 : 0;
+  const when = Date.UTC(+year, +month - 1, +day, +hour, +minute, +second) - offset;
+  return Number.isFinite(when) && when > now ? when : 0;
+}
+
 export function resetsAtFrom(text, now = Date.now()) {
-  const m = RESETS.exec(String(text || ""));
+  const said = String(text || "");
+  const dated = datedResetFrom(said, now);
+  if (dated) return dated;
+  const m = RESETS.exec(said);
   if (!m) return 0;
   const [, monthWord, dayWord, hourWord, minuteWord, half, zone] = m;
   let hour = +hourWord % 12;
@@ -586,19 +554,70 @@ export function resetsAtFrom(text, now = Date.now()) {
   }
 }
 
-const OUT_OF_ROOM = /you'?ve hit your (?:org'?s |individual )?(?:monthly |weekly |session |\d+-hour )?(?:spend )?limit|usage limit reached|credit balance is too low/i;
+export const OUT_OF_ROOM = new RegExp([
+  String.raw`you'?ve hit your (?:org'?s |individual )?(?:monthly |weekly |session |\d+-hour )?(?:spend )?limit`,
+  String.raw`(?:have |you'?ve )?reached your (?:specified |org'?s |organization'?s |individual )?(?:monthly |weekly |daily |session |\d+-hour )?(?:api |spend(?:ing)? )?(?:usage )?limits?\b`,
+  String.raw`(?:exceeded|hit) your (?:specified |monthly |weekly |daily )?(?:api |spend(?:ing)? )?(?:usage|spend(?:ing)?) limits?\b`,
+  String.raw`usage limits? (?:reached|exceeded)`,
+  String.raw`regain access (?:on|at)\b`,
+  String.raw`credit balance is too low`,
+].join("|"), "i");
+const RATE_LIMITED = /rate.?limit|too many requests|\b429\b/i;
+export const NO_BILLING = new RegExp([
+  String.raw`billing(?: account| method| plan| details| status| info)?(?: is)? (?:not (?:enabled|active|configured|set up|found)|(?:unconfigured|disabled|inactive|missing|required|suspended))`,
+  String.raw`(?:requires billing|billing (?:must|needs to) be (?:enabled|active|configured|set up))`,
+  String.raw`\b(?:no|missing|without|add(?: a)?|enable|set up|configure|activate)(?: active| valid)? billing\b`,
+  String.raw`\bbilling(?:_error|_not_active|_disabled|_hard_limit(?:_reached)?)\b`,
+  String.raw`billing hard limit`,
+  String.raw`check your (?:plan and )?billing`,
+  String.raw`\/settings\/billing`,
+  String.raw`payment(?: method)?(?: is)? (?:past due|required|missing|failed|declined)`,
+  String.raw`\b(?:add|update)(?: a| your)? payment method\b`,
+  String.raw`\b(?:no|missing|without) payment method\b`,
+  String.raw`(?:http|status|error|code)[:\s]*402\b`,
+  String.raw`\b402 payment required\b`,
+  String.raw`\b(?:no|without|missing|expired|inactive) (?:active )?subscription\b`,
+  String.raw`\bsubscription (?:expired|required|inactive|cancelled|canceled|suspended)\b`,
+  String.raw`(?:can'?t|cannot) use your [\w\s]{0,30}subscription`,
+  String.raw`disabled [\w\s]{0,30}subscription access`,
+  String.raw`upgrade your plan`,
+  String.raw`credit balance (?:is )?too low`,
+  String.raw`\b(?:out of|insufficient|no|purchase|add) credits\b`,
+  String.raw`\bcredits_(?:depleted|required)\b`,
+  String.raw`account is not active`,
+  String.raw`organization has been disabled`,
+  String.raw`\b(?:oauth_org_not_allowed|account_on_hold)\b`,
+].join("|"), "i");
 const LOGIN_IS_GONE = /failed to authenticate|oauth session expired|please run \/login|invalid api key/i;
+const ASSISTANT_NO_BILLING = new Set(["billing_error", "oauth_org_not_allowed", "account_on_hold"]);
 
 function refusalOf(said, now) {
   const says = String(said || "").trim();
   if (LOGIN_IS_GONE.test(says)) return { why: "login", says, until: 0 };
-  if (!OUT_OF_ROOM.test(says)) return null;
-  return { why: "spent", says, until: resetsAtFrom(says, now) };
+  const until = resetsAtFrom(says, now);
+  if (OUT_OF_ROOM.test(says) || NO_BILLING.test(says)) return { why: "spent", says, until };
+  if (RATE_LIMITED.test(says) && until) return { why: "spent", says, until };
+  return null;
 }
 
 export function accountRanDry(result, now = Date.now()) {
   if (!endedOnApiError(result)) return null;
-  return refusalOf(result.result, now);
+  const refused = refusalOf(result.result, now);
+  if (refused) return refused;
+  if (result.api_error_status === 402) {
+    const says = String(result.result || "").trim() || "HTTP 402 Payment Required";
+    return { why: "spent", says, until: resetsAtFrom(says, now) };
+  }
+  return null;
+}
+
+export function assistantRanDry(message, now = Date.now()) {
+  if (message?.type !== "assistant" || message.parent_tool_use_id || !message.error) return null;
+  const blocks = Array.isArray(message.message?.content) ? message.message.content : [];
+  const told = blocks.filter((b) => b?.type === "text" && b.text).map((b) => b.text).join(" ").trim();
+  if (ASSISTANT_NO_BILLING.has(message.error)) return { why: "spent", says: told || message.error, until: resetsAtFrom(told, now) };
+  const refused = refusalOf(told, now);
+  return refused?.why === "spent" ? refused : null;
 }
 
 export function compactRanDry(message, now = Date.now()) {

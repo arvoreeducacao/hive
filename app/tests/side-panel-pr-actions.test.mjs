@@ -39,9 +39,7 @@ const seat = (name) => ({ name, where: "local", kind: "chat", structured: true, 
 const pull = (over = {}) => ({ session: "work", key: KEY, repo: "o/api", number: 1, files: 2, title: "feat: classes", body: "O que muda", state: "open", ci: "passed", url: "https://github.com/o/api/pull/1", base: "main", branch: "b", labels: [{ name: "backend", color: "1d76db" }], reviewers: ["marina-lima"], ...over });
 st.LIMIT = 4;
 st.data = { sessions: [seat("work")], spawning: [], archived: [], pod: { up: false, name: "" } };
-st.spaces = [{ id: "w0", name: "" }];
-st.space = "w0";
-st.blocks = [{ id: "b0", ws: "w0", label: "", manual: true, keys: ["work"] }];
+st.blocks = [{ id: "b0", label: "", manual: true, keys: ["work"] }];
 st.block = 0;
 st.focus = 0;
 st.open = "work";

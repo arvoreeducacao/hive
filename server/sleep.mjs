@@ -56,6 +56,10 @@ function millisOr(raw, fallback) {
   return parsed;
 }
 
+export function warmedActivityAt(now, afterMs, graceMs) {
+  return now - Math.max(0, afterMs - graceMs);
+}
+
 export function sleepAfterMs(env = process.env, { watched = true } = {}) {
   if (watched) return millisOr(env.HIVE_SLEEP_AFTER_MS, SLEEP_AFTER_MS);
   return millisOr(env.HIVE_SLEEP_UNWATCHED_MS, millisOr(env.HIVE_SLEEP_AFTER_MS, SLEEP_UNWATCHED_MS));

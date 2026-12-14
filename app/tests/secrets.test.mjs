@@ -97,7 +97,7 @@ test("the gateway is asked one reference at a time with its own token", async ()
 
 test("a gateway that says no explains why", async () => {
   const fetchImpl = async () => ({ ok: false, status: 502, json: async () => ({ error: "o cofre ficou travado" }) });
-  await assert.rejects(vaultThroughGateway({ port: 1, token: "tk", fetchImpl })("op://c/i/f"), /travado/);
+  await assert.rejects(vaultThroughGateway({ port: 1, token: "tk", fetchImpl })("op://c/i/f"), { message: /travado/, status: 502 });
   const empty = async () => ({ ok: true, status: 200, json: async () => ({ values: {} }) });
   await assert.rejects(vaultThroughGateway({ port: 1, token: "tk", fetchImpl: empty })("op://c/i/f"), /nao devolveu op:\/\/c\/i\/f/);
 });

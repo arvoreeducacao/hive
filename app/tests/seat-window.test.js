@@ -18,13 +18,11 @@ const asSeatWindow = async (seat, tag) => {
 const solo = await asSeatWindow("c", "solo");
 const named = await asSeatWindow("biblion-problemas", "named");
 
-const STORED = ["hive.blocks", "hive.block", "hive.detached", "hive.spaces", "hive.space"];
+const STORED = ["hive.blocks", "hive.block", "hive.detached"];
 
 const lay = (shape) => {
   st.LIMIT = 4;
-  st.space = "w0";
-  st.spaces = [{ id: "w0", name: "", tint: "#CD694A" }];
-  st.blocks = shape.map((b, i) => ({ id: `b${i}`, ws: "w0", label: "", manual: !!b.manual, keys: [...b.keys] }));
+  st.blocks = shape.map((b, i) => ({ id: `b${i}`, label: "", manual: !!b.manual, keys: [...b.keys] }));
   st.block = 0;
 };
 

@@ -44,7 +44,7 @@ const seat = (over = {}) => ({ name: "q1", title: "valores incoerentes", where: 
 
 function hive(seats = [seat()]) {
   st.data = { pod: { up: true, name: "pod-1" }, sessions: seats, archived: [], spawning: [] };
-  st.blocks = [{ id: "b1", ws: st.space, keys: seats.map((s) => s.name) }];
+  st.blocks = [{ id: "b1", keys: seats.map((s) => s.name) }];
   st.block = 0;
   st.open = "";
   st.typing = "";
@@ -202,7 +202,7 @@ test("an answer's card is neutral and says which chat completed", () => {
 
 test("with the flag the seat menu carries icons and keys, folds the blocks into one row and closes with an ellipsis", () => withFlag(() => {
   hive([seat(), seat({ name: "q2" })]);
-  st.blocks.push({ id: "b2", ws: st.space, keys: [] });
+  st.blocks.push({ id: "b2", keys: [] });
   const rows = seatMenuRows(seat());
   assert.ok(rows.filter((r) => !r.sep).every((r) => r.icon), "a row lost its icon");
   const move = rows.find((r) => r.sub);
@@ -266,7 +266,7 @@ test("with the flag the palette details a seat by its state, model, branch and P
     name: "a", title: "apagar oc recebida", where: "local", state: "working", when: "2m", agent: "claude", kind: "structured", model: "Opus 5.5",
     trees: [{ repo: "ops-data-fixes", branch: "jorge-team/-/apaga-nota-de-teste-900031" }], prs: ["https://github.com/org/ops-data-fixes/pull/144"]
   };
-  st.blocks = [{ id: "b1", ws: st.space, keys: ["z", "a"] }];
+  st.blocks = [{ id: "b1", keys: ["z", "a"] }];
   st.prs = [];
   st.threads = [];
   st.palMode = "";
@@ -381,7 +381,7 @@ test("a doctor fix in the palette shows where it runs and the command it copies 
 
 test("with the flag the chat menu opens on its actions: no caption, no key caps, no notes, and what they said goes to the tooltip", () => withFlag(() => {
   hive([seat(), seat({ name: "q2" })]);
-  st.blocks.push({ id: "b2", ws: st.space, keys: ["f1", "f2", "f3", "f4"] });
+  st.blocks.push({ id: "b2", keys: ["f1", "f2", "f3", "f4"] });
   openSeatMenu(seat(), 10, 10);
   const menu = document.getElementById("seatmenu");
   assert.equal(menu.querySelector(".mhead"), null, "the caption row is gone");
@@ -415,7 +415,7 @@ test("with the flag typing in an open menu filters it, and the field only shows 
 
 test("without the flag the chat menu has no caption and no notes either, and moving to a block is said in the language of the app", () => {
   hive([seat(), seat({ name: "q2" })]);
-  st.blocks.push({ id: "b2", ws: st.space, keys: [] });
+  st.blocks.push({ id: "b2", keys: [] });
   speak("pt-BR");
   try {
     assert.ok(seatMenuRows(seat()).some((row) => row.label === "mover para o bloco 2"));

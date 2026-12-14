@@ -4,6 +4,7 @@ import { fileURLToPath } from "node:url";
 import { actionOf, fixOutcome, readReport } from "../doctor/doctor-core.mjs";
 import { fixArgv } from "../doctor/fix-shell.mjs";
 import { AWS_PROFILE } from "./env.mjs";
+import { createStaleWhileRefresh } from "./stale-while-refresh.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 export const DOCTOR = process.env.HIVE_DOCTOR || join(HERE, "../doctor/doctor.mjs");
@@ -14,7 +15,8 @@ export const FIX_TIMEOUT = 180000;
 export const INVESTIGATION_LIMIT = 8000;
 export const HEAL_RETRY_AFTER = 30 * 60 * 1000;
 
-let cache = { at: 0, report: null, running: null };
+const REPORT = "report";
+const reports = createStaleWhileRefresh({ freshFor: FRESH_FOR, load: async () => healAfter(await diagnoseNow()) });
 const healTries = new Map();
 
 function call(cmd, args, timeout) {
@@ -25,21 +27,9 @@ function call(cmd, args, timeout) {
 }
 
 export async function readDoctor(force) {
-  if (!force && cache.report && Date.now() - cache.at < FRESH_FOR) return withAutomatic(cache.report);
-  if (cache.running) return cache.running;
-  cache.running = (async () => {
-    try {
-      const report = await healAfter(await diagnoseNow());
-      cache = { at: Date.now(), report, running: null };
-      return withAutomatic(report);
-    } catch (e) {
-      cache = { ...cache, running: null };
-      const detail = e.message;
-      if (cache.report) return { ...withAutomatic(cache.report), error: detail };
-      return { dev: "", pod: "", generatedAt: new Date().toISOString(), items: [], automatic: [], error: detail };
-    }
-  })();
-  return cache.running;
+  const read = await reports.read(REPORT, force ? { wait: true, freshFor: 0 } : {});
+  const report = read.has ? withAutomatic(read.value) : { dev: "", pod: "", generatedAt: new Date().toISOString(), items: [], automatic: [] };
+  return read.error ? { ...report, error: read.error.message } : report;
 }
 
 async function diagnoseNow() {
@@ -125,12 +115,12 @@ export async function applyFix(id) {
       state: item.state, detail: item.detail
     };
   }
-  cache.at = 0;
+  reports.invalidate(REPORT);
   const outcome = fixOutcome(id, await readDoctor(true));
   if (!outcome.ok) return { error: outcome.note, id, kind };
   return { ok: true, id, kind, label: item.fix.label, output: r.out.split("\n").filter(Boolean).slice(-2).join(" ") };
 }
 
 export function invalidateDoctor() {
-  cache.at = 0;
+  reports.invalidate(REPORT);
 }

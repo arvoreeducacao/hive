@@ -67,6 +67,10 @@ contextBridge.exposeInMainWorld("hiveMicrophone", {
   ask: () => ipcRenderer.invoke("hive:microphone")
 });
 
+contextBridge.exposeInMainWorld("hiveSignInCode", {
+  read: () => ipcRenderer.invoke("hive:sign-in-code")
+});
+
 contextBridge.exposeInMainWorld("hiveMacPermissions", {
   now: () => ipcRenderer.invoke("hive:permissions"),
   open: (kind) => ipcRenderer.invoke("hive:permission-open", String(kind)),

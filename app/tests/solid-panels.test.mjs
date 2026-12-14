@@ -156,8 +156,6 @@ const prList = (over = {}) => {
   st.openPr = over.openPr ?? null;
   st.data = { sessions: (over.seats || []).map((name) => ({ name, title: `seat ${name}`, state: "idle" })), spawning: [], archived: [], pod: { up: false, name: "" } };
   st.blocks = over.blocks || [];
-  st.space = "w0";
-  st.spaces = [{ id: "w0", name: "", tint: "#CD694A" }];
   return prListViewModel();
 };
 
@@ -199,7 +197,7 @@ test("a stale pr says it was not refreshed, keeping why in the hint", () => {
 });
 
 test("the seat of a pr is a button only when the review can be opened inside that chat", () => {
-  const open = prList({ prs: [pull({ session: "ada" })], seats: ["ada"], blocks: [{ id: "b1", ws: "w0", keys: ["ada"] }] });
+  const open = prList({ prs: [pull({ session: "ada" })], seats: ["ada"], blocks: [{ id: "b1", keys: ["ada"] }] });
   assert.equal(open.rows[0].seat.go, "ada");
   const noChat = prList({ prs: [pull({ session: "ada" })], seats: ["ada"], blocks: [] });
   assert.equal(noChat.rows[0].seat.go, "");

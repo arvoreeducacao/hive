@@ -31,9 +31,7 @@ function flag(on) {
 function hive(sessions, keysPerBlock) {
   st.LIMIT = 4;
   st.data = { sessions, spawning: [], archived: [], pod: { up: false, name: "" } };
-  st.spaces = [{ id: "a", name: "a", tint: "#111" }];
-  st.space = "a";
-  st.blocks = keysPerBlock.map((keys, i) => ({ id: `blk${i}`, ws: "a", label: "", manual: false, keys }));
+  st.blocks = keysPerBlock.map((keys, i) => ({ id: `blk${i}`, label: "", manual: false, keys }));
   st.block = 0;
   st.focus = 0;
   st.open = null;
@@ -64,13 +62,12 @@ test("the calls button is the dot and the number, and the sentence moves to the 
   });
 });
 
-test("the workspace chip and the block tabs carry no counts; the tooltips do", () => {
+test("the block tabs carry no counts; the tooltips do", () => {
   hive([seat("s1"), seat("s2"), seat("s3"), seat("s4"), seat("s5")], [["s1", "s2", "s3", "s4"], ["s5"]]);
   bothVisuals((visual) => {
     render();
     paintBlocks();
-    assert.equal(document.querySelector("#btn-space em"), null, `${visual}: the number of blocks left the chip`);
-    assert.match($("btn-space").title, / · 2 blocks · /);
+    assert.equal($("btn-space"), null, `${visual}: there is no workspace chip`);
     assert.equal(document.querySelector("#blocks button[data-i] em"), null, `${visual}: no 4/4 on a tab`);
     for (const name of document.querySelectorAll("#blocks button[data-i] span")) assert.doesNotMatch(name.textContent, / \+\d/, `${visual}: no +3 on a tab`);
   });
@@ -113,5 +110,4 @@ test("the tooltips still say the keys the caps no longer show", () => {
   const tabs = [...document.querySelectorAll("#blocks button[data-i]")];
   assert.ok(tabs.length > 0);
   for (const tab of tabs) assert.match(tab.title, /(⌥|Alt\+)\d$/, "each block tab ends in its key");
-  assert.match(document.getElementById("btn-space").title, / · \S+$/, "the workspace chip ends in the key that opens the floors");
 });

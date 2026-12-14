@@ -71,9 +71,7 @@ function hive({ seats = ["atendimento-leitura"], shelf = SHELF } = {}) {
   st.LIMIT = 6;
   seatsOnTheWire = seats.map(seat);
   st.data = { sessions: seats.map(seat), spawning: [], archived: [], pod: { up: false, name: "" } };
-  st.spaces = [{ id: "w0", name: "" }];
-  st.space = "w0";
-  st.blocks = [{ id: "b0", ws: "w0", label: "", manual: true, keys: [...seats] }];
+  st.blocks = [{ id: "b0", label: "", manual: true, keys: [...seats] }];
   st.block = 0;
   st.focus = 0;
   st.open = null;

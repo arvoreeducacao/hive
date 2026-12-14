@@ -3,8 +3,9 @@ import { createProviderTransfers, providerTransferWaiting, unsupportedTransferCo
 import { spawn, spawnSync } from "node:child_process";
 import { closeSync, existsSync, fstatSync, mkdirSync, openSync, readFileSync, readSync, readdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
-import { followEvents, oneshot, slimEvent, tailWindow, trimForPhone, humanWindow } from "./bridge.mjs";
-import { linesBackward, readHistory } from "./events-tail.mjs";
+import { followEvents, oneshot, slimEvent, tailWindow, trimForPhone } from "./bridge.mjs";
+import { linesBackward, readTurns, scanHistory } from "./events-tail.mjs";
+import { createDiaryIndex } from "./diary-index.mjs";
 import { sideOf, tmuxSession, seatSockPath, isSeatNamedPipe } from "./engine/paths.mjs";
 import { reapSeat } from "./engine/leftovers.mjs";
 import { runShellLine } from "./shell-line.mjs";
@@ -53,10 +54,9 @@ const DRIVER_WITHOUT_FORCE_STOP = /unknown command/i;
 export const GLANCE_BYTES = 128 * 1024;
 export const GLANCE_CEILING = 4 * 1024 * 1024;
 export const PHONE_TAIL = { turns: 3, floor: 200, ceiling: 400000 };
+export const PHONE_WANT = { results: PHONE_TAIL.turns + 1, floor: PHONE_TAIL.floor, weight: PHONE_TAIL.ceiling };
 export const DESK_TAIL_TURNS = 5;
 export const EARLIER_TURNS = 5;
-
-const historyTotals = new Map();
 
 export const isSeatName = (name) => SEAT_NAME.test(String(name || ""));
 
@@ -80,10 +80,30 @@ export function readSessionMeta(text) {
   }
 }
 
+export function codeModeOfSession(sessionsDir, id) {
+  let names = [];
+  try { names = readdirSync(sessionsDir); } catch { return undefined; }
+  let found;
+  let latest = "";
+  for (const one of names) {
+    if (!one.endsWith(".json")) continue;
+    let text = "";
+    try { text = readFileSync(join(sessionsDir, one), "utf8"); } catch { continue; }
+    const meta = readSessionMeta(text);
+    if (!id || meta.session_id !== id || typeof meta.codeMode !== "boolean") continue;
+    const at = String(meta.updated || "");
+    if (found === undefined || at > latest) {
+      found = meta.codeMode;
+      latest = at;
+    }
+  }
+  return found;
+}
+
 const AMBIENT_EVENTS = new Set(["stream_event", "system", "rate_limit_event", "memory", "command_lifecycle", "prompt_suggestion"]);
 const TURNLESS_DRIVER_NOTES = new Set([
   "provider_changed", "started_fresh", "shell", "started", "presence", "mcp_gateway", "mcp_peer", "mcp_routed",
-  "claude_binary", "woke", "warning", "model_changed", "effort_changed", "mode_changed", "title_changed", "edit_failed", "interrupt_failed", "stop_task_failed", "stale_interrupt_dropped", "unsaid", "windowed", "diary_reset", "rewound", "forked", "mcp_app", "fast_changed", "queue_held", "queue_released", "force_stopped", "resaid", "resume_cancelled", "restart_continued", "restart_gave_up"
+  "claude_binary", "woke", "warning", "model_changed", "effort_changed", "title_changed", "edit_failed", "interrupt_failed", "stop_task_failed", "stale_interrupt_dropped", "unsaid", "windowed", "diary_reset", "rewound", "forked", "mcp_app", "fast_changed", "queue_held", "queue_released", "force_stopped", "resaid", "resume_cancelled", "restart_continued", "restart_gave_up", "effort_routed", "subagent_routed"
 ]);
 const RECONNECT_TIMEOUT = 20000;
 
@@ -132,8 +152,7 @@ export function stateOfSeat({ alive, lastEvent }) {
   if (!alive) return "closed";
   if (!lastEvent) return "starting";
   if (lastEvent.type === "result") return "idle";
-  /* only a plan that is being held has an id: it is the one the person has to answer. */
-  if (lastEvent.subtype === "question" || (lastEvent.subtype === "plan" && lastEvent.id)) return "asking";
+  if (lastEvent.subtype === "question") return "asking";
   if (lastEvent.type === "driver" && lastEvent.subtype === "slept") return "idle";
   return "working";
 }
@@ -151,6 +170,7 @@ export function driverFileFor(agent) {
   if (agent === "kiro") return "kiro-driver.mjs";
   if (agent === "cursor") return "cursor-driver.mjs";
   if (agent === "gemini") return "gemini-driver.mjs";
+  if (agent === "antigravity") return "antigravity-driver.mjs";
   if (agent === "opencode") return "opencode-driver.mjs";
   if (agent && agent !== "claude") return "turn-driver.mjs";
   return "driver.mjs";
@@ -224,7 +244,8 @@ export function createSessions({
   const running = new Map();
   const follows = new Map();
 
-  for (const dir of ["events", "sock", "sessions", "shots"]) mkdirSync(join(base, dir), { recursive: true });
+  for (const dir of ["events", "events-index", "sock", "sessions", "shots"]) mkdirSync(join(base, dir), { recursive: true });
+  const diaryIndex = createDiaryIndex({ dir: join(base, "events-index") });
 
   const eventsFileOf = (name) => join(base, "events", `${name}.ndjson`);
   const sockFileOf = (name) => seatSockPath(base, name);
@@ -257,10 +278,12 @@ export function createSessions({
   function watch(name) {
     if (follows.has(name)) return;
     const held = { seq: 0, last: null };
-    const tail = followEvents(eventsFileOf(name), 0, (line) => {
+    const file = eventsFileOf(name);
+    const tail = followEvents(file, 0, (line) => {
       let event = null;
       try { event = JSON.parse(line); } catch { return; }
-      if (event.type === "driver" && event.subtype === "rewound") historyTotals.delete(eventsFileOf(name));
+      if (event.type === "driver" && event.subtype === "rewound") diaryIndex.forget(file);
+      else diaryIndex.touch(file);
       if (Number.isFinite(event.seq)) held.seq = Math.max(held.seq, event.seq);
       if (marksTurn(event)) held.last = event;
       onEvent(name, event);
@@ -273,6 +296,7 @@ export function createSessions({
     if (!held) return;
     try { held.tail.stop(); } catch {}
     follows.delete(name);
+    diaryIndex.forget(eventsFileOf(name));
   }
 
   function known() {
@@ -408,6 +432,10 @@ export function createSessions({
   const api = {
     get watching() { return [...follows.keys()]; },
     alive,
+
+    follow(name) {
+      if (isSeatName(name)) watch(name);
+    },
 
     async list() {
       const all = await Promise.all(known().map(describe));
@@ -548,41 +576,53 @@ export function createSessions({
       return toolOutputIn(file, id);
     },
 
-    history(name, from = 0, { window = "all", turns = 0, before = 0 } = {}) {
+    async history(name, from = 0, { window = "all", turns = 0, before = 0 } = {}) {
       if (!isSeatName(name)) return { error: "that is not a name a seat can have" };
       watch(name);
       const file = eventsFileOf(name);
       if (!existsSync(file)) return { events: [], seq: 0 };
-      const want = before > 0 ? { humanTurns: (turns || EARLIER_TURNS) + 1 }
-        : !from && window === "tail" ? { results: PHONE_TAIL.turns + 1, floor: PHONE_TAIL.floor, weight: PHONE_TAIL.ceiling }
-        : !from && window === "turns" ? { humanTurns: (turns || DESK_TAIL_TURNS) + 1 }
-        : null;
-      const read = readHistory(file, { from, before, want, cache: historyTotals });
-      const seq = read.seq;
-      const rows = read.rows.map(({ line, event }) => {
-        const slim = slimEvent(event);
-        return { line, event, slim: window === "tail" ? trimForPhone(slim) : slim };
-      });
-      const cut = before > 0 ? humanWindow(rows, turns || EARLIER_TURNS)
-        : !from && window === "tail" ? tailWindow(rows, PHONE_TAIL)
-        : !from && window === "turns" ? humanWindow(rows, turns || DESK_TAIL_TURNS)
-        : { start: 0 };
-      if (cut.total !== undefined && !read.whole) cut.total = window === "tail" && !before ? read.totals.results : read.totals.humans;
+      const shape = (event) => (window === "tail" ? trimForPhone(slimEvent(event)) : slimEvent(event));
+
+      if (before > 0 || (!from && window === "turns")) {
+        const snapshot = await diaryIndex.ready(file);
+        if (!snapshot) return { events: [], seq: 0 };
+        const asked = Math.trunc(Number(turns));
+        const page = await readTurns(file, snapshot, { turns: asked > 0 ? asked : (before > 0 ? EARLIER_TURNS : DESK_TAIL_TURNS), before });
+        const events = [];
+        if (page.more && !before) {
+          events.push({
+            type: "driver", subtype: "windowed",
+            turns: page.shown, turnsTotal: page.total,
+            events: page.rows.length, eventsTotal: page.rowsTotal
+          });
+        }
+        for (const row of page.rows) events.push(shape(row.event));
+        return { events, seq: page.seq, earlier: page.more, first: page.rows[0]?.event?.seq ?? 0 };
+      }
+
+      const phone = !from && window === "tail";
+      const snapshot = phone ? await diaryIndex.ready(file) : null;
+      if (phone && !snapshot) return { events: [], seq: 0 };
+      const read = await scanHistory(file, { from, want: phone ? PHONE_WANT : null, size: snapshot?.size ?? null });
+      const rows = read.rows.map(({ line, event }) => ({ line, event, slim: shape(event) }));
+      const cut = phone ? tailWindow(rows, PHONE_TAIL) : { start: 0 };
+      if (phone && !read.whole) cut.total = snapshot.results;
       const more = cut.start > 0 && (cut.total === 0 || cut.shown < cut.total);
       const events = [];
-      if (more && !before) {
+      if (more) {
         events.push({
           type: "driver", subtype: "windowed",
           turns: cut.shown, turnsTotal: cut.total,
-          events: rows.length - cut.start, eventsTotal: read.totals.rows
+          events: rows.length - cut.start, eventsTotal: read.whole ? rows.length : snapshot.rows
         });
       }
-      for (let at = cut.start; at < rows.length; at++) events.push(rows[at].slim ?? rows[at].event);
-      return { events, seq, earlier: more, first: rows[cut.start]?.event?.seq ?? 0 };
+      for (let at = cut.start; at < rows.length; at++) events.push(rows[at].slim);
+      return { events, seq: read.seq, earlier: more, first: rows[cut.start]?.event?.seq ?? 0 };
     },
 
     stop() {
       for (const name of [...follows.keys()]) forget(name);
+      diaryIndex.stop();
       for (const child of running.values()) { try { child.kill(); } catch {} }
       running.clear();
     }

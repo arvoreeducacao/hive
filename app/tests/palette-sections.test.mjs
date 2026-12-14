@@ -31,9 +31,7 @@ function hive() {
     ]
   };
   st.prs = [{ key: "sdr#2648", session: "retry", repo: "acme/lead-engine", number: 2648, title: "fix: retry da cadência", url: "https://github.com/acme/lead-engine/pull/2648", state: "open" }];
-  st.spaces = [{ id: "w0", name: "sales", tint: "#000" }];
-  st.space = "w0";
-  st.blocks = [{ id: "b0", ws: "w0", label: "", manual: true, keys: ["funil", "retry", "orq"] }];
+  st.blocks = [{ id: "b0", label: "", manual: true, keys: ["funil", "retry", "orq"] }];
   st.block = 0;
   st.focus = 0;
   st.open = "";
@@ -61,7 +59,7 @@ for (const raycast of [false, true]) {
       const rows = palModel("");
       assert.deepEqual(sections(rows), [phrase("actions"), phrase("recent chats")]);
       const actions = under(rows, phrase("actions")).map((r) => r.id);
-      assert.deepEqual(actions, ["root:new", "mode:file", "mode:code", "root:find", "root:theme", "root:prs", "root:usage", "root:settings"]);
+      assert.deepEqual(actions, ["root:new", "mode:file", "mode:code", "root:find", "chat:settle", "chat:pin", "chat:snooze", "root:theme", "root:prs", "root:usage", "root:settings"]);
       const recent = under(rows, phrase("recent chats"));
       assert.deepEqual(recent.map((r) => r.id), ["seat:retry", "seat:orq"]);
       assert.equal(recent[0].ctx, "lead-engine · 812-retry-cadencia · #2648");
@@ -82,7 +80,7 @@ for (const raycast of [false, true]) {
       assert.equal(funil.current, true);
       assert.equal(under(palModel("cadencia"), phrase("chats"))[0].current, false);
       assert.ok(under(palModel("bloco 1"), phrase("blocks")).length || under(palModel("block 1"), phrase("blocks")).length, "the blocks are still searchable");
-      assert.ok(under(palModel("workspace"), phrase("workspaces")).length, "so are the workspaces");
+      assert.equal(under(palModel("workspace"), phrase("workspaces")).length, 0, "there are no workspaces to find any more");
       assert.ok(under(palModel("fix retry"), phrase("pull requests")).length, "and the pull requests");
     } finally { turn(false); }
   });
@@ -166,6 +164,59 @@ test("change theme opens the themes with the current one marked, and picking one
   } finally {
     closePal();
     st.themeName = was;
+  }
+});
+
+test("the palette settles, pins and snoozes the chat in focus, and offers the way back for each", async () => {
+  hive();
+  const marks = await app("seat-marks");
+  const rowOf = (id) => st.palRows.filter((r) => !r.sec).findIndex((r) => r.id === id);
+  const forget = () => { for (const name of ["funil", "retry", "orq"]) marks.forgetSeatMark(name); };
+  forget();
+  try {
+    openPal();
+    palRun(rowOf("chat:pin"));
+    assert.equal(marks.seatSection("funil"), "pinned");
+    openPal();
+    assert.ok(rowOf("chat:unpin") >= 0, "a pinned chat offers unpin");
+    palRun(rowOf("chat:settle"));
+    assert.equal(marks.seatSection("funil"), "settled");
+    st.open = "funil";
+    openPal();
+    assert.ok(rowOf("chat:unsettle") >= 0, "a settled chat opened again offers reopen");
+    palRun(rowOf("chat:unsettle"));
+    assert.equal(marks.seatSection("funil"), "active");
+    openPal();
+    $("pal-q").value = "adiar";
+    palPaint();
+    palRun(rowOf("chat:snooze"));
+    assert.equal(st.palMode, "snooze");
+    assert.equal($("pal-q").value, "", "what was typed to find the action does not filter the times");
+    assert.equal($("pal").hidden, false, "the palette stays open on the snooze times");
+    const times = st.palRows.filter((r) => !r.sec).map((r) => r.name);
+    assert.deepEqual(times.slice(-3), [phrase("Indefinitely"), phrase("Custom…"), phrase("Edit options…")]);
+    assert.ok(times.length >= 4);
+    $("pal-q").value = "indef";
+    palPaint();
+    const found = st.palRows.filter((r) => !r.sec);
+    assert.deepEqual(found.map((r) => r.name), [phrase("Indefinitely")]);
+    palRun(0);
+    assert.equal($("pal").hidden, true);
+    assert.equal(marks.seatSection("funil"), "snoozed");
+    st.open = "funil";
+    openPal();
+    const wake = st.palRows.filter((r) => !r.sec).find((r) => r.id === "chat:wake");
+    assert.equal(wake.ctx, phrase("until you wake it"));
+    palRun(rowOf("chat:wake"));
+    assert.equal(marks.seatSection("funil"), "active");
+    openPal();
+    $("pal-q").value = "> concluir";
+    palPaint();
+    assert.ok(st.palRows.some((r) => r.id === "chat:settle"), "typing the action finds it");
+  } finally {
+    closePal();
+    st.open = "";
+    forget();
   }
 });
 

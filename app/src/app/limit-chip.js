@@ -2,6 +2,7 @@ import { spokenNow } from "/assets/i18n.mjs";
 import { saveConfig } from "./brand-face.js";
 import { $, apiGet, phrase, raycastOn, solidMounts, st } from "./core.js";
 import { evenPacePercent, paceOf, paceRemainingPercent, resetOf, spanSaid } from "./limit-pace.js";
+import { openProviders } from "./providers.js";
 import { openUsageAt, paintUsage, usageOnScreen } from "./usage.js";
 import { clockOptions } from "./clock-format.js";
 
@@ -40,12 +41,19 @@ const dollars = (usd) => `$${(Number(usd) || 0).toFixed(2)}`;
 
 const limitLabel = (one) =>
   one.budgetUsd ? phrase("API key this month · {spent} of {budget}", { spent: dollars(one.spentUsd), budget: dollars(one.budgetUsd) })
-    : one.kind === "session" ? phrase("current session")
+    : one.kind === "session" ? (one.model ? `${phrase("current session")} · ${one.model}` : phrase("current session"))
     : one.kind === "weekly_all" ? phrase("current week · all models")
     : one.kind === "monthly" ? (one.model ? phrase("current month · {model}", { model: one.model }) : phrase("current month · credits"))
     : phrase("current week · {model}", { model: one.model || "scoped" });
 
 const windowWord = (one) => (one.kind === "session" ? "5h" : one.kind === "monthly" ? phrase("month") : phrase("week"));
+
+const shortModelGroup = (model) => String(model || "").trim().replace(/\s+models$/i, "").replace(/\s+and\s+/i, "/");
+
+const hasDuplicateKind = (windows, kind) => windows.filter((one) => one.kind === kind).length > 1;
+
+const meterWindowLabel = (one, windows) =>
+  one.model && hasDuplicateKind(windows, one.kind) ? `${shortModelGroup(one.model)} ${windowWord(one)}` : windowWord(one);
 
 const momentOf = (ms) => (ms ? limitWhen(new Date(ms).toISOString()) : "");
 
@@ -150,14 +158,154 @@ function limitAge(seen, now = Date.now()) {
 
 function limitResets(rows) {
   const row = rows.find((one) => one.account === st.limits.tightest) || rows[0];
-  return limitsThatCount(row)
+  const windows = limitsThatCount(row);
+  return windows
     .filter((one) => renewsAt(one.resets_at) && limitHeat(one.percent) !== "full")
-    .map((one) => ({ key: one.kind, text: phrase("{window} renews {n}", { window: windowWord(one), n: renewsAt(one.resets_at) }) }));
+    .map((one) => ({ key: one.model ? `${one.kind}/${one.model}` : one.kind, text: phrase("{window} renews {n}", { window: meterWindowLabel(one, windows), n: renewsAt(one.resets_at) }) }));
 }
 
 const trackWidth = (percent) => `${Math.max(0, Math.min(100, percent))}%`;
 
 const PACE_SAID = { ahead: "Ahead of pace", on: "On pace", under: "Under pace" };
+
+const PACE_SHORT = { ahead: "Ahead", on: "On pace", under: "Under" };
+
+const PROVIDER_COLORS = {
+  claude: "#D97757",
+  codex: "#10A37F",
+  kimi: "#2E6FEF",
+  kiro: "#8B5CF6",
+  cursor: "#14B8A6",
+  gemini: "#4285F4",
+  antigravity: "#3D7BF7",
+  opencode: "#E8A33D"
+};
+
+function compactDollars(usd) {
+  const num = Number(usd) || 0;
+  return num % 1 === 0 ? `$${num}` : dollars(num);
+}
+
+function miniWindowWord(one) {
+  if (one.kind === "session") return "5h";
+  if (one.kind === "weekly_all") return "7d";
+  if (one.kind === "monthly") return phrase("mo");
+  return one.model || "7d";
+}
+
+function inlineMeterModel(one, now = Date.now()) {
+  return {
+    key: `${one.kind}/${one.model || ""}`,
+    k: one.budgetUsd ? "" : miniWindowWord(one),
+    usd: one.budgetUsd ? `${dollars(one.spentUsd)}/${compactDollars(one.budgetUsd)}` : "",
+    pct: `${one.percent}%`,
+    width: trackWidth(one.percent),
+    tick: limitPace(one, now).tick,
+    heat: limitHeat(one.percent),
+    wide: !!one.budgetUsd || one.kind === "monthly"
+  };
+}
+
+function compactRowSubLine(row, now = Date.now()) {
+  const primary = limitsThatCount(row);
+  let focus = null;
+  for (const one of primary) {
+    const reset = resetOf(one);
+    if (reset === null || reset <= now) continue;
+    const heat = limitHeat(one.percent);
+    const pace = paceOf(one, now);
+    if (heat || pace === "ahead") {
+      if (!focus || one.percent > focus.percent) focus = one;
+    }
+  }
+  if (focus) {
+    const reset = resetOf(focus);
+    const pace = paceOf(focus, now) || "ahead";
+    return phrase("{pace} · {window} resets in {duration} ({time})", {
+      pace: phrase(PACE_SHORT[pace] || "Ahead"),
+      window: miniWindowWord(focus),
+      duration: spanSaid(reset - now),
+      time: renewsAt(focus.resets_at, now)
+    });
+  }
+  const scoped = limitsShown(row).filter(insideTheWeek);
+  if (scoped.length) {
+    return scoped.map((one) => `${one.model || "scoped"} ${one.percent}%`).join(" · ");
+  }
+  if (row.stale) return phrase("last answer {n}", { n: momentOf(row.stale) });
+  return "";
+}
+
+function otherSignedProviders(meteredIds, now = Date.now()) {
+  const out = [];
+  for (const one of st.providers || []) {
+    if (!one?.installed || one.enabled === false || meteredIds.has(one.id)) continue;
+    const signedIn = (one.accounts || []).filter((acc) => acc.loggedIn === true);
+    if (!signedIn.length) continue;
+    const cooling = signedIn.every((acc) => acc.spent?.until && acc.spent.until > now);
+    const label = one.name || one.label || one.id;
+    let untilText = "";
+    if (cooling) {
+      const soonest = Math.min(...signedIn.map((acc) => acc.spent.until));
+      untilText = renewsAt(new Date(soonest).toISOString(), now);
+    }
+    const state = cooling ? "cool" : "ready";
+    out.push({
+      key: one.id,
+      provider: one.id,
+      icon: `i-${one.id}`,
+      label,
+      color: one.color || PROVIDER_COLORS[one.id] || "",
+      state,
+      untilText,
+      title: cooling
+        ? phrase("{label} · cooling down until {when}", { label, when: untilText })
+        : phrase("{label} · ready (no usage API — failover active)", { label }),
+      logins: signedIn.length
+    });
+  }
+  return out;
+}
+
+function providerGroupSummary(groupRows, now = Date.now()) {
+  const hasAny = groupRows.some((row) => limitsShown(row).length);
+  if (!hasAny) {
+    return { summary: phrase("not answering"), summaryHeat: "err", summaryBar: null };
+  }
+  if (groupRows.length === 1) {
+    const primary = limitsThatCount(groupRows[0]);
+    const pool = primary.length ? primary : limitsShown(groupRows[0]);
+    const tight = pool.reduce((best, one) => (!best || one.percent > best.percent ? one : best), null);
+    return {
+      summary: "",
+      summaryHeat: tight ? limitHeat(tight.percent) : "",
+      summaryBar: tight ? inlineMeterModel(tight, now) : null
+    };
+  }
+  const peaks = [];
+  for (const row of groupRows) {
+    const primary = limitsThatCount(row);
+    const pool = primary.length ? primary : limitsShown(row);
+    if (!pool.length) continue;
+    peaks.push(Math.max(...pool.map((one) => Number(one.percent) || 0)));
+  }
+  if (!peaks.length) return { summary: phrase("not answering"), summaryHeat: "err", summaryBar: null };
+  const min = Math.min(...peaks);
+  const max = Math.max(...peaks);
+  return {
+    summary: min === max ? `${max}%` : `${min}% – ${max}%`,
+    summaryHeat: limitHeat(max),
+    summaryBar: null
+  };
+}
+
+function footSummaryText(providers, logins) {
+  if (!providers) return "";
+  if (providers === 1 && logins === 1) return phrase("1 provider · 1 login");
+  if (providers === 1) return phrase("1 provider · {logins} logins", { logins });
+  if (logins === 1) return phrase("{providers} providers · 1 login", { providers });
+  return phrase("{providers} providers · {logins} logins", { providers, logins });
+}
 
 function limitPace(one, now = Date.now()) {
   const pace = paceOf(one, now);
@@ -179,8 +327,8 @@ function accountMeterModel(row, rows) {
     quiet: !windows.length || !!row.stale,
     parts: windows.length
       ? windows.map((one) => ({
-        key: one.kind,
-        k: windowWord(one),
+        key: one.model ? `${one.kind}/${one.model}` : one.kind,
+        k: meterWindowLabel(one, windows),
         heat: limitHeat(one.percent),
         pct: `${one.percent}%`,
         width: trackWidth(one.percent),
@@ -233,37 +381,140 @@ function placeLimPop() {
 }
 
 function paintLimPop() {
-  limPopSolid.show(limPopViewModel());
+  const model = limPopViewModel();
+  const age = $("lp-age");
+  if (age) age.textContent = model.age || "";
+  const count = $("lp-count");
+  if (count) count.textContent = model.footSummary || "";
+  limPopSolid.show(model);
 }
 
 let limPopSolid = null;
 
+const limPopOpenGroups = new Map();
+
+function toggleLimPopGroup(provider) {
+  const current = limPopViewModel().groups.find((g) => g.provider === provider);
+  const wasOpen = limPopOpenGroups.has(provider) ? limPopOpenGroups.get(provider) : !!current?.open;
+  limPopOpenGroups.set(provider, !wasOpen);
+  paintLimPop();
+  if (limPopOpen()) placeLimPop();
+}
+
+function openProviderFromPop(provider) {
+  closeLimPop();
+  openProviders(provider);
+}
+
 function limPopViewModel(now = Date.now()) {
   const rows = accountsOnTheBar();
   const opensSay = phrase("Open usage");
-  if (!rows.length) return { key: "limpop", empty: phrase("no login is signed in on this machine"), opensSay, accounts: [] };
-  return {
-    key: "limpop", empty: "", opensSay,
-    accounts: rows.map((row) => ({
-      key: `${providerOf(row)}/${row.account}`, account: accountTag(row, rows), named: rows.length > 1,
-      note: limitsShown(row).length
-        ? (row.stale ? phrase("last answer {n}", { n: momentOf(row.stale) }) : "")
-        : quietSaid(row),
-      limits: limitsShown(row).map((one) => ({
-        key: `${one.kind}/${one.model || ""}`, label: limitLabel(one), heat: limitHeat(one.percent),
-        sub: insideTheWeek(one),
-        pct: phrase("{percent}% used", { percent: one.percent }),
-        width: `${Math.min(100, one.percent)}%`,
-        ...limitPace(one, now)
-      }))
+  const retrySay = phrase("retry");
+  const openProviderSay = phrase("Open provider");
+  const othersHead = phrase("Signed in · no usage API");
+  const othersMeta = phrase("failover active");
+
+  const accounts = rows.map((row) => ({
+    key: `${providerOf(row)}/${row.account}`, account: row.account, named: rows.length > 1,
+    note: limitsShown(row).length
+      ? (row.stale ? phrase("last answer {n}", { n: momentOf(row.stale) }) : "")
+      : quietSaid(row),
+    limits: limitsShown(row).map((one) => ({
+      key: `${one.kind}/${one.model || ""}`, label: limitLabel(one), heat: limitHeat(one.percent),
+      sub: insideTheWeek(one),
+      pct: phrase("{percent}% used", { percent: one.percent }),
+      width: `${Math.min(100, one.percent)}%`,
+      ...limitPace(one, now)
     }))
+  }));
+
+  const grouped = new Map();
+  for (const row of rows) {
+    const provider = providerOf(row);
+    if (!grouped.has(provider)) grouped.set(provider, []);
+    grouped.get(provider).push(row);
+  }
+
+  const groupEntries = [...grouped.entries()];
+  const groups = groupEntries.map(([provider, groupRows], groupIndex) => {
+    const first = groupRows[0];
+    const fromProviders = (st.providers || []).find((p) => p.id === provider);
+    const color = groupRows.find((r) => r.color)?.color || fromProviders?.color || PROVIDER_COLORS[provider] || "";
+    const label = first?.label || fromProviders?.name || fromProviders?.label || provider;
+    const open = limPopOpenGroups.has(provider)
+      ? limPopOpenGroups.get(provider)
+      : (groupEntries.length === 1 || groupIndex === 0);
+    const { summary, summaryHeat, summaryBar } = providerGroupSummary(groupRows, now);
+    const compact = groupRows.length > 1;
+
+    return {
+      key: provider,
+      provider,
+      label,
+      icon: `i-${provider}`,
+      color,
+      count: compact ? phrase("{n} logins", { n: groupRows.length }) : "",
+      open,
+      summary,
+      summaryHeat,
+      summaryBar,
+      rows: groupRows.map((row) => {
+        const mappedLimits = limitsShown(row).map((one) => ({
+          key: `${one.kind}/${one.model || ""}`, label: limitLabel(one), heat: limitHeat(one.percent),
+          sub: insideTheWeek(one),
+          pct: phrase("{percent}% used", { percent: one.percent }),
+          width: `${Math.min(100, one.percent)}%`,
+          ...limitPace(one, now)
+        }));
+        return {
+          key: `${provider}/${row.account}`,
+          account: row.account,
+          apiKey: !!row.apiKey || limitsShown(row).some((one) => one.budgetUsd),
+          note: limitsShown(row).length
+            ? (row.stale ? phrase("last answer {n}", { n: momentOf(row.stale) }) : "")
+            : quietSaid(row),
+          compact,
+          inlineMeters: limitsThatCount(row).map((one) => inlineMeterModel(one, now)),
+          subLine: compact ? compactRowSubLine(row, now) : "",
+          limits: mappedLimits
+        };
+      })
+    };
+  });
+
+  const others = otherSignedProviders(new Set(grouped.keys()), now);
+  const empty = !rows.length && !others.length ? phrase("no login is signed in on this machine") : "";
+  const age = limitAge(st.limits.seen, now);
+  const totalProviders = groups.length + others.length;
+  const totalLogins = rows.length + others.reduce((sum, one) => sum + one.logins, 0);
+
+  return {
+    key: "limpop",
+    empty,
+    opensSay,
+    openProviderSay,
+    retrySay,
+    othersHead,
+    othersMeta,
+    age,
+    footSummary: footSummaryText(totalProviders, totalLogins),
+    accounts,
+    groups,
+    others
   };
 }
 
 solidMounts.push((hive) => {
   limitChipSolid = hive.mountLimitChip($("btn-lim"));
   limitResetsMount = hive.mountLimitResets;
-  limPopSolid = hive.mountLimPop($("limpop"), { actions: { open: openUsageFromPop } });
+  limPopSolid = hive.mountLimPop($("limpop"), {
+    actions: {
+      open: openUsageFromPop,
+      toggle: toggleLimPopGroup,
+      retry: () => pullLimits(true),
+      openProvider: openProviderFromPop
+    }
+  });
 });
 
 function seatLimPop() {
@@ -282,6 +533,7 @@ function openLimPop() {
 }
 
 document.addEventListener("hive:screen", () => closeLimPop());
+document.addEventListener("hive:providers", () => { if (limPopOpen()) paintLimPop(); });
 
 function openUsageFromPop(key) {
   closeLimPop();
@@ -347,4 +599,4 @@ async function pullLimits(force) {
   document.dispatchEvent(new CustomEvent("hive:limits"));
 }
 
-export { LIMIT_BEAT, SOON, accountMeterModel, accountSaid, accountTag, accountsOnTheBar, closeLimPop, insideTheWeek, limPopOpen, limPopSolid, limPopViewModel, limitChipSolid, limitAge, limitChipTitle, limitChipViewModel, limitHeat, limitLabel, limitPace, limitResets, limitWhen, limitsShown, limitsThatCount, openLimPop, openUsageFromPop, paintLimPop, paintLimitChip, placeLimPop, pullLimits, renewsAt, toggleLimPop, windowWord, adoptLimitsFoot, limPopAnchor, limitsAlertModel, markHiveReach, paintLimitsFootChoice, setLimitsFoot };
+export { LIMIT_BEAT, SOON, accountMeterModel, accountSaid, accountTag, accountsOnTheBar, closeLimPop, insideTheWeek, limPopOpen, limPopOpenGroups, limPopSolid, limPopViewModel, limitChipSolid, limitAge, limitChipTitle, limitChipViewModel, limitHeat, limitLabel, limitPace, limitResets, limitWhen, limitsShown, limitsThatCount, openLimPop, openProviderFromPop, openUsageFromPop, otherSignedProviders, paintLimPop, paintLimitChip, placeLimPop, pullLimits, renewsAt, toggleLimPop, toggleLimPopGroup, windowWord, adoptLimitsFoot, limPopAnchor, limitsAlertModel, markHiveReach, paintLimitsFootChoice, setLimitsFoot };

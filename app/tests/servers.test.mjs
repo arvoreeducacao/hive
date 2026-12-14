@@ -16,6 +16,7 @@ const HERE = dirname(fileURLToPath(import.meta.url));
 const DRIVER = join(HERE, "../../server/engine/driver.mjs");
 
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+const eventsIn = (sent) => sent.flatMap((line) => { const one = JSON.parse(line); return Array.isArray(one) ? one : [one]; });
 const junk = [];
 const scratch = () => { const d = mkdtempSync(join(tmpdir(), "hive-app-")); junk.push(d); return d; };
 
@@ -95,11 +96,11 @@ test("a seat of this machine crosses with no server: history, a live event, and 
     seat = attachSeat({ client: desk.client, stream: desk.stream, name, from: 0, send: (line) => sent.push(line) });
     for (let round = 0; round < 60 && !sent.length; round += 1) await wait(50);
     assert.ok(sent.length, "the history never arrived");
-    assert.equal(JSON.parse(sent[0]).message.content[0].text, "antes de abrir");
+    assert.equal(eventsIn(sent)[0].message.content[0].text, "antes de abrir");
 
     emit("depois de abrir");
     for (let round = 0; round < 120 && sent.length < 2; round += 1) await wait(25);
-    const texts = sent.map((line) => JSON.parse(line).message?.content?.[0]?.text).filter(Boolean);
+    const texts = eventsIn(sent).map((event) => event.message?.content?.[0]?.text).filter(Boolean);
     assert.deepEqual(texts, ["antes de abrir", "depois de abrir"], `what arrived was ${JSON.stringify(texts)}`);
 
     await seat.command(JSON.stringify({ type: "say", text: "bom dia", cid: 9 }));

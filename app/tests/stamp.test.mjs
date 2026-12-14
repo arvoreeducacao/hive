@@ -134,6 +134,19 @@ test("the bar of the scroll is measured and handed to the css as --sv-bar", () =
   shut(e);
 });
 
+test("a scroll that is not on screen keeps the bar it measured, so showing it again restyles nothing under it", () => {
+  const e = pane();
+  Object.defineProperty(e.scroll, "offsetWidth", { value: 500, configurable: true });
+  Object.defineProperty(e.scroll, "clientWidth", { value: 488, configurable: true });
+  svGutter(e);
+  Object.defineProperty(e.scroll, "offsetWidth", { value: 0, configurable: true });
+  Object.defineProperty(e.scroll, "clientWidth", { value: 0, configurable: true });
+  svGutter(e);
+  assert.equal(e.bar, 12);
+  assert.equal(e.host.style.getPropertyValue("--sv-bar"), "12px");
+  shut(e);
+});
+
 test("the scroll is watched by an observer of its own, which tells the gutter the bar showed up without looping on the room it reserves", () => {
   const wiring = stretches.slice(stretches.indexOf("const room = new ResizeObserver"), stretches.indexOf("const textarea = host.querySelector"));
   assert.match(wiring, /const gutter = new ResizeObserver\(\(\) => svGutter\(e\)\)/);

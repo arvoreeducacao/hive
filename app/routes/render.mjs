@@ -31,18 +31,20 @@ const consoleOf = (lines) => (Array.isArray(lines) ? lines : [])
   .slice(0, CONSOLE_LINES)
   .map((line) => ({ level: CONSOLE_LEVELS.has(line?.level) ? line.level : "log", text: String(line?.text ?? "").slice(0, 2000) }));
 
-function holdPreview({ html, width, appearance }) {
+function holdPreview({ html, width, appearance }, moved = () => {}) {
   const id = randomUUID();
-  return new Promise((resolve) => {
+  const done = new Promise((resolve) => {
     const timer = setTimeout(() => {
       previews.delete(id);
       resolve({ error: "the preview timed out — the Hive window has to be open and on screen to draw the page" });
     }, PREVIEW_WAIT);
     previews.set(id, { id, html, width, appearance, resolve, timer, taken: false });
   });
+  moved();
+  return done;
 }
 
-export function registerRenderRoutes(on, { isSeatName, bodyOf, HIVE_HOME, bytesFromServer }) {
+export function registerRenderRoutes(on, { isSeatName, bodyOf, HIVE_HOME, bytesFromServer, moved = () => {} }) {
   on("GET", "/api/render/page", async (req, res, url, json) => {
     const name = String(url.searchParams.get("name") || "");
     const id = String(url.searchParams.get("id") || "");
@@ -99,7 +101,7 @@ export function registerRenderRoutes(on, { isSeatName, bodyOf, HIVE_HOME, bytesF
     if (!html.trim() || Buffer.byteLength(html, "utf8") > PAGE_MAX_BYTES) return json({ error: "there is no page to preview, or it is too big" }, 400);
     const width = Math.min(1600, Math.max(240, Math.round(Number(asked.width)) || 728));
     const appearance = asked.appearance === "light" ? "light" : "dark";
-    const done = await holdPreview({ html, width, appearance });
+    const done = await holdPreview({ html, width, appearance }, moved);
     return json(done.error ? { error: done.error } : done);
   });
 

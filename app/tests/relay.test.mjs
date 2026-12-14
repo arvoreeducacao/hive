@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -67,6 +67,21 @@ test("the window is loaded from the scheme, never from a port", () => {
   assert.match(main, /const BASE = relay\.HOME_PAGE;/);
   assert.doesNotMatch(main, /PORT: String\(/, "the app still hands the server a port");
   assert.match(relay.HOME_PAGE, /^hive:\/\//);
+});
+
+test("the window keeps the code it compiled, so the next launch does not parse the bundle again", () => {
+  const source = readFileSync(join(HERE, "main", "relay.js"), "utf8");
+  const hive = source.slice(source.indexOf("scheme: SCHEME,"), source.indexOf("scheme: SHELF_SCHEME"));
+  assert.match(hive, /codeCache: true/, "a custom scheme only gets V8's code cache when it asks for it");
+  assert.match(hive, /standard: true/, "Electron ignores codeCache on a scheme that is not standard");
+});
+
+const ELECTRON_TYPES = join(HERE, "node_modules", "electron", "electron.d.ts");
+
+test("the Electron the app ships knows the codeCache privilege", { skip: !existsSync(ELECTRON_TYPES) && "electron is a dev dependency — not installed here" }, () => {
+  const types = readFileSync(ELECTRON_TYPES, "utf8");
+  const privileges = types.slice(types.indexOf("interface Privileges {"), types.indexOf("interface ProgressBarOptions"));
+  assert.match(privileges, /codeCache\?: boolean;/);
 });
 
 test("the page reaches the bridge through a preload, with the renderer still sandboxed", () => {

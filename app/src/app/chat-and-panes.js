@@ -2,21 +2,20 @@ import { startFresh, switchSeatProvider } from "./provider-transfer.js";
 import { render } from "./arrange.js";
 import { markCopied } from "./avatars.js";
 import { forgetSeat } from "./blocks.js";
-import { attachFilesToSeat, interruptStructured, rememberSent, svCmd, svEarlier, svReset, svTrimTurns, svTypePath } from "./chat-stretches.js";
+import { attachFilesToSeat, interruptStructured, noteDriverSleep, rememberSent, svCmd, svEarlier, svReset, svTrimTurns, svTypePath } from "./chat-stretches.js";
 import { svForked } from "./chat-fork.js";
 import { closeAsk, composerDriverNote, composerSaw, noteAsk, paintQueue } from "./composer.js";
-import { closePlanCard, svPlanCard } from "./composer-plan.js";
 import { dressCatalog, paintFastMark, paintModelFoot, rememberSeatPick } from "./composer-models.js";
 import { rememberedModel, rememberedOptions } from "./model-memory.js";
 import { seatEventSeen } from "./seat-events.js";
 import { paintSaidChips } from "./context-chips.js";
-import { svConvBubbleOf, svConvDispatched, svConvDraftDrop, svConvMentions, svConvNote, svConvPeer, svConvSwitch, svConvRecovered, svConvResay, svConvRetry, svConvRewind, svConvRunOff, svConvSaid, svConvSaidAs, svConvSettle, svConvShow, svConvSteer, svConvSteerSaw, svConvStopped, svConvStream, svConvThink, svConvThinking, svConvThumb, svConvTurnEnded, svConvTurnStart, svConvUnsay } from "./conversation-model.js";
+import { svConvBubbleOf, svConvDispatched, svConvDraftDrop, svConvMentions, svConvNote, svConvPeer, svConvSwitch, svConvRecovered, svConvResay, svConvRetry, svConvRewind, svConvRunOff, svConvSaid, svConvSaidAs, svConvSettle, svConvShow, svConvShowTail, svConvSteer, svConvSteerSaw, svConvStopped, svConvStream, svConvThink, svConvThinking, svConvThumb, svConvTurnEnded, svConvTurnStart, svConvUnsay } from "./conversation-model.js";
 import { editFailed } from "./edit-message.js";
 import { $, apiGet, chooseOption, esc, raycastOn, forgetUpload, liveMarkdown, lookFor, markUpload, NATIVE_COMMAND_NAMES, phrase, reachRef, readPage, renderMarkdown, sayPage, st, svgIcon } from "./core.js";
 import { effortBars } from "/assets/behavior-defaults.mjs";
 import { drafts } from "./draft-seat.js";
 import { closeTile, openTile, pull, releaseKeyboard } from "./focus-navigation.js";
-import { accountSaid, loginForNewChat, providerAccounts, providerName, providerReady, providerWhyNot, pullAccounts, readyAgents } from "./providers.js";
+import { accountDisplayName, accountSaid, loginForNewChat, providerAccounts, providerName, providerReady, providerWhyNot, pullAccounts, readyAgents } from "./providers.js";
 import { enrichMarkdown } from "./markdown-rich.js";
 import { memoryTurnEnded, memoryTurnSaw } from "./memory-turn.js";
 import { mcpAuthenticate, mcpSignInsAtInit } from "./mcp-sign-in.js";
@@ -28,6 +27,7 @@ import { expandMentions, expandPeople, seatLabel, splitPeerHandle } from "./pure
 import { chatOfThread, closeFinish, finishOn, goToPr } from "./seat-menu.js";
 import { paintPageChrome, pullShelf, shelfLinkTab, shelfOnScreen, shelfPickedProposal, shelfVersionsOf } from "./shelf.js";
 import { paintActivity, refreshContext, refreshDriverState, structPool, svActivity, svAppend, svDequeue, svDequeuedEarly, svLine } from "./structured-seats.js";
+import { keepAgentTasks } from "./agent-tasks.js";
 import { noteSubagentEvent, stopRunsOfAnEndedProcess } from "./subagent-runs.js";
 import { ART_WEBVIEW, artClock, artifactIndexAt, shelfPageOf, svSubCall, svSubEcho, svSubLanded, svSubTask, svSubUnpin, svSubsOfAnEndedProcess, svToolCard, svToolResult, tookLabel } from "./subagents-dock.js";
 import { keyFromPage, registerSurface, sidePanelWebHost } from "./side-panel.js";
@@ -43,6 +43,8 @@ import { readWake } from "/assets/pr-wake.mjs";
 const PR_LINK = /^https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/pull\/\d+(?:[/?#]\S*)?$/;
 
 const THREAD_LINK = /^https:\/\/[\w.-]+\.slack\.com\/archives\/[A-Z0-9]+\/p\d{16}(?:[?#]\S*)?$/;
+
+const WEB_LINK = /^https?:\/\/\S+$/i;
 
 function prKeyOf(url) {
   const m = /github\.com\/([\w.-]+)\/([\w.-]+)\/pull\/(\d+)/.exec(String(url || ""));
@@ -60,6 +62,7 @@ function homeOfLink(name, href) {
   if ((href.match(ARTIFACT_LINK) || [])[0] === href) return () => openArtifactUrl(name, href);
   if (PR_LINK.test(href)) return () => openPrLink(name, href);
   if (THREAD_LINK.test(href)) return () => openThreadLink(name, href);
+  if (WEB_LINK.test(href)) return () => openWebPage(name, href);
   return null;
 }
 
@@ -1277,8 +1280,21 @@ function placeYard(name, yard) {
   return true;
 }
 
+const browsersPolled = { once: false };
+
+const hasAPage = (name) => !!webOfSeat.get(name)?.tabs.some((t) => t.url);
+
+const browserOnScreen = (name) => st.webChat === name && paneShownFor(name);
+
+function showBrowser(name) {
+  if (!browserOnScreen(name)) openBrowser(name);
+}
+
 function driveBrowsers() {
-  if (!ART_WEBVIEW) return;
+  if (!ART_WEBVIEW) return [];
+  const firstPages = [];
+  const learning = !browsersPolled.once;
+  browsersPolled.once = true;
   for (const s of st.data.sessions) {
     const sync = s.browser;
     if (!sync) continue;
@@ -1286,7 +1302,9 @@ function driveBrowsers() {
     const want = sync.want;
     if (want && browserApplied.get(s.name) !== want.seq) {
       browserApplied.set(s.name, want.seq);
-      landSeatOn(s.name, want.url);
+      const first = !learning && !hasAPage(s.name) && !browserOnScreen(s.name);
+      const landed = landSeatOn(s.name, want.url);
+      if (first && landed) firstPages.push({ name: s.name, url: landed.url || webAddress(want.url) });
     }
     for (const job of sync.ops || []) {
       if (browserShot.has(job.id)) continue;
@@ -1316,6 +1334,7 @@ function driveBrowsers() {
       else if (job.op === "network") runBrowserNetwork(s.name, job.id, job);
     }
   }
+  return firstPages;
 }
 
 const NO_PAGE = "this seat has no page open — browser_navigate first, the pane does not have to be open";
@@ -2160,12 +2179,14 @@ function markArtRows(name) {
 }
 
 const QUESTION_CLOSERS = ["question_answered", "question_dismissed", "question_failed"];
-const PLAN_CLOSERS = ["plan_approved", "plan_dismissed"];
 
 function svQuestionCard(e, ev) {
   const card = questionCard(ev.questions, (answers) =>
     svCmd(e, { type: "answer", id: ev.id, answers }).then((r) => {
-      if (r?.ok) e.asked.delete(ev.id);
+      if (r?.ok) {
+        e.asked.delete(ev.id);
+        if (e.conv) svConvShowTail(e);
+      }
       return r;
     }), ev.id);
   e.asked.set(ev.id, card);
@@ -2347,6 +2368,7 @@ function svAssistant(e, ev) {
       svAppend(e, think);
     }
     if (b.type === "tool_use") {
+      keepAgentTasks(e, b, ev.seq);
       const card = svToolCard(e, b, !ev.replayed);
       if (ev.replayed) {
         if (card.kind) { card.running = false; svConvShow(e); }
@@ -2470,6 +2492,13 @@ function svAlreadyPainted(e, ev) {
   return false;
 }
 
+function svSetTurnOpen(e, open, activity) {
+  const changed = !!e.turnOpen !== !!open;
+  e.turnOpen = !!open;
+  if (activity !== undefined) svActivity(e, activity);
+  if (changed && e.conv) svConvShowTail(e);
+}
+
 function svEvent(e, ev) {
   if (svAlreadyPainted(e, ev)) return;
   e.heardAt = Date.now();
@@ -2494,8 +2523,8 @@ function svEvent(e, ev) {
       e.skills = new Set(Array.isArray(ev.skills) ? ev.skills.filter((one) => typeof one === "string") : []);
       e.slashInfo = {};
       if (live) {
-        e.turnOpen = ev.working !== false;
-        svActivity(e, e.turnOpen ? "working" : "");
+        const open = ev.working !== false;
+        svSetTurnOpen(e, open, open ? "working" : "");
         if (e.turnOpen && !e.driverDequeues) svDequeue(e);
         mcpSignInsAtInit(e, ev);
       }
@@ -2532,7 +2561,11 @@ function svEvent(e, ev) {
       if (live) refreshContext(e);
       return;
     }
-    if (ev.subtype === "api_retry") return void (e.conv && svConvRetry(e, ev));
+    if (ev.subtype === "api_retry") {
+      if (e.conv) svConvRetry(e, ev);
+      if (live) svActivity(e, "retrying");
+      return;
+    }
     svSubTask(e, ev);
     return;
   }
@@ -2587,6 +2620,7 @@ function svEvent(e, ev) {
     return;
   }
   if (ev.type === "driver") {
+    noteDriverSleep(e, ev);
     if (composerDriverNote(e, ev, live)) return;
     if (ev.subtype === "started" || ev.subtype === "slept") {
       svSubsOfAnEndedProcess(e);
@@ -2605,21 +2639,11 @@ function svEvent(e, ev) {
     if (ev.subtype === "shell") return void svShellBlock(e, ev);
     if (ev.subtype === "mcp_app") return void svMcpApp(e, ev);
     if (ev.subtype === "turn_started") {
-      if (live) { e.turnOpen = true; svActivity(e, "working"); }
+      if (live) svSetTurnOpen(e, true, "working");
       return;
     }
     if (ev.subtype === "question") { if (live) svActivity(e, phrase("waiting for your answer")); return svQuestionCard(e, ev); }
-    /* the card is the answer to a held ExitPlanMode, and that one always carries the id the
-       answer goes back on. A "plan" with no id is nobody's question, and it must never say the
-       chat stopped and is waiting — whatever agent sent it, and whatever it ends up being called. */
-    if (ev.subtype === "plan" && ev.id) { if (live) svActivity(e, phrase("waiting for you to read the plan")); return svPlanCard(e, ev); }
     if (ev.subtype === "todo") return void svLine(e, "sv-meta", ev.text || "");
-    if (PLAN_CLOSERS.includes(ev.subtype)) return void closePlanCard(e, ev);
-    if (ev.subtype === "mode_changed") {
-      e.mode = ev.mode === "plan" ? "plan" : "";
-      paintPills(e);
-      return;
-    }
     if (QUESTION_CLOSERS.includes(ev.subtype)) {
       if (live) svActivity(e, "working");
       const c = e.asked.get(ev.id);
@@ -2628,6 +2652,7 @@ function svEvent(e, ev) {
       closeQuestion(c);
       if (ev.subtype !== "question_answered") dropQuestion(c, ev.subtype === "question_dismissed" ? phrase("dropped — you said it in the chat instead") : `dropped — ${ev.error || phrase("the answer did not fit")}`);
       e.asked.delete(ev.id);
+      if (live && e.conv) svConvShowTail(e);
       return;
     }
     if (ev.subtype === "provider_changed") {
@@ -2657,6 +2682,11 @@ function svEvent(e, ev) {
       paintPills(e);
       repaintColumnsPicker(e);
       if (live) refreshContext(e);
+      return;
+    }
+    if (ev.subtype === "effort_routed") {
+      e.effort = ev.level || "";
+      paintPills(e);
       return;
     }
     if (ev.subtype === "effort_changed") {
@@ -2689,7 +2719,7 @@ function svEvent(e, ev) {
       if (ev.why === "login") return void svLine(e, "sv-meta warn", phrase("the login on {gone} expired — sign in again in Settings, then send the message again", { gone: ev.account || "default" }));
       e.limitedUntil = Date.parse(ev.until || "") || Number(ev.until) || Date.now();
       return void svLine(e, "sv-meta", ev.until
-        ? phrase("every login on this machine is out of room — {gone} comes back {when}", { gone: ev.account || "default", when: artClock(ev.until) })
+        ? phrase("every login on this machine is out of room — {gone} comes back {when}", { gone: ev.back || ev.account || "default", when: artClock(ev.until) })
         : phrase("every login on this machine is out of room"));
     }
     if (ev.subtype === "resume_planned") {
@@ -2726,7 +2756,7 @@ function svEvent(e, ev) {
       if (e.conv) svConvDispatched(e, ev.cid);
       e.driverDequeues = true;
       e.limitedUntil = 0;
-      if (live) { e.turnOpen = true; svActivity(e, "working"); }
+      if (live) svSetTurnOpen(e, true, "working");
       const held = (e.queuedEls || []).find((el) => el.dataset.cid === ev.cid);
       if (held && live) svDequeue(e, held);
       else if (live) svDequeuedEarly(e, ev.cid);
@@ -2832,7 +2862,7 @@ function seatAgent(e) {
   return AGENT_NAMES[e.agent] || "claude";
 }
 
-const DRAFT_EFFORT_KINDS = { claude: ["structured"], codex: ["structured", "terminal"], kimi: ["structured"] };
+const DRAFT_EFFORT_KINDS = { claude: ["structured"], codex: ["structured", "terminal"], kimi: ["structured"], antigravity: ["structured", "terminal"] };
 
 function draftCarriesEffort(agent, kind) {
   const kinds = DRAFT_EFFORT_KINDS[AGENT_NAMES[agent] || "claude"] || [];
@@ -2910,6 +2940,28 @@ function withoutVariant(id) {
   return String(id || "").replace(/\[[^\]]*\]/g, "");
 }
 
+function splitCatalogModel(rows, id) {
+  const raw = String(id || "");
+  if (!raw || !rows?.length || rows.some((row) => row.value === raw || row.resolved === raw)) return null;
+  for (const row of rows) {
+    if (!row?.value || !row.efforts?.length || !raw.startsWith(`${row.value}-`)) continue;
+    const suffix = raw.slice(row.value.length + 1);
+    if (row.efforts.some((level) => level.value === suffix)) return { row, effort: suffix };
+  }
+  return null;
+}
+
+function adoptSplitModel(e) {
+  const split = splitCatalogModel(e.catalog, e.model);
+  if (!split) return;
+  e.model = split.row.value;
+  if (!e.effort) {
+    e.effort = split.effort;
+    e.effortFrom = "session";
+  }
+  if (e.draft) rememberSeatPick(e, e.effort ? { effort: e.effort } : {});
+}
+
 function catalogRow(e) {
   const rows = e.catalog || [];
   if (!rows.length) return null;
@@ -2925,6 +2977,7 @@ function catalogRow(e) {
     || rows.find((m) => m.resolved && withoutVariant(m.resolved) === bare && !m.isDefault)
     || rows.find((m) => m.resolved && withoutVariant(m.resolved) === bare)
     || rows.find((m) => withoutVariant(m.value) === bare)
+    || splitCatalogModel(rows, id)?.row
     || null;
 }
 
@@ -2957,6 +3010,7 @@ function refreshCatalog(e, refresh) {
     e.catalogError = wrong || "";
     if (!wrong) {
       e.catalog = dressCatalog(e, models || []);
+      adoptSplitModel(e);
       e.catalogTries = 0;
     } else {
       /* a failed attempt is not an answer. Keeping the settled promise here made
@@ -3061,7 +3115,7 @@ function paintAccountPill(e) {
   pill.disabled = !reach.can;
   const shown = accountShown(e);
   const held = reach.can ? (accountRow(shown, e) || null) : null;
-  const name = reach.can ? (held?.name || shown || phrase("default")) : phrase("account");
+  const name = reach.can ? (held ? accountDisplayName(held) : shown || phrase("CLI login")) : phrase("account");
   pill.innerHTML = `<svg class="mark" viewBox="0 0 16 16" aria-hidden="true"><use href="#i-user"/></svg><span class="txt"></span><span class="chev">▾</span>`;
   pill.querySelector(".txt").textContent = name;
   pill.title = reach.can
@@ -3113,26 +3167,6 @@ function paintPills(e) {
     effort.disabled = true;
     effort.title = phrase("how hard it thinks is picked once the chat is open");
   }
-  paintModePill(e);
-}
-
-function paintModePill(e) {
-  const pick = e.host.querySelector(".sv-composer .sv-pick");
-  if (!pick) return;
-  let pill = e.host.querySelector(".sv-pill-mode");
-  if (e.mode !== "plan") { pill?.remove(); return; }
-  if (!pill) {
-    pill = document.createElement("button");
-    pill.type = "button";
-    pill.className = "sv-pill sv-pill-mode";
-    pill.addEventListener("click", () => setPlanMode(e, false));
-    pick.prepend(pill);
-  }
-  const said = phrase("Plan mode — click to return to normal build mode");
-  pill.innerHTML = `<svg class="cp-i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21.3 15.3a2.4 2.4 0 0 1 0 3.4l-2.6 2.6a2.4 2.4 0 0 1-3.4 0L2.7 8.7a2.41 2.41 0 0 1 0-3.4l2.6-2.6a2.41 2.41 0 0 1 3.4 0Z"/><path d="m14.5 12.5 2-2"/><path d="m11.5 9.5 2-2"/><path d="m8.5 6.5 2-2"/><path d="m17.5 15.5 2-2"/></svg><span class="txt">${esc(phrase("Plan"))}</span>`;
-  pill.title = said;
-  pill.setAttribute("aria-label", said);
-  pill.setAttribute("aria-pressed", "true");
 }
 
 const PICK_FIELDS = { model: ["model"], effort: ["effort", "effortFrom"], account: ["account"] };
@@ -3193,6 +3227,7 @@ function refreshDraftCatalog(e) {
     e.catalogError = wrong || "";
     e.catalog = wrong ? null : dressCatalog(e, models || []);
     e.catalogPull = wrong ? null : e.catalogPull;
+    if (!wrong) adoptSplitModel(e);
     paintPills(e);
     e.menu?.repaint?.();
     return wrong ? null : e.catalog;
@@ -3581,8 +3616,12 @@ function openSeatPicker(e, kind) {
     for (const a of held) {
       const value = a.name === "default" ? "" : a.name;
       const item = pickerRow({
-        label: a.name,
-        hint: a.loggedIn ? [a.email, a.tier].filter(Boolean).join(" · ") : accountSaid(a),
+        label: accountDisplayName(a),
+        hint: [
+          a.name === "default" ? "CLI" : "",
+          a.paused ? phrase("paused") : "",
+          a.loggedIn ? [a.email, a.tier].filter(Boolean).join(" · ") : accountSaid(a),
+        ].filter(Boolean).join(" · "),
         on: value === accountShown(e),
         locked: !a.loggedIn && !a.blind,
       });
@@ -3953,9 +3992,7 @@ async function loadMcpBody(e, card, fail) {
 const MCP_STATUS_WORDS = { connected: "connected", "needs-auth": "needs authorization", failed: "failed", pending: "connecting", disabled: "turned off" };
 const MCP_DOT = { connected: "var(--green)", "needs-auth": "var(--yellow)", failed: "var(--accent)", pending: "var(--txt-3)", disabled: "var(--line-3)" };
 
-/* the mode lives in the claude driver: no other program has a setMode behind it, so on a codex or
-   kimi seat the command could only fail with the driver's own words. It says so itself instead. */
-const CLAUDE_ONLY_COMMANDS = new Set(["config", "agents", "plane-mode"]);
+const CLAUDE_ONLY_COMMANDS = new Set(["config", "agents"]);
 
 const CONTEXT_TONES = ["var(--accent)", "var(--txt-2)", "var(--txt-3)", "var(--accent-d)"];
 
@@ -3980,12 +4017,6 @@ function contextOf(u) {
     meta: `${(u.totalTokens ?? 0).toLocaleString()} of ${(u.maxTokens ?? 0).toLocaleString()} tokens · ${Math.round(u.percentage ?? 0)}% · ${u.model || ""}`,
     go: { label: phrase("compact now"), busy: false }
   };
-}
-
-async function setPlanMode(e, on) {
-  const r = await svCmd(e, { type: "control", op: "setMode", mode: on ? "plan" : "normal" });
-  if (r?.ok) { e.mode = r.data?.mode === "plan" ? "plan" : ""; paintPills(e); }
-  return r;
 }
 
 async function runNativeCommand(e, cmd, arg) {
@@ -4018,15 +4049,6 @@ async function runNativeCommand(e, cmd, arg) {
       paintPills(e);
     }
     if (!r?.ok) svLine(e, "sv-meta warn", r?.error || phrase("failed"));
-    return;
-  }
-  if (cmd === "plane-mode") {
-    const off = /^(off|no|nao|não|sair|desliga)$/i.test(String(arg || "").trim());
-    const r = await setPlanMode(e, !off);
-    const said = off
-      ? phrase("plane mode off — this chat works as it did before")
-      : phrase("plane mode on — it plans, and nothing runs until you approve");
-    svLine(e, r?.ok ? "sv-meta" : "sv-meta warn", r?.ok ? said : r?.error || phrase("failed"));
     return;
   }
   if (cmd === "fresh") return void startFresh(e);
@@ -4113,4 +4135,4 @@ function svUserThumb(e, bubble, path) {
   return svConvThumb(e, bubble, path);
 }
 
-export { REVIEW_ASK, referenceLine, askOnTheElement, frameIsUpFront, frameKey, seatActsWhereThePersonLooks, frameOfTab, frameTheSeatDrives, letDrivenTabSleep, noPageOf, seatSeesItsOwnTab, shotReady, shutByThePerson, tabOfSeatDriving, wakeDrivenTab, wokeForAShot, paintPagePins, paintPageFaces, standOnThePage, tabOfFrame, threadLine, threadsOnThePage, watchPagePins, AGENT_NAMES, CATALOG_RETRY_CAP, CLAUDE_ONLY_COMMANDS, CATALOG_RETRY_STEP, CATALOG_TRIES, DEVICE_BEAT, DEVICE_RETRY, DRIVING_LINGER, FRAME_BEAT, FRAME_WAIT, HARNESS_NOTES, MCP_DOT, MODEL_WORDS, NATIVE_COMMANDS, NO_PAGE, OLD_DRIVER, PAGE_BEAT, PAGE_SLEEP_AFTER, PHONE_NAMES, PR_LINK, QUESTION_CLOSERS, SHELF_TAB, SKILL_BODY, STILL_COMING_UP, SYNTHETIC_TAGS, THREAD_LINK, VIDEO_STEP, VIDEO_WAIT, WEB_TAB_CAP, accountReach, accountRow, addWebTab, applePlatform, artifactTabOf, askAboutArtifactTab, askDeviceFrame, askWhichPhone, bootDevice, bornWebFrame, borrowEffortFromSettings, browserAnswer, browserApplied, browserShot, canWatchVideo, canopy, catalogRow, catchUpArtifact, clickLeavesPicker, closeBrowser, closeCockpit, closeDevice, closeEveryPicker, closeSeatPicker, closeWebTab, cockpitPaneOf, cockpitUrlOf, codecOfSps, deviceAct, deviceApplied, deviceCall, deviceCanvasOf, deviceClock, deviceFrameLanded, deviceFrameUrlOf, deviceKeyOf, deviceOfSeat, devicePaneOf, deviceSaid, deviceScreenOf, deviceVideoLanded, draftCarriesEffort, driveBrowsers, drivenTab, drivingNow, drivingPaint, frameOfSeat, frameUrlOf, giveUpVideo, goToThread, gotoWeb, h264Pictures, h264Units, homeOfLink, inThePage, joinBytes, landSeatOn, leavesForTheBrowser, markArtRows, markDriving, markOf, mcpAuthenticate, modelNamed, nalTypeOf, normalizeLooseModels, openArtifactTab, openArtifactUrl, openBrowser, openCockpit, openDevice, openKeptPage, openOutside, openPopupTab, openPrLink, openSeatPicker, openThreadLink, openWebPage, pageDozing, pageOfSeat, pagesMark, pagesOfChat, paintAccountPill, paintArtifactChrome, paintCanopyOfChat, paintCockpitOfChat, paintDeviceChipOfChat, paintDeviceOfChat, paintDrivingSoon, paintFrontsOfChat, paintMentions, paintPills, paintWebChipOfChat, paintWebOfChat, paintYards, pathOfPreview, phonesToBoot, pickerFit, pickerRow, pillLabel, placeYard, pointOnDevice, prKeyOf, pullPages, questionCard, reachInPage, refreshCanopy, refreshCatalog, registerPr, registerThread, runBrowserChoose, runBrowserClick, runBrowserConsole, runBrowserHover, runBrowserCookies, runBrowserEval, runBrowserKey, runBrowserMap, runBrowserNetwork, runBrowserProfile, runBrowserSetCookie, runBrowserShot, runBrowserStep, runBrowserTabs, runBrowserType, runBrowserUpload, runBrowserViewport, runBrowserWait, runNativeCommand, sayOnDevice, seatAgent, sendDevicePrint, sendPageQuote, setPlanMode, sendPickReference, sendScreenPrint, sendScreenReview, setWebPick, shelfLinkOf, shelfTabAddress, shelfTabOf, shelvePreviews, showingArtifact, someoneReadingAPage, startDevice, startDeviceVideo, stepWeb, stopDeviceFrames, stopDeviceVideo, stopFrameLoop, structuredCtrlC, svAlreadyPainted, svAssistant, svCmdCard, svShellBlock, svDraftPaint, svEvent, svFoldedNote, svPeerFrom, svQuestionCard, svStreamDelta, svSynthetic, svUser, svUserText, svUserThumb, tabsSaid, tabTheSeatDrives, tapDevice, threadKeyOf, titleCase, toggleWebPick, touchWeb, waitForRegistered, wantShelfIndex, videoNeverCame, watchDevice, weaveHandles, webAddress, webDriving, webOfSeat, webPaneOf, webPick, webSeq, webStateOf, webTabNow, webTabsIn, webTouch, webYards, wireLinks, withoutVariant, yardOf };
+export { REVIEW_ASK, browsersPolled, showBrowser, referenceLine, askOnTheElement, frameIsUpFront, frameKey, seatActsWhereThePersonLooks, frameOfTab, frameTheSeatDrives, letDrivenTabSleep, noPageOf, seatSeesItsOwnTab, shotReady, shutByThePerson, tabOfSeatDriving, wakeDrivenTab, wokeForAShot, paintPagePins, paintPageFaces, standOnThePage, tabOfFrame, threadLine, threadsOnThePage, watchPagePins, AGENT_NAMES, CATALOG_RETRY_CAP, CLAUDE_ONLY_COMMANDS, CATALOG_RETRY_STEP, CATALOG_TRIES, DEVICE_BEAT, DEVICE_RETRY, DRIVING_LINGER, FRAME_BEAT, FRAME_WAIT, HARNESS_NOTES, MCP_DOT, MODEL_WORDS, NATIVE_COMMANDS, NO_PAGE, OLD_DRIVER, PAGE_BEAT, PAGE_SLEEP_AFTER, PHONE_NAMES, PR_LINK, QUESTION_CLOSERS, SHELF_TAB, SKILL_BODY, STILL_COMING_UP, SYNTHETIC_TAGS, THREAD_LINK, VIDEO_STEP, VIDEO_WAIT, WEB_TAB_CAP, accountReach, accountRow, addWebTab, applePlatform, artifactTabOf, askAboutArtifactTab, askDeviceFrame, askWhichPhone, bootDevice, bornWebFrame, borrowEffortFromSettings, browserAnswer, browserApplied, browserShot, canWatchVideo, canopy, catalogRow, catchUpArtifact, clickLeavesPicker, closeBrowser, closeCockpit, closeDevice, closeEveryPicker, closeSeatPicker, closeWebTab, cockpitPaneOf, cockpitUrlOf, codecOfSps, deviceAct, deviceApplied, deviceCall, deviceCanvasOf, deviceClock, deviceFrameLanded, deviceFrameUrlOf, deviceKeyOf, deviceOfSeat, devicePaneOf, deviceSaid, deviceScreenOf, deviceVideoLanded, draftCarriesEffort, driveBrowsers, drivenTab, drivingNow, drivingPaint, frameOfSeat, frameUrlOf, giveUpVideo, goToThread, gotoWeb, h264Pictures, h264Units, homeOfLink, inThePage, joinBytes, landSeatOn, leavesForTheBrowser, markArtRows, markDriving, markOf, mcpAuthenticate, modelNamed, nalTypeOf, normalizeLooseModels, openArtifactTab, openArtifactUrl, openBrowser, openCockpit, openDevice, openKeptPage, openOutside, openPopupTab, openPrLink, openSeatPicker, openThreadLink, openWebPage, pageDozing, pageOfSeat, pagesMark, pagesOfChat, paintAccountPill, paintArtifactChrome, paintCanopyOfChat, paintCockpitOfChat, paintDeviceChipOfChat, paintDeviceOfChat, paintDrivingSoon, paintFrontsOfChat, paintMentions, paintPills, paintWebChipOfChat, paintWebOfChat, paintYards, pathOfPreview, phonesToBoot, pickerFit, pickerRow, pillLabel, placeYard, pointOnDevice, prKeyOf, pullPages, questionCard, reachInPage, refreshCanopy, refreshCatalog, registerPr, registerThread, runBrowserChoose, runBrowserClick, runBrowserConsole, runBrowserHover, runBrowserCookies, runBrowserEval, runBrowserKey, runBrowserMap, runBrowserNetwork, runBrowserProfile, runBrowserSetCookie, runBrowserShot, runBrowserStep, runBrowserTabs, runBrowserType, runBrowserUpload, runBrowserViewport, runBrowserWait, runNativeCommand, sayOnDevice, seatAgent, sendDevicePrint, sendPageQuote, sendPickReference, sendScreenPrint, sendScreenReview, setWebPick, shelfLinkOf, shelfTabAddress, shelfTabOf, shelvePreviews, showingArtifact, someoneReadingAPage, startDevice, startDeviceVideo, stepWeb, stopDeviceFrames, stopDeviceVideo, stopFrameLoop, structuredCtrlC, svAlreadyPainted, svAssistant, svCmdCard, svShellBlock, svDraftPaint, svEvent, svFoldedNote, svPeerFrom, svQuestionCard, svStreamDelta, svSynthetic, svUser, svUserText, svUserThumb, tabsSaid, tabTheSeatDrives, tapDevice, threadKeyOf, titleCase, toggleWebPick, touchWeb, waitForRegistered, wantShelfIndex, videoNeverCame, watchDevice, weaveHandles, webAddress, webDriving, webOfSeat, webPaneOf, webPick, webSeq, webStateOf, webTabNow, webTabsIn, webTouch, webYards, wireLinks, withoutVariant, yardOf };

@@ -17,9 +17,7 @@ function hive(seats) {
   const names = Array.from({ length: seats }, (_, i) => `s${i}`);
   st.LIMIT = 12;
   st.data = { sessions: names.map(seat), spawning: [], archived: [], pod: { up: false, name: "" } };
-  st.spaces = [{ id: "w0", name: "" }];
-  st.space = "w0";
-  st.blocks = [{ id: "b0", ws: "w0", label: "", manual: true, keys: names }];
+  st.blocks = [{ id: "b0", label: "", manual: true, keys: names }];
   st.block = 0;
   st.focus = 0;
   st.open = null;
@@ -30,7 +28,7 @@ function hive(seats) {
   st.tourAt = -1;
   st.leader = null;
   st.chords = {};
-  st.keys = { seat: { meta: true, code: "Digit" }, block: { alt: true, code: "Digit" }, space: { meta: true, alt: true, code: "Digit" } };
+  st.keys = { seat: { meta: true, code: "Digit" }, block: { alt: true, code: "Digit" } };
   dropHold();
   render();
   return names;

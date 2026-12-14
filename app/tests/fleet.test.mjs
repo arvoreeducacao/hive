@@ -174,7 +174,7 @@ test("a structured seat restores through the driver", () => {
 });
 
 test("a seat on another agent restores through its own driver, resuming the session that agent named", () => {
-  const drivers = { opencode: "opencode-driver.mjs", codex: "codex-driver.mjs", kimi: "kimi-driver.mjs", kiro: "kiro-driver.mjs", cursor: "cursor-driver.mjs" };
+  const drivers = { opencode: "opencode-driver.mjs", codex: "codex-driver.mjs", kimi: "kimi-driver.mjs", kiro: "kiro-driver.mjs", cursor: "cursor-driver.mjs", antigravity: "antigravity-driver.mjs" };
   for (const [agent, driver] of Object.entries(drivers)) {
     const seat = { name: agent, where: "local", kind: "structured", agent, id: agent === "kimi" ? "session_4b046a2d-6fc7-4762-93bc-5fad7090d7a9" : "abcd1234-0000-0000-0000-000000000000", cwd: "/tmp/hub", model: "" };
     assert.ok(seatIsRestorable(seat), `${agent} seat is not restorable`);

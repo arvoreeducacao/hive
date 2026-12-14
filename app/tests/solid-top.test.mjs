@@ -22,8 +22,6 @@ await app("new-chat");
 const seat = (name, over = {}) => ({ name, state: "idle", where: "local", ...over });
 
 function world(over = {}) {
-  st.space = "w1";
-  st.spaces = over.spaces || [{ id: "w1", tint: "#111", name: "one" }];
   st.blocks = over.blocks || [];
   st.block = over.block === undefined ? 0 : over.block;
   st.holding = over.holding || null;
@@ -43,55 +41,40 @@ const SHORTCUT = /^(⌥|Alt\+)A$/;
 
 const A_FACE = /^<span class="team-av face av-alive"><svg/;
 
-test("the workspace chip carries the floor it is on, and its tooltip counts the blocks and says the shortcut", () => {
-  const over = {
-    spaces: [{ id: "w1", tint: "#111", name: "one" }, { id: "w2", tint: "#222", name: "two" }],
-    blocks: [{ ws: "w1", keys: ["a"], label: "the block", manual: true }],
-    sessions: [seat("a", { state: "needs" })]
-  };
-  world(over);
-  const shut = blocksViewModel();
-  assert.equal(shut.open, null);
-  assert.equal(shut.chip.tint, "#111");
-  assert.equal(shut.chip.name, "one");
-  assert.equal("count" in shut.chip, false, "the number of blocks lives in the tooltip, not on the chip");
-  assert.equal(shut.chip.expanded, "false");
-  assert.match(shut.chip.hint, SHORTCUT, "the chip has to carry the shortcut that opens the pile");
-  assert.equal(shut.chip.title, `one — every workspace is a floor, and this opens the pile of them · 1 block · ${shut.chip.hint}`);
-  world({ ...over, holding: "space" });
-  const held = blocksViewModel();
-  assert.equal(held.chip, null);
-  assert.deepEqual(held.open.map((one) => [one.n, one.id, one.on, one.count]), [[1, "w1", true, 1], [2, "w2", false, 0]]);
+test("the bar has no workspace chip: the blocks are the first thing on it", () => {
+  world({ blocks: [{ keys: ["a"], label: "the block", manual: true }], sessions: [seat("a", { state: "needs" })] });
+  const model = blocksViewModel();
+  assert.equal("chip" in model, false);
+  assert.equal("open" in model, false);
+  assert.deepEqual(model.tabs.map((one) => one.name), ["the block"]);
 });
 
 test("a block tab says its number, its label and whether anyone is calling, and its tooltip says how full it is", () => {
   world({
-    blocks: [{ ws: "w1", keys: ["a", "b"], label: "the block", manual: true }, { ws: "other", keys: [] }],
+    blocks: [{ keys: ["a", "b"], label: "the block", manual: true }, { keys: [] }],
     sessions: [seat("a", { state: "needs" }), seat("b")]
   });
   const model = blocksViewModel();
-  assert.equal(model.tabs.length, 1, "a block of another floor is not a tab here");
+  assert.equal(model.tabs.length, 2, "every block is a tab");
   const { title, ...tab } = model.tabs[0];
   assert.deepEqual(tab, { key: "b0", i: 0, n: 1, name: "the block", calls: true, pressed: "true" });
   assert.match(title, /^the block: a, b · 2 seats · \S+1$/, "the tooltip names the seats, counts them and ends in the key");
-  world({ blocks: [{ ws: "w1", keys: ["b"] }], sessions: [seat("b", { title: "the reader" })], block: 9 });
+  world({ blocks: [{ keys: ["b"] }], sessions: [seat("b", { title: "the reader" })], block: 9 });
   const quiet = blocksViewModel();
   assert.equal(quiet.tabs[0].calls, false);
   assert.equal(quiet.tabs[0].pressed, "false");
   assert.equal(quiet.tabs[0].name, "the reader", "a block nobody named borrows the name of the chat inside it");
-  world({ blocks: [{ ws: "w1", keys: ["b", "c", "d"] }], sessions: [seat("b", { title: "the reader" }), seat("c"), seat("d")] });
+  world({ blocks: [{ keys: ["b", "c", "d"] }], sessions: [seat("b", { title: "the reader" }), seat("c"), seat("d")] });
   const crowded = blocksViewModel().tabs[0];
   assert.equal(crowded.name, "the reader", "the other seats go to the tooltip instead of a +2 on the tab");
   assert.match(crowded.title, /^the reader and 2 more seats: c, d · 3 seats · /);
-  world({ blocks: [{ ws: "w1", keys: [] }] });
+  world({ blocks: [{ keys: [] }] });
   assert.equal(blocksViewModel().tabs[0].name, "unnamed");
 });
 
-test("mirroring somebody hides the workspace chip and puts their face on the bar", () => {
+test("mirroring somebody puts their face on the bar", () => {
   world({ mirrorDev: "juno", team: { devs: [{ dev: "juno", up: true, seats: [1, 2, 3] }] } });
   const model = blocksViewModel();
-  assert.equal(model.chip, null);
-  assert.equal(model.open, null);
   assert.equal(model.mirror.dev, "juno");
   assert.equal(model.mirror.count, 3);
   assert.equal(model.mirror.title, "juno's hive — read-only");
@@ -99,7 +82,7 @@ test("mirroring somebody hides the workspace chip and puts their face on the bar
 });
 
 test("the strip says which block you are on and what is waiting, with the bold part apart from the text", () => {
-  world({ blocks: [{ ws: "w1", keys: ["a", "b"] }], sessions: [seat("a", { state: "needs" }), seat("b", { errand: "e1" })] });
+  world({ blocks: [{ keys: ["a", "b"] }], sessions: [seat("a", { state: "needs" }), seat("b", { errand: "e1" })] });
   const model = stripViewModel(st.blocks[0], [seat("a", { state: "needs" }), seat("b", { errand: "e1" })]);
   assert.equal(model.num, "block 1 of 1");
   assert.equal(model.seats, "2 of 4 seats · 1 errand of yours · ");
@@ -325,7 +308,7 @@ test("each host of the bar is handed to the solid view that owns it", () => {
 });
 
 test("the label of the block is written into the real input, and left alone while somebody types in it", () => {
-  world({ blocks: [{ ws: "w1", keys: ["a"] }], sessions: [seat("a", { title: "the reader" })] });
+  world({ blocks: [{ keys: ["a"] }], sessions: [seat("a", { title: "the reader" })] });
   const b = st.blocks[0];
   const inp = $("f-label");
   inp.blur();
@@ -355,9 +338,8 @@ test("a mirrored hive hands the label over to whoever owns it", () => {
 });
 
 test("what the bar does besides handing the model over is still done", () => {
-  world({ spaces: [{ id: "w1", tint: "#2e7d32", name: "one" }] });
+  world();
   paintBlocks();
-  assert.equal(document.documentElement.style.getPropertyValue("--tint"), "#2e7d32");
 
   st.holding = "seat";
   paintHold();
@@ -411,7 +393,7 @@ test("the bar builds into the one bundle, with every mount it owns", { skip: !ca
     for (const mount of ["mountBlocks", "mountStrip", "mountLimitChip", "mountLimPop", "mountPrButton", "mountPrPop", "mountHold", "mountTeamRail", "mountKnocks", "mountWorktreeRail", "mountRailToggle", "mountNudge"]) {
       assert.match(built, new RegExp(`\\b${mount}: \\(\\) => ${mount}\\b`), `the bundle lost ${mount}`);
     }
-    for (const piece of ["ws-one", "ws-btn", "mirror-btn", "item team", "kn-acts", "wt-track", "pp-sec", "t-act", "nd-seat"]) {
+    for (const piece of ["mirror-btn", "item team", "kn-acts", "wt-track", "pp-sec", "t-act", "nd-seat"]) {
       assert.ok(built.includes(piece), `the built bar lost ${piece}`);
     }
   } finally {

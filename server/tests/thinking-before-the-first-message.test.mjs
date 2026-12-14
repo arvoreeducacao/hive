@@ -53,9 +53,23 @@ test("a new chat offers the thinking pill exactly where the level survives the s
   assert.ok(carries("codex", "terminal"), "codex passes it as a config override");
   assert.ok(carries("kimi", "structured"));
   assert.ok(!carries("kimi", "terminal"), "the kimi TUI has no flag for it");
+  assert.ok(carries("antigravity", "structured"));
+  assert.ok(carries("antigravity", "terminal"), "agy accepts --effort alongside base model ids");
   assert.ok(!carries("kiro", "structured"));
   assert.ok(!carries("cursor", "structured"));
   assert.ok(!carries("opencode", "structured"));
+});
+
+test("an antigravity seat born on a thinking level carries --effort in both structured and terminal modes", () => {
+  const seat = {
+    name: "agy-test", hub: "/hub", stateDir: "/state", agent: "antigravity",
+    model: "gemini-4-neon", effort: "xhigh", structured: true, driver: "/engine/antigravity-driver.mjs",
+  };
+  assert.match(seatCommand(seat), /--effort xhigh/);
+  assert.equal(seatArgv(seat).args[seatArgv(seat).args.indexOf("--effort") + 1], "xhigh");
+  assert.match(seatCommand({ ...seat, structured: false }), /--effort xhigh/);
+  assert.equal(seatArgv({ ...seat, structured: false }).args[seatArgv({ ...seat, structured: false }).args.indexOf("--effort") + 1], "xhigh");
+  assert.doesNotMatch(seatCommand({ ...seat, structured: false, model: "gemini-4-neon-xhigh" }), /--effort/);
 });
 
 test("the draft and the pill read the same rule, so the pick is never taken and then dropped", () => {

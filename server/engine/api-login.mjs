@@ -29,6 +29,12 @@ export const BUDGET_CEILING_USD = 100000;
 
 export const SMALLEST_BUDGET_LEFT_USD = 0.01;
 
+export const SMALLEST_TURN_BUDGET_USD = 3;
+
+export function turnFloorUsd(budgetUsd) {
+  return Math.max(SMALLEST_BUDGET_LEFT_USD, Math.min(SMALLEST_TURN_BUDGET_USD, Number(budgetUsd) / 4 || 0));
+}
+
 const MODELS_URL = "https://api.anthropic.com/v1/models?limit=1";
 
 const toCents = (usd) => Math.round(usd * 100) / 100;
@@ -110,12 +116,16 @@ export function apiRoom(dir, now = Date.now()) {
     from,
     until,
     percent: Math.min(100, Math.round((spentUsd / login.budgetUsd) * 100)),
-    dry: leftUsd < SMALLEST_BUDGET_LEFT_USD,
+    dry: leftUsd < turnFloorUsd(login.budgetUsd),
   };
 }
 
 export function budgetRefusal(room) {
-  return { why: "budget", until: room?.until || 0, says: room ? `this API key reached its limit of $${room.budgetUsd.toFixed(2)} for the month` : "this API key reached its limit for the month" };
+  if (!room) return { why: "budget", until: 0, says: "this API key reached its limit for the month" };
+  const says = room.leftUsd >= SMALLEST_BUDGET_LEFT_USD
+    ? `this API key has only $${room.leftUsd.toFixed(2)} of its $${room.budgetUsd.toFixed(2)} for the month left, too little for a turn`
+    : `this API key reached its limit of $${room.budgetUsd.toFixed(2)} for the month`;
+  return { why: "budget", until: room.until || 0, says };
 }
 
 export function costMeter(seen = 0) {

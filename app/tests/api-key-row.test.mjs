@@ -22,6 +22,7 @@ test("a key says what it spent this month against its limit and when it renews",
   assert.match(said, /API key · \$12\.30 of \$180\.00 this month · renews /);
   assert.equal(apiKeyRoomSay({ spentUsd: 12.3, budgetUsd: 180, renewsAt }), "");
   assert.match(apiKeyRoomSay({ spentUsd: 180, budgetUsd: 180, renewsAt }), /monthly limit reached, back on /);
+  assert.match(apiKeyRoomSay({ spentUsd: 179, budgetUsd: 180, renewsAt, dry: true }), /monthly limit reached, back on /);
 });
 
 test("the key's row shows its spend in place of who is signed in", () => {

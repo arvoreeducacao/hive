@@ -9,7 +9,7 @@ const watchOf = (e) => (st.data?.sessions || []).find((one) => one.name === e.na
 
 function watchBanner(e) {
   const watch = watchOf(e);
-  if (!watch || e.ask || e.planAsk || e.editing) return "";
+  if (!watch || e.ask || e.editing) return "";
   const keys = watch.keys || [];
   const what = keys.length === 1 ? phrase("Watching {pr}", { pr: shortPr(keys[0]) }) : phrase("Watching {n} PRs", { n: keys.length });
   const list = keys.length > 1 ? keys.map(shortPr).join(", ") : "";

@@ -74,6 +74,7 @@ function openJobWith({ seats = [], onScreen = [], lived = [] } = {}) {
   const spawning = new Map();
   const made = new Function("freeNameAmong", "namesThatLived", "HIVE_HOME", "slug", "nameFromMission", "firstLine", "spawning", "fleet", "cache", "CLOUD", "podCache", `
     let jobCount = 0;
+    const invalidateFleetCache = () => { cache.at = 0; };
     ${slice(server, "function namesOnTheBoard(exceptJob = \"\") {", "async function freeName(")}
     ${slice(server, "function openJob(body) {", "async function pushMissionAsset")}
     return openJob;

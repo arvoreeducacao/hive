@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { mkdtempSync, writeFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { linesBackward, seqOf, readHistory } from "../events-tail.mjs";
+import { linesBackward, readRows, scanHistory, seqOf, turnsCut } from "../events-tail.mjs";
 import { eventLine } from "../engine/protocol.mjs";
 
 function scratch(name, text) {
@@ -57,80 +57,52 @@ test("seqOf reads the sequence the driver writes first on every line, and nothin
   assert.equal(seqOf("garbage"), null);
 });
 
-test("readHistory keeps only the tail the window needs and still counts the whole file exactly", () => {
-  const lines = conversation(30, { withStream: true, withTools: true });
-  const { file, gone } = scratch("c.ndjson", lines.join("\n") + "\n");
-  try {
-    const desk = readHistory(file, { want: { humanTurns: 11 }, chunkBytes: 512 });
-    assert.equal(desk.whole, false, "it stopped before the start of the file");
-    assert.equal(desk.rows.filter((row) => row.event.type === "user" && row.event.subtype === "say").length, 11);
-    assert.equal(desk.rows[0].event.message.content[0].text, "pergunta 19 çãé");
-    assert.equal(desk.rows.at(-1).event.type, "result");
-    assert.ok(!desk.rows.some((row) => row.event.type === "stream_event"));
-    assert.deepEqual(desk.totals, { rows: 120, humans: 30, results: 30 }, "totals count every row of the file, stream events left out");
-    assert.equal(desk.seq, 150);
-
-    const all = readHistory(file, { chunkBytes: 512 });
-    assert.equal(all.whole, true);
-    assert.equal(all.rows.length, 120);
-    assert.deepEqual(all.totals, desk.totals);
-
-    const wider = readHistory(file, { want: { humanTurns: 100 }, chunkBytes: 512 });
-    assert.equal(wider.whole, true, "a window wider than the file reads it whole");
-    assert.equal(wider.rows.length, 120);
-  } finally {
-    gone();
-  }
-});
-
-test("readHistory stops at from, skips from before on, and the phone tail collects floor rows past the earliest result", () => {
-  const lines = conversation(40);
+test("scanHistory walks back from the end without blocking, stops at from, and stops once the phone tail is full", async () => {
+  const lines = conversation(40, { withStream: true });
   const { file, gone } = scratch("d.ndjson", lines.join("\n") + "\n");
   try {
-    const after = readHistory(file, { from: 117, chunkBytes: 256 });
-    assert.deepEqual(after.rows.map((row) => row.event.seq), [118, 119, 120]);
-    assert.equal(after.seq, 120);
+    const after = await scanHistory(file, { from: 156, chunkBytes: 256 });
+    assert.deepEqual(after.rows.map((row) => row.event.seq), [157, 159, 160]);
+    assert.equal(after.seq, 160);
 
-    const page = readHistory(file, { before: 61, want: { humanTurns: 11 }, chunkBytes: 256 });
-    assert.ok(page.rows.every((row) => row.event.seq < 61));
-    assert.equal(page.rows.filter((row) => row.event.type === "user").length, 11);
-    assert.equal(page.totals.humans, 20, "totals are of what lies before the page edge");
+    const all = await scanHistory(file, { chunkBytes: 256 });
+    assert.equal(all.whole, true);
+    assert.equal(all.rows.length, 120, "stream events never come back");
+    assert.equal(all.rows[0].event.seq, 1);
 
-    const tail = readHistory(file, { want: { results: 4, floor: 20, weight: 100 }, chunkBytes: 256 });
+    const tail = await scanHistory(file, { want: { results: 4, floor: 20, weight: 100 }, chunkBytes: 256 });
     assert.equal(tail.whole, false);
     const earliestResult = tail.rows.findIndex((row) => row.event.type === "result");
-    const afterIt = tail.rows.length - 1 - earliestResult;
-    assert.ok(afterIt >= 20, `at least 20 rows after the earliest result kept, got ${afterIt}`);
-    assert.ok(tail.rows.filter((row) => row.event.type === "result").length >= 4);
-    assert.deepEqual(tail.totals, { rows: 120, humans: 40, results: 40 });
+    assert.ok(tail.rows.length - 1 - earliestResult >= 20, "at least the floor of rows after the earliest result");
+    assert.ok(tail.rows.length < 120, "it stopped before the start of the file");
   } finally {
     gone();
   }
 });
 
-test("with a cache, the second read counts only what was appended, and a rewritten file is counted afresh", () => {
-  const lines = conversation(30, { withStream: true });
-  const { file, gone } = scratch("e.ndjson", lines.join("\n") + "\n");
+test("readRows reads only the bytes asked for, drops the raw stream and everything from before on", async () => {
+  const lines = conversation(6, { withStream: true });
+  const text = lines.join("\n") + "\n";
+  const { file, gone } = scratch("e.ndjson", text);
   try {
-    const cache = new Map();
-    const first = readHistory(file, { want: { humanTurns: 4 }, chunkBytes: 512, cache });
-    assert.deepEqual(first.totals, { rows: 90, humans: 30, results: 30 });
-    assert.equal(first.scanned, 120);
-    writeFileSync(file, lines.join("\n") + "\n" + [say(121, "nova"), answer(122, "resposta nova"), result(123)].join("\n") + "\n");
-    const second = readHistory(file, { want: { humanTurns: 4 }, chunkBytes: 512, cache });
-    assert.deepEqual(second.totals, { rows: 93, humans: 31, results: 31 }, "the appended turn is counted on top of what was known");
-    assert.equal(second.seq, 123);
-    assert.ok(second.scanned < 40, `only the window and the new lines were read, got ${second.scanned}`);
-    assert.equal(second.rows.at(-1).event.seq, 123);
-    const whole = readHistory(file, { chunkBytes: 512, cache });
-    assert.equal(whole.rows.length, 93, "a whole read keeps everything even with the cache warm");
-    assert.deepEqual(whole.totals, second.totals);
-    writeFileSync(file, conversation(5).join("\n") + "\n" + "x".repeat(60000) + "\n");
-    const rewritten = readHistory(file, { want: { humanTurns: 2 }, chunkBytes: 512, cache });
-    assert.deepEqual(rewritten.totals, { rows: 15, humans: 5, results: 5 }, "a file that starts over is not trusted to the old count");
-    const page = readHistory(file, { before: 10, want: { humanTurns: 2 }, chunkBytes: 512, cache });
-    assert.deepEqual(page.totals, { rows: 9, humans: 3, results: 3 }, "a page before an edge never uses the cache");
+    const start = Buffer.byteLength(lines.slice(0, 8).join("\n") + "\n");
+    const end = Buffer.byteLength(lines.slice(0, 16).join("\n") + "\n");
+    const rows = await readRows(file, start, end, { sliceBytes: 64 });
+    assert.deepEqual(rows.map((row) => row.event.seq), [9, 11, 12, 13, 15, 16]);
+    const page = await readRows(file, 0, Buffer.byteLength(text), { before: 6 });
+    assert.deepEqual(page.map((row) => row.event.seq), [1, 3, 4, 5]);
+    assert.deepEqual(await readRows(file, 10, 10), []);
   } finally {
     gone();
   }
+});
+
+test("turnsCut picks the byte range of the last turns, or of the turns before an edge", () => {
+  const snapshot = { marks: [[0, 1, 0], [100, 5, 3], [200, 9, 6], [300, 13, 9]], humans: 4, size: 400 };
+  assert.deepEqual(turnsCut(snapshot, { turns: 2 }), { start: 200, end: 400, more: true, shown: 2, total: 4, rowsBefore: 6 });
+  assert.deepEqual(turnsCut(snapshot, { turns: 10 }), { start: 0, end: 400, more: false, shown: 4, total: 4, rowsBefore: 0 });
+  assert.deepEqual(turnsCut(snapshot, { turns: 2, before: 13 }), { start: 100, end: 300, more: true, shown: 2, total: 3, rowsBefore: 3 });
+  assert.deepEqual(turnsCut(snapshot, { turns: 2, before: 7 }), { start: 0, end: 200, more: false, shown: 2, total: 2, rowsBefore: 0 });
+  assert.deepEqual(turnsCut(snapshot, { turns: 2, before: 1 }), { start: 0, end: 0, more: false, shown: 0, total: 0, rowsBefore: 0 });
+  assert.deepEqual(turnsCut({ marks: [], humans: 0, size: 50 }, { turns: 5 }), { start: 0, end: 50, more: false, shown: 0, total: 0, rowsBefore: 0 });
 });

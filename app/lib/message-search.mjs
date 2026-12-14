@@ -1,5 +1,6 @@
 import { open, stat } from "node:fs/promises";
 import { join } from "node:path";
+import { phraseRanges, quotedPhrase } from "../assets/exact-phrase.mjs";
 
 const SEAT_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]{0,120}$/;
 const CHUNK = 1 << 20;
@@ -9,6 +10,7 @@ const SNIPPET_ROOM = 72;
 const WORD_MIN = 2;
 const MARKS = /\p{M}/gu;
 const WORD_CHAR = /[\p{L}\p{N}]/u;
+const WRAPPING_QUOTES = /^\s*["'`“”‘’]+|["'`“”‘’]+\s*$/g;
 
 function foldChar(char) {
   const folded = char.normalize("NFD").replace(MARKS, "").toLowerCase();
@@ -24,7 +26,9 @@ export function foldText(text) {
 }
 
 export function queryWords(query) {
-  const words = [...new Set(foldText(String(query ?? "")).split(/\s+/).filter(Boolean))];
+  const phrase = foldText(quotedPhrase(query));
+  if (phrase) return phrase.length >= WORD_MIN ? [phrase] : [];
+  const words = [...new Set(foldText(String(query ?? "").replace(WRAPPING_QUOTES, "")).split(/\s+/).filter(Boolean))];
   const long = words.filter((word) => word.length >= WORD_MIN);
   return long.length ? long : [];
 }
@@ -64,7 +68,7 @@ export function matchMessage(text, words) {
   let first = -1;
   let starts = 0;
   for (const word of words) {
-    const at = folded.indexOf(word);
+    const at = word.includes(" ") ? (phraseRanges(folded, word)[0]?.[0] ?? -1) : folded.indexOf(word);
     if (at < 0) return null;
     if (startsWord(folded, at)) starts += 1;
     if (first < 0 || at < first) first = at;

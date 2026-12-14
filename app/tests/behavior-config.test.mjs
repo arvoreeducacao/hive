@@ -9,6 +9,7 @@ test("a config that never names these settings reads as the hive of today", () =
     effortStyle: "word",
     confirm: {},
     slashSkills: true,
+    routing: true,
     devices: true,
     deviceAgents: true,
     background: "balanced",
@@ -69,6 +70,7 @@ test("the default each card resets to is the default the config file reads", asy
   assert.equal(said("f-provider-check"), defaults.providerCheck);
   assert.equal(said("f-text-writer"), defaults.textWriter);
   assert.equal(said("t-slash-skills"), String(defaults.slashSkills));
+  assert.equal(said("t-routing"), String(defaults.routing));
   assert.equal(said("t-devices"), String(defaults.devices));
   assert.equal(said("t-device-agents"), String(defaults.deviceAgents));
   const { CONFIRM_DEFAULTS } = await import("../assets/behavior-defaults.mjs");
@@ -76,4 +78,13 @@ test("the default each card resets to is the default the config file reads", asy
   assert.equal(said("t-confirm-archive"), String(CONFIRM_DEFAULTS.archive));
   assert.equal(said("t-confirm-close-chat"), String(CONFIRM_DEFAULTS.closeChat));
   assert.equal(said("t-confirm-close-terminal"), String(CONFIRM_DEFAULTS.closeTerminal));
+});
+
+test("routing is on until the file turns it off, and only true or false turns it", () => {
+  assert.equal(cleanBehavior({}, "config", []).routing, true);
+  assert.equal(cleanBehavior({ routing: false }, "config", []).routing, false);
+  const problems = [];
+  assert.equal(cleanBehavior({ routing: "off" }, "config", problems).routing, true);
+  assert.equal(problems.length, 1);
+  assert.deepEqual(cleanBehaviorPatch({ routing: false }, []), { routing: false });
 });

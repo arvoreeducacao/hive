@@ -35,6 +35,7 @@ function stopBanner(e) {
 }
 
 function tickStopClocks(e) {
+  if (!stopWaiting(e)) return;
   for (const clock of e.host?.querySelectorAll(".sv-drawer .cp-stop-clock") || []) {
     const since = Number(clock.dataset.since) || Date.now();
     const said = stopClock(Date.now() - since);

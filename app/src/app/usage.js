@@ -242,8 +242,11 @@ const PROVIDER_ICONS = ["claude", "codex", "kimi", "kiro", "cursor", "gemini", "
 
 function weekOf(row) {
   const limits = limitsShown(row);
-  const week = limits.find((one) => one.kind === "weekly_all") || limits.find((one) => one.kind === "monthly") || limits[0];
-  return week ? week.percent : null;
+  const week = limits.find((one) => one.kind === "weekly_all") || limits.find((one) => one.kind === "monthly");
+  if (week) return week.percent;
+  const weeks = limits.filter((one) => one.kind === "weekly");
+  if (weeks.length) return Math.max(...weeks.map((one) => one.percent));
+  return limits[0] ? limits[0].percent : null;
 }
 
 function accountRowModel(row) {

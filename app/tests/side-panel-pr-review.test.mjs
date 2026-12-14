@@ -40,9 +40,7 @@ function lay(prs) {
   for (const key of Object.keys(seen)) delete seen[key];
   st.LIMIT = 4;
   st.data = { sessions: [seat("work")], spawning: [], archived: [], pod: { up: false, name: "" } };
-  st.spaces = [{ id: "w0", name: "" }];
-  st.space = "w0";
-  st.blocks = [{ id: "b0", ws: "w0", label: "", manual: true, keys: ["work"] }];
+  st.blocks = [{ id: "b0", label: "", manual: true, keys: ["work"] }];
   st.block = 0;
   st.focus = 0;
   st.open = "work";

@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { app, views } from "./dom.mjs";
+import { newSessionContext, translate as translateAgy, finishTurn as finishAgyTurn } from "../../server/engine/antigravity-acp.mjs";
 
 await views();
 const rows = await app("timeline-rows");
@@ -235,6 +236,23 @@ test("the provider retrying shows as a line that turns into recovered when the a
   assert.equal(line(), null, "once the turn settles, the recovered line folds away with the work");
 });
 
+test("an api retry with no delay omits 'in 0ms', hides the duplicate thinking line while retrying, and keeps the full reason in its tooltip", () => {
+  const e = seat();
+  const reason = "503 · No capacity available for model gemini-4-neon-xhigh on the server";
+  svEvent(e, sayEv(28, "oi"));
+  svEvent(e, driver(28, "turn_started"));
+  svEvent(e, ev(28, { type: "system", subtype: "api_retry", attempt: 1, error: reason }));
+  svEvent(e, ev(29, { type: "system", subtype: "api_retry", attempt: 2, error: reason }));
+  assert.deepEqual(painted(e), ["bubble", "working", "retry"], "the active retry replaces Thinking… instead of stacking both");
+  const line = e.scroll.querySelector(".tl-retry");
+  assert.equal(line.textContent, `Retrying (2)· ${reason}`);
+  assert.equal(line.querySelector(".tl-why").getAttribute("title"), reason);
+  svEvent(e, toolUse(29, "t-r", "Bash", { command: "ls" }));
+  assert.deepEqual(painted(e), ["bubble", "working", "retry", "work-live"]);
+  assert.equal(e.scroll.querySelector(".tl-retry").dataset.state, "recovered");
+  assert.match(e.scroll.querySelector(".tl-retry").textContent, /^Recovered after 2 retries/);
+});
+
 test("a message pushed in mid-turn moves to where it entered and opens a Continued for segment", () => {
   const e = seat();
   svEvent(e, sayEv(30, "instala tudo"));
@@ -349,4 +367,82 @@ test("a turn waiting on the person shows no thinking line under the card it wait
   const asking = rows.deriveTimelineRows([ask("planeja", 1000)], look({ busy: true, since: 1000, waiting: true }));
   assert.ok(!asking.some((one) => one.kind === "thinking"), "nothing claims the agent is thinking while it waits for an answer");
   assert.ok(asking.some((one) => one.kind === "working"));
+});
+
+test("an active Antigravity ACP turn transitions from thinking to streaming narration without a stuck Thinking row and builds visible step history", () => {
+  const e = getStructured({ name: `tl-agy-${++seats}`, where: "local", agent: "antigravity" });
+  document.body.appendChild(e.host);
+  const ctx = newSessionContext();
+  const pushAgy = (s, u) => {
+    for (const item of translateAgy({ method: "session/update", params: { sessionId: "agy-1", update: u } }, ctx)) {
+      svEvent(e, ev(s, item));
+    }
+  };
+  svEvent(e, sayEv(300, "inspect the driver"));
+  svEvent(e, driver(300, "turn_started"));
+  pushAgy(301, { sessionUpdate: "agent_thought_chunk", content: { type: "text", text: "Looking up driver selection." } });
+  assert.deepEqual(painted(e), ["bubble", "working", "thinking"]);
+  assert.equal(e.scroll.querySelector(".tl-thought .tl-label").textContent, "Looking up driver selection.");
+
+  pushAgy(302, { sessionUpdate: "agent_message_chunk", content: { type: "text", text: "Checking the Antigravity driver." } });
+  assert.deepEqual(painted(e), ["bubble", "working", "work-toggle", "said"], "switching to text settles the thought and clears the live Thinking row");
+
+  pushAgy(303, { sessionUpdate: "tool_call", toolCallId: "ag1", name: "read_file", rawInput: { Path: "/w/antigravity-driver.mjs" }, status: "in_progress" });
+  pushAgy(304, { sessionUpdate: "tool_call_update", toolCallId: "ag1", status: "completed", rawOutput: "ok" });
+  pushAgy(305, { sessionUpdate: "agent_message_chunk", content: { type: "text", text: "\n\nNow checking the tests." } });
+  pushAgy(306, { sessionUpdate: "tool_call", toolCallId: "ag2", name: "run_command", rawInput: { CommandLine: "node --test" }, status: "in_progress" });
+  assert.deepEqual(painted(e), ["bubble", "working", "work-toggle", "said", "tool", "said", "work-live"], "completed steps and narration stay visible in the active timeline");
+
+  pushAgy(307, { sessionUpdate: "tool_call_update", toolCallId: "ag2", status: "completed", rawOutput: "pass" });
+  pushAgy(308, { sessionUpdate: "agent_message_chunk", content: { type: "text", text: "\n\nAll set." } });
+  for (const item of finishAgyTurn(ctx, "end_turn", "agy-1")) svEvent(e, ev(309, item));
+  model.svConvFlush(e);
+  assert.deepEqual(kinds(e.convRows), ["bubble", "turn-fold", "said:hidden", "said:hidden", "said"]);
+});
+
+test("turn_started schedules a timeline paint immediately so Working and Thinking appear before the first stream chunk", () => {
+  const e = getStructured({ name: `tl-agy-start-${++seats}`, where: "local", agent: "antigravity" });
+  document.body.appendChild(e.host);
+  svEvent(e, sayEv(320, "check why the start feels idle", "c-start"));
+  assert.deepEqual(painted(e), ["bubble"]);
+  assert.equal(e.convFrame, 0);
+
+  svEvent(e, driver(320, "turn_started"));
+  assert.ok(e.convFrame, "turn_started must schedule a frame even before any stream_event arrives");
+  assert.deepEqual(painted(e), ["bubble", "working", "thinking"]);
+  assert.ok(e.scroll.querySelector(".tl-working"));
+  assert.equal(e.scroll.querySelector(".tl-live .tl-label").textContent, "Thinking…");
+});
+
+test("dispatched on an already trailing user bubble and system init working changes schedule a timeline paint", () => {
+  const e = getStructured({ name: `tl-agy-dispatch-${++seats}`, where: "local", agent: "antigravity" });
+  document.body.appendChild(e.host);
+  svEvent(e, sayEv(330, "hello", "c-tail"));
+  assert.deepEqual(painted(e), ["bubble"]);
+  assert.equal(e.convFrame, 0);
+
+  svEvent(e, driver(330, "dispatched", { cid: "c-tail" }));
+  assert.ok(e.convFrame, "dispatched must schedule a frame when the bubble is already last");
+  assert.deepEqual(painted(e), ["bubble", "working", "thinking"]);
+
+  svEvent(e, ev(331, { type: "system", subtype: "init", agent: "antigravity", working: false }));
+  assert.ok(e.convFrame, "idle system init must schedule a frame to clear the working rows");
+  assert.deepEqual(painted(e), ["bubble"]);
+
+  svEvent(e, ev(332, { type: "system", subtype: "init", agent: "antigravity", working: true }));
+  assert.ok(e.convFrame, "busy system init must schedule a frame to show the working rows");
+  assert.deepEqual(painted(e), ["bubble", "working", "thinking"]);
+});
+
+test("closing a question card schedules a timeline paint so Thinking returns before the next stream chunk", () => {
+  const e = seat();
+  svEvent(e, sayEv(340, "ask me first"));
+  svEvent(e, driver(340, "turn_started"));
+  svEvent(e, driver(341, "question", { id: "q1", questions: [{ question: "Proceed?", options: [{ label: "Yes" }] }] }));
+  assert.deepEqual(painted(e), ["bubble", "working", "node"]);
+  assert.equal(e.convFrame, 0);
+
+  svEvent(e, driver(342, "question_answered", { id: "q1" }));
+  assert.ok(e.convFrame, "closing a question must schedule a frame so Thinking reappears");
+  assert.deepEqual(painted(e), ["bubble", "working", "node", "thinking"]);
 });

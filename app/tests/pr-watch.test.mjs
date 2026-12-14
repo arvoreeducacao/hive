@@ -233,3 +233,17 @@ test("only a local seat carries its watch into the session list, without the sna
   assert.equal(out[2].watch, undefined);
   assert.equal(watchOf(null), null);
 });
+
+test("what a caller does to the watches it read stays with that caller", () => {
+  const dir = home();
+  try {
+    writeWatches(dir, { seat: { since: 1, wakes: 0, cap: 12, prs: { "o/r#1": { snapshot: { state: "open" }, failures: 0 } }, left: [] } });
+    const mine = readWatches(dir);
+    mine.seat.prs["o/r#2"] = { snapshot: null, failures: 0 };
+    mine.seat.left.push("o/r#3");
+    mine.seat.wakes = 5;
+    assert.deepEqual(readWatches(dir), { seat: { since: 1, wakes: 0, cap: 12, prs: { "o/r#1": { snapshot: { state: "open" }, failures: 0 } }, left: [] } });
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

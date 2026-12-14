@@ -50,14 +50,26 @@ test("a pr, a thread and a published page open in the panel that already shows t
   assert.equal(await where("https://claude.ai/code/artifact/abc123"), "artifact");
 });
 
-test("a link with no panel here still leaves for the browser", () => {
+test("a web link with no panel of its own opens in the chat's browser", async () => {
   for (const url of [
     "https://github.com/acme/hive/issues/12",
     "https://github.com/acme/hive",
     "https://acme.slack.com/archives/C0EXAMPLE01",
     "https://linear.app/acme/issue/EXP-231",
-    "https://not-slack.com/archives/C0EXAMPLE01/p1755800000123456"
-  ]) assert.equal(homeOfLink("seat", url), null, `${url} should have stayed in the browser`);
+    "https://not-slack.com/archives/C0EXAMPLE01/p1755800000123456",
+    "http://localhost:4173/lotes"
+  ]) {
+    const go = homeOfLink("seat", url);
+    assert.equal(typeof go, "function", `${url} should have opened in the hive`);
+    const { dialled } = await watching(go);
+    assert.deepEqual(dialled, [], `${url} is not a pr or a thread`);
+  }
+});
+
+test("only a web address has a home in the hive", () => {
+  for (const href of ["", "#", "hive://shelf/sinal-de-vida", "mailto:ana@example.com", "/docs/readme.md"]) {
+    assert.equal(homeOfLink("seat", href), null, `${href} should have been left alone`);
+  }
 });
 
 test("a pr link cannot be the whole sentence around it", () => {

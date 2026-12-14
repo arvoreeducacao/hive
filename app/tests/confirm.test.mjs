@@ -112,7 +112,7 @@ test("every seat that can be closed hands the confirm something to hang from", a
   assert.equal(fromTheMenu.left, `${700 - 360}px`);
 
   st.data = { pod: { up: false, name: "" }, sessions: [seat], archived: [], spawning: [] };
-  st.blocks = [{ id: "b1", ws: "w1", keys: [seat.name] }];
+  st.blocks = [{ id: "b1", keys: [seat.name] }];
   st.block = 0;
   const kill = blockMenuRows(0).find((r) => r.danger);
   assert.ok(kill, "the block menu no longer offers to close its seats");

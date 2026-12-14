@@ -243,7 +243,8 @@ export function registerSeatRoutes(on, context) {
       await new Promise((later) => setTimeout(later, selfCloseDelay));
     }
     const reply = leaving ? () => {} : json;
-    const said = await killSeatWindow(name, where);
+    const dropping = where === "cloud" ? [] : worktreesToDrop(dropWorktrees);
+    const said = await killSeatWindow(name, where, { reapLater: !dropping.length });
     if (said?.ok === false && !closer && retireTiedShell?.(name, where)) return reply({ ok: true, retrying: true });
     if (said?.ok === false) return reply({ error: said.error || `the seat would not close` }, 502);
     historyClosedSeat(where === "cloud" ? "cloud" : "local", name);
@@ -252,7 +253,7 @@ export function registerSeatRoutes(on, context) {
     if (where !== "cloud") await forgetShots(name);
     invalidateFleetCache();
     const worktrees = [];
-    for (const asked of where === "cloud" ? [] : worktreesToDrop(dropWorktrees)) {
+    for (const asked of dropping) {
       const dropped = await removeWorktree(asked.path, asked.force);
       worktrees.push({ path: asked.path, ok: !dropped.error, error: dropped.error || "" });
     }

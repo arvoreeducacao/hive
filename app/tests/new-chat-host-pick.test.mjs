@@ -39,8 +39,6 @@ function hive() {
   closePlaceMenu();
   st.LIMIT = 6;
   st.data = { sessions: [], spawning: [], archived: [], pod: { up: true, name: "ws-rita-0" }, hasServer: true, hosts: HOSTS.map((one) => ({ ...one })) };
-  st.spaces = [{ id: "w0", name: "" }];
-  st.space = "w0";
   st.blocks = [];
   st.block = 0;
   st.focus = 0;

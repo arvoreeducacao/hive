@@ -1,5 +1,5 @@
 import { existsSync } from "node:fs";
-import { ACCOUNT_NAME, CLAUDE, DEFAULT_ACCOUNT, GUESSED_WAIT_MS, accountDir, accountOrder, accountUnder, hasRoom, noteBack, noteSpent, pickAccount, readLedger } from "./accounts.mjs";
+import { ACCOUNT_NAME, CLAUDE, DEFAULT_ACCOUNT, GUESSED_WAIT_MS, accountDir, accountOrder, accountUnder, hasRoom, noteBack, noteSpent, pickAccount, readAccountMeta, readLedger, withDryKeys } from "./accounts.mjs";
 
 /* the part of a seat that moves it from a login with no room left to the next one
    down the order. Every driver has the same story: the turn ends on a refusal, the
@@ -9,9 +9,15 @@ import { ACCOUNT_NAME, CLAUDE, DEFAULT_ACCOUNT, GUESSED_WAIT_MS, accountDir, acc
    new login, so that comes in as a callback. */
 export const RESUME_SLACK_MS = 30000;
 
+function firstBack(ledger, order) {
+  return order
+    .map((name) => ({ name, at: Number(ledger?.[name]?.until) || 0 }))
+    .filter((one) => one.at > 0)
+    .reduce((best, one) => (!best || one.at < best.at ? one : best), null);
+}
+
 function earliestReset(ledger, order, fallback) {
-  const resets = order.map((name) => Number(ledger?.[name]?.until) || 0).filter((at) => at > 0);
-  return resets.length ? Math.min(...resets) : fallback;
+  return firstBack(ledger, order)?.at || fallback;
 }
 
 export function accountFailover({
@@ -19,12 +25,14 @@ export function accountFailover({
   provider = CLAUDE,
   bornIn = "",
   home = "",
+  leavesGoneLogin = false,
   emit = () => {},
   persist = () => {},
   apply = () => {},
   redo = () => false,
   keep = () => null,
   busy = () => false,
+  refuses = () => "",
   guessedWait = GUESSED_WAIT_MS,
   later = (fn, ms) => { const timer = setTimeout(fn, ms); timer.unref?.(); return timer; },
   forget = (timer) => clearTimeout(timer),
@@ -32,11 +40,26 @@ export function accountFailover({
 }) {
   let accountName = accountUnder(base, provider, bornIn);
   let accountDirNow = accountName ? accountDir(base, provider, accountName) : bornIn ? String(bornIn) : "";
-  let homeAccount = home || accountName || DEFAULT_ACCOUNT;
+  let lost = "";
+  if (leavesGoneLogin && accountName && !existsSync(accountDirNow)) {
+    lost = accountName;
+    accountName = "";
+    accountDirNow = "";
+  }
+  const holds = (one) => one === DEFAULT_ACCOUNT || existsSync(accountDir(base, provider, one));
+  let homeAccount = (home && holds(home) ? home : "") || accountName || DEFAULT_ACCOUNT;
   let handoffs = 0;
   let wake = null;
   let wakeAt = 0;
   let reread = false;
+  async function ledgerWithKeys() {
+    const ledger = await readLedger(base, provider).catch(() => ({}));
+    const names = await accountOrder(base, homeAccount, provider).catch(() => []);
+    return withDryKeys(base, provider, [...new Set([...names, homeAccount, accountName || DEFAULT_ACCOUNT])], ledger, now());
+  }
+  const refusesHere = (one) => refuses(one, accountDir(base, provider, one));
+  const pausedAccounts = async () => new Set((await readAccountMeta(base, provider).catch(() => ({}))).paused || []);
+  const resumableIn = (order, mine, paused = new Set()) => order.filter((one) => !paused.has(one) && (one === mine || !refusesHere(one)));
 
   /* the T3 idea of "continue where you left off": with every login spent, the seat
      waits for the earliest reset and runs the refused turn again by itself, instead
@@ -70,9 +93,12 @@ export function accountFailover({
 
   async function replanResume() {
     if (accountName === null) return 0;
-    const ledger = await readLedger(base, provider).catch(() => ({}));
-    const order = await accountOrder(base, homeAccount, provider).catch(() => []);
-    planResume(earliestReset(ledger, order, 0));
+    const [ledger, order, paused] = await Promise.all([
+      ledgerWithKeys(),
+      accountOrder(base, homeAccount, provider).catch(() => []),
+      pausedAccounts(),
+    ]);
+    planResume(earliestReset(ledger, resumableIn(order, accountName || DEFAULT_ACCOUNT, paused), 0));
     return wakeAt;
   }
 
@@ -87,10 +113,10 @@ export function accountFailover({
     if (accountName === null) return;
     if (busy()) return dropResume();
     const mine = accountName || DEFAULT_ACCOUNT;
-    const ledger = await readLedger(base, provider).catch(() => ({}));
-    if (!hasRoom(ledger, mine)) {
+    const [ledger, paused] = await Promise.all([ledgerWithKeys(), pausedAccounts()]);
+    if (!hasRoom(ledger, mine) || paused.has(mine)) {
       const order = await accountOrder(base, homeAccount, provider).catch(() => []);
-      const next = pickAccount({ order, current: mine, ledger });
+      const next = pickAccount({ order, current: mine, ledger, refuses: refusesHere, paused });
       if (!next) return planResume(0);
       try { moveTo(next === DEFAULT_ACCOUNT ? "" : next, "came-back"); } catch { return planResume(0); }
     } else {
@@ -105,6 +131,8 @@ export function accountFailover({
     if (wanted && !ACCOUNT_NAME.test(wanted)) throw new Error("no account goes by that name");
     const dir = accountDir(base, provider, wanted);
     if (dir && !existsSync(dir)) throw new Error(`this machine holds no account called ${wanted}`);
+    const refusal = wanted === accountName ? "" : refusesHere(wanted || DEFAULT_ACCOUNT);
+    if (refusal) throw new Error(refusal);
     const chosenByHand = why === "asked";
     if (chosenByHand) homeAccount = wanted || DEFAULT_ACCOUNT;
     if (wanted === accountName) {
@@ -135,11 +163,13 @@ export function accountFailover({
       emit({ type: "driver", subtype: "account_handoff_stopped", account: mine });
       return false;
     }
-    const ledger = await readLedger(base, provider).catch(() => ({}));
-    const next = pickAccount({ order, current: mine, ledger });
+    const [ledger, paused] = await Promise.all([ledgerWithKeys(), pausedAccounts()]);
+    const next = pickAccount({ order, current: mine, ledger, refuses: refusesHere, paused });
     if (!next) {
-      emit({ type: "driver", subtype: "every_account_spent", account: mine, until: until || null, why: spent.why, says: spent.says });
-      if (spent.why === "spent" || spent.why === "budget") planResume(earliestReset(ledger, order, until));
+      const candidates = resumableIn(order, mine, paused);
+      const back = firstBack(ledger, candidates);
+      emit({ type: "driver", subtype: "every_account_spent", account: mine, until: back?.at || until || null, back: back?.name || mine, why: spent.why, says: spent.says });
+      if (spent.why === "spent" || spent.why === "budget") planResume(earliestReset(ledger, candidates, until));
       return false;
     }
     handoffs += 1;
@@ -167,8 +197,9 @@ export function accountFailover({
   async function goHome() {
     if (accountName === null) return false;
     const mine = accountName || DEFAULT_ACCOUNT;
-    if (mine === homeAccount || busy()) return false;
-    const ledger = await readLedger(base, provider).catch(() => ({}));
+    if (mine === homeAccount || busy() || refusesHere(homeAccount)) return false;
+    const [ledger, paused] = await Promise.all([ledgerWithKeys(), pausedAccounts()]);
+    if (paused.has(homeAccount)) return false;
     if (!hasRoom(ledger, homeAccount)) return false;
     await noteBack(base, homeAccount, provider).catch(() => {});
     try {
@@ -183,6 +214,7 @@ export function accountFailover({
 
   return {
     get name() { return accountName; },
+    get lost() { return lost; },
     get dir() { return accountDirNow; },
     get home() { return homeAccount; },
     get handoffs() { return handoffs; },
@@ -192,7 +224,7 @@ export function accountFailover({
     restoreResume,
     replanResume,
     cancelResume,
-    setHome(name) { if (name) homeAccount = name; },
+    setHome(name) { if (name && holds(name)) homeAccount = name; },
     moveTo,
     passTheTurnOn,
     turnEnded,

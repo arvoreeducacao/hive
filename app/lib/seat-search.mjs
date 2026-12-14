@@ -1,6 +1,7 @@
 import { open } from "node:fs/promises";
 import { join } from "node:path";
 import { foldText, holdsEvery, wordsOf } from "../assets/archive-search.mjs";
+import { phraseRanges, quotedPhrase } from "../assets/exact-phrase.mjs";
 
 export const TAIL_BYTES = 2 * 1024 * 1024;
 export const SEARCH_BYTES = 48 * 1024 * 1024;
@@ -44,19 +45,26 @@ export function snippetAround(text, words, width = SNIPPET) {
   return `${start > 0 ? "…" : ""}${flat.slice(start, start + width).trim()}${start + width < flat.length ? "…" : ""}`;
 }
 
+const holdsWords = (text, words) => (words.length === 1 && words[0].includes(" ") ? phraseRanges(foldText(text), words[0]).length > 0 : holdsEvery(text, words));
+
+export function askedWords(asked) {
+  const phrase = foldText(quotedPhrase(asked));
+  return phrase ? [phrase] : wordsOf(asked);
+}
+
 export function findInSeat(raw, words) {
   const lines = String(raw || "").split("\n");
   for (let at = lines.length - 1; at >= 0; at--) {
     let event;
     try { event = JSON.parse(lines[at]); } catch { continue; }
     const said = textOf(event);
-    if (said && holdsEvery(said.text, words)) return { who: said.who, text: snippetAround(said.text, words) };
+    if (said && holdsWords(said.text, words)) return { who: said.who, text: snippetAround(said.text, words) };
   }
   return null;
 }
 
 export async function searchSeats({ eventsDir, names, asked, read = tailOf, budget = SEARCH_BYTES }) {
-  const words = wordsOf(asked);
+  const words = askedWords(asked);
   if (!words.length || !words.some((word) => word.length >= 3)) return [];
   const found = [];
   let left = budget;

@@ -2,7 +2,7 @@ import { test, after } from "node:test";
 import assert from "node:assert/strict";
 import { spawn as nodeSpawn, spawnSync } from "node:child_process";
 import { EventEmitter } from "node:events";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { PassThrough } from "node:stream";
@@ -122,6 +122,8 @@ test("the scripts sent to the host are plain sh, and a value never leaves its qu
     assert.ok(lookScript({ ...asked, hubFolder: odd }).includes("\nHUBNAME=''\n"), odd + " was taken for the name of a folder");
   }
   assert.ok(!installScript(asked).includes("pkill") && !installScript(asked).includes("killall"), "a server on the host is stopped by its own pid, never by a name its neighbours share");
+  assert.ok(!installScript(asked).includes("nohup"), "a Mac's nohup refuses to start the server where there is no console to detach from");
+  assert.match(installScript(asked), /HIVE_BROKER_SOCKET="\$root\/server\.sock" HIVE_SERVER_NAME="\$NAME" HIVE_SEAT_WINDOWS=1 \\\n\s+node -e "\$DETACH" "\$root\/server\.log" node "\$root\/server\/server\.mjs" > "\$pidfile"/, "the server on a socket leaves the ssh session through the same node helper as the one on a port");
 });
 
 test("what the app wrote for the container lands in the host's own folders", () => {
@@ -407,7 +409,7 @@ const has = (tool) => spawnSync("sh", ["-c", "command -v " + tool], { stdio: "ig
 const canHost = process.platform !== "win32" && ["tmux", "git", "tar"].every(has) && existsSync(join(SERVER_DIR, "node_modules", "ws"));
 
 test("end to end over a stand-in for ssh: the server lands on the host, starts, and answers a signed call through the tunnel", { skip: !canHost && "needs sh, tmux, git, tar and the server's dependencies" }, async () => {
-  const bench = scratch("hive-ssh-e2e-");
+  const bench = realpathSync(scratch("hive-ssh-e2e-"));
   const home = join(bench, "home");
   const bin = join(bench, "bin");
   mkdirSync(home);

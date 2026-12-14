@@ -24,9 +24,7 @@ const SONNET = { value: "sonnet", label: "Sonnet", resolved: "claude-sonnet-5", 
 function quietHive() {
   st.LIMIT = 4;
   st.data = { sessions: [], spawning: [], archived: [], pod: { up: false, name: "" } };
-  st.spaces = [{ id: "a", name: "a" }];
-  st.space = "a";
-  st.blocks = [{ id: "blk0", ws: "a", label: "", manual: false, keys: [] }];
+  st.blocks = [{ id: "blk0", label: "", manual: false, keys: [] }];
   st.block = 0;
   st.focus = 0;
   st.open = null;

@@ -22,7 +22,7 @@ const seat = (over = {}) => ({ name: "alfa", where: "local", state: "idle", when
 
 function hive(seats = [seat()]) {
   st.data = { pod: { up: false, name: "" }, sessions: seats, archived: [] };
-  st.blocks = [{ id: "b1", ws: "w1", keys: seats.map((s) => s.name) }];
+  st.blocks = [{ id: "b1", keys: seats.map((s) => s.name) }];
   st.block = 0;
   st.open = "";
   st.typing = "";

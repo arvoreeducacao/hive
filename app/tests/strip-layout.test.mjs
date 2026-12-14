@@ -14,16 +14,14 @@ const seat = (name) => ({ name, title: name, where: "local", state: "idle", kind
 
 function hive({ layout = "strip", block = 0, focus = 0 } = {}) {
   const blocks = [
-    { id: "a1", ws: "a", label: "", manual: true, keys: ["s1", "s2"] },
-    { id: "a2", ws: "a", label: "", manual: true, keys: ["s3"] },
-    { id: "b1", ws: "b", label: "", manual: true, keys: ["s4"] }
+    { id: "a1", label: "", manual: true, keys: ["s1", "s2"] },
+    { id: "a2", label: "", manual: true, keys: ["s3"] },
+    { id: "b1", label: "", manual: true, keys: ["s4"] }
   ];
   st.LIMIT = 4;
   st.seatLayout = layout;
   st.data = { sessions: blocks.flatMap((one) => one.keys).map(seat), spawning: [], archived: [], pod: { up: false, name: "" } };
   st.blocks = blocks;
-  st.spaces = [{ id: "a", name: "a" }, { id: "b", name: "b" }];
-  st.space = "a";
   st.block = block;
   st.focus = focus;
   st.open = null;
@@ -39,13 +37,13 @@ test("the strip is a layout the settings and the config file both accept", () =>
   assert.deepEqual(problems, []);
 });
 
-test("the strip lines up every chat of the workspace, block after block, and nothing from another workspace", () => {
+test("the strip lines up every chat, block after block", () => {
   hive();
-  assert.deepEqual(stripItems().map(({ it, lane, at }) => [it.key, lane, at]), [["s1", 0, 0], ["s2", 0, 1], ["s3", 1, 0]]);
+  assert.deepEqual(stripItems().map(({ it, lane, at }) => [it.key, lane, at]), [["s1", 0, 0], ["s2", 0, 1], ["s3", 1, 0], ["s4", 2, 0]]);
   render({ animate: false });
   const canvas = document.getElementById("canvas");
   assert.equal(canvas.className, "strip");
-  assert.deepEqual(onCanvas(), ["s1", "s2", "s3"]);
+  assert.deepEqual(onCanvas(), ["s1", "s2", "s3", "s4"]);
   assert.ok(canvas.querySelector('[data-key="s3"]').classList.contains("lane-start"));
   assert.equal(canvas.querySelector('[data-key="s1"]').classList.contains("lane-start"), false);
   assert.ok(document.body.classList.contains("strip-on"), "the block tabs step aside while the strip is on");

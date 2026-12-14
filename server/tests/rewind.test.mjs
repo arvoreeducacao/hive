@@ -177,8 +177,8 @@ test("a message that went into a turn still running is not a place to go back to
   assert.ok(rewindCut(rows, 1).keep, "the message that started the turn still goes back");
 });
 
-test("a fork that just opened, or a chat that only changed its mode, is not working", () => {
-  for (const note of ["forked", "claude_binary", "mode_changed"]) {
+test("a fork that just opened is not working", () => {
+  for (const note of ["forked", "claude_binary"]) {
     const { last } = glanceAt(file(say(1, "oi"), answer(2, id(2)), result(3), { seq: 4, type: "driver", subtype: note }));
     assert.equal(stateOfSeat({ alive: true, lastEvent: last }), "idle", note);
   }

@@ -42,6 +42,34 @@ function iosOf() {
 
 const driverOf = (platform) => (platform === "ios" ? iosOf() : androidOf());
 
+const seatHolding = (device, holders) => [...holders].find(([, d]) => d.platform === device.platform && d.serial === device.serial)?.[0] || "";
+
+export function bootedDevices(running, sims, holders = deviceOfSeat) {
+  const booted = [
+    ...running.map((one) => ({ platform: "android", serial: one.serial, name: one.avd || one.serial })),
+    ...sims.filter((one) => one.state === "Booted").map((one) => ({ platform: "ios", serial: one.udid, name: one.name || one.udid }))
+  ];
+  return booted.map((one) => ({ ...one, seat: seatHolding(one, holders) }));
+}
+
+export function devicesToStop(asked, booted) {
+  if (asked?.all === true) return booted;
+  return booted.filter((one) => one.platform === asked?.platform && one.serial === asked?.serial);
+}
+
+export async function turnOffDevice(device, kill, holders = deviceOfSeat) {
+  const stopped = await kill(device.serial);
+  for (const [name, d] of [...holders]) if (d.platform === device.platform && d.serial === device.serial) holders.delete(name);
+  const killed = !!stopped?.ok;
+  return { platform: device.platform, serial: device.serial, killed, ...(killed ? {} : { error: String(stopped?.err || stopped?.out || "the driver said nothing").trim() }) };
+}
+
+async function bootedNow(android, ios) {
+  const running = android.error ? [] : await android.drive.running();
+  const sims = ios.error ? [] : await ios.drive.sims();
+  return { running, sims, booted: bootedDevices(running, sims) };
+}
+
 function deviceOf(name) {
   const d = deviceOfSeat.get(name);
   if (!d) return { error: "no device on this seat — call device_open first" };
@@ -97,7 +125,7 @@ export async function deviceRefusal(asked, switches, { opening = false } = {}) {
 }
 
 export function registerDeviceRoutes(on, ctx) {
-  const { isSeatName, bodyOf, switches } = ctx;
+  const { isSeatName, bodyOf, switches, moved = () => {} } = ctx;
 
   const found = async (req, json) => {
     const asked = await bodyOf(req);
@@ -127,9 +155,21 @@ export function registerDeviceRoutes(on, ctx) {
     const android = androidOf();
     const ios = iosOf();
     if (android.error && ios.error) return json({ error: `${android.error} — and ${ios.error}` }, 502);
-    const [avds, running] = android.error ? [[], []] : await Promise.all([android.drive.avds(), android.drive.running()]);
-    const sims = ios.error ? [] : await ios.drive.sims();
-    return json({ ok: true, avds, running, sdk: android.error ? "" : android.tools.root, sims, android: android.error || "", ios: ios.error || "" });
+    const [avds, { running, sims, booted }] = await Promise.all([android.error ? [] : android.drive.avds(), bootedNow(android, ios)]);
+    return json({ ok: true, avds, running, sdk: android.error ? "" : android.tools.root, sims, booted, android: android.error || "", ios: ios.error || "" });
+  });
+
+  on("POST", "/api/device/stop", async (req, res, url, json) => {
+    const asked = await bodyOf(req);
+    const android = androidOf();
+    const ios = iosOf();
+    if (android.error && ios.error) return json({ error: `${android.error} — and ${ios.error}` }, 502);
+    const chosen = devicesToStop(asked, (await bootedNow(android, ios)).booted);
+    if (!chosen.length) return json({ error: asked?.all === true ? "no device is on" : "that device is not on any more" }, 404);
+    const stopped = await Promise.all(chosen.map((one) => turnOffDevice(one, driverOf(one.platform).drive.kill)));
+    moved();
+    const failed = stopped.filter((one) => one.error);
+    return json({ ok: !failed.length, stopped }, failed.length ? 502 : 200);
   });
 
   on("POST", "/api/device/open", async (req, res, url, json) => {
@@ -148,6 +188,7 @@ export function registerDeviceRoutes(on, ctx) {
     const state = { platform, avd: up.avd, serial: up.serial, booted: true, app: "", width: up.width, height: up.height, at: Date.now(), want: ++deviceSeq, shot: null, shooting: null };
     deviceOfSeat.set(asked.name, state);
     markUse(asked);
+    moved();
     let opened = null;
     const pkg = packageOf(asked.app);
     if (pkg) {
@@ -276,8 +317,9 @@ export function registerDeviceRoutes(on, ctx) {
     if (got.refused) return;
     const onDevice = withDevice(got.asked, json);
     if (onDevice.refused) return;
-    const stopped = await onDevice.drive.kill(onDevice.d.serial);
+    const stopped = await turnOffDevice(onDevice.d, onDevice.drive.kill);
     deviceOfSeat.delete(got.asked.name);
-    return json({ ok: true, serial: onDevice.d.serial, avd: onDevice.d.avd, killed: stopped.ok });
+    moved();
+    return json({ ok: true, serial: onDevice.d.serial, avd: onDevice.d.avd, killed: stopped.killed });
   });
 }

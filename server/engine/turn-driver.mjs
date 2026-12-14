@@ -194,7 +194,9 @@ function runTurn(turn) {
   lastTurn = turn;
   const troubles = [];
   emit(initEvent());
-  const child = spawn(agent.binary, args, { cwd, env: envForThisTurn(), stdio: ["ignore", "pipe", "pipe"] });
+  const env = envForThisTurn();
+  ctx.home = env.HOME || "";
+  const child = spawn(agent.binary, args, { cwd, env, stdio: ["ignore", "pipe", "pipe"] });
   current = { child, startedAt: Date.now(), interrupted: false, killTimer: null };
   let buf = "";
   let errTail = "";
@@ -415,7 +417,7 @@ function handleCommand(cmd, reply) {
     return interrupt(reply);
   }
   if (cmd.type === "state") {
-    return reply({ ok: true, name, side, agent: agentName, model, effort, session_id: sessionId, seq, questions: [], queued: queue.length, held: held && queue.length > 0, queue: queueItems(queue), working: !!current, expecting: expecting.waitingOn(), events_write_failed: eventsTrouble.broken });
+    return reply({ ok: true, pid: process.pid, name, side, agent: agentName, model, effort, session_id: sessionId, seq, questions: [], queued: queue.length, held: held && queue.length > 0, queue: queueItems(queue), working: !!current, expecting: expecting.waitingOn(), events_write_failed: eventsTrouble.broken });
   }
   if (cmd.type === "control") {
     const ops = {

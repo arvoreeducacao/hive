@@ -10,7 +10,7 @@ function twoSeats() {
   detached.clear();
   st.data = { sessions: [{ name: "a" }, { name: "b" }], spawning: [], archived: [], pod: { up: false, name: "" } };
   st.seatsKnown = true;
-  st.blocks = [{ id: "b1", ws: st.space, label: "", manual: true, keys: ["a", "b"] }];
+  st.blocks = [{ id: "b1", label: "", manual: true, keys: ["a", "b"] }];
   st.block = 0;
   st.focus = 0;
   st.planeOn = false;

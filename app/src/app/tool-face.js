@@ -10,7 +10,7 @@ const TOOL_FACES = [
   [/^workflow$/, "i-flow", "agent"],
   [/^(skill|slashcommand)$/, "i-book", "agent"],
   [/^(sendmessage|senduserfile|pushnotification|remotetrigger)$/, "i-send", "agent"],
-  [/^(todowrite|exitplanmode|enterplanmode|reportfindings)$/, "i-list", "plan"],
+  [/^(todowrite|reportfindings)$/, "i-list", "plan"],
   [/^(askuserquestion|endconversation)$/, "i-ask", "ask"],
   [/^(monitor|schedulewakeup|taskoutput|taskstop|cron[a-z]*)$/, "i-clock", "agent"]
 ];

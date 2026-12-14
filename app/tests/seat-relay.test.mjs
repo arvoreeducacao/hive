@@ -113,6 +113,38 @@ test("opening the same seat twice does not double what goes up", async () => {
   assert.equal(it.sent.length, 1, "the event went up twice");
 });
 
+test("an event heard while the history is still being read goes up after it, and only once", async () => {
+  let answer = null;
+  const sent = [];
+  const desk = createDesk({ history: () => new Promise((done) => { answer = done; }), command: async () => ({ ok: true }) });
+  const relay = createRelay({ desk, sendTo: (who, kind, body) => sent.push({ kind, body }) });
+  const opening = relay.take(CELULAR, "seat-open", { seat: "my-seat", from: 0 });
+  await new Promise((r) => setImmediate(r));
+  desk.deliver("my-seat", { seq: 2, type: "result" });
+  desk.deliver("my-seat", { seq: 3, type: "assistant" });
+  assert.equal(sent.length, 0, "a live event went up before the conversation it continues");
+
+  answer({ events: [{ seq: 1, type: "assistant" }, { seq: 2, type: "result" }], seq: 2 });
+  assert.equal((await opening).ok, true);
+  assert.deepEqual(sent.map((one) => one.body.events.map((event) => event.seq)), [[1, 2], [3]]);
+
+  desk.deliver("my-seat", { seq: 4, type: "result" });
+  assert.deepEqual(sent.at(-1).body.events.map((event) => event.seq), [4]);
+});
+
+test("a seat closed while its history is read sends nothing after the close", async () => {
+  let answer = null;
+  const sent = [];
+  const desk = createDesk({ history: () => new Promise((done) => { answer = done; }), command: async () => ({ ok: true }) });
+  const relay = createRelay({ desk, sendTo: (who, kind, body) => sent.push({ kind, body }) });
+  const opening = relay.take(CELULAR, "seat-open", { seat: "my-seat", from: 0 });
+  await new Promise((r) => setImmediate(r));
+  await relay.take(CELULAR, "seat-close", { seat: "my-seat" });
+  answer({ events: [{ seq: 1, type: "assistant" }], seq: 1 });
+  assert.equal((await opening).ok, false);
+  assert.deepEqual(sent, []);
+});
+
 function birthBench({ openSeat, mine } = {}) {
   const handed = [];
   const desk = createDesk({ history: () => ({ events: [], seq: 0 }), command: async () => ({ ok: true }) });

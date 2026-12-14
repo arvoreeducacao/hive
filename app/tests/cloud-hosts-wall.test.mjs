@@ -14,7 +14,7 @@ function cut(from, to, what) {
   return server.slice(a, b);
 }
 
-const WALL = cut("async function wallOfThisHost() {", "async function localStatus(name) {", "the wall of the cloud hosts");
+const WALL = cut("async function wallOfThisHost() {", "function localStatus(name) {", "the wall of the cloud hosts");
 
 function hive({ hosts, walls, server: hasServer = false, mine = hosts[0] }) {
   let reaching = mine;

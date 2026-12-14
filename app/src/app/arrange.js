@@ -1,5 +1,5 @@
 import { avatarPulse } from "./avatars.js";
-import { activeItems, blockNumber, blockTitle, blocksOf, itemOf, stripItems, labelOf, landOnBlock, moveToNewBlock, nameSpace, ofBlock, openSpace, seatsOf, soloSeat, spaceName, spaceOf, subchatOpen, tidy } from "./blocks.js";
+import { activeItems, blockNumber, blockTitle, itemOf, stripItems, labelOf, landOnBlock, moveToNewBlock, ofBlock, seatsOf, soloSeat, subchatOpen, tidy } from "./blocks.js";
 import { keyLabel } from "./brand-face.js";
 import { paintYards } from "./chat-and-panes.js";
 import { healStructuredScroll } from "./chat-stretches.js";
@@ -7,15 +7,14 @@ import { $, LABEL, batch, every, paneOfSeat, perf, phrase, raycastOn, solidMount
 import { dayOnScreen, dayWhatItDecided, paintDay } from "./day.js";
 import { createFileTile, dropEditor, updateFile } from "./files-editor.js";
 import { createDraftTile, updateDraft } from "./draft-seat.js";
-import { goTo, goToSpace, releaseKeyboard } from "./focus-navigation.js";
+import { goTo, releaseKeyboard } from "./focus-navigation.js";
 import { keyHint, pool, tiles } from "./leader-key.js";
-import { blockKey, paintBlocks, seatsSaid } from "./mirror.js";
+import { blockKey, seatsSaid } from "./mirror.js";
 import { palOn, palPaint } from "./palette.js";
 import { paintPlane, planeShown, planeSlot } from "./plane.js";
 import { pullThreads } from "./prs.js";
-import { calmly } from "./pure-helpers.js";
 import { born, flipEnd, flipStart, inARow, inAStrip, inFocusMode, vanish, watchFocusClicks } from "./seat-layout.js";
-import { closeSeatMenu, createJobTile, createOpeningTile, createTile, openSpaceMenu, update, updateJob, updateOpening } from "./seat-menu.js";
+import { closeSeatMenu, createJobTile, createOpeningTile, createTile, update, updateJob, updateOpening } from "./seat-menu.js";
 import { followInStrip, forgetFollow, paintStripEdges, watchStripScroll } from "./strip.js";
 import { forgetStruct, structPool } from "./structured-seats.js";
 import { mirrorRow } from "./team.js";
@@ -32,19 +31,8 @@ st.arrangeDragging = false;
 
 st.arrangeScrim = false;
 
-st.arrangeFloor = "";
-
-st.arrangeLanding = 0;
-
 /* the lane the pointer is over, so the highlight follows the mouse and not the keyboard cursor */
 st.arrangeOver = -1;
-
-/* the floor the pointer is resting on while carrying a seat, and the wait before it comes forward */
-st.arrangeClimb = 0;
-
-st.arrangeClimbTo = "";
-
-const CLIMB_WAIT = 400;
 
 let deckOpen = false;
 
@@ -54,21 +42,13 @@ let deckModel = null;
 
 let deckSolid = null;
 
-let climbMark = "";
-
 const arrangeOn = () => deckOpen;
 
 const canArrange = () => !soloSeat && !st.mirrorDev;
 
 const arrangeNewCard = () => st.blocks.length;
 
-const FLOORS_SHOWN = 6;
-
-const deckFloor = () => (st.spaces.some((w) => w.id === st.arrangeFloor) ? st.arrangeFloor : st.space);
-
-const floorCards = (id) => st.blocks.map((b, i) => i).filter((i) => (st.blocks[i].ws || st.space) === id);
-
-const floorAt = () => Math.max(0, st.spaces.findIndex((w) => w.id === deckFloor()));
+const floorCards = () => st.blocks.map((b, i) => i);
 
 function openArrange() {
   if (!canArrange() || arrangeOn()) return;
@@ -76,14 +56,9 @@ function openArrange() {
   st.arrangeHeld = null;
   st.arrangeDragging = false;
   st.arrangeOver = -1;
-  st.arrangeFloor = st.space;
-  clearTimeout(st.arrangeLanding);
-  stopClimb();
   const here = activeItems()[st.focus]?.key;
   const j = here ? st.blocks[st.block]?.keys.indexOf(here) : -1;
   st.arrangeCursor = { i: Math.max(0, st.block), j: Math.max(0, j) };
-  wheelPile = 0;
-  wheelStepAt = 0;
   deckOpen = true;
   deckRise += 1;
   paintArrange();
@@ -94,41 +69,19 @@ function closeArrange() {
   st.arrangeHeld = null;
   st.arrangeDragging = false;
   st.arrangeOver = -1;
-  clearTimeout(st.arrangeLanding);
-  stopClimb();
   deckOpen = false;
   deckModel = null;
   deckSolid?.show({ ...DECK_SHUT, rise: deckRise });
-}
-
-function arrangeLandOn(id) {
-  if (!st.spaces.some((w) => w.id === id)) return;
-  if (id === deckFloor()) { closeArrange(); goToSpace(id); return; }
-  st.arrangeFloor = id;
-  paintArrange();
-  clearTimeout(st.arrangeLanding);
-  st.arrangeLanding = setTimeout(() => { closeArrange(); goToSpace(id); }, calmly() ? 0 : 300);
-}
-
-function arrangeFloorStep(d) {
-  const i = floorAt() + d;
-  if (i < 0 || i >= st.spaces.length) return;
-  clearTimeout(st.arrangeLanding);
-  st.arrangeFloor = st.spaces[i].id;
-  const first = floorCards(st.arrangeFloor)[0];
-  st.arrangeCursor = { i: first === undefined ? arrangeNewCard() : first, j: 0 };
-  paintArrange();
 }
 
 function arrangeSay() {
   if (st.arrangeHeld) {
     const it = itemOf(st.arrangeHeld);
     const takers = st.blocks.filter((b) => !b.keys.includes(st.arrangeHeld)).length + 1;
-    return { lead: `${phrase("moving")} `, em: it?.title || it?.name || st.arrangeHeld, rest: ` — ${phrase("{n} blocks take it, on any floor", { n: takers })}` };
+    return { lead: `${phrase("moving")} `, em: it?.title || it?.name || st.arrangeHeld, rest: ` — ${phrase("{n} blocks take it", { n: takers })}` };
   }
-  const w = spaceOf(deckFloor());
-  const cards = floorCards(w.id).length;
-  return { lead: "", em: spaceName(w), rest: ` — ${cards === 1 ? phrase("1 block") : phrase("{n} blocks", { n: cards })} · ${phrase("{n} seats", { n: seatsOf(w.id) })}` };
+  const cards = st.blocks.length;
+  return { lead: "", em: "", rest: `${cards === 1 ? phrase("1 block") : phrase("{n} blocks", { n: cards })} · ${phrase("{n} seats", { n: seatsOf() })}` };
 }
 
 function arrangeChip(key, i, j) {
@@ -167,40 +120,32 @@ function arrangeNote(i) {
       ? phrase("becomes {n}/{limit}", { n: b.keys.length + 1, limit: st.LIMIT })
       : phrase("full — on a name, or the last one leaves");
   }
-  if (i === st.block && b.ws === st.space) return phrase("where you are");
+  if (i === st.block) return phrase("where you are");
   if (!room) return phrase("full");
   return room === 1 ? phrase("1 free seat") : phrase("{n} free seats", { n: room });
 }
 
-const FRESH_FLOOR = { id: "", name: "", tint: "#6E6A63" };
-
-function floorInner(w, front) {
-  const cards = floorCards(w.id).map((i) => {
+function floorInner() {
+  const cards = floorCards().map((i) => {
     const b = st.blocks[i];
     const items = ofBlock(b);
     const cells = [];
     for (let j = 0; j < st.LIMIT; j++) cells.push(j < b.keys.length ? arrangeChip(b.keys[j], i, j) : arrangeSlot(i, j));
     return {
       key: `card:${i}`, i,
-      n: blocksOf(w.id).indexOf(b) + 1,
+      n: i + 1,
       name: labelOf(b, items).txt || phrase("unnamed"),
       count: `${b.keys.length}/${st.LIMIT}`,
-      here: i === st.block && w.id === st.space,
+      here: i === st.block,
       full: b.keys.length >= st.LIMIT,
       taking: false,
       note: "",
       cells
     };
   });
-  const newAt = st.arrangeCursor.i === arrangeNewCard() && w.id === deckFloor();
   return dressInner({
     cards,
-    room: front ? { at: newAt, hot: false, say: phrase("new block") } : null,
-    name: w.name,
-    placeholder: spaceName(w),
-    nameLabel: phrase("what this workspace is about"),
-    seats: `${floorCards(w.id).length}·${seatsOf(w.id)}`,
-    moreLabel: phrase("rename or close this workspace")
+    room: { at: st.arrangeCursor.i === arrangeNewCard(), hot: false, say: phrase("new block") }
   });
 }
 
@@ -226,179 +171,20 @@ function dressInner(inner) {
   };
 }
 
-function freshInner() {
-  return { title: phrase("new workspace"), say: phrase("another subject, with blocks of its own — the next chat opens in it") };
-}
+const DECK_SHUT = { key: "arrange", on: false, rise: 0, inner: null, say: { lead: "", em: "", rest: "" }, keys: { seat: "", pickUp: "", close: "" } };
 
-function floorShell(id, at, front) {
-  const d = (id === "" ? st.spaces.length : st.spaces.findIndex((x) => x.id === id)) - at;
-  const away = d < -1 || d >= FLOORS_SHOWN;
-  const ty = d < 0 ? d * -166 * 1.9 : d * -166;
-  const tz = d < 0 ? Math.abs(d) * -150 * 0.45 : d * -150;
-  return {
-    d,
-    here: !!id && id === front,
-    climbing: !!climbMark && id === climbMark,
-    transform: `translate3d(0,${ty}px,${tz}px)`,
-    opacity: away ? 0 : d === 0 ? 1 : d > 0 ? Math.max(.44, .92 - (d - 1) * .12) : .34,
-    pointer: !away && d >= 0 ? "auto" : "none"
-  };
-}
-
-let wheelPile = 0;
-
-let wheelAt = 0;
-
-let wheelStepAt = 0;
-
-const WHEEL_WORTH = 80;
-
-const WHEEL_GAP = 170;
-
-const WHEEL_CALM = 420;
-
-function arrangeWheel(ev) {
-  ev.preventDefault();
-  if (Math.abs(ev.deltaY) <= Math.abs(ev.deltaX)) return;
-  const now = Date.now();
-  const dy = ev.deltaY * (ev.deltaMode === 1 ? 16 : ev.deltaMode === 2 ? 400 : 1);
-  if (now - wheelAt > WHEEL_GAP || (wheelPile && Math.sign(dy) !== Math.sign(wheelPile))) wheelPile = 0;
-  wheelAt = now;
-  wheelPile += dy;
-  if (Math.abs(wheelPile) < WHEEL_WORTH) return;
-  if (now - wheelStepAt < (calmly() ? 0 : WHEEL_CALM)) return;
-  wheelStepAt = now;
-  const d = wheelPile > 0 ? -1 : 1;
-  wheelPile = 0;
-  arrangeFloorStep(d);
-}
-
-const DECK_SHUT = { key: "arrange", on: false, rise: 0, floors: [], more: "", moreShown: false, say: { lead: "", em: "", rest: "" }, keys: { floor: "", seat: "", pickUp: "", close: "" } };
-
-const spaceOfSeat = (key) => {
-  const b = st.blocks.find((one) => one.keys.includes(key));
-  return b ? (b.ws || st.space) : "";
-};
-
-function stopClimb() {
-  clearTimeout(st.arrangeClimb);
-  st.arrangeClimb = 0;
-  st.arrangeClimbTo = "";
-  if (!climbMark) return;
-  climbMark = "";
-  markClimb();
-}
-
-function markClimb() {
-  if (!deckModel) return;
-  deckModel = { ...deckModel, floors: deckModel.floors.map((one) => ({ ...one, climbing: !!climbMark && one.w === climbMark })) };
-  deckSolid?.show(deckModel);
-}
-
-/* the floor comes forward without redrawing anything: the seat in your hand lives in one of
-   these cards, and rebuilding them mid-gesture is what used to kill the drag */
-function slideFloors() {
-  if (!deckModel) return;
-  const at = floorAt();
-  const front = deckFloor();
-  deckModel = { ...deckModel, floors: deckModel.floors.map((one) => ({ ...one, ...floorShell(one.w, at, front) })) };
-  deckSolid?.show(deckModel);
-}
-
-function climbTo(id) {
-  if (!id || id === deckFloor() || st.arrangeClimbTo === id) return;
-  stopClimb();
-  st.arrangeClimbTo = id;
-  climbMark = id;
-  markClimb();
-  st.arrangeClimb = setTimeout(() => {
-    st.arrangeClimb = 0;
-    st.arrangeClimbTo = "";
-    if (!st.arrangeHeld || !st.spaces.some((w) => w.id === id)) return;
-    st.arrangeFloor = id;
-    slideFloors();
-    dressDrag();
-  }, calmly() ? 0 : CLIMB_WAIT);
-}
-
-/* let go on another floor, the seat takes the first place with room there, or opens a block of
-   its own. Let go on the floor it already lives in, it stays where it was. */
-function landOnFloor(id) {
-  const key = st.arrangeHeld;
-  if (!key) return;
-  const from = st.blocks.find((b) => b.keys.includes(key));
-  const here = from ? (from.ws || st.space) : "";
-  st.arrangeHeld = null;
-  st.arrangeDragging = false;
-  st.arrangeOver = -1;
-  stopClimb();
-  if (id !== "" && id === here) { arrangeFollow(key); return; }
-  const to = id === "" ? openSpace("").id : id;
-  st.arrangeFloor = to;
-  const room = st.blocks.findIndex((b) => (b.ws || st.space) === to && b.keys.length < st.LIMIT);
-  if (room >= 0) landOnBlock(key, room, null);
-  else moveToNewBlock(key, to);
-  arrangeFollow(key);
-}
-
-function floorClick(ev, id) {
-  if (ev.target.closest(".a-chip, .a-slot, .a-new, .fl-name, .fl-more-btn")) return;
-  /* carrying a seat, the click puts it down here — it never walks you to another workspace */
-  if (st.arrangeHeld) { landOnFloor(id); return; }
-  if (id === "") { const w = openSpace(""); closeArrange(); goToSpace(w.id); return; }
-  arrangeLandOn(id);
-}
-
-function floorMenu(ev, id) {
-  if (!id) return;
-  ev.preventDefault();
-  openSpaceMenu(id, ev.clientX, ev.clientY);
-}
-
-function floorDragOver(ev, id) {
-  if (!st.arrangeHeld) return;
-  /* a lane answers for itself, and stops the event when it takes the seat */
-  if (ev.target.closest(".a-card")) return;
-  /* the floor the seat already lives in has nothing to offer outside its lanes, so the
-     cursor keeps saying no there instead of promising a move that does nothing */
-  if (id !== "" && id === spaceOfSeat(st.arrangeHeld)) return;
-  ev.preventDefault();
-  ev.dataTransfer.dropEffect = "move";
-  if (id && id !== deckFloor()) climbTo(id);
-  else {
-    stopClimb();
-    if (st.arrangeOver !== -1) { st.arrangeOver = -1; dressDrag(); }
+/* carrying a seat, a click on the floor puts it back where it was; otherwise it closes the deck */
+function floorClick(ev) {
+  if (ev.target.closest(".a-chip, .a-slot, .a-new")) return;
+  if (st.arrangeHeld) {
+    const key = st.arrangeHeld;
+    st.arrangeHeld = null;
+    st.arrangeDragging = false;
+    st.arrangeOver = -1;
+    arrangeFollow(key);
+    return;
   }
-}
-
-function floorDragLeave(ev, id) {
-  if (ev.currentTarget.contains(ev.relatedTarget)) return;
-  if (st.arrangeClimbTo === id) stopClimb();
-}
-
-function floorDrop(ev, id) {
-  if (!st.arrangeHeld || ev.target.closest(".a-card, .a-new")) return;
-  ev.preventDefault();
-  ev.stopPropagation();
-  landOnFloor(id);
-}
-
-function nameChange(id, value) {
-  nameSpace(id, value);
-  paintArrange();
-  paintBlocks();
-}
-
-function nameBlur(id, value) {
-  nameSpace(id, value);
-  paintBlocks();
-}
-
-/* the same menu the right button opens, with a door you can see */
-function moreClick(ev, id) {
-  ev.stopPropagation();
-  const at = ev.currentTarget.getBoundingClientRect();
-  openSpaceMenu(id, at.left, at.bottom + 6);
+  closeArrange();
 }
 
 function laneDragOver(ev, i) {
@@ -406,10 +192,6 @@ function laneDragOver(ev, i) {
   ev.preventDefault();
   ev.stopPropagation();
   ev.dataTransfer.dropEffect = "move";
-  /* a lane of a floor further back brings its floor forward, same as its empty surface */
-  const w = ev.currentTarget.closest(".floor")?.dataset.w;
-  if (w && w !== deckFloor()) climbTo(w);
-  else stopClimb();
   if (st.arrangeOver === i) return;
   st.arrangeOver = i;
   dressDrag();
@@ -448,7 +230,6 @@ function chipDragStart(ev, key) {
 function chipDragEnd() {
   st.arrangeDragging = false;
   st.arrangeOver = -1;
-  stopClimb();
   if (!st.arrangeHeld) return;
   st.arrangeHeld = null;
   if (arrangeOn()) paintArrange();
@@ -476,36 +257,18 @@ function newDrop(ev) {
    onto the elements already there. paintArrange rebuilds the deck, which a live gesture cannot take. */
 function dressDrag() {
   if (!deckModel || !arrangeOn()) return;
-  deckModel = { ...deckModel, floors: deckModel.floors.map((one) => ({ ...one, inner: dressInner(one.inner) })), say: arrangeSay() };
+  deckModel = { ...deckModel, inner: dressInner(deckModel.inner), say: arrangeSay() };
   deckSolid?.show(deckModel);
 }
 
-const namingFloor = () => {
-  const now = document.activeElement;
-  return now?.matches?.("#arrange .fl-name") ? now.dataset.w : null;
-};
-
 function paintArrange() {
-  st.arrangeFloor = deckFloor();
-  const at = floorAt();
-  const front = deckFloor();
-  const naming = namingFloor();
-  const was = new Map((deckModel?.floors || []).map((one) => [one.w, one.inner]));
-  const floors = st.spaces.map((w) => w.id).concat([""]).map((id) => {
-    const w = id ? spaceOf(id) : FRESH_FLOOR;
-    const inner = naming === id || st.arrangeDragging ? was.get(id) ?? null : id ? floorInner(w, id === front) : freshInner();
-    return { key: `floor:${id}`, w: id, tint: w.tint, fresh: !id, inner, ...floorShell(id, at, front) };
-  });
-  const above = st.spaces.length - at - FLOORS_SHOWN;
   deckModel = {
     key: "arrange",
     on: deckOpen,
     rise: deckRise,
-    floors,
-    more: above > 0 ? phrase("+{n} further up", { n: above }) : deckModel?.more || "",
-    moreShown: above > 0,
+    inner: st.arrangeDragging && deckModel?.inner ? deckModel.inner : floorInner(),
     say: arrangeSay(),
-    keys: { floor: phrase("floor"), seat: phrase("seat"), pickUp: phrase("pick up"), close: phrase("close") }
+    keys: { seat: phrase("seat"), pickUp: phrase("pick up"), close: phrase("close") }
   };
   deckSolid?.show(deckModel);
 }
@@ -513,10 +276,7 @@ function paintArrange() {
 solidMounts.push((hive) => {
   deckSolid = hive.mountArrangeDeck($("arrange"), {
     close: () => closeArrange(),
-    wheel: (ev) => arrangeWheel(ev),
-    nameOf: (id) => spaceOf(id).name,
-    floorClick, floorMenu, floorDragOver, floorDragLeave, floorDrop,
-    nameChange, nameBlur, moreClick,
+    floorClick,
     laneDragOver, laneDragLeave, laneDrop,
     chipClick, chipDragStart, chipDragEnd,
     newClick, newDragOver, newDrop
@@ -540,8 +300,7 @@ function arrangeDrop(key, i, onto) {
   st.arrangeHeld = null;
   st.arrangeDragging = false;
   st.arrangeOver = -1;
-  stopClimb();
-  if (i === arrangeNewCard()) moveToNewBlock(key, deckFloor());
+  if (i === arrangeNewCard()) moveToNewBlock(key);
   else if (i === from) { if (onto && onto !== key) swapSeats(key, onto); }
   else landOnBlock(key, i, onto);
   arrangeFollow(key);
@@ -551,14 +310,13 @@ function arrangeFollow(key) {
   const i = st.blocks.findIndex((b) => b.keys.includes(key));
   if (i >= 0) {
     st.arrangeCursor = { i, j: Math.max(0, st.blocks[i].keys.indexOf(key)) };
-    if (st.blocks[i].ws && st.spaces.some((w) => w.id === st.blocks[i].ws)) st.arrangeFloor = st.blocks[i].ws;
   } else st.arrangeCursor = { i: Math.min(st.arrangeCursor.i, Math.max(0, st.blocks.length - 1)), j: 0 };
   if (arrangeOn()) paintArrange();
 }
 
 function arrangeStep(di, dj) {
   const last = arrangeNewCard();
-  const lane = [...floorCards(deckFloor()), last];
+  const lane = [...floorCards(), last];
   let { i, j } = st.arrangeCursor;
   if (di) {
     const at = lane.indexOf(i);
@@ -581,11 +339,6 @@ function arrangeKeys(e) {
     if (st.arrangeHeld) { st.arrangeHeld = null; paintArrange(); } else closeArrange();
     return true;
   }
-  if (e.shiftKey && (e.key === "ArrowUp" || e.key === "ArrowDown")) {
-    e.preventDefault();
-    arrangeFloorStep(e.key === "ArrowUp" ? 1 : -1);
-    return true;
-  }
   const step = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
   if (step) { e.preventDefault(); arrangeStep(step[0], step[1]); return true; }
   if (e.key === " " || e.code === "Space") {
@@ -601,8 +354,8 @@ function arrangeKeys(e) {
   if (e.key === "Enter") {
     e.preventDefault();
     const key = b?.keys[j];
-    if (key) { closeArrange(); goTo(key); }
-    else arrangeLandOn(deckFloor());
+    closeArrange();
+    if (key) goTo(key);
     return true;
   }
   return true;
@@ -653,7 +406,7 @@ function stripViewModel(b, list) {
     };
   }
   if (!b) return { key: "strip", mirrorOf: false, num: "—", seats: "", bold: "" };
-  const mine = blocksOf(st.space);
+  const mine = st.blocks;
   const needs = list.filter((i) => i.state === "needs").length;
   const errands = new Set(list.map((i) => i.errand).filter(Boolean)).size;
   const askedFor = errands ? ` · ${errands === 1 ? phrase("1 errand of yours") : phrase("{n} errands of yours", { n: errands })}` : "";
@@ -679,9 +432,9 @@ function raycastStrip(b, list) {
   if (!b) return { key: "strip", mirrorOf: false, num: "—", seats: "", bold: "", rc: true, title: "" };
   const errands = new Set(list.map((i) => i.errand).filter(Boolean)).size;
   const askedFor = errands ? ` · ${errands === 1 ? phrase("1 errand of yours") : phrase("{n} errands of yours", { n: errands })}` : "";
-  const num = blockKey(blocksOf(st.space).indexOf(b) + 1);
+  const num = blockKey(st.blocks.indexOf(b) + 1);
   return {
-    key: "strip", mirrorOf: false, rc: true, at: 3 + blocksOf(st.space).indexOf(b),
+    key: "strip", mirrorOf: false, rc: true, at: 3 + st.blocks.indexOf(b),
     num,
     seats: "",
     bold: "",
@@ -709,7 +462,7 @@ let layoutSeen = "";
 
 function layoutKey(onPlane) {
   const seats = activeItems().map((it) => `${it.key}${statusFolded(it.key) ? "-" : "+"}`).join(",");
-  return [st.space, st.blocks[st.block]?.id, st.open, onPlane ? "plane" : "canvas", inFocusMode() ? "focus" : inAStrip() ? "strip" : inARow() ? "row" : "grid", seats].join("|");
+  return [st.blocks[st.block]?.id, st.open, onPlane ? "plane" : "canvas", inFocusMode() ? "focus" : inAStrip() ? "strip" : inARow() ? "row" : "grid", seats].join("|");
 }
 
 function paintCalls() {
@@ -855,4 +608,4 @@ function blankViewModel() {
   };
 }
 
-export { CLIMB_WAIT, FLOORS_SHOWN, FRESH_FLOOR, WHEEL_CALM, WHEEL_GAP, WHEEL_WORTH, arrangeChip, arrangeDrop, arrangeFloorStep, arrangeFollow, arrangeKeys, arrangeLandOn, arrangeNewCard, arrangeNote, arrangeOn, arrangeSay, arrangeSlot, arrangeStep, arrangeTake, arrangeWheel, blankSides, climbTo, dressDrag, landOnFloor, slideFloors, stopClimb, takingLane, blankViewModel, canArrange, closeArrange, deckFloor, floorAt, floorCards, floorInner, freshInner, layoutKey, layoutSeen, openArrange, paintArrange, paintEverything, paintStrip, render, stripSolid, stripViewModel, wheelAt, wheelPile, wheelStepAt, floorShell, dressInner, floorClick, floorDragOver, laneDragOver, chipDragStart, chipDragEnd };
+export { arrangeChip, arrangeDrop, arrangeFollow, arrangeKeys, arrangeNewCard, arrangeNote, arrangeOn, arrangeSay, arrangeSlot, arrangeStep, arrangeTake, blankSides, dressDrag, takingLane, blankViewModel, canArrange, closeArrange, floorCards, floorInner, layoutKey, layoutSeen, openArrange, paintArrange, paintEverything, paintStrip, render, stripSolid, stripViewModel, dressInner, floorClick, laneDragOver, chipDragStart, chipDragEnd };

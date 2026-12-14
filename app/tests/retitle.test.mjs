@@ -43,9 +43,7 @@ function lay(sessions) {
   st.LIMIT = 4;
   st.calmOn = false;
   st.data = { sessions, spawning: [], archived: [], pod: { up: false, name: "" } };
-  st.spaces = [{ id: "w0", name: "" }];
-  st.space = "w0";
-  st.blocks = [{ id: "b0", ws: "w0", label: "", manual: true, keys: sessions.map((one) => one.name) }];
+  st.blocks = [{ id: "b0", label: "", manual: true, keys: sessions.map((one) => one.name) }];
   st.block = 0;
   st.focus = 0;
   st.open = null;

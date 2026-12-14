@@ -17,7 +17,7 @@ const resumeArmed = (e, now = Date.now()) => (e.resumeAt || 0) > now;
 const backAt = (e) => e.resumeAt || e.limitBackAt || e.limitedUntil || 0;
 
 function limitBanner(e, now = Date.now()) {
-  if (!limited(e, now) || e.ask || e.planAsk || e.editing) return "";
+  if (!limited(e, now) || e.ask || e.editing) return "";
   const when = clockOf(backAt(e));
   const resume = resumeArmed(e, now)
     ? `<span class="cp-limit-split"><span class="cp-limit-on">${composerIcon("check")}${esc(phrase("Resumes by itself at {when}", { when }))}</span>`

@@ -1,30 +1,76 @@
-import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync } from "node:fs";
+import { readFileSync } from "node:fs";
+import { appendFile, mkdir, rename, rm, stat } from "node:fs/promises";
 import { join } from "node:path";
 
 export const TRACE_FILE_MAX = 10 * 1024 * 1024;
 export const TRACE_FILES_KEPT = 5;
+export const TRACE_FLUSH_MS = 1000;
+export const TRACE_FLUSH_AT = 200;
 export const STALL_MS = 2000;
+export const STALL_BUSY_SHARE = 0.5;
 const OTLP_BATCH_MAX = 500;
 
-export function createTraces({ dir, now = () => Date.now(), fileMax = TRACE_FILE_MAX, kept = TRACE_FILES_KEPT, otlp = "", send = (url, body) => fetch(url, { method: "POST", headers: { "content-type": "application/json" }, body }), service = "hive" } = {}) {
+export const stallKind = ({ ms, cpuUserMs = 0, cpuSystemMs = 0 }) => (ms > 0 && (cpuUserMs + cpuSystemMs) / ms >= STALL_BUSY_SHARE ? "busy" : "away");
+
+export function createTraces({ dir, now = () => Date.now(), fileMax = TRACE_FILE_MAX, kept = TRACE_FILES_KEPT, flushMs = TRACE_FLUSH_MS, flushAt = TRACE_FLUSH_AT, otlp = "", send = (url, body) => fetch(url, { method: "POST", headers: { "content-type": "application/json" }, body }), service = "hive" } = {}) {
   const file = join(dir, "traces.ndjson");
   const outbox = [];
+  let waiting = [];
+  let leaving = [];
+  let size = -1;
+  let timer = null;
+  let writing = Promise.resolve();
 
-  function rotate() {
+  async function rotate() {
     try {
-      if (!existsSync(file) || statSync(file).size < fileMax) return;
-      rmSync(join(dir, `traces.${kept - 1}.ndjson`), { force: true });
-      for (let n = kept - 2; n >= 1; n--) if (existsSync(join(dir, `traces.${n}.ndjson`))) renameSync(join(dir, `traces.${n}.ndjson`), join(dir, `traces.${n + 1}.ndjson`));
-      renameSync(file, join(dir, "traces.1.ndjson"));
-    } catch {}
+      await rm(join(dir, `traces.${kept - 1}.ndjson`), { force: true });
+      for (let n = kept - 2; n >= 1; n--) await rename(join(dir, `traces.${n}.ndjson`), join(dir, `traces.${n + 1}.ndjson`)).catch(() => {});
+      await rename(file, join(dir, "traces.1.ndjson"));
+      size = 0;
+    } catch {
+      size = -1;
+    }
+  }
+
+  async function drain() {
+    if (!waiting.length) return;
+    leaving = waiting;
+    waiting = [];
+    try {
+      await mkdir(dir, { recursive: true });
+      if (size < 0) size = await stat(file).then((held) => held.size, () => 0);
+      let chunk = "";
+      for (const line of leaving) {
+        if (size >= fileMax) {
+          if (chunk) await appendFile(file, chunk);
+          chunk = "";
+          await rotate();
+          if (size < 0) size = await stat(file).then((held) => held.size, () => 0);
+        }
+        chunk += line;
+        size += Buffer.byteLength(line);
+      }
+      if (chunk) await appendFile(file, chunk);
+    } catch {
+      size = -1;
+    }
+    leaving = [];
+  }
+
+  function settle() {
+    if (timer) clearTimeout(timer);
+    timer = null;
+    writing = writing.then(drain, drain);
+    return writing;
   }
 
   function write(span) {
-    try {
-      mkdirSync(dir, { recursive: true });
-      rotate();
-      appendFileSync(file, `${JSON.stringify(span)}\n`);
-    } catch {}
+    waiting.push(`${JSON.stringify(span)}\n`);
+    if (waiting.length >= flushAt) settle();
+    else if (!timer) {
+      timer = setTimeout(settle, flushMs);
+      timer.unref?.();
+    }
     if (otlp) {
       outbox.push(span);
       if (outbox.length > OTLP_BATCH_MAX) outbox.splice(0, outbox.length - OTLP_BATCH_MAX);
@@ -41,14 +87,26 @@ export function createTraces({ dir, now = () => Date.now(), fileMax = TRACE_FILE
   }
 
   function read() {
-    try { return readFileSync(file, "utf8").split("\n").filter(Boolean).map((line) => JSON.parse(line)); } catch { return []; }
+    let onDisk = "";
+    try { onDisk = readFileSync(file, "utf8"); } catch {}
+    const spans = [];
+    for (const line of [...onDisk.split("\n"), ...leaving, ...waiting]) {
+      if (!line.trim()) continue;
+      try { spans.push(JSON.parse(line)); } catch {}
+    }
+    return spans;
   }
 
   function summary({ top = 15 } = {}) {
     const groups = new Map();
     let stalls = 0;
+    let busy = 0;
     for (const one of read()) {
-      if (one.name === "event_loop.stall") { stalls += 1; continue; }
+      if (one.name === "event_loop.stall") {
+        stalls += 1;
+        if ((one.kind || stallKind(one)) === "busy") busy += 1;
+        continue;
+      }
       const key = `${one.method || ""} ${one.route || one.name}`.trim();
       const g = groups.get(key) || { route: key, n: 0, errors: 0, ms: [] };
       g.n += 1;
@@ -61,7 +119,7 @@ export function createTraces({ dir, now = () => Date.now(), fileMax = TRACE_FILE
       const sorted = g.ms.sort((a, b) => a - b);
       return { route: g.route, n: g.n, errors: g.errors, p50: pct(sorted, 0.5), p95: pct(sorted, 0.95), max: sorted.at(-1) || 0 };
     }).sort((a, b) => b.p95 - a.p95).slice(0, top);
-    return { routes, stalls };
+    return { routes, stalls, busy, away: stalls - busy };
   }
 
   function otlpBody(spans) {
@@ -99,7 +157,8 @@ export function createTraces({ dir, now = () => Date.now(), fileMax = TRACE_FILE
       const late = at - last - every;
       if (late >= stall) {
         const used = process.cpuUsage(cpu);
-        write({ name: "event_loop.stall", start: last, ms: late, cpuUserMs: Math.round(used.user / 1000), cpuSystemMs: Math.round(used.system / 1000) });
+        const stall = { name: "event_loop.stall", start: last, ms: late, cpuUserMs: Math.round(used.user / 1000), cpuSystemMs: Math.round(used.system / 1000) };
+        write({ ...stall, kind: stallKind(stall) });
       }
       last = at;
       cpu = process.cpuUsage();
@@ -108,5 +167,5 @@ export function createTraces({ dir, now = () => Date.now(), fileMax = TRACE_FILE
     return timer;
   }
 
-  return { span, write, read, summary, flush, watchLoop, otlpBody };
+  return { span, write, read, summary, flush, settle, watchLoop, otlpBody };
 }

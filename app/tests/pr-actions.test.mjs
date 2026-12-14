@@ -23,7 +23,7 @@ function hive({ prs = [], open = null, blocks = [], reviewChat = null, openPr = 
   localStorage.removeItem("hive.prs.landed.seen");
   st.prs = prs;
   st.open = open;
-  st.blocks = blocks.map((keys, i) => ({ id: `b${i}`, ws: st.space, label: "", manual: true, keys }));
+  st.blocks = blocks.map((keys, i) => ({ id: `b${i}`, label: "", manual: true, keys }));
   st.reviewChat = reviewChat;
   st.openPr = openPr;
   st.data = { sessions: seats, spawning: [], archived: [], pod: { up: false, name: "" } };

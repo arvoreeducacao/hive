@@ -7,6 +7,7 @@ import { GhosttyTerminalSurface } from "/assets/ghostty/ghostty.mjs";
    asked before it exists is queued and replayed in order. */
 
 const IMAGE_LINK = /\.(?:png|jpe?g|gif|webp|bmp|avif|svg)$/i;
+const WEB_LINK = /^https?:\/\//i;
 const OSC52_CEILING = 512 * 1024;
 
 const hexColor = (hex) => {
@@ -105,14 +106,18 @@ export class GhosttyTerm {
     host.append(mount);
     const look = this.look;
     const theme = this.wornTheme();
+    const toShell = (data) => { if (!look.disableStdin) this.dataCb?.(data); };
     GhosttyTerminalSurface.create(mount, {
       theme: surfaceTheme(theme),
       font: { family: look.fontFamily, size: look.fontSize },
-      onData: (data) => { if (!look.disableStdin) this.dataCb?.(data); },
+      onData: toShell,
+      onBinary: toShell,
+      onReply: toShell,
       onResize: () => {},
       onSelectionChange: () => this.selectionCb?.(),
       beforeKey: (ev) => (look.disableStdin ? false : this.keyHandler ? this.keyHandler(ev) : true),
-      onLinkActivate: (text, ev) => this.activateLink(text, ev)
+      onLinkActivate: (text, ev) => this.activateLink(text, ev),
+      canActivateLink: (text) => IMAGE_LINK.test(text) || WEB_LINK.test(text)
     }).then((surface) => {
       if (this.disposed) return surface.dispose();
       this.surface = surface;
@@ -132,7 +137,7 @@ export class GhosttyTerm {
 
   activateLink(text, ev) {
     if (IMAGE_LINK.test(text)) return this.onImage?.(text, ev);
-    if (/^https?:\/\//i.test(text)) return this.look.linkHandler?.activate?.(ev, text);
+    if (WEB_LINK.test(text)) return this.look.linkHandler?.activate?.(ev, text);
   }
 
   wornTheme() {
@@ -236,12 +241,7 @@ export class GhosttyTerm {
   }
 
   selectAll() {
-    this.ready(() => {
-      this.surface.core.selectAll();
-      this.surface.forceFullRender = true;
-      this.surface.requestRender();
-      this.selectionCb?.();
-    });
+    this.ready(() => this.surface.selectAll());
   }
 
   atBottom() {

@@ -16,6 +16,9 @@
 }
 
 .sv-scroll > [hidden="until-found"] { position: absolute; margin: 0; padding: 0; border: 0; }
+.sv-scroll > :not([hidden]) { flex-shrink: 0; content-visibility: auto; contain-intrinsic-block-size: auto 36px; overflow-clip-margin: 12px; }
+.sv-scroll > .sv-msg:not([hidden]) { contain-intrinsic-block-size: auto 200px; }
+.sv-scroll > .sv-user.tl-steer { content-visibility: visible; }
 
 .sv .tl-i { display: block; flex: none; width: 16px; height: 16px; }
 .sv .tl-fold { display: flex; align-items: center; gap: 4px; padding: 4px 2px 8px 0; border-bottom: 1px solid var(--tl-rule); }
@@ -281,6 +284,10 @@ dialog.bgw::backdrop { background: rgb(0 0 0 / .35); }
 .sv .tl-sub-detail { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .857em; color: var(--tl-muted-fg); }
 .sv .tl-sub[data-state="failed"] .tl-sub-detail { color: var(--tl-error); }
 .sv .tl-sub-state, .sv .tl-sub-time { flex: none; font-size: .857em; font-variant-numeric: tabular-nums; color: var(--tl-muted-fg); white-space: nowrap; }
+.sv .tl-sub-shot { flex: none; width: 72px; height: 45px; object-fit: cover; object-position: top center; border-radius: 5px; border: 1px solid var(--tl-border); background: color-mix(in srgb, var(--txt) 6%, transparent); }
+.sv .tl-sub[data-state="running"] .tl-sub-shot { animation: tl-sub-shot-in 1.6s ease-out; }
+@keyframes tl-sub-shot-in { from { box-shadow: 0 0 0 2px var(--tl-primary); } to { box-shadow: 0 0 0 2px transparent; } }
+@media (prefers-reduced-motion: reduce) { .sv .tl-sub[data-state="running"] .tl-sub-shot { animation: none; } }
 .sv .tl-sub-chev { flex: none; width: 14px; height: 14px; color: var(--tl-muted-fg); opacity: .6; transition: opacity .15s; }
 .sv .tl-sub:hover .tl-sub-chev { opacity: 1; }
 .bgw-open { all: unset; flex: none; box-sizing: border-box; height: 24px; padding: 0 10px; border: 1px solid var(--line); border-radius: 6px; font-size: 12px; color: var(--txt); cursor: pointer; white-space: nowrap; }

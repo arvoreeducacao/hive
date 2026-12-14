@@ -165,3 +165,16 @@ test("a wake-up the chat does not take leaves the park in place for the next tic
     assert.ok(readParked(dir).a);
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
+
+test("what a caller does to the parks it read stays with that caller", () => {
+  const dir = home();
+  try {
+    writeParked(dir, { seat: { until: NOW, task: "go", why: "", check: "", at: 1, checkedAt: 0 } });
+    const mine = readParked(dir);
+    mine.seat.checkedAt = 99;
+    mine.other = mine.seat;
+    assert.deepEqual(readParked(dir), { seat: { until: NOW, task: "go", why: "", check: "", at: 1, checkedAt: 0 } });
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

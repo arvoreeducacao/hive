@@ -17,3 +17,22 @@ test("the hive route returns the collected fleet for every method", async () => 
   assert.equal(collections, 1);
   assert.deepEqual(answers, [{ value: seen, status: 200 }]);
 });
+
+test("the fleet answer carries the secrets waiting for the person, read when the answer leaves", async () => {
+  const routes = [];
+  const seen = { sessions: [], at: "now" };
+  let waiting = [];
+  registerHiveRoutes((method, path, handler) => routes.push({ method, path, handler }), {
+    collect: async () => seen,
+    secretAsks: () => waiting
+  });
+  const read = async () => {
+    let said = null;
+    await routes[0].handler({}, {}, new URL("http://hive/api/hive"), (value) => { said = value; });
+    return said;
+  };
+  assert.deepEqual(await read(), { sessions: [], at: "now", secretAsks: [] });
+  waiting = [{ id: "a1", seat: "cedro", label: "token" }];
+  assert.deepEqual((await read()).secretAsks, [{ id: "a1", seat: "cedro", label: "token" }]);
+  assert.equal("secretAsks" in seen, false, "what was collected is not changed");
+});

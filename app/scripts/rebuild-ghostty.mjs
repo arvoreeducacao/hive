@@ -1,5 +1,5 @@
 import { mkdirSync, copyFileSync, writeFileSync, existsSync, readFileSync } from "node:fs";
-import { join, dirname, basename } from "node:path";
+import { join, dirname, basename, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -65,6 +65,25 @@ export function isMonospaceFamily(family) {
 }
 `;
 
+const SHARED_SRC = join(T3CODE, "packages/shared/src");
+
+const shiftedKeys = () => {
+  const source = readFileSync(join(SHARED_SRC, "keybindings.ts"), "utf8");
+  const found = /export const US_SHIFTED_TO_UNSHIFTED_KEYS[^=]*=\s*(new Map\(\[[\s\S]*?\]\));/.exec(source);
+  if (!found) throw new Error("US_SHIFTED_TO_UNSHIFTED_KEYS moved in packages/shared/src/keybindings.ts");
+  return found[1];
+};
+
+const SHIMS = {
+  utils: () => UTILS_SHIM,
+  fonts: () => FONTS_SHIM,
+  keybindings: () => `export { isMacPlatform } from ${JSON.stringify(join(SHARED_SRC, "keybindingMatching.ts"))};\nexport const US_SHIFTED_TO_UNSHIFTED_KEYS = ${shiftedKeys()};`,
+  "gt-react": () => "export const msg = (text) => text;",
+  messages: () => "export const m = (text) => text;",
+  "i18n-runtime": () => "export function subscribeI18n() { return () => {}; }",
+  "react-dom": () => "export function flushSync(run) { return run(); }"
+};
+
 const urlAssets = {
   name: "served-url",
   setup(build) {
@@ -78,8 +97,14 @@ const urlAssets = {
     }));
     build.onResolve({ filter: /(^|\/)lib\/utils$/ }, () => ({ path: "utils", namespace: "shim" }));
     build.onResolve({ filter: /(^|\/)appearanceFonts$/ }, () => ({ path: "fonts", namespace: "shim" }));
+    build.onResolve({ filter: /^@t3tools\/shared\/keybindings$/ }, () => ({ path: "keybindings", namespace: "shim" }));
+    build.onResolve({ filter: /^@t3tools\/shared\/[\w-]+$/ }, (args) => ({ path: join(SHARED_SRC, `${args.path.split("/").pop()}.ts`) }));
+    build.onResolve({ filter: /^gt-react$/ }, () => ({ path: "gt-react", namespace: "shim" }));
+    build.onResolve({ filter: /^react-dom$/ }, () => ({ path: "react-dom", namespace: "shim" }));
+    build.onResolve({ filter: /(^|\/)i18n\/messages$/ }, () => ({ path: "messages", namespace: "shim" }));
+    build.onResolve({ filter: /(^|\/)i18n\/runtime$/ }, () => ({ path: "i18n-runtime", namespace: "shim" }));
     build.onLoad({ filter: /.*/, namespace: "shim" }, (args) => ({
-      contents: args.path === "utils" ? UTILS_SHIM : FONTS_SHIM,
+      contents: SHIMS[args.path](),
       loader: "js"
     }));
   }
@@ -96,7 +121,52 @@ if (!result.success) {
   for (const log of result.logs) console.error(log);
   process.exit(1);
 }
-const bundled = await result.outputs[0].text();
+const PIXEL_GRID = [
+  [
+    "    width: Math.max(1, widthMeasurement.width),",
+    "    width: Math.max(1, Math.round(widthMeasurement.width * (typeof window === \"undefined\" ? 1 : window.devicePixelRatio || 1))) / (typeof window === \"undefined\" ? 1 : window.devicePixelRatio || 1),"
+  ],
+  [
+    "      context.fillText(segmentText, left + (segment - start) * cellWidth, baseline, (segmentEnd - segment) * cellWidth);",
+    "      for (let column = segment; column < segmentEnd; column += 1) {\n        const glyph = cells[column]?.text;\n        if (glyph && glyph !== \" \")\n          context.fillText(glyph, left + (column - start) * cellWidth, baseline);\n      }"
+  ],
+  [
+    "          context.fillText(cell.text, wide ? left + metrics.width : left, top + metrics.baseline, width);",
+    "          context.fillText(cell.text, wide ? left + metrics.width : left, top + metrics.baseline, wide ? width : undefined);"
+  ]
+];
+
+const HIVE_GESTURES = [
+  [
+    "  if (event.altKey && !isMacPlatform(platform))\n    return 0;\n",
+    "  if (event.altKey)\n    return 0;\n"
+  ],
+  [
+    "    if (link && !event.shiftKey && clickCount === 1) {\n",
+    "    if (link && !event.shiftKey && clickCount === 1 && linkGestureHeld(event)) {\n"
+  ],
+  [
+    "  updateHoverCursor(event) {\n    this.hoverPointer = { x: event.clientX, y: event.clientY };\n    this.refreshHoveredLink();\n  }\n",
+    "  updateHoverCursor(event) {\n    this.hoverPointer = { x: event.clientX, y: event.clientY };\n    this.linkGesture = linkGestureHeld(event);\n    this.refreshHoveredLink();\n  }\n"
+  ],
+  [
+    "    this.setHoveredLink(link && this.activatableLink(link));\n",
+    "    this.setHoveredLink(link && this.linkGesture ? this.activatableLink(link) : null);\n"
+  ],
+  [
+    "function isTerminalPrimaryPress(event) {\n",
+    "function linkGestureHeld(event) {\n  return isMacPlatform(navigator.platform) ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey;\n}\nfunction isTerminalPrimaryPress(event) {\n"
+  ]
+];
+
+let bundled = (await result.outputs[0].text()).split(`// ${relative(process.cwd(), T3CODE)}/`).join("// ");
+for (const [from, to] of [...PIXEL_GRID, ...HIVE_GESTURES]) {
+  if (bundled.split(from).length !== 2) {
+    console.error(`the renderer changed upstream; this line is not there exactly once any more:\n${from}`);
+    process.exit(1);
+  }
+  bundled = bundled.replace(from, to);
+}
 const revision = existsSync(join(T3CODE, "native/libghostty-vt/VERSION"))
   ? readFileSync(join(T3CODE, "native/libghostty-vt/VERSION"), "utf8").trim()
   : "unknown";

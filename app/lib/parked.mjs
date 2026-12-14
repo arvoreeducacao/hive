@@ -1,5 +1,6 @@
-import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { mkdirSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { memoFile } from "./file-memo.mjs";
 
 export const PARK_FILE = "parked.json";
 export const PARK_MIN_MS = 5 * 60 * 1000;
@@ -28,9 +29,12 @@ function keptPark(one) {
   };
 }
 
+const heldJson = memoFile((text) => {
+  try { return JSON.parse(text); } catch { return null; }
+});
+
 export function readParked(home) {
-  let raw;
-  try { raw = JSON.parse(readFileSync(join(home, PARK_FILE), "utf8")); } catch { return {}; }
+  const raw = heldJson(join(home, PARK_FILE));
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return {};
   const parks = {};
   for (const [name, one] of Object.entries(raw)) {

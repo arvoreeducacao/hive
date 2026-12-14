@@ -22,7 +22,6 @@ test("a session's state comes off its last event, not a guess", () => {
   assert.equal(stateOfSeat({ alive: true, lastEvent: null }), "starting");
   assert.equal(stateOfSeat({ alive: true, lastEvent: { type: "result" } }), "idle");
   assert.equal(stateOfSeat({ alive: true, lastEvent: { type: "driver", subtype: "question" } }), "asking");
-  assert.equal(stateOfSeat({ alive: true, lastEvent: { type: "driver", subtype: "plan", id: "p1" } }), "asking");
   assert.equal(stateOfSeat({ alive: true, lastEvent: { type: "driver", subtype: "todo" } }), "working", "a checklist another agent published is not a chat waiting on the person");
   assert.equal(stateOfSeat({ alive: true, lastEvent: { type: "assistant" } }), "working");
   assert.equal(stateOfSeat({ alive: true, lastEvent: { type: "driver", subtype: "slept" } }), "idle");
@@ -242,12 +241,12 @@ test("history comes back from a seq and skips the raw stream", async () => {
     seat.emit({ type: "assistant", message: { content: [{ type: "text", text: "dois" }] } });
     seat.emit({ type: "result" });
 
-    const tudo = sessions.history("historia", 0);
+    const tudo = await sessions.history("historia", 0);
     assert.equal(tudo.seq, 4);
     assert.equal(tudo.events.length, 3);
     assert.ok(!tudo.events.some((e) => e.type === "stream_event"));
 
-    const depois = sessions.history("historia", 2);
+    const depois = await sessions.history("historia", 2);
     assert.deepEqual(depois.events.map((e) => e.seq), [3, 4]);
   } finally {
     sessions.stop();
@@ -452,8 +451,8 @@ test("the phone can ask for the tail of a conversation instead of all of it", as
       seat.emit({ type: "assistant", message: { content: [{ type: "text", text: "x".repeat(400) }] } });
       seat.emit({ type: "result" });
     }
-    const whole = sessions.history("conversa-longa", 0);
-    const tail = sessions.history("conversa-longa", 0, { window: "tail" });
+    const whole = await sessions.history("conversa-longa", 0);
+    const tail = await sessions.history("conversa-longa", 0, { window: "tail" });
 
     assert.equal(whole.events.length, 420);
     assert.ok(tail.events.length < whole.events.length, "the tail has to be shorter than the whole thing");
@@ -461,7 +460,7 @@ test("the phone can ask for the tail of a conversation instead of all of it", as
     assert.equal(tail.events[0].turnsTotal, 140);
     assert.equal(tail.seq, whole.seq, "cutting what is shown must not lose where the conversation is");
     assert.equal(
-      sessions.history("conversa-longa", 0, { window: "all" }).events.length,
+      (await sessions.history("conversa-longa", 0, { window: "all" })).events.length,
       whole.events.length,
       "only a seat that asked for the tail gets a cut one"
     );
@@ -479,7 +478,7 @@ test("a short conversation is never cut, so the phone never offers to see what c
     seat.emit({ type: "user", subtype: "say", message: { content: [{ type: "text", text: "oi" }] } });
     seat.emit({ type: "assistant", message: { content: [{ type: "text", text: "olá" }] } });
     seat.emit({ type: "result" });
-    const tail = sessions.history("conversa-curta", 0, { window: "tail" });
+    const tail = await sessions.history("conversa-curta", 0, { window: "tail" });
     assert.equal(tail.events.length, 3);
     assert.ok(!tail.events.some((one) => one.subtype === "windowed"), "nothing was cut, so nothing may claim it was");
   } finally {
@@ -498,7 +497,7 @@ test("the desk can ask for the last turns of a conversation, whole events kept, 
       seat.emit({ type: "assistant", message: { content: [{ type: "text", text: `answer ${turn}` }] } });
       seat.emit({ type: "result" });
     }
-    const tail = sessions.history("conversa-paginada", 0, { window: "turns", turns: 10 });
+    const tail = await sessions.history("conversa-paginada", 0, { window: "turns", turns: 10 });
     assert.equal(tail.events[0].subtype, "windowed");
     assert.deepEqual([tail.events[0].turns, tail.events[0].turnsTotal], [10, 25]);
     assert.equal(tail.events.length, 1 + 30, "ten turns of three events each, behind the marker");
@@ -506,7 +505,7 @@ test("the desk can ask for the last turns of a conversation, whole events kept, 
     assert.equal(tail.earlier, true);
     assert.equal(tail.first, tail.events[1].seq);
 
-    const page = sessions.history("conversa-paginada", 0, { before: tail.first, turns: 10 });
+    const page = await sessions.history("conversa-paginada", 0, { before: tail.first, turns: 10 });
     assert.ok(!page.events.some((ev) => ev.subtype === "windowed"), "a page carries no marker — the answer says whether there is more");
     assert.equal(page.events.length, 30);
     assert.equal(page.events[0].message.content[0].text, "turn 5");
@@ -514,12 +513,12 @@ test("the desk can ask for the last turns of a conversation, whole events kept, 
     assert.ok(page.events.every((ev) => ev.seq < tail.first), "a page ends right before what is already shown");
     assert.equal(page.earlier, true);
 
-    const last = sessions.history("conversa-paginada", 0, { before: page.first, turns: 10 });
+    const last = await sessions.history("conversa-paginada", 0, { before: page.first, turns: 10 });
     assert.equal(last.events.length, 15);
     assert.equal(last.events[0].message.content[0].text, "turn 0");
     assert.equal(last.earlier, false, "the first page of all says there is nothing before it");
 
-    const whole = sessions.history("conversa-paginada", 0, { window: "turns", turns: 100 });
+    const whole = await sessions.history("conversa-paginada", 0, { window: "turns", turns: 100 });
     assert.ok(!whole.events.some((ev) => ev.subtype === "windowed"), "a window wider than the chat cuts nothing");
     assert.equal(whole.earlier, false);
   } finally {
@@ -538,7 +537,7 @@ test("plumbing before the first turn is not something to page to", async () => {
     seat.emit({ type: "user", subtype: "say", message: { content: [{ type: "text", text: "bom dia" }] } });
     seat.emit({ type: "assistant", message: { content: [{ type: "text", text: "bom dia!" }] } });
     seat.emit({ type: "result" });
-    const tail = sessions.history("conversa-novinha", 0, { window: "turns", turns: 10 });
+    const tail = await sessions.history("conversa-novinha", 0, { window: "turns", turns: 10 });
     assert.ok(!tail.events.some((ev) => ev.subtype === "windowed"), "every turn is on screen, so there is nothing earlier to offer");
     assert.equal(tail.earlier, false);
 
@@ -547,10 +546,10 @@ test("plumbing before the first turn is not something to page to", async () => {
       seat.emit({ type: "assistant", message: { content: [{ type: "text", text: `answer ${turn}` }] } });
       seat.emit({ type: "result" });
     }
-    const cut = sessions.history("conversa-novinha", 0, { window: "turns", turns: 10 });
+    const cut = await sessions.history("conversa-novinha", 0, { window: "turns", turns: 10 });
     assert.equal(cut.events[0].subtype, "windowed", "once turns fall out of the window, the marker is back");
     assert.equal(cut.earlier, true);
-    const last = sessions.history("conversa-novinha", 0, { before: cut.first, turns: 10 });
+    const last = await sessions.history("conversa-novinha", 0, { before: cut.first, turns: 10 });
     assert.equal(last.earlier, false, "the page holding the first turn ends the paging, plumbing or not");
   } finally {
     sessions.stop();
@@ -615,14 +614,13 @@ test("a chat reopened by an app restart stays idle through the notes its driver 
   assert.equal(stateOfSeat({ alive: true, lastEvent: glanced.last }), "idle");
 });
 
-test("changing an idle chat's model, effort, mode or title leaves it idle, on any agent", () => {
+test("changing an idle chat's model, effort or title leaves it idle, on any agent", () => {
   const settled = [
     { type: "result", is_error: false, seq: 30 },
     { type: "driver", subtype: "slept", reason: "idle", seq: 31 },
     { type: "driver", subtype: "woke", slept_ms: 1000, seq: 32 },
     { type: "driver", subtype: "model_changed", model: "sonnet", seq: 33 },
     { type: "driver", subtype: "effort_changed", effort: "high", seq: 34 },
-    { type: "driver", subtype: "mode_changed", mode: "plan", seq: 35 },
     { type: "driver", subtype: "title_changed", title: "um", seq: 36 },
     { type: "driver", subtype: "stale_interrupt_dropped", waited_ms: 9000, seq: 37 }
   ];
@@ -649,7 +647,7 @@ test("the sdk closing a queued message after the result does not reopen the turn
 
 const NOTES_THAT_MARK_A_TURN = new Set([
   "turn_started", "dispatched", "said_now", "said_as", "rewound", "replayed", "todo", "compact_asked",
-  "question", "question_answered", "question_dismissed", "question_failed", "plan", "plan_approved", "plan_dismissed",
+  "question", "question_answered", "question_dismissed", "question_failed",
   "interrupted", "error", "exit", "slept",
   "account_changed", "account_took_over", "account_came_home", "account_handoff_stopped", "every_account_spent",
   "login_reread", "resume_planned", "resumed_after_limit"
@@ -695,6 +693,29 @@ test("with a tmux of the server's own, a chat window opens and closes through it
     answer = { code: 0, out: "", err: "" };
     await sessions.close("rex-seat");
     assert.deepEqual(asked.at(-1), ["kill-window", "-t", "hive-test:rex-seat"]);
+  } finally {
+    sessions.stop();
+    rmSync(base, { recursive: true, force: true });
+  }
+});
+
+test("following a chat nobody opened hears what it writes from then on, once, and only for a real name", async () => {
+  const base = mkdtempSync(join(tmpdir(), "hive-sess-"));
+  let heard = () => {};
+  const arrived = new Promise((done) => { heard = done; });
+  const sessions = createSessions({ base, driver: "/not/run", onEvent: (name, event) => heard({ name, event }) });
+  const file = join(base, "events", "quiet-chat.ndjson");
+  try {
+    writeFileSync(file, JSON.stringify({ seq: 1, type: "result" }) + "\n");
+    sessions.follow("quiet-chat");
+    sessions.follow("quiet-chat");
+    sessions.follow("../outside");
+    assert.deepEqual(sessions.watching, ["quiet-chat"]);
+    appendFileSync(file, JSON.stringify({ seq: 2, type: "driver", subtype: "title_changed", title: "Demo title" }) + "\n");
+    const got = await arrived;
+    assert.equal(got.name, "quiet-chat");
+    assert.equal(got.event.seq, 2, "what was already there is not replayed");
+    assert.equal(got.event.subtype, "title_changed");
   } finally {
     sessions.stop();
     rmSync(base, { recursive: true, force: true });

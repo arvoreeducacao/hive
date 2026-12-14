@@ -6,7 +6,7 @@ import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { CHANGES_SCRIPT, DIFF_SCRIPT, DISCARD_SCRIPT, changeSignature, isChangePath, readChanges, readDiff } from "../lib/changes.mjs";
+import { CHANGES_FRESH_FOR, CHANGES_SCRIPT, DIFF_SCRIPT, DISCARD_SCRIPT, changeSignature, createFolderChanges, isChangePath, readChanges, readDiff } from "../lib/changes.mjs";
 import { registerChangesRoutes } from "../routes/changes.mjs";
 
 const git = (cwd, ...args) => execFileSync("git", args, { cwd, stdio: "pipe" }).toString();
@@ -241,4 +241,71 @@ test("the server hands the changes routes their five helpers and serves the view
   const server = readFileSync(new URL("../server.mjs", import.meta.url), "utf8");
   assert.match(server, /registerChangesRoutes\(on, \{ bodyOf: body, isSeatName, seatChanges, seatDiff, discardChange, openChange, revealChange \}\);/);
   assert.match(server, /"\/assets\/changes-view\.mjs": \["assets\/changes-view\.mjs", "text\/javascript"\]/);
+});
+
+test("a folder's changes are answered from memory, looked at again behind the answer, and waited for once a turn ends there", async () => {
+  const { at } = await repo();
+  const clock = { at: 1000 };
+  const runs = [];
+  const folders = createFolderChanges({ now: () => clock.at, run: async (folder) => { runs.push(folder); return { ok: true, out: bash(CHANGES_SCRIPT, folder.dir), error: "" }; } });
+  const folder = { where: "local", name: "seat", dir: at };
+  const clean = await folders.read(folder);
+  assert.equal(clean.changes.state, "ok");
+  assert.deepEqual(clean.changes.files, []);
+  await dirty(at);
+  assert.deepEqual((await folders.read(folder)).changes.files, [], "inside its window the folder is not read again");
+  assert.equal(runs.length, 1);
+  clock.at += CHANGES_FRESH_FOR;
+  assert.deepEqual((await folders.read(folder)).changes.files, [], "an old answer goes out at once");
+  assert.equal(runs.length, 2, "and the folder is read again behind it");
+  await writeFile(join(at, "src", "after the turn.ts"), "x\n");
+  folders.invalidate(folder);
+  const after = await folders.read(folder);
+  assert.ok(after.changes.files.some((file) => file.path === "src/after the turn.ts"), "after a turn the answer is the folder as it is now");
+});
+
+test("chats working in the same folder share one look at it, and cloud chats are kept apart by name", async () => {
+  const runs = [];
+  const gates = [];
+  const folders = createFolderChanges({
+    run: (folder) => {
+      runs.push(folder);
+      return new Promise((resolve) => gates.push(() => resolve({ ok: true, out: "#hive:top\n/w\n#hive:end\n", error: "" })));
+    }
+  });
+  const reads = [
+    folders.read({ where: "local", name: "capas", dir: "/w" }),
+    folders.read({ where: "local", name: "leitor", dir: "/w" }),
+    folders.read({ where: "cloud", name: "capas", dir: "" }),
+    folders.read({ where: "cloud", name: "leitor", dir: "" })
+  ];
+  assert.deepEqual(runs, [
+    { where: "local", name: "", dir: "/w" },
+    { where: "cloud", name: "capas", dir: "" },
+    { where: "cloud", name: "leitor", dir: "" }
+  ]);
+  for (const open of gates) open();
+  assert.deepEqual((await Promise.all(reads)).map((read) => read.changes.top), ["/w", "/w", "/w", "/w"]);
+});
+
+test("a folder that could not be read the first time fails the read, so the route answers unread", async () => {
+  const folders = createFolderChanges({ run: async () => { throw new Error("the server is away"); } });
+  await assert.rejects(folders.read({ where: "cloud", name: "seat", dir: "" }), /the server is away/);
+  const routes = [];
+  registerChangesRoutes((method, path, handler) => routes.push({ method, path, handler }), {
+    bodyOf: async () => ({}),
+    isSeatName: () => true,
+    seatChanges: async (asked) => folders.read({ ...asked, dir: "" })
+  });
+  let answer = null;
+  await routes.find((one) => one.path === "/api/changes").handler({}, {}, new URL("http://hive/api/changes?name=seat&where=cloud"), (value, status = 200) => { answer = { value, status }; });
+  assert.deepEqual(answer, { value: { state: "unread", files: [], ahead: [], error: "the server is away" }, status: 200 });
+});
+
+test("the server reads changes through the folder memory, and a discard or a turn that ends there makes the next read wait for the folder as it is", () => {
+  const server = readFileSync(new URL("../server.mjs", import.meta.url), "utf8");
+  assert.match(server, /const folderChanges = createFolderChanges\(\{ run: \(folder\) => inFolder\(folder, CHANGES_SCRIPT\) \}\);/);
+  assert.match(server, /await folderChanges\.read\(\{ where: asked\.where, name: asked\.name, dir \}\)/);
+  assert.match(server, /DISCARD_SCRIPT, \[asked\.path\]\);\n  folderChanges\.invalidate\(\{ where: asked\.where, name: asked\.name, dir: said\.dir \}\);/);
+  assert.match(server, /createTurnCheckpoints\(\{[^\n]*onFilesChanged: \(dir\) => folderChanges\.invalidate\(\{ where: "local", name: "", dir \}\)/);
 });

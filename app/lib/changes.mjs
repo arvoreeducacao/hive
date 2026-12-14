@@ -1,3 +1,5 @@
+import { createStaleWhileRefresh } from "./stale-while-refresh.mjs";
+
 export const CHANGED_SHOWN = 300;
 
 export const AHEAD_SHOWN = 30;
@@ -5,6 +7,10 @@ export const AHEAD_SHOWN = 30;
 export const DIFF_BYTES = 400000;
 
 export const DIFF_LINES = 4000;
+
+export const CHANGES_FRESH_FOR = 2000;
+
+export const CHANGES_FOLDERS_KEPT = 100;
 
 const MARK = "#hive:";
 
@@ -184,4 +190,27 @@ export function readDiff(raw) {
 
 export function changeSignature(file) {
   return `${file.status}:${file.added}:${file.removed}`;
+}
+
+const folderKey = ({ where, name, dir }) => JSON.stringify(where === "cloud" ? ["cloud", name, dir] : ["local", "", dir]);
+
+export function createFolderChanges({ run, freshFor = CHANGES_FRESH_FOR, now = Date.now }) {
+  const folders = createStaleWhileRefresh({
+    freshFor,
+    maxKeys: CHANGES_FOLDERS_KEPT,
+    now,
+    load: async (key) => {
+      const [where, name, dir] = JSON.parse(key);
+      const said = await run({ where, name, dir });
+      return { changes: readChanges(said.out), error: String(said.error || "") };
+    }
+  });
+  return {
+    read: async (folder) => {
+      const read = await folders.read(folderKey(folder));
+      if (!read.has) throw read.error;
+      return read.value;
+    },
+    invalidate: (folder) => folders.invalidate(folderKey(folder))
+  };
 }

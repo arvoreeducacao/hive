@@ -140,6 +140,14 @@ test("a cursor seat is named by cursor-agent's own print mode, asking only, on t
   assert.equal(NAMER_MODELS.cursor, "");
 });
 
+test("an antigravity seat is named by agy print mode on gemini-4-carbon-low", () => {
+  const ask = namerCommand({ agent: "antigravity", prompt: "Mission: x", outFile: "/tmp/n.txt", claude: "claude" });
+  assert.equal(ask.exe, "agy");
+  assert.deepEqual(ask.args, ["-p", "Mission: x", "--output-format", "text", "--disable-slash-commands", "--model", NAMER_MODELS.antigravity]);
+  assert.equal(ask.answerIn, "");
+  assert.equal(NAMER_MODELS.antigravity, "gemini-4-carbon-low");
+});
+
 test("an agent without a namer of its own is named by claude", () => {
   assert.equal(namerCommand({ agent: "opencode", prompt: "m", outFile: "/tmp/n.txt", claude: "claude" }).exe, "claude");
   assert.equal(namerCommand({ agent: "", prompt: "m", outFile: "/tmp/n.txt", claude: "claude" }).exe, "claude");

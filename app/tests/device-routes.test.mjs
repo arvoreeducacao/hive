@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
-import { registerDeviceRoutes } from "../routes/device.mjs";
+import { bootedDevices, devicesToStop, registerDeviceRoutes, turnOffDevice } from "../routes/device.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const server = readFileSync(join(here, "..", "server.mjs"), "utf8");
@@ -113,9 +113,67 @@ test("tree, logs and close go through the driver and close forgets the seat", ()
   const logs = cut(deviceRoutes, '"/api/device/logs"', '"/api/device/close"', "routes/device.mjs");
   assert.match(logs, /Math\.min\(LOG_LINES_MAX, Math\.max\(10/);
   assert.match(logs, /pkg: onDevice\.d\.app/);
-  const close = cut(deviceRoutes, '"/api/device/close"', "\n  });\n}", "routes/device.mjs");
-  assert.match(close, /onDevice\.drive\.kill\(onDevice\.d\.serial\)/);
+  const close = cut(deviceRoutes, '"/api/device/close"', "\n  });\n", "routes/device.mjs");
+  assert.match(close, /turnOffDevice\(onDevice\.d, onDevice\.drive\.kill\)/);
   assert.match(close, /deviceOfSeat\.delete\(got\.asked\.name\)/);
+  assert.match(close, /killed: stopped\.killed/);
+});
+
+test("the list says which emulators and simulators are on and which chat holds each", () => {
+  const holders = new Map([["cadencia", { platform: "android", serial: "emulator-5554" }], ["leitor", { platform: "ios", serial: "AAAA-1" }]]);
+  const booted = bootedDevices(
+    [{ serial: "emulator-5554", avd: "Pixel_8" }, { serial: "emulator-5556", avd: "" }],
+    [{ udid: "AAAA-1", name: "iPhone 16", state: "Booted" }, { udid: "BBBB-2", name: "iPad", state: "Shutdown" }],
+    holders
+  );
+  assert.deepEqual(booted, [
+    { platform: "android", serial: "emulator-5554", name: "Pixel_8", seat: "cadencia" },
+    { platform: "android", serial: "emulator-5556", name: "emulator-5556", seat: "" },
+    { platform: "ios", serial: "AAAA-1", name: "iPhone 16", seat: "leitor" }
+  ]);
+  const list = cut(deviceRoutes, 'on(null, "/api/device/list"', '"/api/device/stop"', "routes/device.mjs");
+  assert.match(list, /bootedNow\(android, ios\)/);
+  assert.match(list, /sims, booted,/);
+});
+
+test("stopping picks only a device that is on right now, one or all of them", () => {
+  const booted = [
+    { platform: "android", serial: "emulator-5554", name: "Pixel_8", seat: "" },
+    { platform: "ios", serial: "AAAA-1", name: "iPhone 16", seat: "" }
+  ];
+  assert.deepEqual(devicesToStop({ platform: "ios", serial: "AAAA-1" }, booted), [booted[1]]);
+  assert.deepEqual(devicesToStop({ all: true }, booted), booted);
+  assert.deepEqual(devicesToStop({ platform: "android", serial: "AAAA-1" }, booted), [], "the platform has to match too");
+  assert.deepEqual(devicesToStop({ platform: "android", serial: "emulator-5554; rm -rf /" }, booted), [], "a serial that is not on is never handed to the driver");
+  assert.deepEqual(devicesToStop({ all: "yes" }, booted), []);
+  assert.deepEqual(devicesToStop(null, booted), []);
+});
+
+test("turning a device off goes through the same kill as device_close and lets go of every chat that held it", async () => {
+  const holders = new Map([
+    ["cadencia", { platform: "android", serial: "emulator-5554" }],
+    ["funil", { platform: "android", serial: "emulator-5554" }],
+    ["leitor", { platform: "ios", serial: "emulator-5554" }]
+  ]);
+  const killed = [];
+  const done = await turnOffDevice({ platform: "android", serial: "emulator-5554" }, async (serial) => { killed.push(serial); return { ok: true, out: "OK", err: "" }; }, holders);
+  assert.deepEqual(killed, ["emulator-5554"]);
+  assert.deepEqual(done, { platform: "android", serial: "emulator-5554", killed: true });
+  assert.deepEqual([...holders.keys()], ["leitor"], "a device with the same serial on the other platform stays");
+  const failed = await turnOffDevice({ platform: "ios", serial: "AAAA-1" }, async () => ({ ok: false, out: "", err: "Unable to shutdown device in current state: Shutdown" }), holders);
+  assert.deepEqual(failed, { platform: "ios", serial: "AAAA-1", killed: false, error: "Unable to shutdown device in current state: Shutdown" });
+});
+
+test("the stop route takes no seat, checks what is on before killing and answers which ones failed", () => {
+  const stop = cut(deviceRoutes, '"/api/device/stop"', '"/api/device/open"', "routes/device.mjs");
+  assert.match(stop, /devicesToStop\(asked, \(await bootedNow\(android, ios\)\)\.booted\)/);
+  assert.match(stop, /turnOffDevice\(one, driverOf\(one\.platform\)\.drive\.kill\)/);
+  assert.match(stop, /that device is not on any more/);
+  assert.match(stop, /failed\.length \? 502 : 200/);
+  assert.doesNotMatch(deviceRoutes, /pkill|killall|kill -9|process\.kill/);
+  const routes = new Map();
+  registerDeviceRoutes((method, path, handler) => routes.set(`${method} ${path}`, handler), { isSeatName: () => true, bodyOf: async (req) => req.body });
+  assert.ok(routes.has("POST /api/device/stop"));
 });
 
 test("an emulator that vanished is forgotten, so the next call says device_open again", () => {

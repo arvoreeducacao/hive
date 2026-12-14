@@ -27,8 +27,10 @@ test("an archived chat is listed under the title it wore, not the name it was bo
   const found = slice("function archivedTitle(", "function archivedBrief(");
   assert.match(found, /myTitle\(seat\.name, seat\.where\)/, "a chat the person renamed goes back to its old face in the archive");
   assert.match(found, /seat\.title/, "the title carried in the archive entry is ignored");
-  assert.match(found, /sessions", `\$\{seat\.name\}\.json`/,
+  assert.match(found, /structuredTitleOf\(sessionJsonOf\(seat\.name\)\)/,
     "a chat archived before the title was kept with the record has nowhere left to read it from");
+  assert.match(slice("function sessionJsonOf(", "const heldText"), /sessions", `\$\{name\}\.json`/,
+    "the title is read from somewhere other than the chat's session file");
   assert.match(slice("function archivedBrief(", "async function collect("), /title: archivedTitle\(seat\)/,
     "the archived list stopped asking for the title the chat wore");
 });

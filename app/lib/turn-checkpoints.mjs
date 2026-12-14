@@ -2,10 +2,14 @@ import { execFile } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { rmSync } from "node:fs";
 import { isAbsolute, join } from "node:path";
+import { createStaleWhileRefresh } from "./stale-while-refresh.mjs";
 
 export const CHECKPOINT_ROOT = "refs/hive/checkpoints";
 export const CHECKPOINTS_KEPT = 60;
 export const DIFF_CEILING = 2 * 1024 * 1024;
+export const PATHS_KEPT = 1000;
+export const TURN_COUNTS_KEPT = 600;
+export const TURN_COUNTS_AT_ONCE = 4;
 const SEAT_NAME = /^[a-z0-9][a-z0-9-]{0,63}$/;
 const BUSY = new Set(["working", "stalled", "spawning"]);
 const DURABLE = ["-c", "core.fsync=objects,reference", "-c", "core.fsyncMethod=fsync"];
@@ -21,9 +25,59 @@ export function gitRunner({ timeout = 60000, maxBuffer = 64 * 1024 * 1024 } = {}
 
 const refOf = (seat, ordinal) => `${CHECKPOINT_ROOT}/${seat}/${ordinal}`;
 
-export function createTurnCheckpoints({ run = gitRunner(), now = () => Date.now(), log = () => {} } = {}) {
+export function numstatOf(out) {
+  const parts = String(out || "").split("\0");
+  const files = [];
+  for (let at = 0; at < parts.length; at++) {
+    const m = parts[at].match(/^(\d+|-)\t(\d+|-)\t([\s\S]*)$/);
+    if (!m) continue;
+    let path = m[3];
+    if (!path) {
+      path = parts[at + 2] || "";
+      at += 2;
+    }
+    if (!path) continue;
+    files.push({ path, added: m[1] === "-" ? 0 : Number(m[1]), removed: m[2] === "-" ? 0 : Number(m[2]) });
+  }
+  return files;
+}
+
+async function inParallel(items, hands, work) {
+  const results = new Array(items.length);
+  let next = 0;
+  const hand = async () => {
+    for (let at = next++; at < items.length; at = next++) results[at] = await work(items[at], at);
+  };
+  await Promise.all(Array.from({ length: Math.min(hands, items.length) }, hand));
+  return results;
+}
+
+const NOTHING_COUNTED = { added: 0, removed: 0, files: 0, paths: [] };
+
+export function createTurnCheckpoints({ run = gitRunner(), now = () => Date.now(), log = () => {}, onFilesChanged = () => {} } = {}) {
   const lastState = new Map();
+  const lastFinish = new Map();
   const locks = new Map();
+  const turnCounts = createStaleWhileRefresh({
+    freshFor: Infinity,
+    maxKeys: TURN_COUNTS_KEPT,
+    load: async (key) => {
+      const [path, from, to] = JSON.parse(key);
+      const stat = await run(["diff", "--numstat", "-z", from, to], { cwd: path });
+      if (!stat.ok) throw new Error(String(stat.error || "").trim() || "git would not count the turn");
+      const paths = numstatOf(stat.out);
+      return {
+        added: paths.reduce((sum, file) => sum + file.added, 0),
+        removed: paths.reduce((sum, file) => sum + file.removed, 0),
+        files: paths.length,
+        paths: paths.slice(0, PATHS_KEPT)
+      };
+    }
+  });
+
+  const filesChanged = (path) => {
+    try { onFilesChanged(path); } catch {}
+  };
 
   function locked(key, job) {
     const before = locks.get(key) || Promise.resolve();
@@ -81,24 +135,15 @@ export function createTurnCheckpoints({ run = gitRunner(), now = () => Date.now(
     });
   }
 
+  async function countTurn(path, from, to) {
+    const read = await turnCounts.read(JSON.stringify([path, from, to]));
+    return read.has ? read.value : NOTHING_COUNTED;
+  }
+
   async function turns(seat, path) {
     const kept = await list(seat, path);
-    const out = [];
-    for (let at = 0; at < kept.length; at++) {
-      const one = kept[at];
-      if (!at) { out.push({ ...one, added: 0, removed: 0, files: 0, baseline: true }); continue; }
-      const stat = await run(["diff", "--numstat", "-z", kept[at - 1].commit, one.commit], { cwd: path });
-      let added = 0, removed = 0, files = 0;
-      for (const row of stat.out.split("\0")) {
-        const m = row.match(/^(\d+|-)\t(\d+|-)\t/);
-        if (!m) continue;
-        files += 1;
-        added += m[1] === "-" ? 0 : Number(m[1]);
-        removed += m[2] === "-" ? 0 : Number(m[2]);
-      }
-      out.push({ ...one, added, removed, files });
-    }
-    return out;
+    const counts = await inParallel(kept.slice(1), TURN_COUNTS_AT_ONCE, (one, at) => countTurn(path, kept[at].commit, one.commit));
+    return kept.map((one, at) => (at ? { ...one, ...counts[at - 1] } : { ...one, added: 0, removed: 0, files: 0, baseline: true }));
   }
 
   async function diff(seat, path, ordinal) {
@@ -122,6 +167,7 @@ export function createTurnCheckpoints({ run = gitRunner(), now = () => Date.now(
       if (!back.ok) return { error: back.error.trim() || "git would not restore" };
       await run(["clean", "-fd", "--", "."], { cwd: path });
       await run(["reset", "--quiet", "--", "."], { cwd: path });
+      filesChanged(path);
       return { ok: true, ordinal: to.ordinal, kept: before.ordinal };
     });
   }
@@ -132,9 +178,13 @@ export function createTurnCheckpoints({ run = gitRunner(), now = () => Date.now(
       if (s.where !== "local" || !SEAT_NAME.test(String(s.name || ""))) continue;
       const busy = BUSY.has(s.state);
       const was = lastState.get(s.name);
+      const finished = String(s.finish?.at || "");
+      const wasFinished = lastFinish.get(s.name);
       lastState.set(s.name, busy);
-      const ended = was === true && !busy;
+      lastFinish.set(s.name, finished);
+      const ended = !busy && (was === true || (wasFinished !== undefined && finished !== wasFinished));
       const first = was === undefined;
+      if (ended) for (const tree of s.trees || []) if (tree?.path) filesChanged(tree.path);
       if (!ended && !first) continue;
       for (const tree of s.trees || []) {
         if (!tree?.path || tree.main) continue;

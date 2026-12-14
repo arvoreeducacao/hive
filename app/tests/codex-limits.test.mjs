@@ -42,7 +42,7 @@ test("each codex login is asked through its own app-server, inside its own folde
 });
 
 test("the limits the app serves carry claude and codex side by side, each marked in its own ledger", () => {
-  assert.match(server, /const rows = plans\.remember\(\[\.\.\.claude, \.\.\.codex, \.\.\.kimi, \.\.\.kiro\]\.map\(namedProvider\)\);/);
+  assert.match(server, /const rows = plans\.remember\(\[\.\.\.claude, \.\.\.codex, \.\.\.kimi, \.\.\.kiro, \.\.\.antigravity\]\.map\(namedProvider\)\);/);
   assert.match(server, /await markSpentAccounts\(rows, "codex"\)/);
   assert.match(server, /const catalogRpc = \(bin, args, use, env\) => rpcProviderCatalog\(bin, args, use, env, HUB\);/);
 });

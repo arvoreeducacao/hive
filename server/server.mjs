@@ -37,6 +37,7 @@ import { createRunner } from "./sync/runner.mjs";
 import { fileStore } from "./sync/store.mjs";
 import { rawOfSsh } from "./sync/crypto.mjs";
 import { execFileOf, setUpRex } from "./rex-launcher.mjs";
+import { createScreen, screenPathOf } from "./screen.mjs";
 
 const windowAsked = (query) => { const asked = String(query?.get("window") || ""); return asked === "tail" || asked === "turns" ? asked : "all"; };
 
@@ -124,7 +125,7 @@ export function loadIdentity(file) {
   return fresh;
 }
 
-export function createBroker({ home, stateDir, now = () => Date.now(), log = () => {}, driverPath = "", launch = null, publicUrl: publicUrlAsked = "", name = "", fetchImpl = fetch, phone = true, mux = null } = {}) {
+export function createBroker({ home, stateDir, now = () => Date.now(), log = () => {}, driverPath = "", launch = null, publicUrl: publicUrlAsked = "", name = "", fetchImpl = fetch, phone = true, mux = null, screen = null } = {}) {
   const base = home || brokerHome();
   const stateHome = stateDir || home || stateDirOf();
   mkdirSync(base, { recursive: true });
@@ -227,6 +228,7 @@ export function createBroker({ home, stateDir, now = () => Date.now(), log = () 
   });
 
   const files = createFiles();
+  const theScreen = screen || createScreen({ now, log });
   const terminals = createTerminals({ log, ...(mux ? { run: execFileOf(mux) } : {}) });
   const seatSession = seatWindowSession(stateHome);
   const seats = createSeats({ session: seatSession, base: stateHome, owner: myName(), log, ...(mux ? { run: execFileOf(mux) } : {}) });
@@ -535,7 +537,7 @@ export function createBroker({ home, stateDir, now = () => Date.now(), log = () 
 
       if (leaf === "/events" && method === "GET") {
         const from = Number(query?.get("from") || 0);
-        const held = sessions.history(name, Number.isFinite(from) && from > 0 ? from : 0, {
+        const held = await sessions.history(name, Number.isFinite(from) && from > 0 ? from : 0, {
           window: windowAsked(query),
           turns: Number(query?.get("turns")) || 0,
           before: Number(query?.get("before")) || 0
@@ -820,6 +822,12 @@ export function createBroker({ home, stateDir, now = () => Date.now(), log = () 
       return said.error ? asJson(said, /outside what this server holds/.test(said.error) ? 403 : 404) : asJson(said);
     }
 
+    if (path === "/api/screen" && method === "POST") {
+      if (device.kind === "peer") return asJson({ error: "a server that came in by invite does not see the screen here" }, 403);
+      const opened = await theScreen.open(device.name);
+      return opened.error ? asJson(opened, 404) : asJson(opened);
+    }
+
     if (path === "/api/file" && method === "POST") {
       let asked = {};
       try { asked = JSON.parse(body.toString("utf8") || "{}"); } catch { return asJson({ error: "unreadable body" }, 400); }
@@ -838,6 +846,7 @@ export function createBroker({ home, stateDir, now = () => Date.now(), log = () 
 
   const http = createServer(async (request, response) => {
     const url = new URL(request.url, "http://broker");
+    if (screenPathOf(url.pathname)) return theScreen.serve(request, response, url.pathname, url.search);
     if (isSyncPath(url.pathname)) return serveSync(sync, request, response, url, { log });
     let body = Buffer.alloc(0);
     try {
@@ -873,6 +882,7 @@ export function createBroker({ home, stateDir, now = () => Date.now(), log = () 
   http.on("upgrade", (request, socket, head) => {
     const url = new URL(request.url, "http://broker");
     if (url.pathname === "/terminal") { openTerminal(request, socket, head, url); return; }
+    if (screenPathOf(url.pathname)) { theScreen.upgrade(request, socket, head, url.pathname); return; }
     if (url.pathname !== "/stream") { socket.destroy(); return; }
     const verdict = guard.check({
       method: "GET",

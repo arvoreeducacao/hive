@@ -37,16 +37,38 @@ const seat = () => {
 
 const tabsOf = (name) => webStateOf(name).tabs.map((t) => t.url).filter(Boolean);
 
-test("only a link that is exactly a published page is claimed by the hive", () => {
+test("every web link in the chat is claimed by the hive, and only web links are", () => {
   const name = seat();
   apple(true);
-  const { box, links } = root(URL_A, "https://linear.app/acme/issue/EXP-231", `${URL_A}?v=3`);
+  const { box, links } = root(URL_A, "https://linear.app/acme/issue/EXP-231", `${URL_A}?v=3`, "#", "hive://shelf/sinal-de-vida", "mailto:ana@example.com");
   wireLinks(name, box);
-  const [art, elsewhere, versioned] = links;
-  assert.equal(art.classList.contains("md-art"), true);
-  assert.equal(art.dataset.here, "1");
-  assert.equal(elsewhere.classList.contains("md-art"), false);
-  assert.equal(versioned.classList.contains("md-art"), false);
+  const [art, elsewhere, versioned, hash, shelf, mail] = links;
+  for (const link of [art, elsewhere, versioned]) {
+    assert.equal(link.classList.contains("md-art"), true, link.getAttribute("href"));
+    assert.equal(link.dataset.here, "1", link.getAttribute("href"));
+  }
+  for (const link of [hash, shelf, mail]) assert.equal(link.dataset.here, undefined, link.getAttribute("href"));
+});
+
+test("a plain click on any web link opens it in the seat's browser", () => {
+  const name = seat();
+  apple(true);
+  const { box, links } = root("https://linear.app/acme/issue/EXP-231", "http://localhost:4173/lotes");
+  wireLinks(name, box);
+  click(links[0]);
+  click(links[1]);
+  assert.deepEqual(tabsOf(name), ["https://linear.app/acme/issue/EXP-231", "http://localhost:4173/lotes"]);
+  assert.deepEqual(opened, [], "it never leaves for the person's own browser");
+});
+
+test("⌘+click on any web link still hands it to the person's own browser", () => {
+  const name = seat();
+  apple(true);
+  const { box, links } = root("https://linear.app/acme/issue/EXP-231");
+  wireLinks(name, box);
+  click(links[0], { metaKey: true });
+  assert.deepEqual(opened, [["https://linear.app/acme/issue/EXP-231", "_blank", "noopener,noreferrer"]]);
+  assert.deepEqual(tabsOf(name), []);
 });
 
 test("clicking it opens the page in the seat's browser, not in a pane of its own", () => {

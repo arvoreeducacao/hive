@@ -4,7 +4,7 @@ import { mkdirSync, mkdtempSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { API_LOGIN_FILE, apiRoom, apiSpentSince, budgetFrom, budgetRefusal, checkApiKey, costMeter, noteApiSpend, periodOf, readApiLogin, spendFileOf, writeApiLogin } from "../engine/api-login.mjs";
-import { accountsRoot, noteSpent, readLedger, DEFAULT_ACCOUNT } from "../engine/accounts.mjs";
+import { accountsRoot, loginForNewChat, noteSpent, readLedger, withDryKeys, writeOrder, DEFAULT_ACCOUNT } from "../engine/accounts.mjs";
 import { accountFailover } from "../engine/failover.mjs";
 
 const KEY = "sk-ant-api03-" + "a".repeat(40);
@@ -151,4 +151,58 @@ test("a key at its limit with every plan spent waits for the earliest reset", as
   assert.ok(emitted.some((e) => e.subtype === "resume_planned"));
   assert.equal(timers.length, 1);
   assert.ok(timers[0].ms <= planBack - Date.now() + 31000, "the seat waits for the plan, not for the key's renewal");
+});
+
+test("a key with less left this month than a turn needs is out of room, so new chats skip it and a running chat moves off it", async () => {
+  const base = machineWith(["credits", "spare"]);
+  const keyDir = join(accountsRoot(base), "credits");
+  writeApiLogin(keyDir, { key: KEY, budgetUsd: 50, renewsOn: 1 });
+  noteApiSpend(keyDir, 49, { seat: "one" });
+  const room = apiRoom(keyDir);
+  assert.equal(room.leftUsd, 1);
+  assert.equal(room.dry, true);
+  assert.match(budgetRefusal(room).says, /only \$1\.00 of its \$50\.00/);
+  assert.equal(budgetRefusal(room).until, room.until);
+  await writeOrder(base, ["credits", "spare", DEFAULT_ACCOUNT]);
+  assert.equal(await loginForNewChat(base), "spare");
+  const said = [];
+  const logins = accountFailover({ base, bornIn: keyDir, home: "credits", redo: () => { said.push("again"); return true; } });
+  assert.equal(await logins.turnEnded(budgetRefusal(room)), true);
+  assert.equal(logins.name, "spare");
+  assert.deepEqual(said, ["again"]);
+  assert.equal(await logins.goHome(), false, "the seat does not walk back to a key that cannot pay for a turn");
+});
+
+test("a key whose last dollars cannot pay for a turn counts when every login is out, and its renewal is a reset the chat names", async () => {
+  const base = machineWith(["credits", "other"]);
+  const keyDir = join(accountsRoot(base), "other");
+  writeApiLogin(keyDir, { key: KEY, budgetUsd: 20, renewsOn: 1 });
+  noteApiSpend(keyDir, 19.5, { seat: "one" });
+  const emitted = [];
+  const logins = accountFailover({ base, bornIn: join(accountsRoot(base), "credits"), home: "credits", emit: (e) => emitted.push(e), redo: () => true, later: () => 1, forget: () => {} });
+  await noteSpent(base, DEFAULT_ACCOUNT, { until: Date.now() + 40 * 86400000 });
+  assert.equal(await logins.turnEnded({ why: "spent", until: Date.now() + 50 * 86400000, says: "usage limit reached" }), false);
+  assert.equal(logins.name, "credits");
+  const stuck = emitted.find((e) => e.subtype === "every_account_spent");
+  assert.equal(stuck.back, "other");
+  assert.equal(stuck.until, apiRoom(keyDir).until);
+});
+
+test("a small monthly limit still leaves room for turns until its last quarter", () => {
+  const dir = loginDir();
+  writeApiLogin(dir, { key: KEY, budgetUsd: 4, renewsOn: 1 });
+  noteApiSpend(dir, 2.5);
+  assert.equal(apiRoom(dir).dry, false);
+  noteApiSpend(dir, 0.6);
+  assert.equal(apiRoom(dir).dry, true);
+});
+
+test("a key marked spent once, with that mark already past, is still read as dry while its last dollars cannot pay for a turn", async () => {
+  const base = machineWith(["credits", "spare"]);
+  const keyDir = join(accountsRoot(base), "credits");
+  writeApiLogin(keyDir, { key: KEY, budgetUsd: 50, renewsOn: 1 });
+  noteApiSpend(keyDir, 49, { seat: "one" });
+  await noteSpent(base, "credits", { until: Date.now() - 60000 });
+  const ledger = withDryKeys(base, "claude", ["credits"], await readLedger(base));
+  assert.equal(ledger.credits.until, apiRoom(keyDir).until);
 });

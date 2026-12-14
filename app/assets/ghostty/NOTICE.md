@@ -13,7 +13,7 @@ against a t3code checkout (`T3CODE_DIR` overrides the default path).
 [libghostty-vt](https://github.com/ghostty-org/ghostty) (MIT) produced by
 t3code's `apps/web/scripts/build-libghostty-wasm.sh`.
 
-- Vendored revision: `9f62873bf195e4d8a762d768a1405a5f2f7b1697`
+- Vendored revision: `3ff6d08fad56f2d6b81420a27bdc56ee707b453e`
 
 ## Symbols Nerd Font Mono
 

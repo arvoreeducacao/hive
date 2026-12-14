@@ -127,7 +127,7 @@ test("the Slack thread sits above the pull requests — where the work came from
 const roomFor = (name) => {
   st.open = "";
   st.data = { sessions: [{ name }], spawning: [], archived: [], pod: {} };
-  st.blocks = [{ id: "b0", ws: st.space, label: "", manual: false, keys: [name] }];
+  st.blocks = [{ id: "b0", label: "", manual: false, keys: [name] }];
   st.block = 0;
   st.prs = [{ key: "pr-1", session: name, repo: "o/r", number: 1, url: "https://github.com/o/r/pull/1", title: "a change", state: "open", checks: [] }];
   st.threads = [{ key: "th-1", session: name, channel: "C1", ts: "1", title: "a thread", messages: [] }];

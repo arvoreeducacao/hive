@@ -34,9 +34,7 @@ const seat = (name, title) => ({ name, where: "local", kind: "chat", structured:
 function lay() {
   st.LIMIT = 4;
   st.data = { sessions: [seat("pr", "com PR"), seat("solo", "sem PR")], spawning: [], archived: [], pod: { up: false, name: "" } };
-  st.spaces = [{ id: "w0", name: "" }];
-  st.space = "w0";
-  st.blocks = [{ id: "b0", ws: "w0", label: "", manual: true, keys: ["pr", "solo"] }];
+  st.blocks = [{ id: "b0", label: "", manual: true, keys: ["pr", "solo"] }];
   st.block = 0;
   st.focus = 0;
   st.open = "pr";
@@ -176,6 +174,30 @@ test("maximize makes the panel take the chat's place and the same button gives i
   assert.ok(!tile().classList.contains("sp-max"));
 });
 
+test("the maximize key opens a closed panel already maximized, and the next press gives it its size back", async () => {
+  assert.ok(!tile().classList.contains("sp-max"));
+  panel.toggleSidePanel("pr");
+  await settle();
+  assert.equal(node().hidden, true, "the panel starts closed");
+  const max = () => press("KeyB", { mod: true, alt: true, shift: true }, document);
+  max();
+  await settle();
+  assert.equal(node().hidden, false, "a closed panel opens");
+  assert.ok(tile().classList.contains("sp-max"), "and opens maximized");
+  assert.equal(node().querySelector('[data-act="sp-max"]').getAttribute("aria-pressed"), "true");
+  max();
+  await settle();
+  assert.equal(node().hidden, false);
+  assert.ok(!tile().classList.contains("sp-max"), "the next press gives the panel its size back and keeps it open");
+  panel.toggleSidePanel("pr");
+  await settle();
+  max();
+  await settle();
+  assert.ok(tile().classList.contains("sp-max"));
+  max();
+  await settle();
+});
+
 test("on a narrow window the panel is a sheet over the chat, Esc closes it and it does not take a column", async () => {
   const wide = window.innerWidth;
   window.happyDOM.setViewport({ width: 900, height: 800 });
@@ -203,6 +225,179 @@ test("the toggle chord opens and closes the panel of the open chat", async () =>
   press("KeyB", { mod: true, alt: true }, document);
   await settle();
   assert.equal(!!node() && !node().hidden, before);
+});
+
+const tabButton = (id) => node().querySelector(`.sp-tab[data-tab="${id}"] .sp-tb`);
+const picked = () => [...node().querySelectorAll(".sp-tab.picked")].map((one) => one.dataset.tab);
+const active = () => node().querySelector(".sp-tab.on")?.dataset.tab || "";
+const said = () => node().querySelector(".sp-picked").textContent;
+const shiftClick = (id) => tabButton(id).dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, shiftKey: true }));
+
+async function fourTabs() {
+  panel.closeTabs("pr", "all", "diff");
+  panel.openPrTab("pr", "pr438");
+  panel.openPrTab("pr", "first");
+  panel.openPrTab("pr", "second");
+  panel.openSurface("pr", "diff");
+  await settle();
+  tabButton("pr:pr438").click();
+  await settle();
+}
+
+test("shift-click picks the tabs from the active one to the clicked one, and a plain click lets them go", async () => {
+  if (node().hidden) panel.toggleSidePanel("pr");
+  await fourTabs();
+  assert.deepEqual(tabs(), ["pr:pr438", "pr:first", "pr:second", "diff"]);
+  tabButton("pr:second").focus();
+  shiftClick("pr:second");
+  await settle();
+  assert.deepEqual(picked(), ["pr:pr438", "pr:first", "pr:second"]);
+  assert.equal(active(), "pr:pr438", "picking does not change the tab on screen");
+  assert.equal(said(), "3 tabs selected");
+  assert.ok(document.activeElement === tabButton("pr:second"), "the clicked tab keeps the keyboard after the strip repaints");
+  shiftClick("pr:pr438");
+  await settle();
+  assert.deepEqual(picked(), [], "shift-click on the active tab lets the others go");
+  shiftClick("pr:first");
+  await settle();
+  assert.deepEqual(picked(), ["pr:pr438", "pr:first"]);
+  tabButton("pr:first").click();
+  await settle();
+  assert.deepEqual(picked(), []);
+  assert.equal(active(), "pr:first");
+  assert.equal(said(), "");
+});
+
+test("the picked tabs close together from the menu, and the tab after them takes the panel", async () => {
+  await fourTabs();
+  shiftClick("pr:second");
+  await settle();
+  node().querySelector('.sp-tab[data-tab="pr:first"]').dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 10, clientY: 10 }));
+  const menu = document.querySelector(".sp-menu");
+  const first = menu.querySelector(".sp-mi");
+  assert.equal(first.dataset.which, "picked");
+  assert.equal(first.querySelector("span").textContent, "Close selected tabs");
+  first.click();
+  await settle();
+  assert.deepEqual(tabs(), ["diff"]);
+  assert.equal(active(), "diff");
+  assert.ok(document.activeElement === tabButton("diff"), "the keyboard lands on the tab that is left");
+  await fourTabs();
+  node().querySelector('.sp-tab[data-tab="pr:second"]').dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 10, clientY: 10 }));
+  assert.equal(document.querySelector(".sp-menu .sp-mi").dataset.which, "one", "a tab outside the pick closes alone");
+  press("Escape", {}, document.activeElement);
+  await settle();
+  assert.equal(document.querySelector(".sp-menu"), null);
+});
+
+test("by keyboard: shift and the arrows pick, Esc lets go, ⌘W and Delete close the pick, ⌥ and the arrows move it", async () => {
+  await fourTabs();
+  const from = tabButton("pr:pr438");
+  from.focus();
+  press("ArrowRight", { shift: true }, from);
+  await settle();
+  assert.deepEqual(picked(), ["pr:pr438", "pr:first"]);
+  assert.ok(document.activeElement === tabButton("pr:first"));
+  press("ArrowRight", { shift: true }, document.activeElement);
+  await settle();
+  assert.deepEqual(picked(), ["pr:pr438", "pr:first", "pr:second"]);
+  press("ArrowRight", { alt: true }, document.activeElement);
+  await settle();
+  assert.deepEqual(tabs(), ["diff", "pr:pr438", "pr:first", "pr:second"], "the pick moves as one, one place to the right");
+  assert.deepEqual(picked(), ["pr:pr438", "pr:first", "pr:second"], "and stays picked");
+  assert.ok(document.activeElement === tabButton("pr:second"));
+  press("ArrowLeft", { alt: true }, document.activeElement);
+  await settle();
+  assert.deepEqual(tabs(), ["pr:pr438", "pr:first", "pr:second", "diff"]);
+  press("Escape", {}, document.activeElement);
+  await settle();
+  assert.deepEqual(picked(), []);
+  assert.equal(node().hidden, false, "Esc lets the pick go before it closes anything");
+  tabButton("diff").focus();
+  press("ArrowLeft", { alt: true }, tabButton("diff"));
+  await settle();
+  assert.deepEqual(tabs(), ["pr:pr438", "pr:first", "diff", "pr:second"], "a lone tab moves too");
+  tabButton("pr:pr438").focus();
+  press("End", { shift: true }, tabButton("pr:pr438"));
+  await settle();
+  assert.deepEqual(picked(), ["pr:pr438", "pr:first", "diff", "pr:second"]);
+  press("ArrowLeft", { shift: true }, document.activeElement);
+  await settle();
+  assert.deepEqual(picked(), ["pr:pr438", "pr:first", "diff"]);
+  const closing = press("KeyW", { mod: true }, document.activeElement);
+  await settle();
+  assert.equal(closing.defaultPrevented, true);
+  assert.deepEqual(tabs(), ["pr:second"]);
+  assert.ok(document.activeElement === tabButton("pr:second"));
+  await fourTabs();
+  tabButton("pr:pr438").focus();
+  press("ArrowRight", { shift: true }, tabButton("pr:pr438"));
+  await settle();
+  press("Delete", {}, document.activeElement);
+  await settle();
+  assert.deepEqual(tabs(), ["pr:second", "diff"]);
+  tabButton("diff").focus();
+  press("F10", { shift: true }, tabButton("diff"));
+  assert.ok(document.querySelector(".sp-menu"), "⇧F10 opens the tab menu");
+  press("Escape", {}, document.activeElement);
+  await settle();
+});
+
+test("dragging a picked tab carries the whole pick, and the drop is not read as a click", async () => {
+  await fourTabs();
+  shiftClick("pr:first");
+  await settle();
+  const strip = node().querySelector(".sp-tabs");
+  for (const one of strip.children) {
+    one.getBoundingClientRect = () => {
+      const at = [...strip.children].indexOf(one);
+      return { left: at * 100, right: at * 100 + 90, top: 0, bottom: 26, width: 90, height: 26, x: at * 100, y: 0 };
+    };
+  }
+  const grabbed = tabButton("pr:pr438");
+  grabbed.focus();
+  grabbed.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, button: 0, clientX: 20, clientY: 10 }));
+  window.dispatchEvent(new PointerEvent("pointermove", { clientX: 23, clientY: 10 }));
+  assert.ok(!strip.classList.contains("sp-dragging"), "a small slip is still a click");
+  window.dispatchEvent(new PointerEvent("pointermove", { clientX: 340, clientY: 10 }));
+  assert.ok(strip.classList.contains("sp-dragging"));
+  assert.deepEqual([...strip.children].map((one) => one.dataset.tab), ["pr:second", "diff", "pr:pr438", "pr:first"], "the pick follows the pointer as one block");
+  window.dispatchEvent(new PointerEvent("pointerup", { clientX: 340, clientY: 10 }));
+  grabbed.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
+  await settle();
+  assert.deepEqual(tabs(), ["pr:second", "diff", "pr:pr438", "pr:first"]);
+  assert.deepEqual(picked(), ["pr:pr438", "pr:first"], "the pick survives the move");
+  assert.equal(active(), "pr:pr438");
+  assert.ok(document.activeElement === tabButton("pr:pr438"), "the dragged tab keeps the keyboard after the strip repaints");
+  const lone = tabButton("pr:second");
+  for (const one of node().querySelector(".sp-tabs").children) {
+    one.getBoundingClientRect = () => {
+      const at = [...one.parentElement.children].indexOf(one);
+      return { left: at * 100, right: at * 100 + 90, top: 0, bottom: 26, width: 90, height: 26, x: at * 100, y: 0 };
+    };
+  }
+  lone.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, button: 0, clientX: 20, clientY: 10 }));
+  window.dispatchEvent(new PointerEvent("pointermove", { clientX: 140, clientY: 10 }));
+  press("Escape", {}, document.body);
+  await settle();
+  assert.deepEqual(tabs(), ["pr:second", "diff", "pr:pr438", "pr:first"], "Esc in the middle of a drag puts every tab back");
+  window.dispatchEvent(new PointerEvent("pointerup", { clientX: 140, clientY: 10 }));
+  await settle();
+  assert.deepEqual(tabs(), ["pr:second", "diff", "pr:pr438", "pr:first"]);
+});
+
+test("the order of the pick and of a move is worked out on the list alone", async () => {
+  const { movedTabs, pickedRange, steppedTabs } = await app("side-panel-picks");
+  const four = ["a", "b", "c", "d"];
+  assert.deepEqual(pickedRange(four, "c", "a"), ["a", "b", "c"]);
+  assert.deepEqual(pickedRange(four, "b", "b"), []);
+  assert.deepEqual(pickedRange(four, "b", "z"), []);
+  assert.deepEqual(movedTabs(four, ["a", "b"], "d"), ["c", "d", "a", "b"]);
+  assert.deepEqual(movedTabs(four, ["c", "d"], "a"), ["c", "d", "a", "b"]);
+  assert.ok(movedTabs(four, ["a", "b"], "b") === four, "dropping on the pick itself changes nothing");
+  assert.deepEqual(steppedTabs(four, ["b", "c"], 1), ["a", "d", "b", "c"]);
+  assert.deepEqual(steppedTabs(four, ["b", "c"], -1), ["b", "c", "a", "d"]);
+  assert.ok(steppedTabs(four, ["a"], -1) === four, "the first tab has nowhere further left to go");
 });
 
 test("a space-only change is read as unchanged lines, and a real change stays", () => {

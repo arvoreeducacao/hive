@@ -34,9 +34,9 @@ body.experience-raycast:where(html.fullscreen > *) #top .lights { display: none;
 :where(body.experience-raycast) #top #btn-lim-alert { justify-content: center; width: 28px; height: 28px; padding: 0; border: 0; border-radius: var(--r2); }
 :where(body.experience-raycast) #top #btn-lim-alert:is(:hover, :focus-visible, [aria-expanded="true"]) { background: color-mix(in srgb, var(--txt) 6%, transparent); }
 :where(body.experience-raycast) #top #btn-lim-alert svg { width: 16px; height: 16px; }
-:where(body.experience-raycast) #top .res-alert { justify-content: center; width: 28px; height: 28px; padding: 0; border: 0; border-radius: var(--r2); }
+:where(body.experience-raycast) #top .right .ghost.res-alert { justify-content: center; width: 28px; height: 28px; padding: 0; border: 0; border-radius: var(--r2); }
 :where(body.experience-raycast) #top .res-alert:is(:hover, :focus-visible, [aria-expanded="true"]) { background: color-mix(in srgb, var(--txt) 6%, transparent); }
-:where(body.experience-raycast) #top .res-alert svg { width: 16px; height: 16px; }
+:where(body.experience-raycast) #top .res-alert svg { flex: none; width: 18px; height: 18px; }
 :where(body.experience-raycast) #top #respop { top: calc(100% + 4px); right: auto; font-family: var(--sans); letter-spacing: 0; white-space: normal; }
 :where(body.experience-raycast) #top #limpop { top: calc(100% + 4px); right: auto; transform-origin: top left; font-family: var(--sans); letter-spacing: 0; white-space: normal; }
 :where(body.experience-raycast) #top:has(#btn-agents:not([hidden])) #btn-more::after { content: ""; position: absolute; top: 5px; right: 3px; width: 6px; height: 6px; border-radius: 50%; background: var(--blue); }
@@ -58,22 +58,10 @@ body:where(.experience-raycast).seat-dragging #blocks button[data-i]:not(.drop) 
   :where(body.experience-raycast) #blocks button[data-i] span { display: none; }
 }
 @media (min-width: 1280px) { :where(body.experience-raycast:not(.key-caps)) #blocks button[data-i] .rc-key { display: none; } }
-:where(body.experience-raycast) #blocks :is(.ws-btn, .mirror-btn) :is(span, em) { display: inline; }
+:where(body.experience-raycast) #blocks .mirror-btn :is(span, em) { display: inline; }
 :where(body.experience-raycast) #blocks.lit button[data-i] i { padding: 0; border-radius: 50%; background: var(--signal); font-size: inherit; font-weight: inherit; color: inherit; }
 
-:where(body.experience-raycast) #blocks .ws-btn { all: unset; order: 1; box-sizing: border-box; cursor: pointer; flex: none; display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 8px; border-radius: var(--r2); font-size: 13px; font-weight: 500; color: var(--txt); white-space: nowrap; }
-:where(body.experience-raycast) #blocks .ws-btn:is(:hover, :focus-visible, [aria-expanded="true"]) { color: var(--txt); background: color-mix(in srgb, var(--txt) 6%, transparent); }
-:where(body.experience-raycast) #blocks .ws-btn span { max-width: 160px; overflow: hidden; text-overflow: ellipsis; }
-:where(body.experience-raycast) #blocks .ws-btn .chev { width: 12px; height: 12px; flex: none; color: var(--txt-3); }
-:where(body.experience-raycast) #blocks .ws-btn kbd { font: 400 10px/1 var(--mono); color: var(--txt-2); opacity: 1; transition: none; }
-:where(body.experience-raycast) #blocks .ws-open { order: 1; gap: 2px; margin-right: 0; }
-:where(body.experience-raycast) #blocks .ws-one { box-sizing: border-box; display: inline-flex; gap: 6px; height: 28px; padding: 0 8px 0 4px; border: 0; border-radius: var(--r2); font-size: 13px; font-weight: 500; color: var(--txt-2); }
-:where(body.experience-raycast) #blocks .ws-one .swatch { display: none; }
-:where(body.experience-raycast) #blocks .ws-one b { display: inline-grid; place-items: center; min-width: 18px; height: 18px; padding: 0 4px; box-sizing: border-box; border-radius: 5px; background: var(--panel-3); box-shadow: var(--keycap); font: 400 10px/1 var(--mono); color: var(--txt-2); }
-:where(body.experience-raycast) #blocks .ws-one em { font: normal 400 11px var(--mono); color: var(--txt-3); opacity: 1; }
-:where(body.experience-raycast) #blocks .ws-one:hover { color: var(--txt); background: color-mix(in srgb, var(--txt) 6%, transparent); }
-:where(body.experience-raycast) #blocks .ws-one.on { color: var(--txt); background: color-mix(in srgb, var(--txt) 5%, transparent); box-shadow: none; }
-:where(body.experience-raycast) #blocks .ws-one.on b, :where(body.experience-raycast) #blocks.lit button[data-i] .rc-key, :where(body.experience-raycast) #blocks.lit ~ #strip .num { background: color-mix(in srgb, var(--txt) 90%, var(--bg)); color: var(--bg); }
+:where(body.experience-raycast) #blocks.lit button[data-i] .rc-key, :where(body.experience-raycast) #blocks.lit ~ #strip .num { background: color-mix(in srgb, var(--txt) 90%, var(--bg)); color: var(--bg); }
 :where(body.experience-raycast) #blocks.lit button[data-i] span { opacity: .45; }
 :where(body.experience-raycast) #blocks .mirror-btn { all: unset; order: 9998; box-sizing: border-box; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 8px; border-radius: var(--r2); font-size: 13px; font-weight: 500; color: var(--txt); background: color-mix(in srgb, var(--txt) 5%, transparent); }
 :where(body.experience-raycast) #blocks .mirror-btn:hover, :where(body.experience-raycast) #blocks .mirror-btn[aria-pressed="true"] { color: var(--txt); background: color-mix(in srgb, var(--txt) 5%, transparent); box-shadow: none; }
@@ -182,9 +170,7 @@ body:where(.experience-raycast).look-dimension #blocks button[data-i]:is(:hover,
 body:where(.experience-raycast).look-dimension #blocks button.drop { color: var(--txt); box-shadow: inset 0 0 0 1px var(--accent); }
 body:where(.experience-raycast).look-dimension.seat-dragging #blocks button[data-i]:not(.drop) { border-style: none; color: var(--txt-2); }
 body:where(.experience-raycast).look-dimension.seat-dragging #blocks button.drop { border-style: none; }
-body:where(.experience-raycast).look-dimension.seat-dragging #blocks button.ws-btn { border-style: none; color: var(--txt); }
 body:where(.experience-raycast).look-dimension.strip-on #blocks > button[data-i] { display: none; }
-body:where(.experience-raycast).look-dimension #blocks.wslit button[data-i] { opacity: .3; }
 @media (max-width: 1279px) {
   body:where(.experience-raycast).look-dimension #blocks button[data-i] { padding: 0 4px; }
 }
@@ -192,18 +178,6 @@ body:where(.experience-raycast).look-dimension #blocks button[data-i] .rc-key { 
 body:where(.experience-raycast).look-dimension #blocks.lit button[data-i] .rc-key { background: color-mix(in srgb, var(--txt) 90%, var(--bg)); color: var(--bg); }
 body:where(.experience-raycast).look-dimension #blocks button[data-i] .rc-dot { padding: 0; border: 0; background: var(--signal); }
 body:where(.experience-raycast).look-dimension #blocks.lit button[data-i] i { border-radius: 50%; font-weight: inherit; }
-body:where(.experience-raycast).look-dimension #blocks .ws-btn { all: unset; order: 1; box-sizing: border-box; cursor: pointer; flex: none; display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 8px; border-radius: var(--r2); font-size: 13px; font-weight: 500; color: var(--txt); white-space: nowrap; }
-body:where(.experience-raycast).look-dimension #blocks.lit .ws-btn { opacity: .45; }
-body:where(.experience-raycast).look-dimension #blocks .ws-btn:is(:hover, :focus-visible, [aria-expanded="true"]) { color: var(--txt); background: color-mix(in srgb, var(--txt) 6%, transparent); }
-body:where(.experience-raycast).look-dimension #blocks .ws-btn .rc-key { box-sizing: border-box; min-width: 18px; height: 18px; padding: 0 4px; border: 0; border-radius: 5px; background: var(--panel-3); box-shadow: var(--keycap); font: 400 10px/1 var(--mono); color: var(--txt-2); }
-body:where(.experience-raycast).look-dimension #blocks .ws-one { box-sizing: border-box; display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 8px 0 4px; border: 0; border-radius: var(--r2); font-size: 13px; font-weight: 500; line-height: inherit; color: var(--txt-2); background: transparent; box-shadow: none; }
-body:where(.experience-raycast).look-dimension #blocks .ws-one b { display: inline-grid; place-items: center; min-width: 18px; height: 18px; padding: 0 4px; box-sizing: border-box; border: 0; border-radius: 5px; background: var(--panel-3); box-shadow: var(--keycap); font: 400 10px/1 var(--mono); color: var(--txt-2); }
-body:where(.experience-raycast).look-dimension #blocks .ws-one:hover { color: var(--txt); background: color-mix(in srgb, var(--txt) 6%, transparent); }
-body:where(.experience-raycast).look-dimension #blocks .ws-one.on { color: var(--txt); background: color-mix(in srgb, var(--txt) 5%, transparent); border-color: transparent; box-shadow: none; }
-body:where(.experience-raycast).look-dimension #blocks .ws-one.on b { background: color-mix(in srgb, var(--txt) 90%, var(--bg)); color: var(--bg); }
-body:where(.experience-raycast).look-dimension #blocks .ws-one.drop { color: var(--txt); background: transparent; box-shadow: inset 0 0 0 1px var(--accent); transform: none; transition: none; }
-body:where(.experience-raycast).look-dimension.seat-dragging #blocks .ws-one:not(.on) { border-style: none; color: var(--txt-2); }
-body:where(.experience-raycast).look-dimension.seat-dragging #blocks .ws-one.drop { border-style: none; }
 body:where(.experience-raycast).look-dimension #blocks .mirror-btn { all: unset; order: 9998; box-sizing: border-box; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 8px; border-radius: var(--r2); font-size: 13px; font-weight: 500; color: var(--txt); background: color-mix(in srgb, var(--txt) 5%, transparent); }
 body:where(.experience-raycast).look-dimension #blocks .mirror-btn:hover, body:where(.experience-raycast).look-dimension #blocks .mirror-btn[aria-pressed="true"] { color: var(--txt); background: color-mix(in srgb, var(--txt) 5%, transparent); border-color: transparent; box-shadow: none; }
 

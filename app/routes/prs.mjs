@@ -1,5 +1,7 @@
-import { randomUUID } from "node:crypto";
-import { prKey, MERGE_SETTINGS, allowedMergeMethod, headIs, isCommitSha, mergeArgs, readPrRegistry, writePrRegistry, readPrNotes, writePrNotes, retirePrs, readPrLinks, writePrLinks, withLink, withoutLink, ownersWithLinks } from "../lib/prs.mjs";
+import { createHash, randomUUID } from "node:crypto";
+import { prKey, MERGE_SETTINGS, allowedMergeMethod, headIs, isCommitSha, mergeArgs, readPrRegistry, writePrRegistry, readPrNotes, writePrNotes, retirePrs, readPrLinks, writePrLinks, withLink, withoutLink, ownersWithLinks, readPrCache, writePrCache } from "../lib/prs.mjs";
+import { isPrKey, prChunks, prQuery, readPrAnswer } from "../lib/pr-graphql.mjs";
+import { createPrReads } from "../lib/pr-reads.mjs";
 import { addNote, batchText, cleanNote, editNote, openNotes, removeNote } from "../assets/review-notes.mjs";
 import { reviewCommentsOf, reviewPayload } from "../lib/review-comments.mjs";
 import { attributeFiles, linesWrittenIn } from "../lib/attribution.mjs";
@@ -13,7 +15,10 @@ const PR_FRESH_RUNNING = 20000;
 const PR_FRESH_SETTLED = 6 * 60 * 60 * 1000;
 const PR_RETIRE_AFTER = 24 * 60 * 60 * 1000;
 const PR_LANES = 4;
-const PR_FIELDS = "number,title,url,state,isDraft,author,headRefName,headRefOid,baseRefName,additions,deletions,changedFiles,reviewDecision,mergeable,autoMergeRequest,statusCheckRollup,createdAt,updatedAt,body,isCrossRepository,labels,reviewRequests";
+const PR_RETRY_AFTER = 5000;
+const PR_GRAPHQL_WAIT = 30000;
+const PR_GRAPHQL_BUFFER = 32 << 20;
+const GITHUB_LOGIN_RETRY = 60000;
 const PR_NOT_THERE = /could not resolve to (a|an) (repository|pullrequest)|no pull requests found|could not find|\b404\b/i;
 const REVIEW_SAID = { APPROVED: "approved", CHANGES_REQUESTED: "asked for changes", DISMISSED: "review dismissed" };
 const SPEAKS_ALONE = ["APPROVED", "CHANGES_REQUESTED"];
@@ -170,10 +175,16 @@ export function createPrDomain({
   now = Date.now,
   transcriptOf = async () => ({ text: "", seat: "" }),
   fetchImpl = fetch,
-  placeExists = existsSync
+  placeExists = existsSync,
+  cacheFile = "",
+  moved = () => {},
+  soon = setImmediate
 }) {
   const prCache = new Map();
-  const prFetching = new Map();
+  const forgotten = new Map();
+  let forgets = 0;
+  const rawDiffs = new Map();
+  const prShas = new Map();
   let linksTurn = Promise.resolve();
   const inLinksTurn = (work) => {
     const run = linksTurn.then(work);
@@ -181,16 +192,30 @@ export function createPrDomain({
     return run;
   };
   const isLiveChat = (name) => liveSessions().some((one) => one?.name === name);
-  const prShas = new Map();
   let ghPausedUntil = 0;
   let meOnGithub = "";
+  let meAsking = null;
+  let meFailedAt = -Infinity;
   let ghToken = null;
+  let refreshing = null;
+  let doubting = null;
+  let saving = null;
+  let saveAgain = false;
 
-  async function whoAmIOnGithub() {
-    if (meOnGithub) return meOnGithub;
-    const out = (await sh("gh", ["api", "user", "-q", ".login"], { timeout: 12000 })).trim();
-    if (/^[A-Za-z0-9-]{1,39}$/.test(out)) meOnGithub = out;
-    return meOnGithub || "";
+  const loaded = readPrCache(cacheFile, now()).then((held) => {
+    for (const [key, one] of held) if (!prCache.has(key) && !forgotten.has(key)) prCache.set(key, one);
+  });
+
+  function whoAmIOnGithub() {
+    if (meOnGithub) return Promise.resolve(meOnGithub);
+    if (now() - meFailedAt < GITHUB_LOGIN_RETRY) return Promise.resolve("");
+    meAsking ||= sh("gh", ["api", "user", "-q", ".login"], { timeout: 12000 }).then((out) => {
+      const login = String(out || "").trim();
+      if (/^[A-Za-z0-9-]{1,39}$/.test(login)) meOnGithub = login;
+      else meFailedAt = now();
+      return meOnGithub;
+    }).finally(() => { meAsking = null; });
+    return meAsking;
   }
 
   async function pauseGithub() {
@@ -200,45 +225,19 @@ export function createPrDomain({
     ghPausedUntil = reset > Date.now() ? reset + 5000 : Date.now() + 600000;
   }
 
-  function prHeld(key, saved, reason) {
-    if (saved?.data && !saved.data.error) return { ...saved.data, stale: reason };
+  const isFresh = (saved) => now() - saved.at < prFreshFor(saved.data);
+
+  const retryAt = (data) => now() - prFreshFor(data) + PR_RETRY_AFTER;
+
+  function unreadData(key, error = "the pull request was not read yet") {
     const [repo, number] = key.split("#");
-    const data = { key, repo, number: Number(number), state: "?", ci: "none", error: reason };
-    prCache.set(key, { at: Date.now(), data });
-    return data;
+    return { key, repo, number: Number(number), state: "?", ci: "none", error };
   }
 
-  async function branchLeft(repo, raw) {
-    if (raw.state === "OPEN" || raw.isCrossRepository || !raw.headRefName) return false;
-    const result = await shr("gh", ["api", `repos/${repo}/git/ref/heads/${branchRef(raw.headRefName)}`], { timeout: 15000 });
-    return result.ok;
-  }
-
-  async function fetchPr(key, saved) {
-    const [repo, number] = key.split("#");
-    const result = await shr("gh", ["pr", "view", number, "-R", repo, "--json", PR_FIELDS], { timeout: 25000 });
-    const raw = result.out ? extractJson(result.out) : null;
-    if (!raw) {
-      if (/rate limit|\b429\b|secondary rate|abuse detection/i.test(result.error)) {
-        await pauseGithub();
-        return prHeld(key, saved, `GitHub rate limit until ${clockAt(ghPausedUntil)}`);
-      }
-      const gone = PR_NOT_THERE.test(result.error);
-      const reason = gone
-        ? "GitHub says this pull request does not exist"
-        : /503|502|timeout/i.test(result.error) ? "GitHub is down" : (result.error.split("\n").filter(Boolean).pop() || "gh did not return this PR").slice(0, 90);
-      const held = { at: Date.now() - PR_FRESH_OPEN + 5000 };
-      if (saved?.data && !saved.data.error) {
-        const data = { ...saved.data, stale: reason };
-        prCache.set(key, { ...held, data });
-        return data;
-      }
-      const data = { key, repo, number: Number(number), state: "?", ci: "none", error: reason, missing: gone };
-      prCache.set(key, { ...held, data });
-      return data;
-    }
+  function dataOf(key, raw, me) {
+    const [repo] = key.split("#");
     const rollup = checksSummary(raw.statusCheckRollup);
-    const data = {
+    return {
       key,
       repo,
       number: raw.number,
@@ -246,10 +245,10 @@ export function createPrDomain({
       url: raw.url,
       state: raw.state === "OPEN" ? (raw.isDraft ? "draft" : "open") : raw.state.toLowerCase(),
       author: raw.author?.login || "",
-      mine: (await whoAmIOnGithub()) === (raw.author?.login || ""),
+      mine: me === (raw.author?.login || ""),
       branch: raw.headRefName,
       head: raw.headRefOid || "",
-      branchLeft: await branchLeft(repo, raw),
+      branchLeft: raw.state !== "OPEN" && !raw.isCrossRepository && !!raw.headRefName && !!raw.headRefExists,
       base: raw.baseRefName,
       added: raw.additions,
       removed: raw.deletions,
@@ -266,16 +265,102 @@ export function createPrDomain({
       createdAt: raw.createdAt || "",
       updatedAt: raw.updatedAt
     };
-    if (saved?.data?.head !== data.head) {
-      rawDiffs.delete(key);
-      prShas.delete(key);
+  }
+
+  function whyNotRead(outcome) {
+    if (outcome.rateLimited) return { reason: `GitHub rate limit until ${clockAt(ghPausedUntil)}`, gone: false };
+    const error = String(outcome.error || "");
+    const gone = !!outcome.missing || PR_NOT_THERE.test(error);
+    if (gone) return { reason: "GitHub says this pull request does not exist", gone };
+    if (/503|502|timeout/i.test(error)) return { reason: "GitHub is down", gone };
+    return { reason: (lastLines(error) || "gh did not return this PR").slice(0, 90), gone };
+  }
+
+  function settled(key, outcome, me, startedAt) {
+    const saved = prCache.get(key);
+    if (outcome.raw) return { at: startedAt, data: dataOf(key, outcome.raw, me) };
+    if (outcome.rateLimited && saved && isFresh(saved)) return saved;
+    const { reason, gone } = whyNotRead(outcome);
+    if (saved?.data && !saved.data.error) {
+      const data = { ...saved.data, stale: reason };
+      return { at: outcome.rateLimited ? saved.at : retryAt(data), data };
     }
-    prCache.set(key, { at: Date.now(), data });
-    return data;
+    const data = outcome.rateLimited ? unreadData(key, reason) : { ...unreadData(key, reason), missing: gone };
+    return { at: retryAt(data), data };
+  }
+
+  function keepOnDisk() {
+    if (!cacheFile) return;
+    if (saving) {
+      saveAgain = true;
+      return;
+    }
+    saving = writePrCache(cacheFile, prCache, now()).catch(() => {}).then(() => {
+      saving = null;
+      if (!saveAgain) return;
+      saveAgain = false;
+      keepOnDisk();
+    });
+  }
+
+  const tellMoved = () => moved(now());
+
+  async function askGithub(chunk, talk) {
+    const { query, variables, places } = prQuery(chunk, talk);
+    const said = await shr("gh", ["api", "graphql", "--input", "-"], { timeout: PR_GRAPHQL_WAIT, maxBuffer: PR_GRAPHQL_BUFFER, input: JSON.stringify({ query, variables }) });
+    return readPrAnswer(said, places);
+  }
+
+  async function readFromGithub(keys, talk) {
+    const read = new Map();
+    for (const key of keys) if (!isPrKey(key)) read.set(key, { error: "not a pull request key" });
+    const asked = keys.filter((key) => !read.has(key));
+    const paused = Date.now() < ghPausedUntil;
+    if (paused) for (const key of asked) read.set(key, { rateLimited: true });
+    await inLanes(paused ? [] : prChunks(asked), async (chunk) => {
+      for (const [key, outcome] of await askGithub(chunk, talk)) read.set(key, outcome);
+    });
+    if ([...read.values()].some((outcome) => outcome.rateLimited)) await pauseGithub();
+    return read;
+  }
+
+  async function fetchPrs(keys, talk, startedAt) {
+    const forgetsBefore = forgets;
+    const read = await readFromGithub(keys, talk);
+    const me = await whoAmIOnGithub();
+    const answered = new Map();
+    let changed = false;
+    for (const [key, outcome] of read) {
+      const entry = settled(key, outcome, me, startedAt);
+      answered.set(key, { ...outcome, data: entry.data });
+      if ((forgotten.get(key) ?? 0) > forgetsBefore) continue;
+      forgotten.delete(key);
+      const before = prCache.get(key)?.data;
+      if (before?.head !== entry.data.head) {
+        rawDiffs.delete(key);
+        prShas.delete(key);
+      }
+      prCache.set(key, entry);
+      changed ||= JSON.stringify(before) !== JSON.stringify(entry.data);
+    }
+    if (changed) {
+      tellMoved();
+      keepOnDisk();
+    }
+    return answered;
+  }
+
+  const reads = createPrReads({ fetch: fetchPrs, now, soon });
+
+  function forget(key) {
+    forgotten.set(key, ++forgets);
+    prCache.delete(key);
+    reads.drop(key);
+    keepOnDisk();
   }
 
   function headMovedFrom(key, seen) {
-    prCache.delete(key);
+    forget(key);
     rawDiffs.delete(key);
     prShas.delete(key);
     return { error: `new commits arrived: the PR is no longer at ${seen.slice(0, 7)}`, moved: true };
@@ -289,15 +374,30 @@ export function createPrDomain({
     return headIs(head, seen) ? { head } : headMovedFrom(key, seen);
   }
 
+  const shownData = (key, outcome) => prCache.get(key)?.data || outcome?.data || unreadData(key, outcome?.error || undefined);
+
   async function prData(key) {
+    await loaded;
     const saved = prCache.get(key);
-    if (saved && Date.now() - saved.at < prFreshFor(saved.data)) return saved.data;
-    if (Date.now() < ghPausedUntil) return prHeld(key, saved, `GitHub rate limit until ${clockAt(ghPausedUntil)}`);
-    const running = prFetching.get(key);
-    if (running) return running;
-    const job = fetchPr(key, saved).finally(() => prFetching.delete(key));
-    prFetching.set(key, job);
-    return job;
+    if (saved && isFresh(saved)) return saved.data;
+    return shownData(key, (await reads.read([key])).get(key));
+  }
+
+  function refreshStale(keys) {
+    if (refreshing) return;
+    const stale = keys.filter((key) => !prCache.has(key) || !isFresh(prCache.get(key)));
+    if (stale.length) refreshing = reads.read(stale).catch(() => {}).finally(() => { refreshing = null; });
+  }
+
+  async function readForWatch(key) {
+    const outcome = (await reads.read([key], { talk: true })).get(key);
+    if (outcome.raw) return { raw: outcome.raw };
+    if (outcome.rateLimited) return { rateLimited: true, error: outcome.error || "GitHub rate limit" };
+    return { error: outcome.error || "gh did not return this pull request" };
+  }
+
+  async function idle() {
+    for (let task = refreshing || doubting || saving; task; task = refreshing || doubting || saving) await task;
   }
 
   async function prTalk(key) {
@@ -349,8 +449,6 @@ export function createPrDomain({
   }
 
   const sliceDiff = (raw) => sliceRaw(raw).map(buildFile);
-
-  const rawDiffs = new Map();
 
   async function diffOf(key) {
     const held = rawDiffs.get(key);
@@ -427,13 +525,11 @@ export function createPrDomain({
   async function reopenedNumbers(doubtful, retired) {
     const reopened = new Map();
     const same = new Map();
-    await inLanes([...doubtful.keys()], async (key) => {
-      prCache.delete(key);
-      const data = await prData(key);
-      if (data.error && !data.missing) return;
-      if (Date.parse(data.createdAt) > Date.parse(retired.get(key).at)) reopened.set(key, doubtful.get(key));
+    for (const [key, outcome] of await reads.read([...doubtful.keys()])) {
+      if (!outcome.raw && !outcome.data?.missing) continue;
+      if (Date.parse(outcome.raw?.createdAt || "") > Date.parse(retired.get(key).at)) reopened.set(key, doubtful.get(key));
       else same.set(key, doubtful.get(key));
-    });
+    }
     if (!reopened.size && !same.size) return reopened;
     const at = new Date(now()).toISOString();
     const registry = (await readRegistry()).map((entry) => {
@@ -444,7 +540,16 @@ export function createPrDomain({
     return reopened;
   }
 
+  function checkDoubtful(doubtful, retired) {
+    if (doubting || !doubtful.size) return;
+    doubting = reopenedNumbers(doubtful, retired)
+      .then((reopened) => { if (reopened.size) tellMoved(); })
+      .catch(() => {})
+      .finally(() => { doubting = null; });
+  }
+
   async function collectPrs() {
+    await loaded;
     const registry = await readRegistry();
     const retired = new Map(registry.filter((pr) => pr.retired).map((pr) => [pr.key, pr]));
     const chosen = new Set(registry.filter((pr) => pr.chosen && !pr.retired).map((pr) => pr.key));
@@ -459,14 +564,15 @@ export function createPrDomain({
         else if (mayBeAnotherPr(retired.get(key), session.name)) doubtful.set(key, session.name);
       }
     }
-    for (const [key, session] of await reopenedNumbers(doubtful, retired)) fromHive.set(key, session);
+    checkDoubtful(doubtful, retired);
     const links = await readLinks();
     const linked = new Set(links.map((one) => one.key));
     const owners = ownersWithLinks(fromHive, links);
-    const found = [];
-    await inLanes([...owners.keys()], async (key) => {
-      found.push({ ...(await prData(key)), session: owners.get(key), ...(linked.has(key) ? { linked: true } : {}) });
-    });
+    const keys = [...owners.keys()];
+    const unread = keys.filter((key) => !prCache.has(key));
+    const firstReads = unread.length ? await reads.read(unread) : new Map();
+    refreshStale(keys);
+    const found = keys.map((key) => ({ ...shownData(key, firstReads.get(key)), session: owners.get(key), ...(linked.has(key) ? { linked: true } : {}) }));
     const me = await whoAmIOnGithub();
     const borrowed = me ? found.filter((pr) => pr.session && pr.author && pr.author !== me && !chosen.has(pr.key) && !pr.linked) : [];
     const done = found.filter((pr) => !pr.linked && (pr.missing || (prSettled(pr.state) && pr.updatedAt && Date.now() - Date.parse(pr.updatedAt) > PR_RETIRE_AFTER)));
@@ -480,8 +586,15 @@ export function createPrDomain({
     });
   }
 
+  const stampOfList = (prs, me) => createHash("sha1").update(JSON.stringify([me, prs])).digest("hex").slice(0, 16);
+
   function register(on, bodyOf) {
-    on(null, "/api/prs", async (req, res, url, json) => json({ prs: await collectPrs(), me: await whoAmIOnGithub() }));
+    on(null, "/api/prs", async (req, res, url, json) => {
+      const [prs, me] = await Promise.all([collectPrs(), whoAmIOnGithub()]);
+      const stamp = stampOfList(prs, me);
+      if (url.searchParams.get("seen") === stamp) return json({ same: true, stamp, me });
+      return json({ prs, me, stamp });
+    });
 
     on("POST", "/api/prs/register", async (req, res, url, json) => {
       const { url: link, session } = await bodyOf(req);
@@ -496,7 +609,7 @@ export function createPrDomain({
         known.at = new Date().toISOString();
       }
       await writeRegistry(registry);
-      prCache.delete(key);
+      forget(key);
       return json({ ok: true, key });
     });
 
@@ -508,7 +621,7 @@ export function createPrDomain({
       if (!key) return json({ error: "send the PR url or owner/repo#number" }, 400);
       if (!isLiveChat(session)) return json({ error: `there is no chat called ${session}` }, 404);
       await inLinksTurn(async () => writeLinks(withLink(await readLinks(), { session, where: where === "cloud" ? "cloud" : "local", key, at: new Date(now()).toISOString() })));
-      prCache.delete(key);
+      forget(key);
       return json({ ok: true, key, linked: key });
     });
 
@@ -529,9 +642,11 @@ export function createPrDomain({
     });
 
     on("POST", "/api/prs/forget", async (req, res, url, json) => {
-      const { key } = await bodyOf(req);
-      await retire([String(key || "")].filter(Boolean));
-      prCache.delete(key);
+      const key = String((await bodyOf(req)).key || "");
+      if (key) {
+        await retire([key]);
+        forget(key);
+      }
       return json({ ok: true });
     });
 
@@ -635,7 +750,7 @@ export function createPrDomain({
       if (!allows(ceilingOfChat(name), need)) return json({ error: `the chat ${name} may not use ${tool}: it needs ${need} access` }, 403);
       const done = await prTools.call(tool, asked.args, chatOf(name, asked.where === "cloud" ? "cloud" : "local"));
       if (done.error) return json({ error: done.error }, 400);
-      if (PR_TOOL_WRITES.has(tool) && done.result?.repository && done.result?.number) prCache.delete(`${done.result.repository}#${done.result.number}`);
+      if (PR_TOOL_WRITES.has(tool) && done.result?.repository && done.result?.number) forget(`${done.result.repository}#${done.result.number}`);
       return json({ ok: true, result: done.result });
     });
 
@@ -663,7 +778,7 @@ export function createPrDomain({
       const args = ["run", "rerun", String(run), "-R", repo];
       if (asked.failedOnly) args.push("--failed");
       const result = await shr("gh", args, { timeout: 40000 });
-      prCache.delete(key);
+      forget(key);
       if (!result.ok) return json({ error: result.error.split("\n").filter(Boolean).pop() || "gh refused the rerun" }, 400);
       return json({ ok: true });
     });
@@ -697,7 +812,7 @@ export function createPrDomain({
       const settings = extractJson(await sh("gh", ["repo", "view", repo, "--json", MERGE_SETTINGS], { timeout: 25000 }));
       const args = mergeArgs({ number, repository: repo, method: allowedMergeMethod(settings), head: pinned.head, auto: !!whenGreen, admin: !!force });
       const result = await shr("gh", args, { timeout: 60000 });
-      prCache.delete(key);
+      forget(key);
       if (!result.ok && HEAD_MODIFIED.test(result.error)) return json(headMovedFrom(key, seen), 409);
       if (!result.ok) return json({ error: lastLines(result.error, 2) || "gh refused the merge" }, 400);
       return json({ ok: true, scheduled: !!whenGreen });
@@ -712,7 +827,7 @@ export function createPrDomain({
       if (raw.state === "OPEN") return json({ error: "the PR is still open: deleting its branch would close it" }, 400);
       if (raw.isCrossRepository) return json({ error: "the branch lives in a fork" }, 400);
       const result = await shr("gh", ["api", "-X", "DELETE", `repos/${repo}/git/refs/heads/${branchRef(raw.headRefName)}`], { timeout: 25000 });
-      prCache.delete(key);
+      forget(key);
       if (!result.ok && !BRANCH_ALREADY_GONE.test(result.error)) return json({ error: result.error.split("\n").filter(Boolean).pop() || "gh refused to delete the branch" }, 400);
       return json({ ok: true });
     });
@@ -735,7 +850,7 @@ export function createPrDomain({
       const result = lines.comments.length
         ? await shr("gh", ["api", "-X", "POST", `repos/${repo}/pulls/${number}/reviews`, "--input", "-"], { timeout: 30000, input: JSON.stringify(reviewPayload({ event, head: pinned.head, text, comments: lines.comments })) })
         : await shr("gh", args, { timeout: 30000 });
-      prCache.delete(key);
+      forget(key);
       if (!result.ok) return json({ error: lastLines(result.error) || "gh refused" }, 400);
       return json({ ok: true });
     });
@@ -752,6 +867,9 @@ export function createPrDomain({
     prPicture,
     pictureKind,
     prCache,
+    forget,
+    readForWatch,
+    idle,
     whoAmI: whoAmIOnGithub,
     paused: () => ghPausedUntil
   };

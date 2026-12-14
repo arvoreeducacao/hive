@@ -129,6 +129,23 @@ test("a fork copies the conversation up to the answer, under the copy's uuids, w
   assert.deepEqual(events[3], { seq: 4, ts: "2026-10-29T12:00:00.000Z", type: "driver", subtype: "forked", from: "valores", where: "local", title: "Valores incoerentes" });
 });
 
+test("a fork of a Code Mode chat stays in Code Mode, and a fork of a chat born without it stays without it", async () => {
+  for (const codeMode of [true, false]) {
+    const opened = [];
+    await forkChat({
+      seat: SEAT,
+      seq: 2,
+      readEvents: async () => EVENTS,
+      readMeta: async () => ({ session_id: id(100), cwd: "/hub", codeMode }),
+      fork: async () => ({ sessionId: id(200) }),
+      readTranscript: async () => "",
+      open: async (asked) => { opened.push(asked); return { name: "valores-fork", where: "local" }; },
+      now: () => "2026-12-02T18:00:00.000Z"
+    });
+    assert.equal(opened[0].meta.codeMode, codeMode, "Claude Code refuses to resume a Code Mode session with the mode off");
+  }
+});
+
 test("a fork of another provider, of an answer still running, or without a session says why", async () => {
   const base = { readEvents: async () => EVENTS, readMeta: async () => ({ session_id: id(100) }), fork: async () => ({ sessionId: id(1) }), readTranscript: async () => "", open: async () => ({ name: "x" }) };
   assert.match((await forkChat({ ...base, seat: { ...SEAT, agent: "gemini" }, seq: 2 })).error, /gemini chat cannot be forked/);

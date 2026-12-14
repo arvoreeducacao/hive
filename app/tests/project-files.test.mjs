@@ -6,7 +6,7 @@ import { mkdtemp, mkdir, rm, unlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { FILE_SHOWN, TREES_KEPT, TREE_SCRIPT, createProjectFiles, findPaths, isProjectPath, listDir, readTree, treeIndex } from "../lib/project-files.mjs";
+import { CLOUD_FILE_SAVED, FILE_SAVED, FILE_SHOWN, TREES_KEPT, TREE_SCRIPT, createProjectFiles, findPaths, isProjectPath, listDir, readTree, treeIndex } from "../lib/project-files.mjs";
 import { registerProjectFileRoutes } from "../routes/project-files.mjs";
 
 const git = (cwd, ...args) => execFileSync("git", args, { cwd, stdio: "pipe" }).toString();
@@ -202,4 +202,64 @@ test("a folder that is gone says so instead of listing nothing", async () => {
   const call = routesFor(join(tmpdir(), "hive-no-such-folder-here"));
   assert.equal((await call("/api/tree?name=seat")).value.state, "gone");
   assert.equal((await call("/api/tree/file?name=seat&path=a.md")).value.state, "gone");
+});
+
+function downloadsFor(dir) {
+  const routes = [];
+  registerProjectFileRoutes((method, path, handler) => routes.push({ method, path, handler }), {
+    isSeatName: (name) => name === "seat",
+    projectFiles: createProjectFiles({ run: bashIn(dir) }),
+    languageOf: () => "",
+    paintLines: (text) => text.split("\n")
+  });
+  const route = routes.find((one) => one.path === "/api/tree/download");
+  return async (path) => {
+    const url = new URL(path, "http://hive");
+    const answer = { status: 0, headers: null, body: null, value: null };
+    const res = { writeHead: (status, headers) => { answer.status = status; answer.headers = headers; }, end: (body) => { answer.body = body; } };
+    await route.handler({ method: "GET" }, res, url, (value, status = 200) => { answer.value = value; answer.status = status; });
+    return answer;
+  };
+}
+
+test("the download route hands over the bytes of any file in the chat's folder, binary too, and nothing outside it", async () => {
+  const { root, done } = await project();
+  try {
+    const download = downloadsFor(root);
+    const png = await download("/api/tree/download?name=seat&path=cover.png");
+    assert.equal(png.status, 200);
+    assert.deepEqual([...png.body], [0x89, 0x50, 0x4e, 0x47, 0, 1, 2, 0], "a binary file comes down byte for byte");
+    assert.equal(png.headers["content-type"], "application/octet-stream");
+    assert.equal(png.headers["content-disposition"], "attachment; filename=\"cover.png\"; filename*=UTF-8''cover.png");
+    assert.equal(png.headers["content-length"], 8);
+    assert.equal(png.headers["x-content-type-options"], "nosniff");
+    const spaced = await download(`/api/tree/download?name=seat&path=${encodeURIComponent("docs/new note.md")}`);
+    assert.equal(spaced.body.toString("utf8"), "new\n");
+    assert.equal(spaced.headers["content-disposition"], "attachment; filename=\"new note.md\"; filename*=UTF-8''new%20note.md");
+    assert.equal((await download("/api/tree/download?name=seat&path=docs/escape.md")).status, 403, "a link that leaves the folder is refused");
+    assert.equal((await download("/api/tree/download?name=seat&path=docs/escape.md")).value.state, "outside");
+    assert.equal((await download("/api/tree/download?name=seat&path=src")).value.state, "folder");
+    assert.equal((await download("/api/tree/download?name=seat&path=src/gone.ts")).status, 404);
+    assert.equal((await download("/api/tree/download?name=seat&path=../outside.txt")).status, 400);
+    assert.equal((await download(`/api/tree/download?name=seat&path=${encodeURIComponent(join(root, "README.md"))}`)).status, 400);
+    assert.equal((await download("/api/tree/download?name=other&path=README.md")).status, 400);
+  } finally { await done(); }
+});
+
+test("a download is capped, lower for a chat in the cloud, whose answer has to fit the server's run", async () => {
+  const { root, done } = await project();
+  try {
+    await writeFile(join(root, "big.bin"), Buffer.alloc(CLOUD_FILE_SAVED + 1));
+    const download = downloadsFor(root);
+    const cloud = await download("/api/tree/download?name=seat&where=cloud&path=big.bin");
+    assert.equal(cloud.status, 413);
+    assert.deepEqual(cloud.value, { path: "big.bin", state: "big", size: CLOUD_FILE_SAVED + 1 });
+    assert.ok(FILE_SAVED > CLOUD_FILE_SAVED);
+    const asked = [];
+    const files = createProjectFiles({ run: async (one, script, extra, options) => { asked.push({ where: one.where, cap: extra[1], options }); return { out: "#hive:missing\n" }; } });
+    await files.saved({ name: "seat", where: "local", path: "a.bin" });
+    await files.saved({ name: "seat", where: "cloud", path: "a.bin" });
+    assert.deepEqual(asked.map((one) => one.cap), [String(FILE_SAVED), String(CLOUD_FILE_SAVED)]);
+    assert.ok(asked[0].options.maxBuffer > FILE_SAVED * 4 / 3, "the shell answer fits the base64 of the biggest file");
+  } finally { await done(); }
 });

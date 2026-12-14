@@ -137,12 +137,38 @@ test("every terminal of the app hands the scroll and select keys to the Hive and
   }
 });
 
-const wrapperClass = () => {
+const wrapperClass = (surface) => {
   const body = readFileSync(join(HERE, "assets/ghostty/term.mjs"), "utf8")
     .replace('import { GhosttyTerminalSurface } from "/assets/ghostty/ghostty.mjs";', "")
     .replace(/export class GhosttyTerm/, "class GhosttyTerm");
-  return new Function("GhosttyTerminalSurface", `${body}; return GhosttyTerm;`)(undefined);
+  return new Function("GhosttyTerminalSurface", `${body}; return GhosttyTerm;`)(surface);
 };
+
+test("the ghostty terminal sends its answers to queries and its raw mouse bytes to the shell, and only web and image links are links", () => {
+  let given = null;
+  const GhosttyTerm = wrapperClass({ create: (mount, options) => { given = options; return new Promise(() => {}); } });
+  const term = new GhosttyTerm({ theme: {} });
+  const sent = [];
+  term.onData((data) => sent.push(data));
+  term.open(document.createElement("div"));
+  given.onData("ls");
+  given.onReply("\x1b[?62;22c");
+  given.onBinary("\x1b[M #!");
+  assert.deepEqual(sent, ["ls", "\x1b[?62;22c", "\x1b[M #!"]);
+  assert.equal(given.canActivateLink("https://example.com/a"), true);
+  assert.equal(given.canActivateLink("/tmp/shot.png"), true);
+  assert.equal(given.canActivateLink("src/app/core.js:12:3"), false, "a path the app cannot open is plain text, so a click on it selects instead");
+  const heard = [];
+  let mirror = null;
+  const Mirror = wrapperClass({ create: (mount, options) => { mirror = options; return new Promise(() => {}); } });
+  const watcher = new Mirror({ theme: {}, disableStdin: true });
+  watcher.onData((data) => heard.push(data));
+  watcher.open(document.createElement("div"));
+  mirror.onReply("\x1b[0n");
+  assert.deepEqual(heard, [], "a read-only terminal answers nothing, as it types nothing");
+  term.dispose();
+  watcher.dispose();
+});
 
 test("the ghostty terminal selects everything it keeps and scrolls to its first line", () => {
   const GhosttyTerm = wrapperClass();
@@ -152,11 +178,12 @@ test("the ghostty terminal selects everything it keeps and scrolls to its first 
   term.selectAll();
   assert.deepEqual(done, [], "nothing happens before the surface exists");
   term.surface = {
-    core: { selectAll: () => done.push("all"), scrollbarState: () => ({ total: 300, offset: 120, len: 24 }), scroll: (rows) => done.push(["scroll", rows]) },
+    selectAll: () => done.push("all"),
+    core: { selectAll: () => done.push("core only"), scrollbarState: () => ({ total: 300, offset: 120, len: 24 }), scroll: (rows) => done.push(["scroll", rows]) },
     requestRender: () => done.push("render")
   };
   for (const run of term.pending.splice(0)) run();
-  assert.deepEqual(done, ["all", "render", "selection"], "it selects, repaints and tells the copy-on-select");
+  assert.deepEqual(done, ["all"], "the surface selects everything itself, so its own selection, repaint and copy-on-select stay in step");
   term.scrollToTop();
   assert.deepEqual(done.at(-2), ["scroll", -120], "up by as many lines as it is from the top");
 });

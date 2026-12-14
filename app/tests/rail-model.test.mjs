@@ -8,7 +8,7 @@ const seat = (name, over = {}) => ({ name, where: "local", state: "idle", ...ove
 
 test("the rail's view model comes from the store — local always, cloud only with a pod or a seat there", () => {
   st.data = { pod: { up: false, name: "" }, sessions: [seat("a")], archived: [] };
-  st.blocks = [{ id: "b1", ws: "w1", keys: ["a"] }];
+  st.blocks = [{ id: "b1", keys: ["a"] }];
   st.block = 0;
   st.archOpen = false;
   assert.deepEqual(railViewModel().groups.map((g) => g.key), ["local"]);

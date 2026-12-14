@@ -13,6 +13,12 @@ export function mountView(host, Component, initial, extras = {}, { lazy = false 
       setModel(reconcile(next, { key: "key" }));
       if (!dispose) draw();
     },
+    put(path, next) {
+      setModel(...path, reconcile(next, { key: "key" }));
+    },
+    model() {
+      return model;
+    },
     dispose() {
       dispose?.();
       dispose = null;

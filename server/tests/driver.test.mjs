@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { parseCommand, answerInput, frontWishes, endedOnApiError, eventLine, lastSeq, compactLine, noConversationToResume, sayEvent, sayGate, staleInterrupt, weaveImageMarks, inlineImageMarks, missionImagesFile } from "../engine/protocol.mjs";
+import { parseCommand, answerInput, endedOnApiError, eventLine, lastSeq, compactLine, noConversationToResume, sayEvent, sayGate, staleInterrupt, weaveImageMarks, inlineImageMarks, missionImagesFile } from "../engine/protocol.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 
@@ -100,7 +100,7 @@ test("the pictures a mission carries ride in a file beside the words", () => {
 
 test("every driver that reads a mission also reads the pictures beside it", () => {
   const engine = join(HERE, "..", "engine");
-  for (const file of ["driver.mjs", "codex-driver.mjs", "kimi-driver.mjs", "kiro-driver.mjs", "opencode-driver.mjs", "turn-driver.mjs"]) {
+  for (const file of ["driver.mjs", "codex-driver.mjs", "kimi-driver.mjs", "kiro-driver.mjs", "antigravity-driver.mjs", "opencode-driver.mjs", "turn-driver.mjs"]) {
     const src = readFileSync(join(engine, file), "utf8");
     assert.match(src, /missionShots\(promptFile\)/, `${file} opens a seat without the pictures the mission carried`);
     assert.doesNotMatch(src, /text: mission, images: \[\]/, `${file} throws away the pictures the mission carried`);
@@ -117,108 +117,15 @@ test("the budget to open chats refills on the person's turn, and the seat spends
   assert.match(op, /nothing was opened/, "the refusal has to say that nothing was opened");
 });
 
-test("plan mode is a state of the chat: it is asked for, it is written down, and it drops when a plan is approved", () => {
-  const src = readFileSync(join(HERE, "..", "engine", "driver.mjs"), "utf8");
-  assert.match(src, /permissionMode: mode === "plan" \? "plan" : "bypassPermissions"/, "the seat has to be able to start in plan mode");
-  assert.match(src, /planModeInstructions: PLAN_INSTRUCTIONS/, "the hive has to say what it wants planned, or plan mode plans a code change");
-  const setMode = src.slice(src.indexOf("setMode: async () => {"), src.indexOf("spendBirth: () => {"));
-  assert.match(setMode, /PLAN_MODES\.has\(wanted\)/, "only plan and normal are modes");
-  assert.match(setMode, /wearMode\(wanted\)/, "one place puts the mode on, or the two ways in drift");
-  const wear = src.slice(src.indexOf("async function wearMode(wanted)"), src.indexOf("let sessionId = resumeId;"));
-  assert.match(wear, /await session\.setPermissionMode\(permission\);\s*\n\s*mode = wanted;/, "the seat only believes it changed mode after the session took it");
-  assert.match(wear, /options\.permissionMode = permission/, "a session reopened after a nap copies options, so the mode has to live there too");
-  assert.match(wear, /persistSession\(\{ mode \}\)/, "the mode has to survive a rebind");
-  const leaving = src.slice(src.indexOf("async function leavePlanMode()"), src.indexOf("async function wearMode"));
-  assert.match(leaving, /wearMode\("normal"\)/, "an approved plan has to leave plan mode, or the chat cannot do what it planned");
-  assert.match(leaving, /subtype: "warning"/, "a mode that would not come off has to be said out loud, not swallowed");
-});
-
-test("the plan waits on the person through the same door the question card uses", () => {
-  const src = readFileSync(join(HERE, "..", "engine", "driver.mjs"), "utf8");
-  assert.match(src, /if \(toolName === "ExitPlanMode"\) return waitOnThePlan/);
-  const wait = src.slice(src.indexOf("async function waitOnThePlan("), src.indexOf("async function leavePlanMode()"));
-  assert.match(wait, /subtype: "plan"/, "the screen has to be told there is a plan to read");
-  assert.match(wait, /pendingQuestions\.set\(id, resolve\)/, "a message typed instead of an answer has to drop the plan, like it drops a question");
-  assert.match(wait, /behavior: "deny"/, "a dismissed plan is a refusal, not an approval");
-});
-
-test("what the person chose on the card is what opens, front by front", () => {
-  const fronts = frontWishes();
-  fronts.keep([
-    { name: "Loja-Produto", agent: "codex", model: "gpt-5", where: "cloud" },
-    { name: "feriados-e-prazo", agent: "claude", model: "", where: "local" },
-  ]);
-  assert.deepEqual(fronts.pick({ mission: "a", name: "loja-produto", where: "local" }), { mission: "a", name: "loja-produto", agent: "codex", model: "gpt-5", where: "cloud" });
-  assert.deepEqual(fronts.pick({ mission: "b", name: "feriados-e-prazo", where: "cloud", model: "opus" }), { mission: "b", name: "feriados-e-prazo", agent: "claude", model: "opus", where: "local" });
-});
-
-test("a front the model renamed keeps its row, and a spawn nobody planned is left alone", () => {
-  const fronts = frontWishes();
-  fronts.keep([{ name: "loja-produto-do-livro", agent: "", model: "opus", where: "cloud" }]);
-  assert.deepEqual(fronts.pick({ mission: "a", name: "loja-produto" }), { mission: "a", name: "loja-produto", model: "opus", where: "cloud" });
-  assert.deepEqual(fronts.pick({ mission: "b", name: "outra-coisa" }), { mission: "b", name: "outra-coisa" }, "a seat nobody planned must not wear a front's choices");
-});
-
-test("a spawn that was refused and tried again is the same front, and opens the way she asked", () => {
-  const fronts = frontWishes();
-  fronts.keep([
-    { name: "loja-produto", agent: "codex", model: "", where: "local" },
-    { name: "feriados-e-prazo", agent: "claude", model: "opus", where: "cloud" },
-  ]);
-  const first = fronts.pick({ mission: "a", name: "loja-produto" });
-  assert.equal(first.agent, "codex");
-  const again = fronts.pick({ mission: "a", name: "loja-produto" });
-  assert.deepEqual(again, first, "the retry of a refused front took another front's row");
-  assert.equal(fronts.pick({ mission: "b", name: "feriados-e-prazo" }).model, "opus");
-});
-
-test("a spawn with no name takes the next front in order, never one that is already open", () => {
-  const fronts = frontWishes();
-  fronts.keep([
-    { name: "primeira", agent: "", model: "opus", where: "local" },
-    { name: "segunda", agent: "", model: "sonnet", where: "cloud" },
-  ]);
-  assert.equal(fronts.pick({ mission: "a" }).model, "opus");
-  assert.equal(fronts.pick({ mission: "b" }).model, "sonnet");
-  assert.deepEqual(fronts.pick({ mission: "c" }), { mission: "c" });
-});
-
-test("a login belongs to the program it was written for, and does not follow another agent", () => {
-  const fronts = frontWishes();
-  fronts.keep([{ name: "loja", agent: "codex", model: "", where: "local" }]);
-  const said = fronts.pick({ mission: "a", name: "loja", agent: "claude", account: "pessoal" });
-  assert.equal(said.agent, "codex");
-  assert.equal("account" in said, false, "the codex seat would open pointed at a claude login folder");
-});
-
-test("an account written for the agent that stayed is kept", () => {
-  const fronts = frontWishes();
-  fronts.keep([{ name: "loja", agent: "claude", model: "opus", where: "local" }]);
-  const said = fronts.pick({ mission: "a", name: "loja", agent: "claude", account: "pessoal" });
-  assert.equal(said.account, "pessoal");
-});
-
-test("the choices belong to the turn that approved them and to no other", () => {
-  const fronts = frontWishes();
-  fronts.keep([{ name: "loja-produto", agent: "codex", model: "", where: "cloud" }]);
-  fronts.clear();
-  assert.deepEqual(fronts.pick({ mission: "a", name: "loja-produto" }), { mission: "a", name: "loja-produto" });
-  assert.deepEqual(fronts.rows(), []);
-});
-
-test("a plan approved with no table changes nothing about the spawns that follow", () => {
-  const fronts = frontWishes();
-  assert.equal(fronts.keep(undefined), 0);
-  assert.deepEqual(fronts.pick({ mission: "a", name: "sozinho", where: "local" }), { mission: "a", name: "sozinho", where: "local" });
-});
-
-test("the fronts of an approved plan reach the spawn tool, and the card can edit them", () => {
-  const src = readFileSync(join(HERE, "..", "engine", "driver.mjs"), "utf8");
-  assert.match(src, /if \(toolName === "mcp__hive__spawn"\) return \{ behavior: "allow", updatedInput: fronts\.pick\(toolInput\)/, "a spawn has to be opened the way the person asked on the card");
-  assert.match(src, /fronts\.keep\(settled\?\.answers\?\.fronts\)/, "the approval carries the table the person edited");
-  assert.match(src, /fronts\.clear\(\);\s+lastSaid = item;/, "leftover choices must not reach the next turn");
+test("spawn passes the model on to the seat it opens", () => {
   const mcp = readFileSync(join(HERE, "..", "peer", "peer-tools.mjs"), "utf8");
   assert.match(mcp, /model: args\.model \|\| ""/, "spawn has to pass the model on, or the choice dies at the door");
+});
+
+test("the hive never lets a chat into plan mode", () => {
+  const src = readFileSync(join(HERE, "..", "engine", "driver.mjs"), "utf8");
+  assert.match(src, /permissionMode: "bypassPermissions"/);
+  assert.match(src, /disallowedTools: \["EnterPlanMode", "ExitPlanMode"\]/);
 });
 
 test("a mission born with a picture says it as a picture, not as a path", () => {

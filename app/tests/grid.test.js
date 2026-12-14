@@ -16,11 +16,9 @@ const lay = (n, at, layout = "grid") => {
   st.seatLayout = layout;
   st.moveMode = "navigate";
   st.open = null;
-  st.space = "w0";
-  st.spaces = [{ id: "w0", name: "", tint: "#CD694A" }];
   const keys = Array.from({ length: n }, (_, i) => `s${i}`);
   st.data = { sessions: keys.map((name) => ({ name, state: "idle" })), spawning: [], archived: [], pod: { up: false, name: "" } };
-  st.blocks = [{ id: "b0", ws: "w0", label: "", manual: true, keys }];
+  st.blocks = [{ id: "b0", label: "", manual: true, keys }];
   st.block = 0;
   st.focus = at;
 };
@@ -105,7 +103,7 @@ const twoBlocks = (left, right, block, at, layout = "row") => {
   lay(left, at, layout);
   const keys = Array.from({ length: right }, (_, i) => `r${i}`);
   st.data.sessions.push(...keys.map((name) => ({ name, state: "idle" })));
-  st.blocks.push({ id: "b1", ws: "w0", label: "", manual: true, keys });
+  st.blocks.push({ id: "b1", label: "", manual: true, keys });
   st.block = block;
   st.focus = at;
   st.keyHeld = false;
@@ -161,13 +159,4 @@ test("in the grid the crossing lands on the seat facing the row it left", () => 
   stepFocus(-1, 0);
   assert.equal(st.block, 0);
   assert.equal(st.focus, 1);
-});
-
-test("a block of another space is not beside this one", () => {
-  twoBlocks(3, 2, 0, 2);
-  st.spaces.push({ id: "w1", name: "", tint: "#4A8ACD" });
-  st.blocks[1].ws = "w1";
-  stepFocus(1, 0);
-  assert.equal(st.block, 0);
-  assert.equal(st.focus, 2);
 });

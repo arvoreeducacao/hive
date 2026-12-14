@@ -2,7 +2,8 @@ import { esc, phrase, raycastOn, st } from "./core.js";
 import { hud } from "./hud.js";
 import { closeTile, goTo, openBeside, pull } from "./focus-navigation.js";
 import { ask } from "./pod.js";
-import { forgetSeatMark, openCustomSnooze, seatMark, seatSection, setNeverSettles, settleSeats, snoozeChoicesNow, snoozeSeats, togglePinSeat, unsettleSeats, wakeSaid, wakeSeats } from "./seat-marks.js";
+import { INDEFINITE_SNOOZE_UNTIL } from "/assets/thread-rules.mjs";
+import { backSaid, forgetSeatMark, openCustomSnooze, seatMark, seatSection, setNeverSettles, settleSeats, snoozeChoicesNow, snoozeSeats, togglePinSeat, unsettleSeats, wakeSeats } from "./seat-marks.js";
 import { openHelp } from "./themes.js";
 
 function openThreadSettings() {
@@ -12,6 +13,7 @@ function openThreadSettings() {
 function snoozeRows(keys) {
   return [
     ...snoozeChoicesNow().map((one) => ({ icon: "i-alarm", label: one.says, note: one.when, go: () => snoozeSeats(keys, one.until) })),
+    { icon: "i-alarm", label: phrase("Indefinitely"), go: () => snoozeSeats(keys, INDEFINITE_SNOOZE_UNTIL) },
     { sep: true },
     { icon: "i-clock", label: phrase("Custom…"), go: () => openCustomSnooze(keys) },
     { icon: "i-list", label: phrase("Edit options…"), go: openThreadSettings }
@@ -32,7 +34,7 @@ function marksMenuRows(s) {
     ? { icon: "i-reload", label: phrase("Reopen"), go: () => unsettleSeats([key]) }
     : { icon: "i-check", label: phrase("Settle"), go: () => { if (st.open === key) closeTile(); settleSeats([key]); } });
   rows.push(section === "snoozed"
-    ? { icon: "i-alarm", label: phrase("Wake now"), note: phrase("back {when}", { when: wakeSaid(mark.snoozeUntil) }), go: () => wakeSeats([key]) }
+    ? { icon: "i-alarm", label: phrase("Wake now"), note: backSaid(mark.snoozeUntil), go: () => wakeSeats([key]) }
     : { icon: "i-alarm", label: phrase("Snooze"), note: snoozeChoicesNow()[0]?.when || "", sub: snoozeRows([key]) });
   rows.push({
     icon: "i-clock",

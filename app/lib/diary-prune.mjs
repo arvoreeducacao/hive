@@ -77,7 +77,7 @@ export async function readSeatMeta(sessionsDir, name) {
   try { return JSON.parse(await readFile(join(sessionsDir, `${name}.json`), "utf8")); } catch { return null; }
 }
 
-export async function pruneDiary({ eventsDir, sessionsDir, name, meta, touchedAt }) {
+export async function pruneDiary({ eventsDir, indexDir = "", sessionsDir, name, meta, touchedAt }) {
   const diary = join(eventsDir, `${name}.ndjson`);
   if (agentOf(meta) !== "claude") {
     const said = meta.said || await firstSayIn(diary);
@@ -85,4 +85,5 @@ export async function pruneDiary({ eventsDir, sessionsDir, name, meta, touchedAt
     await writeFile(join(sessionsDir, `${name}.json`), JSON.stringify(kept, null, 2));
   }
   await unlink(diary);
+  if (indexDir) await unlink(join(indexDir, `${name}.json`)).catch(() => {});
 }

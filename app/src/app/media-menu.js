@@ -190,4 +190,4 @@ if (typeof document !== "undefined") {
   document.addEventListener("keydown", onMediaKey, true);
 }
 
-export { closeMediaMenu, mediaItems, mediaReference, openMediaMenu };
+export { closeMediaMenu, download, mediaItems, mediaReference, openMediaMenu };

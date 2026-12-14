@@ -20,7 +20,6 @@ export { toastStackView } from "./toasts.jsx";
 export { mountRelnotes } from "./settings/notes.jsx";
 export { mountTourPop } from "./settings/tour.jsx";
 export { mountConversation } from "./conversation.jsx";
-export { planCardView } from "./plan-card.jsx";
 export { mountDay } from "./panels/day.jsx";
 export { mountPageChrome, mountShelf } from "./panels/shelf.jsx";
 export { mountPrList, mountPrMid } from "./panels/prs.jsx";

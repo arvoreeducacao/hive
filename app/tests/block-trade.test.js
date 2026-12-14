@@ -10,9 +10,7 @@ function lay(shape) {
   const keys = shape.flatMap((b) => b.keys);
   st.LIMIT = 4;
   st.data = { sessions: keys.map((name) => ({ name, title: name, where: "local", state: "idle", kind: "chat" })), spawning: [], archived: [], pod: { up: false, name: "" } };
-  st.spaces = [{ id: "w0", name: "" }];
-  st.space = "w0";
-  st.blocks = shape.map((b, i) => ({ id: `b${i}`, ws: "w0", label: "", manual: !!b.manual, keys: [...b.keys] }));
+  st.blocks = shape.map((b, i) => ({ id: `b${i}`, label: "", manual: !!b.manual, keys: [...b.keys] }));
   st.block = 0;
   st.focus = 0;
   st.open = null;

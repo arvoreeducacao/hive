@@ -16,7 +16,7 @@ import { peerEntry } from "../server/engine/peer-module.mjs";
 import { accountsDir, readAccounts as accountsHeld, shapeAccount } from "./lib/accounts.mjs";
 import { PROVIDERS, PROVIDER_IDS, agentsToSignIn, machineNeeds, parseVersion, providerHomeOf, providerReadiness, providerSettings, readProviderAccounts, shapeProviderAccount } from "./lib/providers.mjs";
 import { accountNameInCommand, isProvider, oneLoginOnly, providerEnv, providerEnvDir } from "../server/engine/providers.mjs";
-import { DEFAULT_ACCOUNT, accountDir, accountOrder, accountsRoot, loginForNewChat, noteBack, writeOrder } from "../server/engine/accounts.mjs";
+import { DEFAULT_ACCOUNT, accountDir, accountOrder, accountsRoot, cleanAccountLabel, dropAccountMeta, loginForNewChat, noteBack, readAccountMeta, writeAccountLabel, writeAccountPaused, writeOrder } from "../server/engine/accounts.mjs";
 import { API_KEY_SHAPE, apiRoom, budgetFrom, checkApiKey, readApiLogin, writeApiLogin } from "../server/engine/api-login.mjs";
 import { registerProviderRoutes } from "./routes/providers.mjs";
 import { accountDirOf, seatArgv, seatCommand } from "../server/engine/seat-command.mjs";
@@ -26,6 +26,7 @@ import { hiveShellExec, writeHiveShellRc } from "../server/engine/hive-shell.mjs
 import { socketPathFor, isNamedPipe, whoHasTheDoor, sweepStale } from "./lib/doorstep.mjs";
 import { strandedHelpers, strandedServers } from "./lib/helpers.mjs";
 import { loginUrlIn, loginVerdict } from "./lib/mcp-login.mjs";
+import { antigravityKnownServers, antigravityServerToAdd } from "./lib/antigravity-mcp.mjs";
 import { keepShot, readShot } from "./lib/shot.mjs";
 import { machineName, peerOfTheBoard, teamFromBoard, liveliestOfDev, POKE_FRESH, GRANT_MS, LIVE_DIR, panelOf, pagesOf, watchersOf, readPanel, knockOf, pokeOf, readKnock, readSay, sayLine, grantLive, turnsOfTail, liveOfTail, liveFileOf, readPoke, canPoke, askOf, readAsk, readOutbox, answerOf, readAnswer, askLine, owedOf, owedLive, owedText, owedFrom, OWED_FILE } from "./lib/team.mjs";
 import { pickRepo, runsFromBundle, builtBundle, notesFromSubjects, updateFromReleases, updatePicked, releasesQuery, releaseOf, downloadScript, verifyScript, unpackScript, unpackedBundle, rpmInstallOf } from "./main/update.js";
@@ -35,6 +36,7 @@ import { WEBP_DATA_URL, addComment, keepProposalThumb, labelError, proposalCommi
 import { pictureFromStore, proposalFromStore } from "./lib/screenbook-store.mjs";
 import { withPinShim } from "./lib/shelf-pins.mjs";
 import { rebuildWhenStale } from "./lib/fresh-bundle.mjs";
+import { REVALIDATE, answerUnchanged, etagOf, fileStat, sendFile } from "./lib/static-file.mjs";
 import { byErrand, closedErrands, errandOf, forgetOldKin, goneKin, keepErrands, markSeen, markTold, noteErrand, readErrands, readSeen, renameErrand, withErrands, zonesOf } from "./lib/errands.mjs";
 import { OPENER_TICK_MS, childrenWaited, openerNotice, someoneWaits, talkOfTail } from "./lib/opener-notice.mjs";
 import { seatsOfStatus, takeoverMessages } from "./lib/canopy-watch.mjs";
@@ -54,7 +56,7 @@ import { builtinClaudePath, bundledClaudeVersion, chosenClaude, claudeOnPath } f
 import { AUTO_UPDATE_EVERY, AUTO_UPDATE_FIRST, behindOf, createAutoUpdater, createLatestVersions, tailOfUpdate, updatePlanOf } from "./lib/agent-updates.mjs";
 import { readScreen, findThinking, deriveState, modelOnScreen, since } from "./lib/screen.mjs";
 import { TRAILS_KEPT, trailCwds, treesOfSeat } from "./lib/trails.mjs";
-import { CHANGES_SCRIPT, DIFF_SCRIPT, DISCARD_SCRIPT, readChanges, readDiff } from "./lib/changes.mjs";
+import { CHANGES_SCRIPT, DIFF_SCRIPT, DISCARD_SCRIPT, createFolderChanges, readDiff } from "./lib/changes.mjs";
 import { patternProblem, readSearchProblem, searchFlags, searchOptions } from "./assets/code-search.mjs";
 import { createProjectFiles } from "./lib/project-files.mjs";
 import { createReach } from "./lib/cloud-reach.mjs";
@@ -68,6 +70,7 @@ import { registerPrWorkRoutes } from "./routes/pr-work.mjs";
 import { registerWorkspaceRoutes } from "./routes/workspace.mjs";
 import { registerPrActionRoutes } from "./routes/pr-actions.mjs";
 import { registerAccountRoutes } from "./routes/accounts.mjs";
+import { createAccountWishes } from "./lib/account-wishes.mjs";
 import { registerArchiveRoutes } from "./routes/archive.mjs";
 import { registerMessageSearchRoutes } from "./routes/message-search.mjs";
 import { createMessageSearch } from "./lib/message-search.mjs";
@@ -86,7 +89,8 @@ import { registerBackgroundServiceRoutes } from "./routes/background-service.mjs
 import { startFreshSession } from "./lib/routines.mjs";
 import { registerParkRoutes } from "./routes/parked.mjs";
 import { readParked, withParks } from "./lib/parked.mjs";
-import { registerPrWatchRoutes, githubPrReader } from "./routes/pr-watch.mjs";
+import { chatPrsFromRegistry, registerPrWatchRoutes } from "./routes/pr-watch.mjs";
+import { registerHiveAgentRoutes } from "./routes/hive-agent.mjs";
 import { PR_WATCH_EVERY_MS, readWatches, withWatches } from "./lib/pr-watch.mjs";
 import { registerExtensionRoutes } from "./routes/extensions.mjs";
 import { createRegistry as createExtensionRegistry } from "./lib/extensions.mjs";
@@ -99,6 +103,7 @@ import { registerSecretAskRoutes } from "./routes/secret-asks.mjs";
 import { registerCheckpointRoutes } from "./routes/checkpoints.mjs";
 import { registerRewindRoutes } from "./routes/rewind.mjs";
 import { createTurnCheckpoints } from "./lib/turn-checkpoints.mjs";
+import { createStaleWhileRefresh } from "./lib/stale-while-refresh.mjs";
 import { createTraces } from "./lib/traces.mjs";
 import { registerExternalMcpRoutes } from "./routes/external-mcp.mjs";
 import { narrowest, readCeiling, writeCeiling } from "../server/peer/ceilings.mjs";
@@ -109,7 +114,10 @@ import { createSecretAsks } from "./lib/secret-asks.mjs";
 import { registerHistoryRoutes } from "./routes/history.mjs";
 import { registerHiveRoutes } from "./routes/hive.mjs";
 import { registerDraftRoutes } from "./routes/drafts.mjs";
-import { registerPlanFileRoutes } from "./routes/plan-file.mjs";
+import { registerRoutingRoutes } from "./routes/routing.mjs";
+import { awsProfilesOf, keyAsWritten, keyFromAws, noteRoute, runAws, pinRoute, readRoutes, routerKeyHolder, withRoutes } from "./lib/model-routing.mjs";
+import { askJev, routeSpawn } from "../server/engine/routing.mjs";
+import { readVaultValue } from "./lib/hub-vault.mjs";
 import { draftOf, dropGoneDrafts, keepDraft, readDrafts } from "./lib/drafts.mjs";
 import { registerInboxRoutes } from "./routes/inbox.mjs";
 import { readMarks } from "./lib/inbox-marks.mjs";
@@ -133,7 +141,7 @@ import { registerUsageRoutes } from "./routes/usage.mjs";
 import { USAGE_HISTORY_FILE, withCostHistory } from "./usage/cost-history.mjs";
 import { registerWorktreeRoutes } from "./routes/worktrees.mjs";
 import { registerResourceRoutes } from "./routes/resources.mjs";
-import { REPORT_FRESH_MS, chatRows, resourcesReport, memoryBySeat, readDisk, readMemory, readRss } from "./lib/resources.mjs";
+import { REPORT_FRESH_MS, chatRows, driverRoots, resourcesReport, memoryByRoot, memoryBySeat, readDisk, readMemory, readRss, readWindowsProcesses } from "./lib/resources.mjs";
 import { registerProjectRoutes } from "./routes/projects.mjs";
 import { dropMadeFolder, hubProjects, projectBranches, seatFolder } from "./lib/hub-projects.mjs";
 import { registerMemoryRoutes } from "./routes/memories.mjs";
@@ -144,9 +152,9 @@ import { asTheSystemWritesIt, HOME, HIVE_HOME, SANDBOX, HIVE_ENV_CONFIG, NS, AWS
 import { measureShots, shotsDaysOf, sweepShots } from "./lib/shots-sweep.mjs";
 import { withinRoots } from "./lib/bounds.mjs";
 import { SLACK_LINK, threadKey, threadCache, storeSessionThreads, collectThreads, readThreadRegistry, writeThreadRegistry, replyOnSlack, reactOnSlack, markOnSlack, slackFileOut, facesOnSlack, nameFromEmail } from "./lib/slack.mjs";
-import { prLinkOf, readPrLinks, storeSessionPrs } from "./lib/prs.mjs";
+import { prLinkOf, readPrLinks, storeSessionPrs, writePrLinks } from "./lib/prs.mjs";
 import { directSignInUrl, signInBrowserEnv, signInUrlFile } from "./lib/sign-in-browser.mjs";
-import { codexLimitsPerAccount, createPlanMemory, dryAccounts, kimiFileStore, kimiLimitsPerAccount, kiroLimitsPerAccount, limitsPerAccount, tightestAccount } from "./lib/limits.mjs";
+import { antigravityLimitsPerAccount, codexLimitsPerAccount, createPlanMemory, dryAccounts, kimiFileStore, kimiLimitsPerAccount, kiroLimitsPerAccount, limitsPerAccount, revivedAccounts, tightestAccount } from "./lib/limits.mjs";
 import { KEEP_AWAKE_TICK_MS, createKeepAwake, createKeepAwakeTick, inhibitorCommand, keepAwakeRunsHere } from "./lib/keep-awake.mjs";
 import { createServers } from "./lib/servers.mjs";
 import { createSshHost } from "./lib/ssh-host.mjs";
@@ -162,7 +170,7 @@ import { createPhoneBridge } from "./lib/phone-bridge.mjs";
 import { createSlackBridge } from "./lib/slack-bridge.mjs";
 import { relayOf, slackKeys } from "./lib/slack-hive.mjs";
 import { createSlackLinker } from "./lib/slack-link.mjs";
-import { createSessions, driverFileFor } from "../server/sessions.mjs";
+import { codeModeOfSession, createSessions, driverFileFor } from "../server/sessions.mjs";
 import { comesBackAsleep } from "../server/sleep.mjs";
 import { OWN_SESSION_ID, hiveEventMessages, parseHiveSessions } from "./lib/own-history.mjs";
 import { oneRowPerSession, readSeatRecords, scanTranscriptsApart } from "./lib/archive-scan.mjs";
@@ -171,12 +179,14 @@ import { noteSpent, readLedger } from "../server/engine/accounts.mjs";
 import { blindNamingError, namesRead } from "./lib/seat-names.mjs";
 import { attachServerStream } from "./lib/server-stream.mjs";
 import { attachSeat } from "./lib/seat-link.mjs";
+import { FLEET_PATH, createFleetNudges, createTurnWatch, serveFleetNudges } from "./lib/fleet-nudges.mjs";
 import { askTheDoor, findCloudServer, NO_ADDRESS } from "./lib/cloud-door.mjs";
 import { avatarFor, avatarKey } from "./assets/avatar/avatar.mjs";
 import { moodOf } from "./assets/mood.mjs";
 import { DEFAULT_GATEWAY_PORT, workspaceOf, readManifest } from "./lib/hub-workspace.mjs";
 import { HUB_MARKERS, cloudRepoOfTheHub, hubLookOf, hubPathFrom, makeHub } from "./lib/hub-path.mjs";
 import { FIRST_FLIGHT, firstFlightAgentOf, firstFlightMission } from "./lib/first-flight.mjs";
+import { SETTLE_MS, memoFile, stampOf } from "./lib/file-memo.mjs";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { EventEmitter } from "node:events";
 import { basename, delimiter, dirname, isAbsolute, join, posix } from "node:path";
@@ -449,7 +459,7 @@ async function readConfig() {
     quitShortcut: cleanQuitShortcut(raw.quitShortcut, tilde(CONFIG_FILE), problems),
     screenReaderAnnouncements: cleanScreenReader(raw.screenReaderAnnouncements, tilde(CONFIG_FILE), problems),
     screenReaderWindowTitle: cleanFlag(raw.screenReaderWindowTitle, "screenReaderWindowTitle", tilde(CONFIG_FILE), problems, false),
-    promptSuggestions: cleanFlag(raw.promptSuggestions, "promptSuggestions", tilde(CONFIG_FILE), problems, false),
+    promptSuggestions: cleanFlag(raw.promptSuggestions, "promptSuggestions", tilde(CONFIG_FILE), problems, true),
     codeMode: cleanFlag(raw.codeMode, "codeMode", tilde(CONFIG_FILE), problems, false),
     continueAfterRestart: cleanFlag(raw.continueAfterRestart, "continueAfterRestart", tilde(CONFIG_FILE), problems, true),
     multiplexer: cleanMultiplexer(raw.multiplexer, tilde(CONFIG_FILE), problems),
@@ -1090,6 +1100,24 @@ async function localScreen(name) {
   return sh(TMUX, ["capture-pane", "-t", `${LOCAL_SESSION}:=${name}`, "-p", "-e", "-S", `-${LINES}`], { timeout: 4000 });
 }
 
+const structuredScreens = new Map();
+
+async function structuredScreen(name, agent, events) {
+  const stamp = stampOf(events);
+  const key = stamp ? `${stamp.key}|${agent}` : "";
+  const kept = structuredScreens.get(name);
+  if (key && kept?.key === key) return kept.seen;
+  const seen = readScreen(await localScreen(name), agent);
+  if (key) structuredScreens.set(name, { key, seen });
+  else structuredScreens.delete(name);
+  return seen;
+}
+
+function forgetQuietSeatsBut(here) {
+  for (const name of structuredScreens.keys()) if (!here.has(name)) structuredScreens.delete(name);
+  for (const name of structuredReads.keys()) if (!here.has(name)) structuredReads.delete(name);
+}
+
 const KUBECTL_NOISE = /^(?:[EWIF]\d{4} \d{2}:\d{2}:\d{2}\.\d+\s+\d+ \S+:\d+\]|error: (?:error reading from error stream|unable to upgrade connection)).*\r?\n?/gm;
 
 async function wallOfThisHost() {
@@ -1135,15 +1163,19 @@ async function cloudSeatNames() {
   return { ok: true, out: [...new Set(names)].join("\n"), error: "" };
 }
 
-async function localStatus(name) {
-  try { return await readFile(join(HUB, ".hive/status", `${name}.md`), "utf8"); }
-  catch { return ""; }
+function localStatus(name) {
+  return heldText(join(HUB, ".hive/status", `${name}.md`));
 }
 
-async function localMission(name) {
-  try { return await readFile(join(HUB, ".hive/prompts", `${name}.md`), "utf8"); }
-  catch { return ""; }
+function localMission(name) {
+  return heldText(join(HUB, ".hive/prompts", `${name}.md`));
 }
+
+function sessionJsonOf(name) {
+  return heldText(join(HIVE_HOME, "sessions", `${name}.json`));
+}
+
+const heldText = memoFile((text) => text ?? "");
 
 function readStatus(text) {
   const r = { title: "", summary: "", done: "", now: "", next: "", pr: "", last: null, history: [] };
@@ -1449,13 +1481,23 @@ function structuredModelOf(sessionJson) {
 const TURN_LINE = /"type":"(?:result|assistant|user)"/;
 const TURN_TAIL_BYTES = 1048576;
 
+const structuredReads = new Map();
+
 async function readStructuredEvents(name, withTalk = false) {
   const file = join(HIVE_HOME, "events", `${name}.ndjson`);
-  const [head, near, session] = await Promise.all([
-    headOfFile(file),
-    eventsTail(file),
-    readFile(join(HIVE_HOME, "sessions", `${name}.json`), "utf8").catch(() => "")
-  ]);
+  const session = sessionJsonOf(name);
+  const stamp = stampOf(file);
+  const key = stamp ? `${stamp.key}|${withTalk}` : "";
+  const kept = structuredReads.get(name);
+  if (key && kept?.settled && kept.key === key && kept.session === session) return kept.info && { ...kept.info };
+  const info = await structuredEventsOf(file, session, withTalk);
+  if (key) structuredReads.set(name, { key, session, settled: Date.now() - stamp.at > SETTLE_MS, info: info && { ...info } });
+  else structuredReads.delete(name);
+  return info;
+}
+
+async function structuredEventsOf(file, session, withTalk) {
+  const [head, near] = await Promise.all([headOfFile(file), eventsTail(file)]);
   const tail = TURN_LINE.test(near) ? near : await eventsTail(file, TURN_TAIL_BYTES);
   const info = parseStructuredTail(head + "\n" + tail);
   if (info && withTalk) info.talk = talkOfTail(tail);
@@ -1507,9 +1549,7 @@ function parseStructuredTail(tail) {
     if (e.type === "driver") {
       if (typeof e.account === "string" && (e.subtype === "started" || e.subtype === "account_changed")) account = e.account;
       if (e.subtype === "question") pending.set(e.id, Array.isArray(e.questions) ? e.questions : []);
-      if (e.subtype === "plan") pending.set(e.id, []);
       if (e.subtype === "question_answered" || e.subtype === "question_failed" || e.subtype === "question_dismissed") pending.delete(e.id);
-      if (e.subtype === "plan_approved" || e.subtype === "plan_dismissed") pending.delete(e.id);
       if (e.subtype === "model_changed" && e.model) model = e.model;
       if (e.subtype === "exit" || e.subtype === "terminated") exited = true;
       if (e.subtype === "started") exited = false;
@@ -1669,7 +1709,21 @@ function paintLines(text, language) {
 }
 
 let cache = { at: 0, data: null };
-const turnCheckpoints = createTurnCheckpoints({ log: (line) => console.log(line) });
+let fleetCacheGeneration = 0;
+const fleetNudges = createFleetNudges({
+  invalidate: () => {
+    cache.at = 0;
+    fleetCacheGeneration += 1;
+  }
+});
+const seatTurns = createTurnWatch();
+
+function invalidateFleetCache() {
+  fleetNudges.moved();
+}
+
+let prsMovedAt = 0;
+const turnCheckpoints = createTurnCheckpoints({ log: (line) => console.log(line), onFilesChanged: (dir) => folderChanges.invalidate({ where: "local", name: "", dir }) });
 let podCache = { at: 0, up: false, windows: {}, fetching: null };
 
 async function fromPod() {
@@ -1722,10 +1776,7 @@ function archivedTitle(seat) {
   if (mine) return mine;
   if (seat.title) return seat.title;
   if (seat.where !== "local") return "";
-  let found = "";
-  try {
-    found = structuredTitleOf(readFileSync(join(HIVE_HOME, "sessions", `${seat.name}.json`), "utf8"));
-  } catch {}
+  const found = structuredTitleOf(sessionJsonOf(seat.name));
   if (found) seat.title = found;
   return found;
 }
@@ -1742,8 +1793,11 @@ function archivedBrief() {
   }));
 }
 
+let accountWishes = null;
+
 async function collect() {
   if (Date.now() - cache.at < 1500 && cache.data) return cache.data;
+  const generation = fleetCacheGeneration;
 
   const [windows, pod] = await Promise.all([localWindows(), fromPod()]);
   for (const ended of windows.filter((w) => w.dead)) closeEndedSeat(ended.name).catch(() => {});
@@ -1753,12 +1807,17 @@ async function collect() {
   const waited = childrenWaited(readErrands(HIVE_HOME));
 
   const sessions = await Promise.all(local.map(async ({ name, account, foreground }) => {
-    const [screen, st, mission] = await Promise.all([localScreen(name), localStatus(name), localMission(name)]);
+    const agent = seatRecord("local", name)?.agent || "claude";
+    const events = join(HIVE_HOME, "events", `${name}.ndjson`);
+    const structured = structuredSeat("local", name) || existsSync(events);
+    const screen = structured ? null : localScreen(name);
+    const st = localStatus(name);
+    const mission = localMission(name);
     missions.set(seatKey("local", name), mission);
     statuses.set(seatKey("local", name), st);
-    const seen = readScreen(screen, seatRecord("local", name)?.agent || "claude");
-    const structured = structuredSeat("local", name) || existsSync(join(HIVE_HOME, "events", `${name}.ndjson`));
+    if (structured) seats.follow(name);
     const structuredInfo = structured ? await readStructuredEvents(name, waited.has(name)) : null;
+    const seen = structuredInfo ? await structuredScreen(name, agent, events) : readScreen(await (screen || localScreen(name)), agent);
     rememberStructuredModel(name, structuredInfo);
     rememberStructuredLive(name, structuredInfo);
     rememberStructuredTalk(seatKey("local", name), structuredInfo);
@@ -1784,6 +1843,7 @@ async function collect() {
     sessions.push(d.host ? { ...built, host: d.host, hostLabel: sshHosts.get(d.host)?.label || d.host } : built);
   }
 
+  forgetQuietSeatsBut(new Set(local.map((w) => w.name)));
   const alive = new Set(sessions.map((s) => s.name));
   settleSpawnJobs(spawning, alive);
 
@@ -1797,11 +1857,15 @@ async function collect() {
     prsOf: (name) => (sessions.find((s) => s.name === name)?.prs || [])
   }).errands;
   tellOpeners(sessions, errands);
-  const titled = extensions.title(withErrands(sessions, errands), {
+  const titled = extensions.title(withRoutes(withErrands(sessions, errands), readRoutes(HIVE_HOME)), {
     missionOf: (s) => missions.get(seatKey(s.where, s.name)) || "",
     statusOf: (s) => statuses.get(seatKey(s.where, s.name)) || ""
   });
   const withErrand = [...withWatches(withParks(titled, readParked(HIVE_HOME)), readWatches(HIVE_HOME)), ...anonymous];
+  if (accountWishes) {
+    accountWishes.settle(withErrand);
+    accountWishes.stamp(withErrand);
+  }
   const grouped = byErrand(titled);
   const day = dayOf(titled, errands);
   turnCheckpoints.observe(titled).catch(() => {});
@@ -1821,6 +1885,7 @@ async function collect() {
     archived: archivedBrief(),
     shut: shutBrief(),
     configAt: configStamp(),
+    prsAt: prsMovedAt,
     thumbs: shelfThumbs.next(),
     renderShots: renderShots(),
     drafts: readDrafts(HIVE_HOME),
@@ -1828,7 +1893,7 @@ async function collect() {
     at: new Date().toISOString()
   };
   dropGoneDrafts(HIVE_HOME, new Set([...alive, ...[...spawning.values()].map((j) => j.name).filter(Boolean)]));
-  cache = { at: Date.now(), data };
+  cache = { at: generation === fleetCacheGeneration ? Date.now() : 0, data };
   return data;
 }
 
@@ -1885,6 +1950,15 @@ async function codexKnowsTheServer(mcpServer, cwd) {
   if (!missing) return;
   const added = await shr(...viaBash("codex", ["mcp", "add", missing.name, "--url", missing.url]), { timeout: 15000, cwd, input: "" });
   if (!added.ok) console.log(`hive: codex would not take the mcp server ${missing.name}: ${String(added.error || "").split("\n").filter(Boolean).pop() || "no reason given"}`);
+}
+
+async function antigravityKnowsTheServer(mcpServer, cwd) {
+  const listed = await shr(...viaBash("agy", ["mcp", "list"]), { timeout: 15000, cwd });
+  const hubJson = await readFile(join(HUB, ".mcp.json"), "utf8").catch(() => "");
+  const missing = antigravityServerToAdd(hubJson, mcpServer, antigravityKnownServers(listed.out || ""));
+  if (!missing) return;
+  const added = await shr(...viaBash("agy", ["mcp", "add", "--type", "http", missing.name, missing.url]), { timeout: 15000, cwd, input: "" });
+  if (!added.ok) console.log(`hive: antigravity would not take the mcp server ${missing.name}: ${String(added.error || "").split("\n").filter(Boolean).pop() || "no reason given"}`);
 }
 
 const KIRO_LOGIN_WAIT_MS = 300000;
@@ -1962,6 +2036,7 @@ function startMcpLogin(name, mcpServer, where = "local") {
         return;
       }
       if (engine === "antigravity") {
+        await antigravityKnowsTheServer(mcpServer, cwd).catch(() => {});
         job.state = "failed";
         job.error = `antigravity signs in to an mcp server only from its own /mcp manager — run /mcp in an agy terminal in ${cwd}, authenticate ${mcpServer} there, then reopen the seat`;
         return;
@@ -2044,23 +2119,27 @@ async function changesDirOf(name, where, tree) {
   return { dir: cwd || HUB, trees };
 }
 
-async function inSeatTree({ name, where, tree }, script, extra = []) {
+const inFolder = ({ name, where, dir }, script, extra = [], { maxBuffer = 8 << 20 } = {}) => (where === "cloud"
+  ? onTheServer(cloudSeatCwd(name) + script, [dir, ...extra], { timeout: 25000 })
+  : shr(BASH, ["-c", script, name, dir, ...extra], { timeout: 15000, maxBuffer }));
+
+async function inSeatTree({ name, where, tree }, script, extra = [], { maxBuffer = 8 << 20 } = {}) {
   const { dir, trees } = await changesDirOf(name, where, tree);
-  const said = where === "cloud"
-    ? await onTheServer(cloudSeatCwd(name) + script, [dir, ...extra], { timeout: 25000 })
-    : await shr(BASH, ["-c", script, name, dir, ...extra], { timeout: 15000, maxBuffer: 8 << 20 });
+  const said = await inFolder({ name, where, dir }, script, extra, { maxBuffer });
   return { ...said, dir, trees };
 }
 
+const folderChanges = createFolderChanges({ run: (folder) => inFolder(folder, CHANGES_SCRIPT) });
+
 async function seatChanges(asked) {
-  const said = await inSeatTree(asked, CHANGES_SCRIPT);
-  const read = readChanges(said.out);
+  const { dir, trees } = await changesDirOf(asked.name, asked.where, asked.tree);
+  const { changes, error } = await folderChanges.read({ where: asked.where, name: asked.name, dir });
   return {
-    ...read,
+    ...changes,
     where: asked.where,
-    tree: said.dir,
-    trees: said.trees.map((one) => ({ path: one.path, repo: one.repo, branch: one.branch })),
-    ...(read.state === "unread" ? { error: said.error.slice(0, 160) || "git did not answer" } : {})
+    tree: dir,
+    trees: trees.map((one) => ({ path: one.path, repo: one.repo, branch: one.branch })),
+    ...(changes.state === "unread" ? { error: error.slice(0, 160) || "git did not answer" } : {})
   };
 }
 
@@ -2071,6 +2150,7 @@ async function seatDiff(asked) {
 
 async function discardChange(asked) {
   const said = await inSeatTree(asked, DISCARD_SCRIPT, [asked.path]);
+  folderChanges.invalidate({ where: asked.where, name: asked.name, dir: said.dir });
   return said.out.includes("#hive:done") ? { ok: true } : { error: said.error.slice(0, 160) || "git would not put it back" };
 }
 
@@ -2539,6 +2619,12 @@ async function readAttachment({ path, where, session }) {
   return { type, data: await readFile(file) };
 }
 
+const ARTIFACTS_HELD = 5000;
+
+const heldArtifactIndex = memoFile((text) => {
+  try { return JSON.parse(text); } catch { return null; }
+}, { held: ARTIFACTS_HELD });
+
 const ARTIFACT_HOME = join(HIVE_HOME, "artifacts");
 const ARTIFACT_KEPT = 12;
 
@@ -2562,7 +2648,7 @@ function nextVersions(kept, coming) {
 }
 
 function artifactIndex(key) {
-  try { return JSON.parse(readFileSync(join(ARTIFACT_HOME, key, "index.json"), "utf8")); } catch { return null; }
+  return heldArtifactIndex(join(ARTIFACT_HOME, key, "index.json"));
 }
 
 function keptArtifacts() {
@@ -2905,12 +2991,12 @@ function readShelfFile(slug, file) {
 async function typeText(name, where, text, submit = false) {
   if (where === "cloud") {
     await onCloudSeats("POST", `/${encodeURIComponent(name)}/type`, { text, submit });
-    cache.at = 0;
+    invalidateFleetCache();
     return;
   }
   if (NATIVE) {
     await nativeRoom().type(name, `${text} `, { enter: submit });
-    cache.at = 0;
+    invalidateFleetCache();
     return;
   }
   const target = `${LOCAL_SESSION}:=${name}`;
@@ -2919,7 +3005,7 @@ async function typeText(name, where, text, submit = false) {
     await new Promise((then) => setTimeout(then, 150));
     await sh(TMUX, ["send-keys", "-t", target, "Enter"], { timeout: 12000 });
   }
-  cache.at = 0;
+  invalidateFleetCache();
 }
 
 let canopyLive = { at: 0, up: false, seats: {} };
@@ -3199,15 +3285,23 @@ async function readProviders(force = false) {
       const settings = providerSettings(config, id);
       const path = await providerBinaryPath(id, settings);
       const plan = updatePlanOf({ id, path, real: path ? realPathOf(path) : "", binary: spec.binary });
-      const [version, accounts, order, latest] = await Promise.all([
+      const [version, accounts, order, meta, latest] = await Promise.all([
         providerVersionOf(id, path),
         path ? providerAccountsOf(id).catch(() => []) : Promise.resolve([]),
         accountOrder(HIVE_HOME, "", id).catch(() => []),
+        readAccountMeta(HIVE_HOME, id).catch(() => ({ labels: {}, paused: [] })),
         path && settings.enabled && !plan.bundled ? latestAgentVersion(id, plan).catch(() => "") : Promise.resolve(""),
       ]);
+      const paused = new Set(meta.paused || []);
+      const enrichedAccounts = accounts.map((one) => ({
+        ...one,
+        label: meta.labels?.[one.name] || "",
+        paused: paused.has(one.name),
+        order: order.indexOf(one.name),
+      }));
       const seatsRun = id === "claude" && path && theClaude() !== path ? bundledClaudeVersion(builtinClaudePath()) : "";
       orders[id] = order;
-      const readiness = providerReadiness({ enabled: settings.enabled, installed: !!path, accounts, label: settings.name });
+      const readiness = providerReadiness({ enabled: settings.enabled, installed: !!path, accounts: enrichedAccounts, label: settings.name });
       return {
         id,
         label: spec.label,
@@ -3229,12 +3323,13 @@ async function readProviders(force = false) {
         home: providerHomeOf(HOME, id),
         homeEnv: spec.homeEnv,
         oneLogin: oneLoginOnly(id),
+        canLogout: spec.logout.length > 0,
         accountsRoot: accountsRoot(HIVE_HOME, id),
         binary: settings.binary,
         args: settings.args,
         env: settings.env,
         login: spec.login.join(" "),
-        accounts: accounts.map((one) => ({ ...one, order: order.indexOf(one.name) })),
+        accounts: enrichedAccounts,
         order,
         ready: readiness.ready,
         why: readiness.why,
@@ -3327,7 +3422,7 @@ async function keepApiKey(id, name, data) {
   const room = apiRoom(dir);
   if (room && !room.dry) await noteBack(HIVE_HOME, name, id).catch(() => {});
   accountCache = { at: 0, list: [] };
-  limitsCache = { at: 0, rows: null };
+  limitsReader.invalidate(LIMITS);
   return { ok: true, name, checked: checked.checked, room };
 }
 
@@ -3368,6 +3463,35 @@ async function runProvider(action, data) {
     return { ok: true, order: kept };
   }
 
+  if (action === "label") {
+    if (name !== DEFAULT_ACCOUNT && !NAME_OK.test(name)) return { error: "a name in lowercase, letters, numbers and dashes" };
+    let label;
+    try { label = cleanAccountLabel(data.label); } catch (no) { return { error: String(no.message || no).slice(0, 160) }; }
+    const saved = await writeAccountLabel(HIVE_HOME, name, label, id);
+    return { ok: true, name, label: saved };
+  }
+
+  if (action === "pause") {
+    if (name !== DEFAULT_ACCOUNT && !NAME_OK.test(name)) return { error: "a name in lowercase, letters, numbers and dashes" };
+    const paused = data.paused !== false;
+    await writeAccountPaused(HIVE_HOME, name, paused, id);
+    return { ok: true, name, paused };
+  }
+
+  if (action === "sign-out") {
+    if (name !== DEFAULT_ACCOUNT && !NAME_OK.test(name)) return { error: "a name in lowercase, letters, numbers and dashes" };
+    if (!spec.logout.length) return { error: `${spec.label} has no sign-out command — sign out inside its CLI` };
+    const dir = name === DEFAULT_ACCOUNT ? "" : accountDir(HIVE_HOME, id, name);
+    if (dir && !existsSync(dir)) return { error: `no ${spec.label} login named ${name}` };
+    const logoutBin = id === "claude" ? theClaude() : spec.logout[0];
+    const out = await shr(logoutBin, spec.logout.slice(1), { timeout: 20000, env: providerEnv(id, dir) });
+    if (!out.ok) return { error: ((out.error || out.out || "sign-out did not finish").split("\n").filter(Boolean).pop() || "sign-out did not finish").slice(0, 160) };
+    await noteBack(HIVE_HOME, name, id).catch(() => {});
+    accountCache = { at: 0, list: [] };
+    limitsReader.invalidate(LIMITS);
+    return { ok: true, name };
+  }
+
   if (action === "sign-in") {
     if (!NAME_OK.test(name)) return { error: "a name in lowercase, letters, numbers and dashes" };
     if (!(await hasTmux())) return { error: "this machine has no tmux, and the sign-in runs inside it" };
@@ -3376,6 +3500,13 @@ async function runProvider(action, data) {
       try { dir = shapeProviderAccount(HOME, id, accountDir(HIVE_HOME, id, name)); } catch (no) {
         return { error: String(no.message || no).slice(0, 160) };
       }
+    }
+    if (data.replace && spec.logout.length) {
+      const logoutBin = id === "claude" ? theClaude() : spec.logout[0];
+      await shr(logoutBin, spec.logout.slice(1), { timeout: 20000, env: providerEnv(id, dir) }).catch(() => {});
+      await noteBack(HIVE_HOME, name, id).catch(() => {});
+      accountCache = { at: 0, list: [] };
+      limitsReader.invalidate(LIMITS);
     }
     const session = AUTH_SESSION(id);
     rmSync(signInUrlFile(HIVE_HOME, id), { force: true });
@@ -3432,6 +3563,7 @@ async function runProvider(action, data) {
     if (spec.logout.length) await shr(spec.logout[0], spec.logout.slice(1), { timeout: 20000, env: providerEnv(id, dir) }).catch(() => {});
     try { rmSync(dir, { recursive: true, force: true }); } catch (no) { return { error: String(no.message || no).slice(0, 160) }; }
     await noteBack(HIVE_HOME, name, id).catch(() => {});
+    await dropAccountMeta(HIVE_HOME, name, id).catch(() => {});
     return { ok: true };
   }
 
@@ -3693,7 +3825,7 @@ async function newChat({ name, prompt, images = [], where = "local", model = "",
     await dropMadeFolder(placed, gitIn).catch(() => {});
     throw e;
   } finally {
-    cache.at = 0;
+    invalidateFleetCache();
     podCache.at = 0;
   }
   rememberSeat({
@@ -3795,7 +3927,7 @@ function openJob(body) {
     at: Date.now()
   };
   spawning.set(id, job);
-  cache.at = 0;
+  invalidateFleetCache();
   return job;
 }
 
@@ -3839,7 +3971,7 @@ const SEAT_ON_BOARD_WAIT_MS = 1500;
 
 async function seatOnTheBoard(name, where) {
   for (let tries = 0; tries < SEAT_ON_BOARD_TRIES; tries++) {
-    cache.at = 0;
+    invalidateFleetCache();
     const { sessions } = await collect();
     const found = sessions.find((x) => x.name === name && x.where === where);
     if (found) return found;
@@ -3859,7 +3991,7 @@ async function titleTheSeat(name, where, title, { over = false } = {}) {
     const said = where === "cloud"
       ? await podCmd(name, cmd).catch(() => null)
       : bridge ? await bridge.oneshot(join(HIVE_HOME, "sock", `${name}.sock`), cmd).catch(() => null) : null;
-    cache.at = 0;
+    invalidateFleetCache();
     return !!said?.ok;
   }
   if (where === "cloud") return false;
@@ -3872,7 +4004,7 @@ async function titleTheSeat(name, where, title, { over = false } = {}) {
     await mkdir(dir, { recursive: true });
     await writeFile(file, `title: ${line}\n${had.replace(/^title:.*\n?/im, "")}`, "utf8");
   } catch { return false; }
-  cache.at = 0;
+  invalidateFleetCache();
   return true;
 }
 
@@ -3922,7 +4054,7 @@ function titleInTheBackground(name, where, prompt, agent, project = "") {
     if (landed) console.log(`hive: seat ${name} now reads "${title}"`);
     if (landed && (!guess || said.needsRefinement)) refineLater.set(seatKey(where, name), { agent, title: cleanTitle(title), prompt });
   }).catch((wrong) => console.log(`hive: naming seat ${name} in the background failed: ${String(wrong?.message || wrong)}`))
-    .finally(() => { namingNow.delete(seatKey(where, name)); cache.at = 0; });
+    .finally(() => { namingNow.delete(seatKey(where, name)); invalidateFleetCache(); });
 }
 
 async function chatSoFar(name, where, prompt = "") {
@@ -3942,7 +4074,7 @@ async function retitle(name, where, { previousTitle, agent = "claude", prompt = 
   const key = seatKey(where, name);
   if (retitlingNow.has(key)) return "";
   retitlingNow.add(key);
-  cache.at = 0;
+  invalidateFleetCache();
   try {
     const said = await chatSoFar(name, where, prompt);
     const message = formatTitleContext(said);
@@ -3960,7 +4092,7 @@ async function retitle(name, where, { previousTitle, agent = "claude", prompt = 
     return (await titleTheSeat(name, where, fresh.title, { over: true })) ? fresh.title : "";
   } finally {
     retitlingNow.delete(key);
-    cache.at = 0;
+    invalidateFleetCache();
   }
 }
 
@@ -4018,7 +4150,7 @@ async function runAnonymousJob(job, body) {
   try {
     job.name = await freeName(job.name, "local", job.id);
     job.settled = true;
-    cache.at = 0;
+    invalidateFleetCache();
     await newChat({ ...body, name: job.name, prompt: String(body.prompt || "").trim(), where: "local", anon: true });
     job.step = "up";
   } catch (e) {
@@ -4026,7 +4158,52 @@ async function runAnonymousJob(job, body) {
     job.error = String(e.message || e);
   }
   job.at = Date.now();
-  cache.at = 0;
+  invalidateFleetCache();
+}
+
+const routerKey = routerKeyHolder({
+  written: () => keyAsWritten({ hub: HUB }),
+  resolve: (raw) => readVaultValue(raw, { gateway: routerKeyThroughGateway }),
+  fromCloud: async () => keyFromAws({
+    run: (cmd, args) => runAws(cmd, args),
+    profiles: awsProfilesOf({ envText: await readFile(join(HUB, ".env"), "utf8").catch(() => ""), hiveProfile: AWS_PROFILE || "" })
+  })
+});
+
+async function askRouterModel(asked) {
+  if (!asked.key) return { error: routerKey.why() || "no router key" };
+  const said = await askJev(asked);
+  if (/^HTTP 40[13]$/.test(said.error || "")) routerKey.forget();
+  return said;
+}
+
+const ROUTER_KEY_WARMUP_MS = 15000;
+setTimeout(() => routerKey.now(), ROUTER_KEY_WARMUP_MS).unref?.();
+
+async function routerKeyThroughGateway(ref) {
+  const env = readEnvFile(await readFile(join(HUB, ".env"), "utf8").catch(() => ""));
+  const read = vaultThroughGateway({
+    port: Number(process.env.HIVE_MCP_GATEWAY_PORT || DEFAULT_GATEWAY_PORT),
+    token: valueFor("HIVE_MCP_GATEWAY_TOKEN", { env, hub: HUB }).value
+  });
+  return read(ref);
+}
+
+async function routingOn() {
+  return (await readConfig()).config.routing !== false;
+}
+
+async function routedSpawn(name, body, mission) {
+  const by = String(body.by || "").trim();
+  if (!by) return body;
+  if (String(body.effort || "").trim()) pinRoute(HIVE_HOME, name, `${by} set the effort to ${String(body.effort).trim()}`);
+  try {
+    const decision = await routeSpawn({ mission, model: body.model, agent: String(body.agent || "").trim().toLowerCase(), on: await routingOn(), key: routerKey.now(), ask: askRouterModel });
+    if (decision.source !== "skipped") noteRoute(HIVE_HOME, name, "spawn", decision);
+    return decision.source === "router" && decision.model ? { ...body, model: decision.model } : body;
+  } catch {
+    return body;
+  }
 }
 
 async function runJob(job, body) {
@@ -4040,14 +4217,14 @@ async function runJob(job, body) {
       if (opened.name && !slug(body.name)) job.name = freshNameNow(opened.name, job.id);
       if (String(body.title || "").trim()) job.titleLater = false;
       job.mission = firstLine(prompt);
-      cache.at = 0;
+      invalidateFleetCache();
     }
     if (job.where === "cloud") {
-      const woke = await wakeAndWait((step) => { job.step = step; cache.at = 0; });
+      const woke = await wakeAndWait((step) => { job.step = step; invalidateFleetCache(); });
       if (!woke.ok) throw new Error(woke.error);
       if (woke.woke) {
         job.step = "starting";
-        cache.at = 0;
+        invalidateFleetCache();
         await fleetTick();
       }
     }
@@ -4055,7 +4232,7 @@ async function runJob(job, body) {
     job.name = await freeName(job.name, job.where, job.id);
     job.settled = true;
     if (job.where === "cloud") seatHosts.set(job.name, job.host || "");
-    cache.at = 0;
+    invalidateFleetCache();
     if (job.titleLater && prompt) {
       namingNow.add(seatKey(job.where, job.name));
       titleInTheBackground(job.name, job.where, prompt, body.agent, String(body.repo || "").split("/").filter(Boolean).pop() || "");
@@ -4066,7 +4243,7 @@ async function runJob(job, body) {
     const errand = String(body.errand || "").trim() || (by ? errandOf(readErrands(HIVE_HOME), by) : "");
     if (errand || by) noteErrand(HIVE_HOME, { seat: job.name, errand, asked: String(body.prompt || ""), at: Date.now(), race: body.race?.of || 0, by });
     if (job.where === "local" && (by || body.ceiling)) writeCeiling(HIVE_HOME, job.name, narrowest(by ? readCeiling(HIVE_HOME, by) : "full", body.ceiling));
-    cache.at = 0;
+    invalidateFleetCache();
     if (job.where === "cloud" && body.structured) {
       /* `reachable` asks the cluster whether the cluster is there, which is not
          the question: what has to be reachable is the server, and ensurePodServer
@@ -4076,10 +4253,11 @@ async function runJob(job, body) {
          is already talking to. */
       const reach = currentSsh() ? { ok: true } : await powerSwitch("reachable");
       if (!reach.ok && !(await doorSaysUp())) throw new Error("the cluster is not answering from this machine right now — the link to AWS is flapping; try again in a moment");
-      await ensurePodServer((step) => { job.step = step; cache.at = 0; });
+      await ensurePodServer((step) => { job.step = step; invalidateFleetCache(); });
       job.step = "starting";
-      cache.at = 0;
+      invalidateFleetCache();
     }
+    body = await routedSpawn(job.name, body, prompt);
     let images = Array.isArray(body.images) ? body.images.filter((one) => typeof one === "string") : [];
     if (job.where === "cloud" && (prompt || images.length)) {
       const pushed = await pushMissionAssets(prompt, images);
@@ -4094,7 +4272,7 @@ async function runJob(job, body) {
     job.step = "failed";
     job.error = String(e.message || e);
     job.at = Date.now();
-    cache.at = 0;
+    invalidateFleetCache();
   }
 }
 
@@ -4110,11 +4288,12 @@ function usageExtractor() {
   ].filter(Boolean).find((c) => existsSync(c)) || BUNDLED_EXTRACTOR;
 }
 let usageCache = { at: 0, data: null, running: false, error: "" };
-let limitsCache = { at: 0, rows: null };
 
 const PLAN_BEAT = 5 * 60 * 1000;
 const PLAN_FLOOR = 15000;
 const plans = createPlanMemory();
+const LIMITS = "limits";
+const limitsReader = createStaleWhileRefresh({ freshFor: PLAN_BEAT, load: readLimitsNow });
 
 async function markSpentAccounts(rows, provider = "claude") {
   const ledger = await readLedger(HIVE_HOME, provider).catch(() => ({}));
@@ -4122,6 +4301,7 @@ async function markSpentAccounts(rows, provider = "claude") {
     if (ledger[one.account]?.until === one.until) continue;
     await noteSpent(HIVE_HOME, one.account, { until: one.until, why: "spent", says: one.says, provider }).catch(() => {});
   }
+  for (const account of revivedAccounts(rows, ledger)) await noteBack(HIVE_HOME, account, provider).catch(() => {});
 }
 
 async function codexLimitsNow() {
@@ -4172,23 +4352,39 @@ async function kiroLimitsNow() {
   return rows;
 }
 
+async function antigravityLimitsNow() {
+  const agy = await signedProvider("antigravity");
+  if (!agy) return [];
+  const accounts = agy.signed.map((one) => ({ name: one.name, env: providerEnv("antigravity", one.dir) }));
+  const run = (args, env) => new Promise((resolve) => {
+    execFile(agy.path, args, { timeout: 30000, cwd: HIVE_HOME, env: { ...process.env, ...env } }, (err, stdout, stderr) => resolve(`${stdout || ""}\n${stderr || ""}${err && !stdout && !stderr ? err.message : ""}`));
+  });
+  const rows = await antigravityLimitsPerAccount({ accounts, run });
+  await markSpentAccounts(rows, "antigravity").catch(() => {});
+  return rows;
+}
+
 function namedProvider(row) {
   const spec = PROVIDERS[row.provider || "claude"];
   return { provider: "claude", ...row, label: spec?.label || row.provider || "", color: spec?.color || "" };
 }
 
 async function readClaudeLimits(force = false) {
-  const held = force ? PLAN_FLOOR : PLAN_BEAT;
-  if (limitsCache.rows && Date.now() - limitsCache.at < held) return limitsCache.rows;
-  const [claude, codex, kimi, kiro] = await Promise.all([
+  const read = await limitsReader.read(LIMITS, force ? { wait: true, freshFor: PLAN_FLOOR } : {});
+  if (!read.has) throw read.error;
+  return read.value;
+}
+
+async function readLimitsNow() {
+  const [claude, codex, kimi, kiro, antigravity] = await Promise.all([
     limitsPerAccount({ home: HIVE_HOME, claudeHome: join(HOME, ".claude"), waiting: (account) => plans.waiting("claude", account), apiRoomOf: (account) => apiRoom(accountDir(HIVE_HOME, "claude", account)) }),
     codexLimitsNow().catch(() => []),
     kimiLimitsNow().catch(() => []),
     kiroLimitsNow().catch(() => []),
+    antigravityLimitsNow().catch(() => []),
   ]);
   await markSpentAccounts(claude).catch(() => {});
-  const rows = plans.remember([...claude, ...codex, ...kimi, ...kiro].map(namedProvider));
-  limitsCache = { at: Date.now(), rows };
+  const rows = plans.remember([...claude, ...codex, ...kimi, ...kiro, ...antigravity].map(namedProvider));
   return rows;
 }
 
@@ -4584,7 +4780,7 @@ tmux set-window-option -t ${quoted(`${LOCAL_SESSION}:=${seat}`)} remain-on-exit 
   openingShells.delete(seat);
   titles.set(`${w}:${seat}`, { title: "Terminal", mission: "", settled: true, tries: 0 });
   saveTitles();
-  cache.at = 0;
+  invalidateFleetCache();
   podCache.at = 0;
   rememberSeat({
     name: seat,
@@ -4766,9 +4962,10 @@ async function reviveSession({ id, where, cwd, title, structured = false, agent 
         ? `${goDir}; HIVE_STATE_DIR=${HIVE_HOME} node ${join(ENGINE_DIR, "driver.mjs")} --name ${name} --cwd \\"\\$PWD\\"${compactFlag}`
         : inner;
     await mkdir(join(HIVE_HOME, "sessions"), { recursive: true });
-    await writeFile(join(HIVE_HOME, "sessions", `${name}.json`), JSON.stringify({ session_id: id, ...(other ? { agent: other, cwd: dir || fallback, ...(wanted ? { model: wanted, model_id: wanted } : {}) } : {}) }, null, 2));
+    const bornInCodeMode = other ? undefined : codeModeOfSession(join(HIVE_HOME, "sessions"), id);
+    await writeFile(join(HIVE_HOME, "sessions", `${name}.json`), JSON.stringify({ session_id: id, ...(typeof bornInCodeMode === "boolean" ? { codeMode: bornInCodeMode } : {}), ...(other ? { agent: other, cwd: dir || fallback, ...(wanted ? { model: wanted, model_id: wanted } : {}) } : {}) }, null, 2));
     if (structured && seed?.events) {
-      await writeFile(join(HIVE_HOME, "sessions", `${name}.json`), JSON.stringify({ ...(seed.meta || {}), session_id: id }, null, 2));
+      await writeFile(join(HIVE_HOME, "sessions", `${name}.json`), JSON.stringify({ ...(typeof bornInCodeMode === "boolean" ? { codeMode: bornInCodeMode } : {}), ...(seed.meta || {}), session_id: id }, null, 2));
       await mkdir(join(HIVE_HOME, "events"), { recursive: true });
       await writeFile(join(HIVE_HOME, "events", `${name}.ndjson`), seed.events);
     } else if (structured) {
@@ -4791,7 +4988,7 @@ tmux new-window -t ${LOCAL_SESSION} -n ${name} "${winCmd}"`;
       if (!r.ok) throw new Error(r.error.slice(0, 200) || "tmux refused");
     }
   }
-  cache.at = 0;
+  invalidateFleetCache();
   podCache.at = 0;
   for (const [key, seat] of fleet) if (seat.id === id) fleet.delete(key);
   rememberSeat({
@@ -5023,6 +5220,7 @@ const anonTempRoot = () => realpathSync(tmpdir());
 function anonymousLeftovers(name) {
   return [
     join(HIVE_HOME, "events", `${name}.ndjson`),
+    join(HIVE_HOME, "events-index", `${name}.json`),
     join(HIVE_HOME, "sessions", `${name}.json`),
     join(HIVE_HOME, "shell-env", `${name}.sh`),
     join(HIVE_HOME, "shell-env", `${name}.load.sh`),
@@ -5054,7 +5252,7 @@ function readdirSafe(dir) {
 async function sweepAnonymousLeftovers() {
   const windows = await shr(TMUX, ["list-windows", "-t", LOCAL_SESSION, "-F", "#W"], { timeout: 8000 });
   const names = new Set(windows.ok ? windows.out.split("\n").map((line) => line.trim()).filter((one) => ANON_NAME.test(one)) : []);
-  for (const dir of ["events", "sessions", "sock"]) {
+  for (const dir of ["events", "events-index", "sessions", "sock"]) {
     for (const file of readdirSafe(join(HIVE_HOME, dir))) {
       const name = file.replace(/\.(ndjson|json|sock)$/, "");
       if (ANON_NAME.test(name)) names.add(name);
@@ -5137,7 +5335,7 @@ function shutBrief() {
    still counted as closed, the tile came back on the next wall, and the fleet tick
    could even restore the seat mid-close. The answer travels back now, and the seat
    being closed is fenced off from the tick until the fleet forgets it. */
-async function killSeatWindow(name, where) {
+async function killSeatWindow(name, where, { reapLater = false } = {}) {
   const side = where === "cloud" ? "cloud" : "local";
   closingSeats.add(seatKey(side, name));
   if (where === "cloud") {
@@ -5157,8 +5355,11 @@ async function killSeatWindow(name, where) {
       closingSeats.delete(seatKey(side, name));
       return { ok: false, error: `${name} would not close` };
     }
-    await reapSeatLeftovers(name);
-    wtCache = { ...wtCache, at: 0 };
+    const reaped = reapSeatLeftovers(name)
+      .catch((wrong) => console.log(`seat ${name}: could not stop what it left running — ${wrong?.message || wrong}`))
+      .then(() => { wtCache = { ...wtCache, at: 0 }; });
+    const erasesItsFolder = anonSeats.has(seatKey(side, name));
+    if (!reapLater || erasesItsFolder) await reaped;
   }
   endCanopySession(name);
   return { ok: true };
@@ -5215,7 +5416,7 @@ async function closeEndedSeat(name) {
     console.log(`seat ${name} ended on its own — closed`);
   } finally {
     forgetSeat("local", name);
-    cache.at = 0;
+    invalidateFleetCache();
   }
 }
 
@@ -5232,7 +5433,7 @@ async function archiveSeat(rawName, rawWhere, why = "") {
   saveArchivedSeats();
   historyClosedSeat(where, name);
   forgetSeat(where, name);
-  cache.at = 0;
+  invalidateFleetCache();
   return { ok: true, name, where };
 }
 
@@ -5291,7 +5492,7 @@ async function eraseConversation(rawName, rawWhere) {
       archivedSeats.set(key, archiveEntry(live, Date.now()));
       saveArchivedSeats();
       forgetSeat(where, name);
-      cache.at = 0;
+      invalidateFleetCache();
     }
     throw wrong;
   }
@@ -5302,7 +5503,7 @@ async function eraseConversation(rawName, rawWhere) {
     dropHistoryRow(id);
   }
   keepMarks(HIVE_HOME, { [name]: { at: Date.now() } });
-  cache.at = 0;
+  invalidateFleetCache();
   return { ok: true, name, where };
 }
 
@@ -5370,7 +5571,7 @@ async function reviveArchivedSeat(rawName, rawWhere) {
     const kept = myTitle(asked, where) || titles.get(titleKey(asked, where))?.title || "";
     if (kept) renameSeat(name, where, kept);
   }
-  cache.at = 0;
+  invalidateFleetCache();
   podCache.at = 0;
   return { ok: true, name, where, renamed: name !== asked ? asked : "" };
 }
@@ -6071,7 +6272,7 @@ function applyPrune(prune) {
   }
   saveFleet();
   saveArchivedSeats();
-  cache.at = 0;
+  invalidateFleetCache();
 }
 
 function lastTouchedAt(file) {
@@ -6110,7 +6311,7 @@ async function closeQuietSeats() {
       forgetSeat("local", seat.name);
       forgetSpawnJobsOf(spawning, seat.name, "local");
       await forgetShots(seat.name);
-      cache.at = 0;
+      invalidateFleetCache();
       console.log(`fleet: local seat ${seat.name} ${quietReason(days)}`);
     } catch (wrong) {
       console.log(`fleet: could not close the quiet seat ${seat.name} — ${wrong.message || wrong}`);
@@ -6147,7 +6348,7 @@ async function pruneQuietDiaries() {
   for (const { name, touchedAt } of doomed) {
     try {
       const size = statSync(join(eventsDir, `${name}.ndjson`)).size;
-      await pruneDiary({ eventsDir, sessionsDir, name, meta: metas.get(name), touchedAt });
+      await pruneDiary({ eventsDir, indexDir: join(HIVE_HOME, "events-index"), sessionsDir, name, meta: metas.get(name), touchedAt });
       freed += size;
     } catch (wrong) {
       console.log(`diaries: could not prune ${name} — ${wrong.message || wrong}`);
@@ -6218,7 +6419,7 @@ async function reconcileNativeFleet(seats, { boot = false } = {}) {
   for (const one of brought) if (one.error) console.log(`fleet: leaving ${one.name} behind — ${one.error}`);
   if (!back.length) return;
   console.log(`fleet: brought ${back.length} local seat(s) back after a restart`);
-  cache.at = 0;
+  invalidateFleetCache();
 }
 
 const heldTold = new Set();
@@ -6290,7 +6491,7 @@ async function reconcileLocalFleet() {
   if (r.ok) {
     const back = await settleRestored(due);
     console.log(`fleet: brought ${back.length} local seat(s) back after a restart`);
-    cache.at = 0;
+    invalidateFleetCache();
   }
 }
 
@@ -6339,7 +6540,7 @@ async function reconcileCloudFleetOn(host) {
   markRevived(wanted.filter((seat) => (back.body.restored || []).includes(seat.name)));
   if (brought) console.log(`fleet: brought ${brought} cloud seat(s) back after the box came up`);
   for (const one of back.body.skipped || []) console.log(`fleet: ${one.name} stayed behind — ${one.why}`);
-  cache.at = 0;
+  invalidateFleetCache();
   podCache.at = 0;
 }
 
@@ -7041,7 +7242,7 @@ async function portariaDo(op, data) {
 function invalidatePod() {
   podCache.at = 0;
   podUpCache = { at: 0, up: false, asking: null };
-  cache.at = 0;
+  invalidateFleetCache();
 }
 
 async function inPod(script, timeout = 30000) {
@@ -7518,6 +7719,7 @@ const STATIC = {
   "/assets/draft-place.css": ["assets/draft-place.css", "text/css"],
   "/assets/shortcuts.css": ["assets/shortcuts.css", "text/css"],
   "/assets/seat-hover-card.css": ["assets/seat-hover-card.css", "text/css"],
+  "/assets/chats-logins.css": ["assets/chats-logins.css", "text/css"],
   "/assets/behavior.css": ["assets/behavior.css", "text/css"],
   "/assets/behavior-defaults.mjs": ["assets/behavior-defaults.mjs", "text/javascript"],
   "/assets/appearance.css": ["assets/appearance.css", "text/css"],
@@ -7577,6 +7779,7 @@ const STATIC = {
   "/assets/perf.mjs": ["assets/perf.mjs", "text/javascript"],
   "/assets/review-notes.mjs": ["assets/review-notes.mjs", "text/javascript"],
   "/assets/archive-search.mjs": ["assets/archive-search.mjs", "text/javascript"],
+  "/assets/exact-phrase.mjs": ["assets/exact-phrase.mjs", "text/javascript"],
   "/assets/thread-rules.mjs": ["assets/thread-rules.mjs", "text/javascript"],
   "/assets/seat-marks.css": ["assets/seat-marks.css", "text/css"],
   "/assets/code-search.mjs": ["assets/code-search.mjs", "text/javascript"],
@@ -7631,15 +7834,12 @@ const answer = async (req, res) => {
     const rel = url.pathname.slice(LAZY_PREFIX.length);
     if (!rel || rel.includes("..") || rel.includes("\\")) { res.writeHead(404); return res.end(); }
     const file = join(HERE, "assets/dist/lazy", rel);
-    if (!existsSync(file) || !statSync(file).isFile()) { res.writeHead(404); return res.end(); }
-    res.writeHead(200, { "content-type": MONACO_TYPES[rel.split(".").pop()] || "application/octet-stream", "cache-control": "no-cache" });
-    return createReadStream(file).pipe(res);
+    return sendFile(req, res, file, { "content-type": MONACO_TYPES[rel.split(".").pop()] || "application/octet-stream", "cache-control": REVALIDATE });
   }
 
   if (STATIC[url.pathname]) {
     const [path, type] = STATIC[url.pathname];
-    res.writeHead(200, { "content-type": type, "cache-control": "no-cache" });
-    return createReadStream(join(HERE, path)).pipe(res);
+    return sendFile(req, res, join(HERE, path), { "content-type": type, "cache-control": REVALIDATE });
   }
 
   if (url.pathname.startsWith("/api/ext/") && await extensions.serve(req, res, url, json)) return;
@@ -7647,9 +7847,13 @@ const answer = async (req, res) => {
   const hit = routes.find((r) => r.path === url.pathname && (r.method === null || r.method === req.method));
   if (hit) return reachContext.runForAsk(url.searchParams, () => hit.fn(req, res, url, json));
 
+  const page = join(HERE, "app.html");
+  const pageHeaders = { "content-type": "text/html; charset=utf-8", "cache-control": REVALIDATE };
+  const pageStat = fileStat(page);
+  if (pageStat && answerUnchanged(req, res, pageHeaders, etagOf(pageStat))) return;
   try {
-    const html = await readFile(join(HERE, "app.html"), "utf8");
-    res.writeHead(200, { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" });
+    const html = await readFile(page, "utf8");
+    res.writeHead(200, { ...pageHeaders, ...(pageStat ? { etag: etagOf(pageStat) } : {}) });
     res.end(html);
   } catch {
     res.writeHead(500);
@@ -7657,20 +7861,21 @@ const answer = async (req, res) => {
   }
 };
 
-registerBrowserRoutes(on, { isSeatName, bodyOf: body, fleet, saveFiles, onTheServer, cloudReach, typeText });
-registerRenderRoutes(on, { isSeatName, bodyOf: body, HIVE_HOME, bytesFromServer });
-registerDeviceRoutes(on, { isSeatName, bodyOf: body, switches: async () => { const { config } = await readConfig(); return { devices: config.devices !== false, agents: config.deviceAgents !== false }; } });
-const prDomain = registerPrRoutes(on, { bodyOf: body, sh, shr, extractJson, languageOf, paintLines, liveSessions: () => cache.data?.sessions || [], ceilingOfChat: (name) => readCeiling(HIVE_HOME, name), transcriptOf: seatTranscript });
-registerPrReviewRoutes(on, { bodyOf: body, gh: (args, options = {}) => shr("gh", args, { timeout: 30000, maxBuffer: 16 << 20, ...options }), me: () => prDomain.whoAmI(), forget: (key) => prDomain.prCache.delete(key) });
+registerBrowserRoutes(on, { isSeatName, bodyOf: body, fleet, saveFiles, onTheServer, cloudReach, typeText, moved: invalidateFleetCache });
+registerRenderRoutes(on, { isSeatName, bodyOf: body, HIVE_HOME, bytesFromServer, moved: invalidateFleetCache });
+registerDeviceRoutes(on, { isSeatName, bodyOf: body, switches: async () => { const { config } = await readConfig(); return { devices: config.devices !== false, agents: config.deviceAgents !== false }; }, moved: invalidateFleetCache });
+const prDomain = registerPrRoutes(on, { bodyOf: body, sh, shr, extractJson, languageOf, paintLines, liveSessions: () => cache.data?.sessions || [], ceilingOfChat: (name) => readCeiling(HIVE_HOME, name), transcriptOf: seatTranscript, writeLinks: async (list) => { await writePrLinks(list); invalidateFleetCache(); }, cacheFile: join(HIVE_HOME, "pr-cache.json"), moved: (at) => { prsMovedAt = at; invalidateFleetCache(); } });
+prDomain.whoAmI();
+registerPrReviewRoutes(on, { bodyOf: body, gh: (args, options = {}) => shr("gh", args, { timeout: 30000, maxBuffer: 16 << 20, ...options }), me: () => prDomain.whoAmI(), forget: (key) => prDomain.forget(key) });
 registerPrWorkRoutes(on, { bodyOf: body, hub: HUB, git: gitIn, gh: (args, opts = {}) => shr("gh", args, opts), spawn: (chat) => { const job = openJob(chat); runJob(job, chat); return job; } });
 const workspaceDomain = registerWorkspaceRoutes(on, { sh, shr, inBash, podUp, onTheServer, hub: HUB, workspaceOf, readManifest, bodyOf: body, gitSaid });
-registerPrActionRoutes(on, { bodyOf: body, gh: (args, options = {}) => shr("gh", args, { timeout: 30000, maxBuffer: 16 << 20, ...options }), forget: (key) => prDomain.prCache.delete(key) });
-registerHiveRoutes(on, { collect });
+registerPrActionRoutes(on, { bodyOf: body, gh: (args, options = {}) => shr("gh", args, { timeout: 30000, maxBuffer: 16 << 20, ...options }), forget: (key) => prDomain.forget(key) });
+registerHiveRoutes(on, { collect, secretAsks: () => secretAsks.pending() });
 registerHostRoutes(on, { bodyOf: body, listHosts: () => hostList(), addHost: (target) => addHost(target), forgetHost: (id) => forgetHost(id), foldersOnHost: (id, path, more) => foldersOnHost(id, path, more), setHostFolder: (id, folder) => setHostFolder(id, folder) });
+registerRoutingRoutes(on, { bodyOf: body, HIVE_HOME, isSeatName, routingOn, routerKey: () => routerKey.now(), ask: askRouterModel });
 registerDraftRoutes(on, { bodyOf: body, HIVE_HOME, isSeatName, publish: async (name, text, at) => { await phoneBridge.sendDraft(name, text, at); } });
 registerInboxRoutes(on, { bodyOf: body, HIVE_HOME, settled: (keys) => { cleanUpSettled(keys).catch(() => {}); }, localSeats: () => (cache.data?.sessions || []).filter((one) => one.where === "local" && !one.anon).map((one) => one.name) });
 registerMcpRoutes(on, { bodyOf: body, isSeatName, mcpLogins, onTheServer, startMcpLogin });
-registerPlanFileRoutes(on, { bodyOf: body, isSeatName, HIVE_HOME, HUB });
 registerFilesRoutes(on, { bodyOf: body, isSeatName, seatFiles, rankFiles, fileIndex, indexCache, rankIndex, searchCode, writeRepoFile, readRepoFile, languageOf, paintLines });
 registerChangesRoutes(on, { bodyOf: body, isSeatName, seatChanges, seatDiff, discardChange, openChange, revealChange });
 registerChatPanelRoutes(on, { bodyOf: body, isSeatName, hive: HIVE_HOME, seatOf: (name) => (cache.data?.sessions || []).find((s) => s.name === name) || null, folderOf: async (name) => (await changesDirOf(name, "local", "")).dir, foregroundOf });
@@ -7678,7 +7883,7 @@ registerProjectFileRoutes(on, { isSeatName, projectFiles: createProjectFiles({ r
 const secretAsks = createSecretAsks({ dir: join(HIVE_HOME, "secrets"), keep: workspaceDomain.keepCredential });
 secretAsks.sweep();
 setInterval(() => secretAsks.sweep(), 60 * 60 * 1000).unref?.();
-registerSecretAskRoutes(on, { bodyOf: body, secrets: secretAsks, placeOf: workspaceDomain.credentialPlace });
+registerSecretAskRoutes(on, { bodyOf: body, secrets: secretAsks, placeOf: workspaceDomain.credentialPlace, moved: invalidateFleetCache });
 registerCheckpointRoutes(on, { bodyOf: body, isSeatName, checkpoints: turnCheckpoints, seatOf: (name) => (cache.data?.sessions || []).find((s) => s.name === name && s.where === "local") || null });
 registerRewindRoutes(on, {
   bodyOf: body,
@@ -7694,7 +7899,7 @@ registerRewindRoutes(on, {
   },
   open: ({ id, cwd, title, events, meta, forkOf }) => reviveSession({ id, where: "local", cwd, title, structured: true }, { events, meta, forkOf })
 });
-registerConfigRoutes(on, { bodyOf: body, readConfig, writeConfig, shotsUsage: () => measureShots(SHOTS_DIR) });
+registerConfigRoutes(on, { bodyOf: body, readConfig, writeConfig, shotsUsage: () => measureShots(SHOTS_DIR), moved: invalidateFleetCache });
 const sttEngine = createSttEngine({ home: HIVE_HOME, log: (line) => console.log(line) });
 const sttInstaller = createSttInstaller({ home: HIVE_HOME, engine: sttEngine, log: (line) => console.log(line) });
 registerSttRoutes(on, {
@@ -7711,11 +7916,12 @@ let resourcesCache = { at: 0, report: null };
 async function resourcesNow({ force = false } = {}) {
   if (!force && resourcesCache.report && Date.now() - resourcesCache.at < REPORT_FRESH_MS) return resourcesCache.report;
   const sessions = ((cache.data || await collect()).sessions || []).filter((one) => one.where === "local" && !one.anon);
-  const [memory, disk, table, rss] = await Promise.all([readMemory(), readDisk(HOME), NATIVE ? [] : readTable(), readRss()]);
+  const [memory, disk, table, rss, processes] = await Promise.all([readMemory(), readDisk(HOME), NATIVE ? [] : readTable(), readRss(), NATIVE ? readWindowsProcesses() : []]);
   const structured = sessions.filter((one) => one.kind === "structured");
   const drivers = new Map(await Promise.all(structured.map(async (one) => [one.name, await seats.command(one.name, { type: "state" }, { timeoutMs: 1500 }).catch(() => null)])));
   const servers = new Map(await Promise.all(sessions.map(async (one) => [one.name, await seatServers(one.name, { hive: HIVE_HOME, table: async () => table }).catch(() => [])])));
-  const chats = chatRows({ sessions, bytes: memoryBySeat(table, rss, { hive: HIVE_HOME }), rss, drivers, servers, lastActiveAt: (one) => seatLastActiveAt(fleet.get(seatKey("local", one.name)) || { name: one.name }) });
+  const bytes = NATIVE ? memoryByRoot(driverRoots(drivers), processes) : memoryBySeat(table, rss, { hive: HIVE_HOME });
+  const chats = chatRows({ sessions, bytes, rss, drivers, servers, lastActiveAt: (one) => seatLastActiveAt(fleet.get(seatKey("local", one.name)) || { name: one.name }) });
   resourcesCache = { at: Date.now(), report: resourcesReport({ memory, disk, chats }) };
   return resourcesCache.report;
 }
@@ -7754,7 +7960,7 @@ registerHistoryRoutes(on, { isSeatName, paneHistory, readImage });
 registerAttachmentRoutes(on, { isSeatName, shotsDirOf, assetsDir: join(HUB, ".hive/assets"), cloudReach, slug, readAttachment });
 registerPrSearchRoutes(on, { sh, shr, liveSessions: () => cache.data?.sessions || [], hub: HUB });
 registerArtifactRoutes(on, { thumbSource: (id) => shelfThumbs.picture(id), mirrorProposal, labelError, TELAS_TAKE_PROPOSALS, readProposalThumb: (slug) => readProposalThumb(SHELF_HOME, slug), bodyOf: body, isSeatName, keepArtifact, askedTab, mirrorToShelf, artifactIndex, artifactKey, keptArtifacts, ARTIFACT_HOME, readFileSync, join, canonicalLabel, SHELF_SLUG, TABS, readShelfPage, SHELF_HOME, shelfRepoUrl, shelfPull, shelfIndex, getDev: () => DEV, readShelfComments, commentOnShelf, settleShelfComment, withPinShim, seatIsOnAPage, whoIsOnThePage, publishPanel, keepPrintToShelf, readShelfFile, keepThumbOnShelf, readShelfThumb: (slug, tab, v) => readThumb(SHELF_HOME, slug, tab, v) });
-registerErrandRoutes(on, { bodyOf: body, renameErrand, markSeen, HIVE_HOME, invalidateCollectionCache: () => { cache.at = 0; }, readErrands, liveSessions: () => cache.data?.sessions || [], archiveSeat });
+registerErrandRoutes(on, { bodyOf: body, renameErrand, markSeen, HIVE_HOME, invalidateCollectionCache: invalidateFleetCache, readErrands, liveSessions: () => cache.data?.sessions || [], archiveSeat });
 registerTaskRoutes(on, {
   bodyOf: body,
   home: HIVE_HOME,
@@ -7802,12 +8008,14 @@ const routines = registerRoutineRoutes(on, {
   seatAlive: async (name) => (await collect()).sessions.find((seat) => seat.name === name && seat.where === "local") || null,
   sayTo: (name, text) => deliverSay(name, "", "", text),
   freshSession: (name) => startFreshSession(name, { command: (seat, cmd) => seats.command(seat, cmd) }),
-  invalidate: () => { cache.at = 0; },
+  invalidate: invalidateFleetCache,
   log: console.log
 });
 registerBackgroundServiceRoutes(on, { bodyOf: body, home: homedir(), hiveHome: HIVE_HOME, appDir: SHIPPED, envOf: () => ({ ...process.env, HIVE_HOME, HIVE_SOCK: SOCK }), log: console.log });
-const parking = registerParkRoutes(on, { bodyOf: body, home: HIVE_HOME, deliverSay, liveSessions: async () => (await collect()).sessions, knownSeats: () => fleetSeats("local").map((seat) => seat.name), checkRun: (line, timeout) => shr("bash", ["-lc", line], { timeout, cwd: HUB }), invalidate: () => { cache.at = 0; }, log: console.log });
-const prWatch = registerPrWatchRoutes(on, { bodyOf: body, home: HIVE_HOME, deliverSay, readPr: githubPrReader(shr), me: () => prDomain.whoAmI(), githubPausedUntil: () => prDomain.paused(), liveSessions: async () => (await collect()).sessions, knownSeats: () => fleetSeats("local").map((seat) => seat.name), invalidate: () => { cache.at = 0; }, log: console.log });
+const parking = registerParkRoutes(on, { bodyOf: body, home: HIVE_HOME, deliverSay, liveSessions: async () => (await collect()).sessions, knownSeats: () => fleetSeats("local").map((seat) => seat.name), checkRun: (line, timeout) => shr("bash", ["-lc", line], { timeout, cwd: HUB }), invalidate: invalidateFleetCache, log: console.log });
+let hiveAgent = null;
+const prWatch = registerPrWatchRoutes(on, { bodyOf: body, home: HIVE_HOME, deliverSay, prsOf: async (name) => (await hiveAgent?.prsOf(name, { collectPrs: () => prDomain.collectPrs(), me: () => prDomain.whoAmI() })) ?? chatPrsFromRegistry(name), readPr: (key) => prDomain.readForWatch(key), me: () => prDomain.whoAmI(), githubPausedUntil: () => prDomain.paused(), liveSessions: async () => (await collect()).sessions, knownSeats: () => fleetSeats("local").map((seat) => seat.name), invalidate: invalidateFleetCache, log: console.log });
+hiveAgent = registerHiveAgentRoutes(on, { bodyOf: body, home: HIVE_HOME, routines, prWatch, liveSessions: async () => (await collect()).sessions, serverFor, renameSeat: async (name, title) => renameSeat(name, "local", title), invalidate: invalidateFleetCache, log: console.log });
 extensions = await createExtensionRegistry({
   roots: [
     { origin: "built-in", dir: join(HERE, "extensions") },
@@ -7821,11 +8029,11 @@ extensions = await createExtensionRegistry({
   hubDir: HUB,
   log: console.log
 }).load();
-registerExtensionRoutes(on, { bodyOf: body, registry: extensions, readConfig, writeConfig, invalidateFleetCache: () => { cache.at = 0; }, store: createExtensionStore({ repo: EXTENSIONS_REPO, personalDir: join(HIVE_HOME, "extensions") }) });
-registerSeatRoutes(on, { knowsHost: (id) => sshHosts.has(id), bodyOf: body, phoneBridgeFor: () => phoneBridge, openJob, runJob, readErrands, isSeatName, deliverSay, wakeAndWait, fleetTick, structuredSeat, typeText, deliverAnswer, saveFiles, guessNextPrompt, bridgeFor: () => bridge, hiveHome: HIVE_HOME, serverFor, openShell, cancelOpeningShell, retireTiedShell, spawning, invalidateFleetCache: () => { cache.at = 0; }, renameSeat, regenerateSeatTitle, cloudReach, killSeatWindow, historyClosedSeat, forgetSeat, seatLeftovers, removeWorktree, forgetShots, archiveSeat, reviveArchivedSeat, archivedSeats, saveArchivedSeats, eraseConversation });
+registerExtensionRoutes(on, { bodyOf: body, registry: extensions, readConfig, writeConfig, invalidateFleetCache, store: createExtensionStore({ repo: EXTENSIONS_REPO, personalDir: join(HIVE_HOME, "extensions") }) });
+registerSeatRoutes(on, { knowsHost: (id) => sshHosts.has(id), bodyOf: body, phoneBridgeFor: () => phoneBridge, openJob, runJob, readErrands, isSeatName, deliverSay, wakeAndWait, fleetTick, structuredSeat, typeText, deliverAnswer, saveFiles, guessNextPrompt, bridgeFor: () => bridge, hiveHome: HIVE_HOME, serverFor, openShell, cancelOpeningShell, retireTiedShell, spawning, invalidateFleetCache, renameSeat, regenerateSeatTitle, cloudReach, killSeatWindow, historyClosedSeat, forgetSeat, seatLeftovers, removeWorktree, forgetShots, archiveSeat, reviveArchivedSeat, archivedSeats, saveArchivedSeats, eraseConversation });
 registerSlackRoutes(on, { bodyOf: body, isSeatName, bridgeFor: () => slackBridge, linkerFor: () => slackLinker });
 registerThreadRoutes(on, { bodyOf: body, liveSessions: () => cache.data?.sessions || [], threadKey, threadCache, collectThreads, readThreadRegistry, writeThreadRegistry, replyOnSlack, reactOnSlack, markOnSlack, slackFileOut });
-registerAccountRoutes(on, { bodyOf: body, settingsEffort, agentCatalog, readAccounts, readLedger, noteBack, hiveHome: HIVE_HOME, invalidateAccountCache: () => { accountCache = { at: 0, list: [] }; invalidateProviders(); }, runAccount });
+registerAccountRoutes(on, { accountWishes: () => accountWishes, isSeatName, bodyOf: body, settingsEffort, agentCatalog, readAccounts, readLedger, noteBack, hiveHome: HIVE_HOME, invalidateAccountCache: () => { accountCache = { at: 0, list: [] }; invalidateProviders(); }, runAccount });
 registerProviderRoutes(on, { bodyOf: body, readProviders, runProvider, invalidateProviders });
 registerMessageSearchRoutes(on, { messageSearch: createMessageSearch({ eventsDir: join(HIVE_HOME, "events") }) });
 registerArchiveRoutes(on, { scanHistory, searchArchive, previewSession, runSessionSync, configureSessionSync, bodyOf: body, localSyncState, existsSync, syncEngine, getSyncSuggestion: () => syncSuggestion, syncStatus, bringLocal, reviveSession });
@@ -8064,7 +8272,7 @@ async function addHost(target) {
   hostHandle(id);
   activateHost(id).again();
   hostBook.touch(id);
-  cache.at = 0;
+  invalidateFleetCache();
   return { ok: true, id, hosts: hostList() };
 }
 
@@ -8085,7 +8293,7 @@ function setHostFolder(asked, folder) {
   const id = String(asked || "");
   const kept = hostBook.setFolder(id, folder);
   if (kept.error) return kept;
-  cache.at = 0;
+  invalidateFleetCache();
   return { ok: true, folder: kept.folder, hosts: hostList() };
 }
 
@@ -8121,7 +8329,10 @@ const seats = createSessions({
   base: HIVE_HOME,
   tmux: rexMux ? (args) => rexMux.run(args) : null,
   driver: join(ENGINE_DIR, "driver.mjs"),
-  onEvent: (name, event) => desk.deliver(name, event),
+  onEvent: (name, event) => {
+    desk.deliver(name, event);
+    if (seatTurns(name, event)) invalidateFleetCache();
+  },
   transferValidate: async (agent, model) => {
     await providerReadyOrSay(agent);
     const models = await agentCatalog(agent);
@@ -8143,10 +8354,11 @@ const seats = createSessions({
   },
   transferChanged: (name, meta) => {
     chosenModels.set(name, meta.model_id || meta.model || "");
-    cache.at = 0;
+    invalidateFleetCache();
   },
   log: (line) => console.log(`hive: ${line}`)
 });
+accountWishes = createAccountWishes({ command: (name, cmd) => seats.command(name, cmd, { timeoutMs: 8000 }) });
 const desk = createDesk(seats, { base: HIVE_HOME, keep: keepShot });
 
 let lastConfig = null;
@@ -8160,7 +8372,7 @@ const phoneBridge = createPhoneBridge({
   },
   profile: () => (lastConfig ? { avatar: lastConfig.avatar || "", wear: lastConfig.wear || "", language: lastConfig.language || "" } : null),
   draftOf: (name) => draftOf(HIVE_HOME, name),
-  keepDraft: (name, text, at) => { keepDraft(HIVE_HOME, name, text, at); cache.at = 0; },
+  keepDraft: (name, text, at) => { keepDraft(HIVE_HOME, name, text, at); invalidateFleetCache(); },
   enabled: async () => { const { config } = await readConfig(); lastConfig = config; return !!config.phone && !SANDBOX; },
   machineName: () => (lastConfig ? thisMachine(lastConfig) : String(hostname() || "mac").replace(/\.local$/i, "")),
   spawn: async (mission) => {
@@ -8396,9 +8608,13 @@ const catalogRpc = (bin, args, use, env) => rpcProviderCatalog(bin, args, use, e
 
 const eventsWss = new WebSocketServer({ noServer: true, handleProtocols: pickProtocol });
 
+const fleetWss = new WebSocketServer({ noServer: true, handleProtocols: pickProtocol });
+
+fleetWss.on("connection", (ws) => serveFleetNudges(ws, fleetNudges));
+
 const climb = (req, socket, head) => {
   const asked = new URL(req.url, "http://localhost");
-  const target = asked.pathname === "/pty" ? wss : asked.pathname === "/events" ? eventsWss : null;
+  const target = asked.pathname === "/pty" ? wss : asked.pathname === "/events" ? eventsWss : asked.pathname === FLEET_PATH ? fleetWss : null;
   if (!target) return socket.destroy();
   target.handleUpgrade(req, socket, head, (ws) => target.emit("connection", ws, req));
 };
@@ -8521,6 +8737,7 @@ setInterval(() => { if (someoneWaits(readErrands(HIVE_HOME))) collect().catch(()
 setInterval(() => { routines.tick().catch(() => {}); }, 30000);
 if (OWNS_FLEET) setInterval(() => { parking.tick().catch(() => {}); }, 30000);
 if (OWNS_FLEET) setInterval(() => { prWatch.tick().catch(() => {}); }, PR_WATCH_EVERY_MS);
+if (OWNS_FLEET) setInterval(() => { hiveAgent.tick().catch(() => {}); }, PR_WATCH_EVERY_MS);
 setTimeout(kickAgentUpdates, AUTO_UPDATE_FIRST).unref?.();
 if (keepAwake) setInterval(() => { keepAwakeTick().catch(() => {}); }, KEEP_AWAKE_TICK_MS).unref?.();
 setInterval(kickAgentUpdates, AUTO_UPDATE_EVERY).unref?.();

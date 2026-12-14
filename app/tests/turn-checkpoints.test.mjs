@@ -1,10 +1,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, readdirSync, renameSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { createTurnCheckpoints } from "../lib/turn-checkpoints.mjs";
+import { TURN_COUNTS_AT_ONCE, createTurnCheckpoints, gitRunner, numstatOf } from "../lib/turn-checkpoints.mjs";
 
 const git = (cwd, ...args) => execFileSync("git", args, { cwd, encoding: "utf8", env: { ...process.env, GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@t", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@t" } });
 
@@ -80,4 +80,116 @@ test("a bad seat name or a folder outside git keeps nothing", async () => {
   const ck = createTurnCheckpoints();
   assert.ok((await ck.capture("../x", repo())).error);
   assert.ok((await ck.capture("seat-d", mkdtempSync(join(tmpdir(), "nogit-")))).error);
+});
+
+test("each turn says which files it touched and how many lines each one gained and lost, a renamed file under its new name", async () => {
+  const dir = repo();
+  const ck = createTurnCheckpoints();
+  writeFileSync(join(dir, "long.txt"), Array.from({ length: 20 }, (_, n) => `line ${n}`).join("\n") + "\n");
+  await ck.capture("seat-e", dir);
+  renameSync(join(dir, "long.txt"), join(dir, "moved.txt"));
+  writeFileSync(join(dir, "a.txt"), "uno\ntwo\n");
+  await ck.capture("seat-e", dir);
+  const [, turn] = await ck.turns("seat-e", dir);
+  assert.deepEqual(turn.paths, [{ path: "a.txt", added: 2, removed: 1 }, { path: "moved.txt", added: 0, removed: 0 }]);
+  assert.deepEqual([turn.files, turn.added, turn.removed], [2, 2, 1]);
+});
+
+test("git's numstat is read with binaries as zero and renames under the name they took", () => {
+  assert.deepEqual(numstatOf("3\t1\tsrc/a.ts\0-\t-\tlogo.png\0" + "0\t2\t\0old.ts\0new.ts\0"), [
+    { path: "src/a.ts", added: 3, removed: 1 },
+    { path: "logo.png", added: 0, removed: 0 },
+    { path: "new.ts", added: 0, removed: 2 }
+  ]);
+});
+
+test("a turn too quick to be seen working is kept all the same, by the answer it left", async () => {
+  const dir = repo();
+  const ck = createTurnCheckpoints();
+  const seat = (at) => ({ name: "seat-f", where: "local", state: "idle", finish: at ? { at } : undefined, trees: [{ path: dir }] });
+  await ck.observe([seat("")]);
+  writeFileSync(join(dir, "quick.txt"), "done between two looks\n");
+  await ck.observe([seat("2026-10-22T19:14:32.728Z")]);
+  assert.equal((await ck.list("seat-f", dir)).length, 2);
+  await ck.observe([seat("2026-10-22T19:14:32.728Z")]);
+  assert.equal((await ck.list("seat-f", dir)).length, 2, "the same answer seen again keeps nothing new");
+});
+
+function countingGit({ refuse = 0 } = {}) {
+  const real = gitRunner();
+  const seen = { counts: 0, inFlight: 0, most: 0, refused: 0 };
+  const run = async (args, options) => {
+    if (args[0] !== "diff" || args[1] !== "--numstat") return real(args, options);
+    seen.counts += 1;
+    if (seen.refused < refuse) {
+      seen.refused += 1;
+      return { ok: false, out: "", error: "fatal: bad object" };
+    }
+    seen.inFlight += 1;
+    seen.most = Math.max(seen.most, seen.inFlight);
+    try { return await real(args, options); } finally { seen.inFlight -= 1; }
+  };
+  return { run, seen };
+}
+
+async function turnsMade(ck, seat, dir, count) {
+  await ck.capture(seat, dir);
+  for (let n = 1; n < count; n++) {
+    writeFileSync(join(dir, `turn-${n}.txt`), `${"line\n".repeat(n)}`);
+    await ck.capture(seat, dir);
+  }
+}
+
+test("each turn is counted by git once, at most four at a time, and read back from memory after that", async () => {
+  const dir = repo();
+  const git = countingGit();
+  const ck = createTurnCheckpoints({ run: git.run });
+  await turnsMade(ck, "seat-g", dir, 8);
+  const first = await ck.turns("seat-g", dir);
+  assert.equal(git.seen.counts, 7);
+  assert.equal(git.seen.most, TURN_COUNTS_AT_ONCE);
+  assert.deepEqual(first.map((one) => one.added), [0, 1, 2, 3, 4, 5, 6, 7]);
+  assert.deepEqual(first.slice(1).map((one) => one.paths.map((file) => file.path)), [1, 2, 3, 4, 5, 6, 7].map((n) => [`turn-${n}.txt`]));
+  const again = await ck.turns("seat-g", dir);
+  assert.equal(git.seen.counts, 7, "a pair of commits never changes, so it is never counted twice");
+  assert.deepEqual(again, first);
+});
+
+test("a count git refused is shown as nothing and asked again the next time", async () => {
+  const dir = repo();
+  const git = countingGit({ refuse: 1 });
+  const ck = createTurnCheckpoints({ run: git.run });
+  await turnsMade(ck, "seat-h", dir, 2);
+  const [, refused] = await ck.turns("seat-h", dir);
+  assert.deepEqual([refused.added, refused.removed, refused.files, refused.paths], [0, 0, 0, []]);
+  const [, counted] = await ck.turns("seat-h", dir);
+  assert.deepEqual([counted.added, counted.files], [1, 1]);
+  assert.equal(git.seen.counts, 2);
+});
+
+test("the folders of a chat are told when its turn ends and when its files go back to a checkpoint", async () => {
+  const dir = repo();
+  const main = repo();
+  const told = [];
+  const ck = createTurnCheckpoints({ onFilesChanged: (path) => told.push(path) });
+  const seat = (state) => ({ name: "seat-i", where: "local", state, trees: [{ path: dir }, { path: main, main: true }] });
+  await ck.observe([seat("idle")]);
+  await ck.observe([seat("working")]);
+  assert.deepEqual(told, [], "nothing is told before a turn ends");
+  await ck.observe([seat("done")]);
+  assert.deepEqual(told, [dir, main]);
+  told.length = 0;
+  writeFileSync(join(dir, "a.txt"), "changed\n");
+  await ck.restore("seat-i", dir, 1);
+  assert.deepEqual(told, [dir]);
+});
+
+test("a listener that throws never breaks the checkpoint of the turn", async () => {
+  const dir = repo();
+  const ck = createTurnCheckpoints({ onFilesChanged: () => { throw new Error("listener broke"); } });
+  const seat = (state) => ({ name: "seat-j", where: "local", state, trees: [{ path: dir }] });
+  await ck.observe([seat("working")]);
+  writeFileSync(join(dir, "e.txt"), "turn work\n");
+  await ck.observe([seat("done")]);
+  assert.equal((await ck.list("seat-j", dir)).length, 2, "the baseline and the turn are both kept");
 });

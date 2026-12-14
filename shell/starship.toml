@@ -1,0 +1,28 @@
+format = "${custom.hive}$directory$git_branch$git_status$nodejs$cmd_duration$line_break$character"
+add_newline = true
+
+[custom.hive]
+command = "printf hive"
+when = true
+format = "[ $output ](bold purple)"
+
+[directory]
+style = "bold cyan"
+truncation_length = 4
+truncate_to_repo = true
+format = "[$path]($style)[$read_only]($read_only_style) "
+
+[git_branch]
+style = "bold green"
+format = "on [$symbol$branch]($style) "
+
+[nodejs]
+format = "via [$symbol$version]($style) "
+
+[cmd_duration]
+min_time = 500
+format = "took [$duration]($style) "
+
+[character]
+success_symbol = "[❯](bold green)"
+error_symbol = "[❯](bold red)"

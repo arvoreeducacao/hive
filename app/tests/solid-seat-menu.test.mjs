@@ -27,7 +27,7 @@ const raycast = (on) => document.body.classList.toggle("experience-raycast", on)
 
 function seats(list) {
   st.data = { pod: { up: true, name: "pod-1" }, sessions: list, archived: [], spawning: [] };
-  st.blocks = [{ id: "b1", ws: st.space, keys: list.map((s) => s.name) }];
+  st.blocks = [{ id: "b1", keys: list.map((s) => s.name) }];
   st.block = 0;
   st.open = "";
   st.typing = "";

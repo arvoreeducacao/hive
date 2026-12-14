@@ -1,6 +1,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { foldText, markWords, matchFields, noteOpen, openedOften, pickedQuery, rankRows, rankThreads, readOpens, recentThreads, recordOpen, searchWords, snippetAround } from "../src/app/palette-search.js";
+import { registerHooks } from "node:module";
+import * as hooks from "./hooks.mjs";
+
+registerHooks(hooks);
+const { foldText, markWords, matchFields, noteOpen, openedOften, pickedQuery, rankRows, rankThreads, readOpens, recentThreads, recordOpen, searchWords, snippetAround } = await import("../src/app/palette-search.js");
 
 const DAY = 24 * 60 * 60 * 1000;
 const esc = (text) => String(text).replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -13,7 +17,8 @@ function memoryStorage() {
 test("folding drops accents and case and keeps every index where it was", () => {
   assert.equal(foldText("Cadência Ação"), "cadencia acao");
   assert.equal(foldText("Cadência").length, "Cadência".length);
-  assert.deepEqual(searchWords("  “Cadência   RETRY” "), ["cadencia", "retry"]);
+  assert.deepEqual(searchWords("  ‘Cadência   RETRY’ "), ["cadencia", "retry"]);
+  assert.deepEqual(searchWords("  “Cadência   RETRY” "), ["cadencia retry"]);
 });
 
 test("every word has to land somewhere, and a whole word beats a piece of one", () => {
@@ -93,6 +98,22 @@ test("recent chats leave the current one out and come by last use", () => {
   ];
   assert.deepEqual(recentThreads(chats, "c", 12).map((c) => c.key), ["b", "a"]);
   assert.equal(recentThreads(chats, "", 2).length, 2);
+});
+
+test("a query in double quotes finds its words together and in order, as whole words", () => {
+  const field = (value) => [{ value, weight: 1, midWord: true, primary: true }];
+  assert.deepEqual(searchWords("\"Pull  Request\""), ["pull request"]);
+  assert.deepEqual(searchWords("“etapa nova”"), ["etapa nova"]);
+  assert.ok(matchFields(searchWords("\"pull request\""), field("abre o pull request do leitor")));
+  assert.equal(matchFields(searchWords("\"pull request\""), field("o request do pull")), null, "out of order");
+  assert.equal(matchFields(searchWords("\"pull request\""), field("pull the request")), null, "a word between them");
+  assert.equal(matchFields(searchWords("\"pull req\""), field("pull request")), null, "only whole words");
+  assert.equal(matchFields(searchWords("\"etapa da nova\""), field("etapa nova")), null, "no little word is skipped");
+  assert.ok(matchFields(searchWords("pull request"), field("o request do pull")), "without quotes the words may be anywhere");
+  assert.deepEqual(searchWords("\"pull request"), ["pull", "request"], "an unclosed quote searches the words");
+  assert.deepEqual(searchWords("'pull request'"), ["pull", "request"], "single quotes search the words");
+  assert.deepEqual(matchFields(searchWords("\"Cadência no\""), field("Retry da cadência no WhatsApp")).ranges, [[9, 20]]);
+  assert.equal(markWords("o pull request e o pull", searchWords("\"pull request\""), esc), "o <mark>pull request</mark> e o pull");
 });
 
 test("the words are marked wherever they show, accents or not, and the rest is escaped", () => {

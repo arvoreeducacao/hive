@@ -100,6 +100,16 @@ test("a composer that grows pins the chat to the end again, so it never lands on
   assert.equal(e.scroll.scrollTop, e.scroll.scrollHeight);
 });
 
+test("a chat hidden behind the one opened alone keeps the room it reserved, so coming back restyles none of its messages", () => {
+  const e = seat({ composerTop: 300, tab: 24 });
+  svReserve(e);
+  laid(e.host, 0, 0);
+  svReserve(e);
+  assert.equal(e.reserved, 162);
+  assert.equal(e.scroll.style.paddingBottom, "162px");
+  assert.equal(e.scroll.style.getPropertyValue("--sv-fade"), "162px");
+});
+
 test("a reader who scrolled up is left where they are", () => {
   const e = seat({ composerTop: 200 });
   e.atBottom = false;

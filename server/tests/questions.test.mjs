@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { effortCommand } from "../engine/routing.mjs";
 import { dismissNote, sayEvent, sayGate, compactLine, birthsLeft, peerSayText, BIRTHS_MAX, staleInterrupt, answerHold } from "../engine/protocol.mjs";
 
 const HERE = fileURLToPath(new URL("..", import.meta.url));
@@ -25,11 +26,12 @@ function bench({ session = { interrupt: async () => {} }, sessionId = "" } = {})
   const pendingQuestions = new Map();
   const gate = sayGate();
   const wakes = [];
+  const pins = [];
   const make = new Function(
     "emit", "gate", "dispatchSay", "sayEvent", "dismissNote", "pendingQuestions", "session", "name", "seq", "sessionId", "persistSession",
     "birthsLeft", "peerSayText", "BIRTHS_MAX", "expecting", "sessionStore", "side", "ensureAwake", "staleInterrupt", "eventsTrouble",
     "currentModel", "chosenModel", "effortLevel",
-    "readsOnly", "wakesTheSeat", "answerWhileAsleep", "restVerdict",
+    "readsOnly", "wakesTheSeat", "answerWhileAsleep", "restVerdict", "effortCommand", "pinEffort",
     `let fastMode = false; let sleeping = false; let watched = false; const anonymous = false; const leaving = false; const backgroundTasks = new Map(); const armed = []; const retired = []; const armSleep = (ms) => armed.push(ms); const sleepAfter = () => (watched ? 30 : 15); const seatOccupation = () => ({ sleeping, leaving, sessionId, busy: gate.busy, queued: gate.queued, questions: pendingQuestions.size, tasks: backgroundTasks.size }); const retire = (why) => { retired.push(why); sleeping = true; }; ${source}; return { handleCommand, doze: () => { sleeping = true; }, armed, retired };`
   );
   const { handleCommand: handle, doze, armed, retired } = make(
@@ -37,7 +39,7 @@ function bench({ session = { interrupt: async () => {} }, sessionId = "" } = {})
     pendingQuestions, session, "seat", 0, sessionId, () => {},
     birthsLeft, peerSayText, BIRTHS_MAX, answerHold({ deliver: () => {} }), { meta: {} }, "local", () => wakes.push(Date.now()), staleInterrupt, { broken: false },
     "claude-opus-5", "opus", "high",
-    readsOnly, wakesTheSeat, answerWhileAsleep, restVerdict
+    readsOnly, wakesTheSeat, answerWhileAsleep, restVerdict, effortCommand, (why) => pins.push(why)
   );
   const say = (cmd) => {
     let answered = null;
@@ -45,7 +47,7 @@ function bench({ session = { interrupt: async () => {} }, sessionId = "" } = {})
     return answered;
   };
   const ask = (cmd) => new Promise((done) => handle(cmd, done));
-  return { say, ask, doze, armed, retired, emitted, dispatched, pendingQuestions, gate, wakes };
+  return { say, ask, doze, armed, retired, emitted, dispatched, pendingQuestions, gate, wakes, pins };
 }
 
 const withoutId = ({ uuid, ...rest }) => rest;
@@ -222,4 +224,13 @@ test("asked to rest with a question open or no conversation to come back to, a c
   const fresh = bench();
   assert.equal(fresh.say({ type: "rest" }).why, "session");
   assert.deepEqual(fresh.retired, []);
+});
+
+test("the person typing /effort pins the chat's effort, and the same words from another chat do not", () => {
+  const b = bench();
+  b.say({ type: "say", text: "/effort xhigh" });
+  assert.deepEqual(b.pins, ["the person typed /effort"]);
+  b.say({ type: "say", text: "/effort low", from: "orquestra" });
+  b.say({ type: "say", text: "pode ir" });
+  assert.equal(b.pins.length, 1);
 });

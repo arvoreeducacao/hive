@@ -4,6 +4,7 @@ import { flushDrafts } from "./kept-drafts.js";
 import { PAGE_BEAT, openPopupTab, pullPages } from "./chat-and-panes.js";
 import { DEFAULT_SOUNDS, SWITCHED, VOLUME_DEFAULT, ensureAudio, flipNotice, playSound, setAnswered, setKnocks, setSound, setSounds, setVolume } from "./chimes-and-notices.js";
 import { $, every, st } from "./core.js";
+import { driveHive } from "./fleet-socket.js";
 import { goTo, pull } from "./focus-navigation.js";
 import { pullHistory } from "./history.js";
 import { disarmLeader, paintKeys } from "./leader-key.js";
@@ -20,6 +21,7 @@ import { DICTATION_BEAT, pullDictation } from "./stt.js";
 import { structPool } from "./structured-seats.js";
 import { ART_WEBVIEW } from "./subagents-dock.js";
 import { KNOCKS_TICK, paceTeam, pullKnocks, pullTeam } from "./team.js";
+import { HiveSocket } from "./terminal-history.js";
 import { PR_BEAT_AWAY, pullPrs } from "./thread.js";
 import { bootWelcome, pullUpdate } from "./tour.js";
 
@@ -78,9 +80,11 @@ window.addEventListener("blur", disarmLeader);
 
 reloadConfig();
 
-pull().then(() => arriveOnADraft());
+const openFleetSocket = (path) => (window.hiveLink ? new HiveSocket(path) : new WebSocket(`${location.protocol === "https:" ? "wss" : "ws"}://${location.host}${path}`));
 
-every("hive", 2500, pull, { background: true });
+const hive = driveHive({ pull, every, open: openFleetSocket, sessions: () => st.data?.sessions || [] });
+
+hive.pull().then(() => arriveOnADraft());
 
 document.addEventListener("visibilitychange", () => { if (document.hidden) flushDrafts(); });
 

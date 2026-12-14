@@ -41,7 +41,7 @@ const quietly = (fn) => {
 
 const hiveOf = (sessions, extra = {}) => {
   st.data = { pod: { up: true, name: "pod-1" }, sessions, archived: [], spawning: [], marks: {}, ...extra };
-  st.blocks = [{ id: "b1", ws: st.space, keys: sessions.map((s) => s.name) }];
+  st.blocks = [{ id: "b1", keys: sessions.map((s) => s.name) }];
   st.block = 0;
   st.focus = 0;
   st.open = "";

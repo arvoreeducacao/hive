@@ -160,25 +160,10 @@ function RaycastSeat(props) {
   );
 }
 
-function RaycastSubagent(props) {
-  return (
-    <button type="button" class="item sub" tabindex="-1" data-sub={props.sub.run} data-sub-of={props.sub.of} data-state={props.sub.state} title={props.sub.hint} aria-label={props.sub.openSay}>
-      <svg class="rsub-ico" aria-hidden="true"><use href="#i-bot" /></svg>
-      <span class="name">{props.sub.title}</span>
-      <span class="rsub-tag" aria-hidden="true">{props.sub.tag}</span>
-    </button>
-  );
-}
-
 function RaycastSeatTree(props) {
   return (
     <>
       <RaycastSeat seat={props.seat} />
-      <Show when={props.seat.subs}>{(subs) => (
-        <div class="rail-kids rail-subs" role="group" aria-label={subs().said}>
-          <For each={subs().items}>{(sub) => <RaycastSubagent sub={sub} />}</For>
-        </div>
-      )}</Show>
       <Show when={props.seat.kids?.open}>
         <div class="rail-kids" role="group" aria-label={props.seat.kids.groupSaid}>
           <For each={props.seat.kids.items}>{(kid) => <RaycastSeatTree seat={kid} />}</For>
@@ -227,7 +212,9 @@ function RaycastGroup(props) {
         )}
       </Show>
       <For each={props.group.items}>{(seat) => <RaycastSeatTree seat={seat} />}</For>
-      <Show when={props.group.more}><div class="rail-more" data-shelf-more role="button" tabindex="-1">{props.group.more}</div></Show>
+      <Show when={props.group.more}>
+        <div class="rail-more" data-shelf-more={props.group.folder ? undefined : ""} data-folder-more={props.group.folder || undefined} role="button" tabindex="-1">{props.group.more}</div>
+      </Show>
     </div>
   );
 }
@@ -321,7 +308,9 @@ function RaycastRail(props) {
       <Show when={props.rail.loading}>
         <div class="rail-blk">
           <div class="group-title"><span>{props.rail.loading}</span></div>
-          <For each={[150, 110, 132]}>{(width) => <div class="rail-skel"><i></i><i style={{ width: `${width}px` }}></i></div>}</For>
+          <Show when={props.rail.ghosts?.length} fallback={<For each={[150, 110, 132]}>{(width) => <div class="rail-skel"><i></i><i style={{ width: `${width}px` }}></i></div>}</For>}>
+            <For each={props.rail.ghosts}>{(title) => <div class="rail-skel rail-ghost" aria-hidden="true"><i></i><span>{title}</span></div>}</For>
+          </Show>
         </div>
       </Show>
       <For each={props.rail.groups}>{(group) => <RaycastGroup group={group} />}</For>

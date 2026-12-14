@@ -2,6 +2,10 @@ export const TREE_LISTED = 50000;
 
 export const FILE_SHOWN = 1 << 20;
 
+export const FILE_SAVED = 50 << 20;
+
+export const CLOUD_FILE_SAVED = 6 << 20;
+
 export const MATCHES_SHOWN = 200;
 
 export const TREE_FRESH = 15000;
@@ -36,7 +40,7 @@ export const TREE_SCRIPT = [
   'echo "#hive:end"'
 ].join("\n");
 
-export const READ_SCRIPT = [
+const READ_LINES = [
   ...ENTER,
   'f="./$2"',
   '[ -e "$f" ] || { echo "#hive:missing"; exit 0; }',
@@ -45,15 +49,25 @@ export const READ_SCRIPT = [
   '[ -d "$real" ] && { echo "#hive:folder"; exit 0; }',
   '[ -f "$real" ] || { echo "#hive:missing"; exit 0; }',
   'size=$(wc -c < "$real" | tr -d " ")',
-  'echo "#hive:size"; echo "$size"',
+  'echo "#hive:size"; echo "$size"'
+];
+
+const TEXT_ONLY = [
   'whole=$(head -c 8000 "$real" | wc -c | tr -d " ")',
   "kept=$(head -c 8000 \"$real\" | tr -d '\\000' | wc -c | tr -d \" \")",
-  '[ "$whole" = "$kept" ] || { echo "#hive:binary"; exit 0; }',
+  '[ "$whole" = "$kept" ] || { echo "#hive:binary"; exit 0; }'
+];
+
+const BODY_LINES = [
   '[ "$size" -le "$3" ] || { echo "#hive:big"; exit 0; }',
   'echo "#hive:body"',
   'base64 < "$real"',
   'echo "#hive:end"'
-].join("\n");
+];
+
+export const READ_SCRIPT = [...READ_LINES, ...TEXT_ONLY, ...BODY_LINES].join("\n");
+
+export const SAVE_SCRIPT = [...READ_LINES, ...BODY_LINES].join("\n");
 
 export function isProjectPath(path) {
   const text = String(path || "");
@@ -97,15 +111,19 @@ export function readTree(raw) {
   return { state: "ok", git: parts.has("git"), files: [...new Set(files)], nested, cut };
 }
 
-export function readProjectFile(raw) {
+export function readProjectBytes(raw) {
   const parts = sections(raw);
   for (const state of ["gone", "missing", "outside", "folder"]) if (parts.has(state)) return { state };
   const size = Number((parts.get("size") || [])[0]) || 0;
   if (parts.has("binary")) return { state: "binary", size };
   if (parts.has("big")) return { state: "big", size };
   if (!parts.has("body") || !parts.has("end")) return { state: "unread" };
-  const bytes = Buffer.from((parts.get("body") || []).join("").replace(/\s/g, ""), "base64");
-  return { state: "ok", size, text: bytes.toString("utf8") };
+  return { state: "ok", size, bytes: Buffer.from((parts.get("body") || []).join("").replace(/\s/g, ""), "base64") };
+}
+
+export function readProjectFile(raw) {
+  const read = readProjectBytes(raw);
+  return read.state === "ok" ? { state: "ok", size: read.size, text: read.bytes.toString("utf8") } : read;
 }
 
 const nameSort = (a, b) => a.localeCompare(b, "en", { numeric: true, sensitivity: "base" }) || (a < b ? -1 : a > b ? 1 : 0);
@@ -236,5 +254,13 @@ export function createProjectFiles({ run, now = Date.now, fresh = TREE_FRESH }) 
     return read;
   }
 
-  return { tree, file, forget: () => held.clear() };
+  async function saved(asked) {
+    const most = asked.where === "cloud" ? CLOUD_FILE_SAVED : FILE_SAVED;
+    const said = await run(asked, SAVE_SCRIPT, [asked.path, String(most)], { maxBuffer: Math.ceil(most / 3) * 4 + (1 << 20) });
+    const read = readProjectBytes(said.out);
+    if (read.state === "unread") return { ...read, error: String(said.error || "").slice(0, 160) || "could not read the file" };
+    return read;
+  }
+
+  return { tree, file, saved, forget: () => held.clear() };
 }

@@ -321,20 +321,30 @@ function visibleBlocks(blocks, mode) {
   return blocks.filter((b) => (isSaid(b) ? answers.has(b) : !hideableTool(b) && b.kind !== "think" && b.kind !== "retry"));
 }
 
+const steersTurn = (b, steers) => !!b.dataset?.cid && steers.has(b.dataset.cid);
+
+const staysInTurn = (b, steers) => steersTurn(b, steers) || b.sending === "failed";
+
+function lastTurnAt(blocks, look) {
+  const steers = look?.steers || new Set();
+  return blocks.findLastIndex((b) => b.kind === "bubble" && !staysInTurn(b, steers));
+}
+
 function deriveTimelineRows(blocks, look = null) {
   if (!look) return legacyRows(blocks, false);
   blocks = visibleBlocks(blocks, look.tools);
   const say = look.say || fillIn;
   const steers = look.steers || new Set();
-  const steer = (b) => !!b.dataset?.cid && steers.has(b.dataset.cid);
+  const steer = (b) => steersTurn(b, steers);
+  const inTurn = (b) => staysInTurn(b, steers);
   const unreadSteers = look.unreadSteers || new Set();
   const unfolded = look.unfolded || new Set();
   const expanded = look.expanded || new Set();
   const users = look.users || new Set();
   const rows = [];
-  const firstAsk = blocks.findIndex((b) => b.kind === "bubble" && !steer(b));
+  const firstAsk = blocks.findIndex((b) => b.kind === "bubble" && !inTurn(b));
   const lead = firstAsk < 0 ? blocks : blocks.slice(0, firstAsk);
-  const turns = firstAsk < 0 ? [] : turnsOf(blocks.slice(firstAsk), steer);
+  const turns = firstAsk < 0 ? [] : turnsOf(blocks.slice(firstAsk), inTurn);
   const files = turns.length && look.turnFiles ? look.turnFiles(turns.map((turn) => Number(turn.ask.at) || 0)) : new Map();
   const senders = sendersOf(blocks);
 
@@ -380,8 +390,8 @@ function deriveTimelineRows(blocks, look = null) {
   turns.forEach((turn, index) => {
     const active = !!look.busy && index === turns.length - 1;
     rows.push(bubbleRow(turn.ask));
-    const segments = segmentsOf(turn.entries, steer);
-    const all = turn.entries.filter((b) => !(b.kind === "bubble" && steer(b)));
+    const segments = segmentsOf(turn.entries, inTurn);
+    const all = turn.entries.filter((b) => !(b.kind === "bubble" && inTurn(b)));
     if (active) return activeTurn(turn, segments, look, rows, { say, expanded, pushEntries, quiet: look.tools === "zen" });
     const terminal = all.findLast((b) => isSaid(b) && !b.streaming) || null;
     const stopped = all.findLast(isStopped) || null;
@@ -455,7 +465,8 @@ function activeTurn(turn, segments, look, rows, { say, expanded, pushEntries, qu
     rows.push({ kind: "work-live", key: "tl:live", group, label: liveLabel(latest, active, say), icon: entryIcon(latest), favicon: latest.favicon || "", thought: line, active, open, count: tail.length });
   } else {
     const streaming = entries.at(-1)?.kind === "said" && entries.at(-1).streaming;
-    if (!look.waiting && (!streaming || thinking || tail.length)) rows.push({ kind: "thinking", key: "tl:live", group: tail.length ? group : "", label: say("Thinking…"), thought: line, open, count: tail.length, failed });
+    const retrying = entries.at(-1)?.kind === "retry" && entries.at(-1).state === "retrying";
+    if (!look.waiting && !retrying && (!streaming || thinking || tail.length)) rows.push({ kind: "thinking", key: "tl:live", group: tail.length ? group : "", label: say("Thinking…"), thought: line, open, count: tail.length, failed });
   }
   if (open) rows.push({ kind: "work-group", key: `wg:${group}`, group, items: tail.map((b) => ({ key: b.key, block: b, derived: true, work: true, diff: null })) });
 }
@@ -558,4 +569,4 @@ function commandResult(text, failed) {
   return { exit: failed ? null : 0, out: said };
 }
 
-export { ansiSpans, clockOf, commandResult, fullTimeOf, deriveTimelineRows, gistOf, visibleBlocks, entryIcon, iconOf, legacyRows, liveFor, liveLabel, liveThoughtLine, programOf, shouldCollapseUserMessage, summarizeWork, summaryKind, thoughtTail, toolAction, workedFor, workingSays };
+export { ansiSpans, clockOf, commandResult, fullTimeOf, deriveTimelineRows, gistOf, visibleBlocks, entryIcon, iconOf, lastTurnAt, legacyRows, liveFor, liveLabel, liveThoughtLine, programOf, shouldCollapseUserMessage, summarizeWork, summaryKind, thoughtTail, toolAction, workedFor, workingSays };

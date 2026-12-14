@@ -40,9 +40,7 @@ function hive({ seats = [retry, hubChat], keys = seats.map((one) => one.name), r
   closePlaceMenu();
   st.LIMIT = 6;
   st.data = { sessions: seats, spawning: [], archived: [], pod: { up: false, name: "" } };
-  st.spaces = [{ id: "w0", name: "" }];
-  st.space = "w0";
-  st.blocks = keys.length ? [{ id: "b0", ws: "w0", label: "", manual: true, keys: [...keys] }] : [];
+  st.blocks = keys.length ? [{ id: "b0", label: "", manual: true, keys: [...keys] }] : [];
   st.block = 0;
   st.focus = 0;
   st.open = null;

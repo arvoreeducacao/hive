@@ -113,9 +113,7 @@ function alertTitle(kind, report = st.resources) {
 }
 
 function resourceAlertModel(kind, report = st.resources) {
-  const heat = heatOf(kind, report);
-  const open = popKind === kind;
-  return { hidden: !heat && !open, heat, title: alertTitle(kind, report) };
+  return { hidden: !report && popKind !== kind, heat: heatOf(kind, report), title: alertTitle(kind, report) };
 }
 
 function paintResourceAlerts() {

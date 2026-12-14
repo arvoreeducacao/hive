@@ -33,7 +33,7 @@ watchLongTasks(perf);
 const solidMounts = [];
 
 const renderKey = () => JSON.stringify([
-  st.data, st.blocks, st.block, st.space, st.spaces, st.open, st.focus, st.typing, st.mirrorDev,
+  st.data, st.blocks, st.block, st.open, st.focus, st.typing, st.mirrorDev,
   st.seatLayout, st.planeOn, st.holding, st.renaming, st.threadChat, st.reviewChat, st.webChat, st.deviceChat, st.cockChat, st.fieldPane, st.LIMIT
 ]);
 
@@ -71,8 +71,12 @@ const svgIcon = (name) => `<svg aria-hidden="true"><use href="#${name}"/></svg>`
 
 const screenOpens = () => document.dispatchEvent(new CustomEvent("hive:screen"));
 
-await Promise.all([...(document.body.classList.contains("experience-raycast") ? ['400 12px "Geist Mono"', '700 12px "Geist Mono"'] : []), "400 12px Hack", "700 12px Hack", "italic 400 12px Hack", "italic 700 12px Hack"]
-  .map((face) => document.fonts.load(face).catch(() => {})));
+const TERMINAL_FACES = ["400 12px Hack", "700 12px Hack", "italic 400 12px Hack", "italic 700 12px Hack"];
+
+const RAYCAST_TERMINAL_FACES = ['400 12px "Geist Mono"', '700 12px "Geist Mono"'];
+
+const fontsLoaded = Promise.all([...(document.body.classList.contains("experience-raycast") ? RAYCAST_TERMINAL_FACES : []), ...TERMINAL_FACES]
+  .map((face) => document.fonts.load(face).catch(() => {}))).then(() => {});
 
 st.pet = null;
 
@@ -272,7 +276,6 @@ const MAC_KEYS = {
   kill: { alt: true, shift: true, code: "KeyW" },
   seat: { meta: true, code: "Digit" },
   block: { alt: true, code: "Digit" },
-  space: { meta: true, alt: true, code: "Digit" },
   arrange: { meta: true, alt: true, code: "Digit0" },
   prevBlock: { meta: true, alt: true, code: "BracketLeft" },
   nextBlock: { meta: true, alt: true, code: "BracketRight" },
@@ -331,7 +334,6 @@ const CTRL_KEYS = {
   kill: { ctrl: true, shift: true, code: "KeyW" },
   seat: { ctrl: true, code: "Digit" },
   block: { alt: true, code: "Digit" },
-  space: { ctrl: true, alt: true, code: "Digit" },
   arrange: { ctrl: true, alt: true, code: "Digit0" },
   prevBlock: { ctrl: true, alt: true, code: "BracketLeft" },
   nextBlock: { ctrl: true, alt: true, code: "BracketRight" },
@@ -373,13 +375,13 @@ const CTRL_KEYS = {
 
 const UNBOUND_KEYS = { archive: null, detach: null, rename: null, retitle: null, worktrees: null, themes: null, doctor: null, extensions: null, focusMode: null, focusLeft: null, focusRight: null, focusUp: null, focusDown: null, moveLeft: null, moveRight: null, moveUp: null, moveDown: null, sendPrevBlock: null, sendNextBlock: null, sendBlock: null, scrollUp: null, scrollDown: null };
 
-const RETIRED_ACTIONS = ["pod", "asked", "compose", "bar"];
+const RETIRED_ACTIONS = ["pod", "asked", "space", "compose", "bar"];
 
 const DEFAULT_KEYS = { ...(IS_MAC ? MAC_KEYS : CTRL_KEYS), ...UNBOUND_KEYS };
 
-const DIGIT_ACTIONS = ["seat", "block", "space", "sendBlock"];
+const DIGIT_ACTIONS = ["seat", "block", "sendBlock"];
 
-const digitSpan = (a) => (a === "block" || a === "space" || a === "sendBlock" ? 9 : st.LIMIT);
+const digitSpan = (a) => (a === "block" || a === "sendBlock" ? 9 : st.LIMIT);
 
 const DEFAULT_LEADER = { ctrl: true, code: "KeyB" };
 
@@ -408,7 +410,7 @@ const ACTION_GROUPS = [
   ["chats", "Chats", ["new", "newChat", "term", "calls", "fullscreen", "detach", "rename", "retitle", "reconnect", "type", "release", "copy", "find", "scrollUp", "scrollDown", "copyChat", "copyPr", "settle", "pin", "archive", "kill", "details", "openIn", "terminal", "sidePanel", "sidePanelMax", "diff", "browser"]],
   ["screens", "Panels", ["palette", "openFile", "searchCode", "prs", "threads", "day", "tasks", "shelf", "memories", "history", "accounts", "extensions", "usage", "routines", "meetings", "worktrees", "themes", "help", "doctor", "alerts", "dim"]],
   ["talking", "Voice", ["talk"]],
-  ["moving", "Navigation", ["sidebar", "prevChat", "nextChat", "back", "forward", "nextArea", "prevArea", "seat", "block", "space", "prevBlock", "nextBlock", "sendPrevBlock", "sendNextBlock", "sendBlock", "arrange", "plane", "focusMode", "focusLeft", "focusRight", "focusUp", "focusDown", "moveLeft", "moveRight", "moveUp", "moveDown"]],
+  ["moving", "Navigation", ["sidebar", "prevChat", "nextChat", "back", "forward", "nextArea", "prevArea", "seat", "block", "prevBlock", "nextBlock", "sendPrevBlock", "sendNextBlock", "sendBlock", "arrange", "plane", "focusMode", "focusLeft", "focusRight", "focusUp", "focusDown", "moveLeft", "moveRight", "moveUp", "moveDown"]],
   ["notices", "Notifications", ["sound", "answered"]]
 ];
 
@@ -431,7 +433,7 @@ const ACTION_SAID = {
   openIn: "open the chat's folder in your editor",
   terminal: "the terminal of the open chat, in its folder",
   sidePanel: "the panel on the right of the open chat",
-  sidePanelMax: "make the right panel fill the window, or give it its size back",
+  sidePanelMax: "make the right panel fill the window, opening it if it is closed, or give it its size back",
   diff: "the diff of the open chat, in the right panel",
   browser: "the browser of the open chat, in the right panel",
   scrollUp: "scroll the focused chat up half a screen",
@@ -461,14 +463,13 @@ const ACTION_SAID = {
   alerts: "show / hide the environment alerts",
   dim: "dim the other seats while you type",
   seat: "seat in the block (1…{limit})",
-  block: "block in the workspace (1…9)",
-  space: "workspace (1…9)",
-  prevBlock: "previous block, then the workspace before",
-  nextBlock: "next block, then the workspace after",
+  block: "block (1…9)",
+  prevBlock: "previous block",
+  nextBlock: "next block",
   sendPrevBlock: "send the focused chat to the previous block",
   sendNextBlock: "send the focused chat to the next block",
   sendBlock: "send the focused chat to block (1…9)",
-  arrange: "the floors — every workspace at once, and every block inside it",
+  arrange: "the floors — every block at once",
   plane: "the plane \u2014 every seat on one field, and you place them",
   focusMode: "focus mode — the chat in focus stays in the middle, the others of the block beside it",
   focusLeft: "focus the tile on the left",
@@ -506,7 +507,7 @@ const ACTION_NAMES = {
   alerts: "Environment alerts", dim: "Dim the other seats",
   talk: "Dictation",
   sidebar: "Toggle sidebar", prevChat: "Previous chat", nextChat: "Next chat", nextArea: "Focus next area", prevArea: "Focus previous area",
-  seat: "Jump to a seat", block: "Jump to a block", space: "Jump to a workspace", prevBlock: "Previous block", nextBlock: "Next block",
+  seat: "Jump to a seat", block: "Jump to a block", prevBlock: "Previous block", nextBlock: "Next block",
   sendPrevBlock: "Send chat to the previous block", sendNextBlock: "Send chat to the next block", sendBlock: "Send chat to a block",
   arrange: "The floors", plane: "The plane", focusMode: "Focus mode",
   focusLeft: "Focus left", focusRight: "Focus right", focusUp: "Focus up", focusDown: "Focus down",
@@ -723,4 +724,4 @@ function fontFromPanel() {
   };
 }
 
-export { $, chordKeys, parseChord, ACTION_GROUPS, ACTION_NAMES, BLOB_FACE, composerShaped, raycastOn, RAYCAST_COLOR, RAYCAST_FONT, RAYCAST_TERMINAL, RAYCAST_THEME, ACTION_SAID, ACTIONS, apiGet, apiPost, avatarFor, avatarKey, avatarSvg, batch, beatOn, BLOCK_SIZE_DEFAULT, BLOCK_SIZE_KEY, BLOCK_SIZE_RANGE, blockSizeSaved, BUILTIN_THEMES, builtinTheme, chooseOption, HIVE_CLASSIC_THEME, cleanThemeDef, CODE_NAME, COLOR, COLOURS, commandCounts, commandOf, commandsIn, commandSpot, COMPOSER_MIN, COOLS_AFTER, createEffect, createMemo, createRoot, CTRL_KEYS, dealFaces, DEFAULT_CHORDS, DEFAULT_KEYS, DEFAULT_LANGUAGE, DEFAULT_LEADER, defaultChord, defaultChords, DIGIT_ACTIONS, digitSpan, DIRECT_MODES, emojiOf, esc, every, FACES, faceSlot, finishSeen, FitAddon, fleetMood, FOCUS_MOVES, FONT_TAIL, fontFromPanel, forgetUpload, formatKey, fullThemeDef, GLYPH, hex6, HIVE_THEME, holdOf, IS_MAC, isImageName, isNativeCommand, isOff, KEY_WORD, LABEL, LANGUAGES, PILL_LABEL, liveMarkdown, liveStart, liveStep, lookDeltas, lookFor, MAC_KEYS, makePerf, markFinishSeen, markUpload, messageHtml, MOD_WORD, MOOD_BREATH, mountPet, mountPlayer, mountVisitor, MOVE_DIRS, CHAT_SCROLLS, NATIVE_COMMAND_NAMES, MOVE_MODES, nearestFree, OFF_WORDS, on, ORDER, overrides, paintFold, paintFonts, paintStatic, paneOfSeat, parseAvatar, parseKey, parseThemeShare, perf, phrase, PLAY_IDS, playOfMood, previewOf, RAW_CODE, reachRef, readPage, refuseDrop, renderKey, renderMarkdown, renderMarkdownBlocks, RETIRED_ACTIONS, RUNAWAY_RUNS, saveFinishSeen, saveSidesShut, saveUnfolded, sayPage, screenOpens, SHAPES, sideShut, sidesShut, SLOTS, solidMounts, speak, st, STALE_AFTER, stateColor, statusFolded, STAYS, steady, stopBeat, SV_ASK, SV_ASK_SLIM, svgIcon, Terminal, THEME, THEME_NAME_MAX, THEME_TERM_KEYS, THEME_UI_VARS, themeCssVars, themeDef, themeShareJson, UNBOUND_KEYS, unfolded, untrack, watchLongTasks, WEAR, WEAR_SLOTS, wearKey, WebLinksAddon, withCommand, withoutCommand, withTail, WORD_KEY, wornThemeName, isDressed, parseWear, fitsBody, FONT_AREA_FIELDS };
+export { $, chordKeys, fontsLoaded, parseChord, ACTION_GROUPS, ACTION_NAMES, BLOB_FACE, composerShaped, raycastOn, RAYCAST_COLOR, RAYCAST_FONT, RAYCAST_TERMINAL, RAYCAST_THEME, ACTION_SAID, ACTIONS, apiGet, apiPost, avatarFor, avatarKey, avatarSvg, batch, beatOn, BLOCK_SIZE_DEFAULT, BLOCK_SIZE_KEY, BLOCK_SIZE_RANGE, blockSizeSaved, BUILTIN_THEMES, builtinTheme, chooseOption, HIVE_CLASSIC_THEME, cleanThemeDef, CODE_NAME, COLOR, COLOURS, commandCounts, commandOf, commandsIn, commandSpot, COMPOSER_MIN, COOLS_AFTER, createEffect, createMemo, createRoot, CTRL_KEYS, dealFaces, DEFAULT_CHORDS, DEFAULT_KEYS, DEFAULT_LANGUAGE, DEFAULT_LEADER, defaultChord, defaultChords, DIGIT_ACTIONS, digitSpan, DIRECT_MODES, emojiOf, esc, every, FACES, faceSlot, finishSeen, FitAddon, fleetMood, FOCUS_MOVES, FONT_TAIL, fontFromPanel, forgetUpload, formatKey, fullThemeDef, GLYPH, hex6, HIVE_THEME, holdOf, IS_MAC, isImageName, isNativeCommand, isOff, KEY_WORD, LABEL, LANGUAGES, PILL_LABEL, liveMarkdown, liveStart, liveStep, lookDeltas, lookFor, MAC_KEYS, makePerf, markFinishSeen, markUpload, messageHtml, MOD_WORD, MOOD_BREATH, mountPet, mountPlayer, mountVisitor, MOVE_DIRS, CHAT_SCROLLS, NATIVE_COMMAND_NAMES, MOVE_MODES, nearestFree, OFF_WORDS, on, ORDER, overrides, paintFold, paintFonts, paintStatic, paneOfSeat, parseAvatar, parseKey, parseThemeShare, perf, phrase, PLAY_IDS, playOfMood, previewOf, RAW_CODE, reachRef, readPage, refuseDrop, renderKey, renderMarkdown, renderMarkdownBlocks, RETIRED_ACTIONS, RUNAWAY_RUNS, saveFinishSeen, saveSidesShut, saveUnfolded, sayPage, screenOpens, SHAPES, sideShut, sidesShut, SLOTS, solidMounts, speak, st, STALE_AFTER, stateColor, statusFolded, STAYS, steady, stopBeat, SV_ASK, SV_ASK_SLIM, svgIcon, Terminal, THEME, THEME_NAME_MAX, THEME_TERM_KEYS, THEME_UI_VARS, themeCssVars, themeDef, themeShareJson, UNBOUND_KEYS, unfolded, untrack, watchLongTasks, WEAR, WEAR_SLOTS, wearKey, WebLinksAddon, withCommand, withoutCommand, withTail, WORD_KEY, wornThemeName, isDressed, parseWear, fitsBody, FONT_AREA_FIELDS };

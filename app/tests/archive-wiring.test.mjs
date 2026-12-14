@@ -181,6 +181,7 @@ function eraser({ live = null, archived = null, serverFails = false, localFails 
     SESSION_ID: /^[0-9a-f-]{36}$/,
     HIVE_HOME: "/hive",
     cache: { at: 1 },
+    invalidateFleetCache: () => {},
     fleet,
     archivedSeats,
     isSeatName: (name) => !!name,

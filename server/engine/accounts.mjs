@@ -10,6 +10,8 @@ export const GUESSED_WAIT_MS = 30 * 60 * 1000;
 
 export const ACCOUNT_NAME = /^[a-z0-9][a-z0-9-]{0,30}$/;
 
+export const ACCOUNT_LABEL_MAX = 32;
+
 const NAME_OK = ACCOUNT_NAME;
 
 const PLAN_NAMES = { max: "ultra" };
@@ -43,6 +45,96 @@ function ledgerFile(base, provider) {
 
 function orderFile(base, provider) {
   return join(providerHome(base, provider), "order.json");
+}
+
+function metaFile(base, provider) {
+  return join(providerHome(base, provider), "meta.json");
+}
+
+const metaQueues = new Map();
+
+function withMetaLock(file, fn) {
+  const prev = metaQueues.get(file) || Promise.resolve();
+  const run = prev.then(fn);
+  const settled = run.catch(() => {}).finally(() => {
+    if (metaQueues.get(file) === settled) metaQueues.delete(file);
+  });
+  metaQueues.set(file, settled);
+  return run;
+}
+
+export function cleanAccountLabel(value) {
+  const text = String(value ?? "").trim();
+  if (!text) return "";
+  if (/[\x00-\x1f\x7f]/.test(text)) throw new Error("account label has a control character in it");
+  return text.slice(0, ACCOUNT_LABEL_MAX);
+}
+
+export async function readAccountMeta(base, provider = CLAUDE) {
+  try {
+    const saved = JSON.parse(await readFile(metaFile(base, provider), "utf8"));
+    if (!saved || typeof saved !== "object" || Array.isArray(saved)) return { labels: {}, paused: [] };
+    const labels = {};
+    if (saved.labels && typeof saved.labels === "object" && !Array.isArray(saved.labels)) {
+      for (const [k, v] of Object.entries(saved.labels)) {
+        const key = String(k || "").trim();
+        if (!key) continue;
+        try {
+          const clean = cleanAccountLabel(v);
+          if (clean) labels[key] = clean;
+        } catch {}
+      }
+    }
+    const paused = Array.isArray(saved.paused)
+      ? [...new Set(saved.paused.map((n) => String(n || "").trim()).filter(Boolean))]
+      : [];
+    return { labels, paused };
+  } catch {
+    return { labels: {}, paused: [] };
+  }
+}
+
+export async function writeAccountLabel(base, account, label, provider = CLAUDE) {
+  return withMetaLock(metaFile(base, provider), async () => {
+    const held = await accountsHeld(base, provider);
+    const name = String(account || "").trim() || DEFAULT_ACCOUNT;
+    if (!held.includes(name)) throw new Error(`no login named ${name}`);
+    const clean = cleanAccountLabel(label);
+    const meta = await readAccountMeta(base, provider);
+    if (clean) meta.labels[name] = clean;
+    else delete meta.labels[name];
+    await writeAtomically(metaFile(base, provider), meta);
+    return clean;
+  });
+}
+
+export async function writeAccountPaused(base, account, paused, provider = CLAUDE) {
+  return withMetaLock(metaFile(base, provider), async () => {
+    const held = await accountsHeld(base, provider);
+    const name = String(account || "").trim() || DEFAULT_ACCOUNT;
+    if (!held.includes(name)) throw new Error(`no login named ${name}`);
+    const meta = await readAccountMeta(base, provider);
+    const next = new Set(meta.paused);
+    if (paused) next.add(name);
+    else next.delete(name);
+    meta.paused = [...next];
+    await writeAtomically(metaFile(base, provider), meta);
+    return meta.paused;
+  });
+}
+
+export async function dropAccountMeta(base, account, provider = CLAUDE) {
+  const name = String(account || "").trim();
+  if (!name) return;
+  return withMetaLock(metaFile(base, provider), async () => {
+    const meta = await readAccountMeta(base, provider);
+    const hadLabel = name in meta.labels;
+    const hadPause = meta.paused.includes(name);
+    if (!hadLabel && !hadPause) return;
+    delete meta.labels[name];
+    meta.paused = meta.paused.filter((one) => one !== name);
+    await writeAtomically(metaFile(base, provider), meta);
+  });
 }
 
 export async function accountsHeld(base, provider = CLAUDE) {
@@ -83,7 +175,7 @@ export async function noteBack(base, account, provider = CLAUDE) {
 }
 
 async function writeAtomically(file, value) {
-  const scratch = `${file}.${process.pid}.tmp`;
+  const scratch = `${file}.${process.pid}.${Date.now()}.${Math.random().toString(36).slice(2, 8)}.tmp`;
   await mkdir(join(file, ".."), { recursive: true });
   await writeFile(scratch, JSON.stringify(value, null, 2));
   await rename(scratch, file);
@@ -134,10 +226,26 @@ function apiKeyDry(base, provider, name, now) {
   return !!dir && !!apiRoom(dir, now)?.dry;
 }
 
+export function withDryKeys(base, provider, order, ledger, now = Date.now()) {
+  const seen = { ...(ledger || {}) };
+  for (const name of order) {
+    if (!hasRoom(seen, name, now)) continue;
+    const dir = accountDir(base, provider, name);
+    const room = dir ? apiRoom(dir, now) : null;
+    if (room?.dry) seen[name] = { until: room.until, why: "budget", says: "", at: now };
+  }
+  return seen;
+}
+
 export async function firstLoginWithRoom(base, provider = CLAUDE, now = Date.now(), signedOut = []) {
-  const [order, ledger] = await Promise.all([accountOrder(base, "", provider).catch(() => []), readLedger(base, provider)]);
-  const usable = (name) => hasRoom(ledger, name, now) && !signedOut.includes(name) && !apiKeyDry(base, provider, name, now);
-  return order.find(usable) || order[0] || DEFAULT_ACCOUNT;
+  const [order, ledger, meta] = await Promise.all([
+    accountOrder(base, "", provider).catch(() => []),
+    readLedger(base, provider),
+    readAccountMeta(base, provider),
+  ]);
+  const paused = new Set(meta.paused || []);
+  const usable = (name) => !paused.has(name) && hasRoom(ledger, name, now) && !signedOut.includes(name) && !apiKeyDry(base, provider, name, now);
+  return order.find(usable) || order.find((name) => !paused.has(name)) || order[0] || DEFAULT_ACCOUNT;
 }
 
 export async function loginForNewChat(base, asked = "", provider = CLAUDE, now = Date.now(), signedOut = []) {
@@ -146,10 +254,13 @@ export async function loginForNewChat(base, asked = "", provider = CLAUDE, now =
   return name === DEFAULT_ACCOUNT ? "" : name;
 }
 
-export function pickAccount({ order, current, ledger, now = Date.now() }) {
+export function pickAccount({ order, current, ledger, now = Date.now(), refuses = () => "", paused = [] }) {
   const mine = current || DEFAULT_ACCOUNT;
+  const skipped = paused instanceof Set ? paused : new Set(paused || []);
   for (const one of order) {
     if (one === mine) continue;
+    if (skipped.has(one)) continue;
+    if (refuses(one)) continue;
     if (hasRoom(ledger, one, now)) return one;
   }
   return "";

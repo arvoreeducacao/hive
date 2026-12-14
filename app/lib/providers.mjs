@@ -155,7 +155,9 @@ export function providerSettings(config, provider) {
 export function providerReadiness({ enabled, installed, accounts, label }) {
   if (!enabled) return { ready: false, why: `${label} is turned off in providers` };
   if (!installed) return { ready: false, why: `${label} is not installed on this machine` };
-  if (!(accounts || []).some((one) => one.loggedIn)) return { ready: false, why: `nobody is signed in to ${label} — open providers to sign in` };
+  const signed = (accounts || []).filter((one) => one.loggedIn);
+  if (!signed.length) return { ready: false, why: `nobody is signed in to ${label} — open providers to sign in` };
+  if (!signed.some((one) => !one.paused)) return { ready: false, why: `all ${label} logins are paused in providers` };
   return { ready: true, why: "" };
 }
 

@@ -13,7 +13,6 @@ const cp = {
   ...(await app("composer-modes")),
   ...(await app("composer-queue")),
   ...(await app("composer-ask")),
-  ...(await app("composer-plan")),
   ...(await app("composer-drawer")),
   ...(await app("composer-actions")),
   ...(await app("composer-keys"))
@@ -269,7 +268,6 @@ test("a question takes the drawer over the box: markdown, options with their key
   assert.deepEqual(options.map((o) => o.getAttribute("aria-keyshortcuts")), ["1", "2"]);
   assert.equal(options[0].querySelector("kbd"), null, "the number lives in the tooltip, not as a key cap beside every option");
   assert.equal(ban.querySelector(".cp-ask-foot .cp-ask-go").textContent, "Next question", "the confirmation lives in the card");
-  assert.equal(form(e).querySelector(".sv-btns > .cp-acts:not([hidden])"), null, "the composer bar carries no question button");
   ban.querySelector(".cp-ask-head").click();
   assert.equal(drawer(e).querySelector(".cp-ask").dataset.fold, "collapsed");
   assert.equal(drawer(e).querySelector(".cp-ask-line").textContent, "Qual **banco** usar?");
@@ -390,69 +388,6 @@ test("a lone question waits for the confirmation instead of sending on the click
   assert.deepEqual(sent.find((one) => one.type === "answer").answers, { "Quando subir?": "Agora" });
 });
 
-const PLAN = `# Fila editável
-
-## Summary
-
-Vou mexer no composer.
-
-${Array.from({ length: 24 }, (_, i) => `- passo ${i + 1}`).join("\n")}
-`;
-
-test("the plan card folds a long plan to a preview, with copy and download in its menu", () => {
-  const { e } = seat({ busy: true });
-  svEvent(e, { type: "driver", subtype: "plan", id: "p1", plan: PLAN });
-  svConvFlushAll();
-  const card = e.scroll.querySelector(".sv-plan");
-  assert.equal(card.querySelector(".cp-plan-title").textContent, "Fila editável");
-  assert.ok(card.querySelector(".cp-plan-title"), "the card carries its title");
-  assert.ok(card.classList.contains("cp-plan-folds"));
-  assert.equal(card.querySelector(".cp-plan-toggle").textContent, "Expand plan");
-  card.querySelector(".cp-plan-toggle").click();
-  assert.ok(card.classList.contains("cp-plan-open"));
-  assert.equal(card.querySelector(".cp-plan-toggle").textContent, "Collapse plan");
-  assert.deepEqual([...card.querySelectorAll(".cp-plan-pop button")].map((b) => b.textContent), ["Copy to clipboard", "Download as markdown", "Save to workspace"]);
-  assert.match(drawer(e).textContent, /Plan ready\s*Fila editável/);
-  assert.equal(form(e).dataset.cpMode, "plan");
-});
-
-test("implement approves the plan with the fronts on the card; words in the box refine it instead", async () => {
-  const { e, sent, box } = seat({ busy: true });
-  svEvent(e, { type: "driver", subtype: "plan", id: "p2", plan: "Plano curto\n\n```frentes\nloja · claude/opus · aqui · acme · a loja\n```\n" });
-  assert.ok((svConvFlushAll(), e.scroll).querySelector(".sv-plan").classList.contains("cp-plan-held"), "the card hides its own buttons while the box offers implement and refine");
-  form(e).querySelector(".cp-impl-go").click();
-  await rest();
-  const answer = sent.find((one) => one.type === "answer");
-  assert.equal(answer.answers.plan, "go");
-  assert.equal(answer.answers.fronts[0].name, "loja", "the fronts still travel with the approval");
-  const second = seat({ busy: true });
-  svEvent(second.e, { type: "driver", subtype: "plan", id: "p3", plan: "Outro plano" });
-  typed(second.box, "troca o passo 2");
-  assert.ok(form(second.e).classList.contains("ready"));
-  assert.equal(form(second.e).querySelector(".cp-pill").textContent, "Refine");
-  press(second.box, "Enter");
-  await rest();
-  assert.deepEqual(second.sent.map((one) => one.type), ["say"], "refining is saying it: the driver drops the plan with these words");
-  assert.equal(second.sent[0].text, "troca o passo 2");
-  const card = (svConvFlushAll(), second.e.scroll).querySelector(".sv-plan");
-  svEvent(second.e, { type: "driver", subtype: "plan_dismissed", id: "p3" });
-  assert.equal(second.e.planAsk, null);
-  assert.ok(!card.classList.contains("cp-plan-held"), "a plan the box let go shows its card as it was");
-  assert.notEqual(form(second.e).dataset.cpMode, "plan");
-  void box;
-});
-
-test("the plan helpers read a title, strip it from the body and cut a ten-line preview", () => {
-  assert.equal(cp.planTitle("# Integrar RPC\n\ncorpo"), "Integrar RPC");
-  assert.equal(cp.planTitle("- passo 1"), null);
-  assert.equal(cp.displayedPlan("# Integrar RPC\n\n## Summary\n\n- passo 1\n"), "- passo 1");
-  assert.equal(cp.planFileName("# Fila: editável (v2)!"), "fila-editavel-v2.md");
-  assert.equal(cp.planPreview(PLAN).split("\n").filter((line) => line.trim()).length, 11, "ten lines and the ellipsis");
-  assert.equal(cp.planFolds("x".repeat(901)), true);
-  assert.equal(cp.planFolds("curto"), false);
-  assert.equal(cp.planPrompt("  o plano  "), "PLEASE IMPLEMENT THIS PLAN:\no plano");
-});
-
 test("mod+s stashes the prompt with its pictures and quotes, and an empty box takes the only one back", () => {
   localStorage.removeItem(STASH_KEY);
   const { e, box } = seat();
@@ -560,7 +495,6 @@ test("quoting opens a comment box: save pins it, save and send sends it", async 
 test("history gives back only what was typed, walks back while untouched, and stays shut with a quote", () => {
   const { e, box } = seat();
   rememberSent(e, "> citado\n\nprimeiro [Image #1]", 1);
-  rememberSent(e, "PLEASE IMPLEMENT THIS PLAN:\nfaz", 2);
   rememberSent(e, "segundo", 3);
   rememberSent(e, "segundo", 4);
   assert.deepEqual(e.sent, ["primeiro", "segundo"]);

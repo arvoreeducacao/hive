@@ -30,6 +30,17 @@ test("every word has to be in the message, accents or not", () => {
   assert.match(snippetAround(`${"x ".repeat(80)}cadência no fim`, 160), /^… .*cadência no fim$/);
 });
 
+test("a quoted query finds the phrase, across a line break, and not the words apart", () => {
+  assert.deepEqual(queryWords("\"Pull Request\""), ["pull request"]);
+  assert.deepEqual(queryWords("\"pull request"), ["pull", "request"]);
+  assert.ok(matchMessage("abri o pull request agora", queryWords("\"pull request\"")));
+  assert.ok(matchMessage("abri o pull\n    request agora", queryWords("\"pull request\"")));
+  assert.equal(matchMessage(`abri o pull${" ".repeat(40)}request`, queryWords("\"pull request\"")), null);
+  assert.equal(matchMessage("o request do pull", queryWords("\"pull request\"")), null);
+  assert.equal(matchMessage("pullrequest", queryWords("\"pull request\"")), null);
+  assert.equal(matchMessage("o pull requested", queryWords("\"pull request\"")), null);
+});
+
 test("the search finds the chats whose messages say it, best first, and reads only what was added", async () => {
   const { dir, done } = eventsDir();
   try {

@@ -1,6 +1,7 @@
 import { render } from "./arrange.js";
 import { chordStep, codeOf, isLeader, keyLabel, saveBindings, silenced } from "./brand-face.js";
 import { paintNotices } from "./chimes-and-notices.js";
+import { cycleText } from "./chat-terminal-keys.js";
 import { tellMenu } from "./app-menu.js";
 import { hud } from "./hud.js";
 import { paintQuitChoice } from "./quit-hint.js";
@@ -194,6 +195,7 @@ const FIXED_KEYS = () => [
   { key: "drop", combo: phrase("drag"), desc: phrase("drop a file on the session under the cursor — or on the new chat box") },
   { key: "swap", combo: phrase("drag"), desc: phrase("a seat by its title swaps places with the seat you drop it on") },
   { key: "escape", combo: phrase("Esc"), desc: phrase("leaves fullscreen") },
+  ...(IS_MAC ? [{ key: "drawerTerminals", combo: `${cycleText({ mac: true })} · ${cycleText({ mac: true, shift: true })}`, desc: phrase("the next or the previous terminal of the drawer, while it has the keyboard") }] : []),
   { key: "themeRescue", combo: keyLabel(THEME_RESCUE_KEY), desc: phrase("back to the default theme, even when a theme hides the screen") }
 ];
 

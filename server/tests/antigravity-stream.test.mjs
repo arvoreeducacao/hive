@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
   BINARY, STOP_SIGNAL, LOGIN_HINT, OWN_MCP, turnArgs, translate, finishTurn, toolCard, mcpConfig, writeSeatHome, seatHome,
-  parseAgyModels, parseAgyMcpList, antigravityIdentity, needsLogin, loginTrouble,
+  parseAgyModels, parseAgyMcpList, parseAgyError, antigravityIdentity, needsLogin, loginTrouble,
 } from "../engine/antigravity-stream.mjs";
 import { agents, newTurnContext } from "../engine/agents.mjs";
 import { agentOf, driverFileFor } from "../sessions.mjs";
@@ -51,9 +51,13 @@ test("antigravity: text streams as it comes and lands once per step, and each to
   assert.deepEqual(finishTurn(ctx, false), [], "nothing is left to flush once the result came");
 });
 
-test("antigravity: an mcp call reads as the server's own tool, and a tool seen only when it finished still gets its card", () => {
+test("antigravity: an mcp call reads as the server's own tool, Neon tools map cleanly, and a tool seen only when it finished still gets its card", () => {
   assert.deepEqual(toolCard("call_mcp_tool", { ServerName: "hive", ToolName: "peers", Arguments: { scope: "all" } }), { name: "mcp__hive__peers", input: { scope: "all" } });
   assert.deepEqual(toolCard("grep_search", { Query: "TODO", SearchPath: "/w" }), { name: "search", input: { description: "TODO" } });
+  assert.deepEqual(toolCard("write_file", { Path: "/w/b.ts" }), { name: "write", input: { file_path: "/w/b.ts" } });
+  assert.deepEqual(toolCard("edit_file", { Path: "/w/c.ts" }), { name: "edit", input: { file_path: "/w/c.ts" } });
+  assert.deepEqual(toolCard("update_steps", { steps: [{ title: "Step one", status: "done" }] }), { name: "plan", input: { description: "✓ Step one" } });
+  assert.deepEqual(toolCard("exit_plan_mode", { reason: "ready" }), { name: "plan", input: { description: "ready" } });
   assert.deepEqual(toolCard("browser_get_dom", {}), { name: "browser_get_dom", input: { description: "browser_get_dom" } });
   const ctx = newTurnContext();
   const out = cards(feed(ctx, [step({ step_index: 7, state: "DONE", step_type: "tool", tool_name: "write_to_file", tool_info: { name: "write_to_file", parameters: { TargetFile: "/w/a.md" }, output: "ok" } })]));
@@ -78,13 +82,62 @@ test("antigravity: a stopped turn closes its open card without a warning, and a 
   assert.match(LOGIN_HINT, /run `agy` in a terminal/);
 });
 
+test("antigravity: error_message steps become api_retry events with the real reason read from the conversation transcript", () => {
+  assert.deepEqual(
+    parseAgyError("API error (attempt 2): transport error (Unavailable, HTTP 503): No capacity available for model gemini-4-neon-xhigh on the server: UNAVAILABLE (code 503): No capacity available for model gemini-4-neon-xhigh on the server"),
+    { attempt: 2, status: 503, reason: "503 · No capacity available for model gemini-4-neon-xhigh on the server" },
+  );
+  assert.deepEqual(parseAgyError("model output error: empty response"), { attempt: 0, status: 0, reason: "model output error: empty response" });
+  assert.deepEqual(parseAgyError(""), { attempt: 0, status: 0, reason: "API error" });
+
+  const root = mkdtempSync(join(tmpdir(), "agy-retry-"));
+  try {
+    const logs = join(root, ".gemini", "antigravity-cli", "brain", C, ".system_generated", "logs");
+    mkdirSync(logs, { recursive: true });
+    writeFileSync(join(logs, "transcript.jsonl"), [
+      JSON.stringify({ step_index: 1, type: "ERROR_MESSAGE", error: "API error (attempt 1): transport error (Unavailable, HTTP 503): No capacity available for model gemini-4-neon-xhigh on the server: UNAVAILABLE (code 503): No capacity available for model gemini-4-neon-xhigh on the server" }),
+      JSON.stringify({ step_index: 2, type: "ERROR_MESSAGE", error: "API error (attempt 2): transport error (Unavailable, HTTP 503): No capacity available for model gemini-4-neon-xhigh on the server: UNAVAILABLE (code 503): No capacity available for model gemini-4-neon-xhigh on the server" }),
+    ].join("\n") + "\n");
+
+    const ctx = { ...newTurnContext(), home: root };
+    const out = feed(ctx, [
+      { event: "init", conversation_id: C },
+      step({ step_index: 1, state: "ACTIVE", step_type: "error_message" }),
+      step({ step_index: 1, state: "DONE", step_type: "error_message", duration_seconds: 0 }),
+      step({ step_index: 1, state: "DONE", step_type: "error_message", duration_seconds: 0 }),
+      step({ step_index: 2, state: "DONE", step_type: "error_message", duration_seconds: 0 }),
+      step({ step_index: 3, state: "DONE", step_type: "agent_response", text_delta: "ok" }),
+      step({ step_index: 4, state: "DONE", step_type: "error_message", duration_seconds: 0 }),
+    ]);
+    const retries = out.filter((e) => e.type === "system" && e.subtype === "api_retry");
+    assert.deepEqual(retries, [
+      { type: "system", subtype: "api_retry", attempt: 1, error: "503 · No capacity available for model gemini-4-neon-xhigh on the server" },
+      { type: "system", subtype: "api_retry", attempt: 2, error: "503 · No capacity available for model gemini-4-neon-xhigh on the server" },
+      { type: "system", subtype: "api_retry", attempt: 1, error: "API error" },
+    ], "deduplicates per step_index, reads transcript details when present, and resets the attempt count after a response");
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test("antigravity: the seat's mcp servers go in a home of its own, mirrored from the person's, so commands still run in the chat's folder", () => {
-  const config = mcpConfig({ seat: "one", base: "/s", peerMcp: "/hive/peer.mjs", gateway: { port: 4671, hub: true }, remote: [{ name: "figma", url: "https://f/mcp", headers: { Authorization: "Bearer ${FIGMA}" } }], env: { HIVE_MCP_GATEWAY_TOKEN: "t", FIGMA: "k" } });
+  const config = mcpConfig({
+    seat: "one",
+    base: "/s",
+    peerMcp: "/hive/peer.mjs",
+    gateway: { port: 4671, hub: true },
+    remote: [
+      { name: "figma", url: "https://f/mcp", headers: { Authorization: "Bearer ${FIGMA}" } },
+      { name: "team-drive", url: "https://p/mcp", headers: { "CF-Access-Client-Id": "${CF_ID:-}", "X-Fallback": "${CF_FB:-ok}" } },
+    ],
+    env: { HIVE_MCP_GATEWAY_TOKEN: "t", FIGMA: "k" },
+  });
   assert.deepEqual(config.mcpServers.hive, { command: process.execPath, args: ["/hive/peer.mjs"], env: { HIVE_SEAT: "one", HIVE_STATE_DIR: "/s" } });
-  const gateway = Object.entries(config.mcpServers).find(([name]) => name !== "hive" && name !== "figma")[1];
+  const gateway = Object.entries(config.mcpServers).find(([name]) => name !== "hive" && name !== "figma" && name !== "team-drive")[1];
   assert.match(gateway.serverUrl, /^http:\/\/127\.0\.0\.1:4671\//);
   assert.deepEqual(gateway.headers, { Authorization: "Bearer t" });
   assert.deepEqual(config.mcpServers.figma, { serverUrl: "https://f/mcp", headers: { Authorization: "Bearer k" } });
+  assert.deepEqual(config.mcpServers["team-drive"], { serverUrl: "https://p/mcp", headers: { "X-Fallback": "ok" } });
   const root = mkdtempSync(join(tmpdir(), "agy-seat-"));
   try {
     const home = join(root, "person");
@@ -123,9 +176,9 @@ test("antigravity: models, mcp servers and the login are read off agy's own answ
   ]);
 });
 
-test("antigravity: the hive seats it through the turn driver, stops it with SIGINT and keeps one login per machine", async () => {
+test("antigravity: the hive seats it through the acp driver and keeps one login per machine", async () => {
   assert.equal(agentOf("antigravity"), "antigravity");
-  assert.equal(driverFileFor("antigravity"), "turn-driver.mjs");
+  assert.equal(driverFileFor("antigravity"), "antigravity-driver.mjs");
   const agent = agents.antigravity;
   assert.equal(agent.binary, "agy");
   assert.equal(agent.stopSignal, STOP_SIGNAL);
@@ -135,11 +188,40 @@ test("antigravity: the hive seats it through the turn driver, stops it with SIGI
   const rows = await agent.listCatalog({ run: async (bin, args) => { assert.deepEqual([bin, ...args], ["agy", "models"]); return "gemini-3.8-flash-low\tGemini 3.8 Flash (Low)\n"; } });
   assert.deepEqual(rows.map((r) => r.value), ["gemini-3.8-flash-low"]);
   await assert.rejects(agent.listCatalog({ run: async () => "Error: Please sign in to view available models." }), /nobody is signed in to Antigravity/);
+  const acpRows = await agent.listCatalog({
+    rpc: async (bin, args, use) => {
+      assert.deepEqual([bin, ...args], ["agy", "acp", "--dangerously-skip-permissions"]);
+      let selected = "gemini-4-neon";
+      const levels = { "gemini-4-neon": ["low", "high", "xhigh"], "gemini-pro-orchestrator-neon": [] };
+      const configOptions = () => [
+        { id: "model", category: "model", currentValue: selected, options: [{ value: "gemini-4-neon", name: "Gemini 4 Neon" }, { value: "gemini-pro-orchestrator-neon", name: "Orchestrator (Neon)" }] },
+        ...(levels[selected].length ? [{ id: "thought_level", category: "thought_level", currentValue: "high", options: levels[selected].map((value) => ({ value, name: value === "xhigh" ? "Extra" : value })) }] : []),
+      ];
+      return use(async (method, params) => {
+        if (method === "initialize") return {};
+        if (method === "session/new") return { sessionId: "s-cat", configOptions: configOptions() };
+        if (method === "session/set_config_option" && params.configId === "model") {
+          selected = params.value;
+          return { configOptions: configOptions() };
+        }
+        return {};
+      });
+    },
+  });
+  assert.deepEqual(acpRows.map((row) => [row.value, row.isDefault, row.efforts.map((level) => level.value), row.defaultEffort]), [
+    ["gemini-4-neon", true, ["low", "high", "xhigh"], "high"],
+    ["gemini-pro-orchestrator-neon", false, [], ""],
+  ]);
+  await assert.rejects(agent.listCatalog({ rpc: async () => { throw new Error("You are not logged into Antigravity."); } }), /nobody is signed in to Antigravity/);
   for (const platform of ["linux", "darwin", "win32"]) assert.match(oneLoginOnly("antigravity", platform), /keyring/);
   assert.equal(providerRanDry("antigravity", "error getting token source: You are not logged into Antigravity.").why, "login");
   assert.equal(providerRanDry("antigravity", "RESOURCE_EXHAUSTED: quota exceeded").why, "spent");
   assert.equal(providerRanDry("antigravity", "authentication failed or timed out"), null, "agy's ten-second sign-in timeout is not a lost login");
   const tui = seatArgv({ agent: "antigravity", name: "one", hub: "/w", model: "claude-sonnet-4-6", resumeId: C, stateDir: "/s" });
   assert.deepEqual([tui.program, ...tui.args], ["agy", "--dangerously-skip-permissions", "--model", "claude-sonnet-4-6", "--conversation", C]);
+  const tuiEffort = seatArgv({ agent: "antigravity", name: "one", hub: "/w", model: "gemini-4-carbon", effort: "low", stateDir: "/s" });
+  assert.deepEqual([tuiEffort.program, ...tuiEffort.args], ["agy", "--dangerously-skip-permissions", "--model", "gemini-4-carbon", "--effort", "low"]);
+  const tuiLegacy = seatArgv({ agent: "antigravity", name: "one", hub: "/w", model: "gemini-4-carbon-low", effort: "high", stateDir: "/s" });
+  assert.deepEqual([tuiLegacy.program, ...tuiLegacy.args], ["agy", "--dangerously-skip-permissions", "--model", "gemini-4-carbon-low"]);
   assert.deepEqual(seatArgv({ agent: "antigravity", name: "one", hub: "/w", continueLast: true, stateDir: "/s" }).args, ["--dangerously-skip-permissions", "--continue"]);
 });

@@ -40,7 +40,7 @@ export function shapeAccount(home, dir) {
 }
 
 export function apiKeyAccount(name, room) {
-  return { name, email: "", tier: "api key", loggedIn: true, blind: false, apiKey: true, budgetUsd: room.budgetUsd, spentUsd: room.spentUsd, renewsOn: room.renewsOn, renewsAt: room.until };
+  return { name, email: "", tier: "api key", loggedIn: true, blind: false, apiKey: true, budgetUsd: room.budgetUsd, spentUsd: room.spentUsd, renewsOn: room.renewsOn, renewsAt: room.until, dry: !!room.dry };
 }
 
 export async function readAccounts(home, status) {

@@ -1,5 +1,6 @@
-import { existsSync, readFileSync, writeFileSync, mkdirSync } from "node:fs";
+import { existsSync, writeFileSync, mkdirSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { memoFile } from "./file-memo.mjs";
 
 export const ERRAND_MAX = 60;
 const SEAT = /^[a-z0-9][a-z0-9_-]{0,79}$/;
@@ -10,11 +11,17 @@ export const seenFile = (home) => join(home, "errands-seen.json");
 export const oneLine = (text, max = ERRAND_MAX) =>
   String(text || "").replace(/\s+/g, " ").trim().slice(0, max);
 
-export function readErrands(home) {
+function objectIn(text) {
   try {
-    const said = JSON.parse(readFileSync(errandsFile(home), "utf8"));
+    const said = JSON.parse(text);
     return said && typeof said === "object" && !Array.isArray(said) ? said : {};
   } catch { return {}; }
+}
+
+const heldObject = memoFile(objectIn);
+
+export function readErrands(home) {
+  return { ...heldObject(errandsFile(home)) };
 }
 
 export function noteErrand(home, { seat, errand, asked = "", at = 0, race = 0, by = "" }) {
@@ -187,10 +194,7 @@ export function byErrand(sessions) {
 }
 
 export function readSeen(home) {
-  try {
-    const said = JSON.parse(readFileSync(seenFile(home), "utf8"));
-    return said && typeof said === "object" && !Array.isArray(said) ? said : {};
-  } catch { return {}; }
+  return { ...heldObject(seenFile(home)) };
 }
 
 export function markSeen(home, errand, at = 0) {

@@ -437,3 +437,15 @@ test("a race is a group where every seat carries the same size, and it shows up 
   const { onTheWay: plain } = zonesOf({ sessions: [seat("x", "working", "plain"), seat("y", "working", "plain")] });
   assert.equal(plain[0].race, 0);
 });
+
+test("what a caller does to the errands it read stays with that caller", async () => {
+  const dir = await home();
+  noteErrand(dir, { seat: "seat", errand: "the request" });
+  const mine = readErrands(dir);
+  mine.other = { errand: "made up" };
+  delete mine.seat;
+  assert.deepEqual(Object.keys(readErrands(dir)), ["seat"]);
+  await writeFile(errandsFile(dir), JSON.stringify({ hand: { errand: "written by hand" } }));
+  assert.deepEqual(Object.keys(readErrands(dir)), ["hand"], "a file another process wrote is not seen");
+  await rm(dir, { recursive: true, force: true });
+});

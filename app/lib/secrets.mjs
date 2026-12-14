@@ -50,7 +50,7 @@ export function vaultThroughGateway({ port, token, fetchImpl = fetch, waitMs = V
       signal: AbortSignal.timeout(waitMs)
     });
     const payload = await res.json().catch(() => ({}));
-    if (!res.ok) throw new Error(payload.error || `o gateway respondeu ${res.status}`);
+    if (!res.ok) throw Object.assign(new Error(payload.error || `o gateway respondeu ${res.status}`), { status: res.status });
     const value = payload.values?.[ref];
     if (!value) throw new Error(`o gateway nao devolveu ${ref}`);
     return value;

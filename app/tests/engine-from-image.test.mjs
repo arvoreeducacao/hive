@@ -12,7 +12,7 @@ const app = readFileSync(join(APP, "server.mjs"), "utf8");
 const dockerfile = readFileSync(join(REPO, "infra", "docker", "workspace.Dockerfile"), "utf8");
 const boot = readFileSync(join(REPO, "infra", "docker", "workspace-boot.sh"), "utf8");
 
-const ENTRYPOINTS = ["engine/driver.mjs", "engine/turn-driver.mjs", "engine/codex-driver.mjs", "engine/kimi-driver.mjs", "engine/kiro-driver.mjs", "engine/cursor-driver.mjs", "engine/opencode-driver.mjs", "engine/kiro-namer.mjs", "bridge.mjs", "peer/peer-cli.mjs", "peer/peer-mcp.mjs"];
+const ENTRYPOINTS = ["engine/driver.mjs", "engine/turn-driver.mjs", "engine/codex-driver.mjs", "engine/kimi-driver.mjs", "engine/kiro-driver.mjs", "engine/cursor-driver.mjs", "engine/antigravity-driver.mjs", "engine/opencode-driver.mjs", "engine/kiro-namer.mjs", "bridge.mjs", "peer/peer-cli.mjs", "peer/peer-mcp.mjs"];
 const RELATIVE_IMPORT = /(?:^|[^\w$.])(?:from|import|require)\s*\(?\s*["'](\.[^"']*)["']/g;
 const SPAWN_BY_PATH = /join\(\s*(?:driverDir|HERE|__dirname)\s*,\s*"([\w-]+\.mjs)"/g;
 

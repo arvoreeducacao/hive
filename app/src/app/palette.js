@@ -1,15 +1,17 @@
 import { setFocusMode } from "./seat-layout.js";
-import { closeSpace, hideUntilItEnds, hideUntilItWorks, menuKeys, menuMove, menuShow, menuStop, prOfChat, renameSpace, seatMenuRows, spaceCloseNote, threadsOfChat } from "./seat-menu.js";
-import { blockNumber, blocksOf, labelOf, ofBlock, openSpace, seatsOf, spaceName, spaceOf } from "./blocks.js";
+import { hideUntilItEnds, hideUntilItWorks, menuKeys, menuMove, menuShow, menuStop, prOfChat, seatMenuRows, threadsOfChat } from "./seat-menu.js";
+import { blockNumber, labelOf, ofBlock } from "./blocks.js";
 import { codeOf, keyLabel, modsMatch, saveConfig, whichAction } from "./brand-face.js";
 import { setAnswered, setSound } from "./chimes-and-notices.js";
 import { $, ACTIONS, ACTION_SAID, DIGIT_ACTIONS, IS_MAC, LABEL, LANGUAGES, esc, phrase, raycastOn, solidMounts, st, stateColor, svgIcon } from "./core.js";
 import { openChatFind } from "./chat-find.js";
 import { baseName, fileKey, openInEditor } from "./files-editor.js";
-import { goTo, goToBlock, goToSpace, releaseKeyboard } from "./focus-navigation.js";
+import { closeTile, goTo, goToBlock, releaseKeyboard } from "./focus-navigation.js";
 import { shortDir } from "./history.js";
 import { keyCaps, keyHint, keyParts } from "./leader-key.js";
 import { archiveSeatNow, focusedSeat, reviveArchived } from "./mirror.js";
+import { snoozeRows } from "./seat-marks-menu.js";
+import { backSaid, seatMark, seatSection, settleSeats, togglePinSeat, unsettleSeats, wakeSeats } from "./seat-marks.js";
 import { openArchived } from "./archived.js";
 import { closeMore } from "./new-chat.js";
 import { ago, openWorkspace } from "./pod.js";
@@ -33,6 +35,7 @@ import { lucide } from "./lucide.js";
 import { hitMatcher } from "/assets/code-search.mjs";
 import { promptLinkOpenRow, promptLinkPaletteRows } from "./prompt-links.js";
 import { promptSuggestionRows } from "./composer-next-prompt.js";
+import { canArrange, openArrange } from "./arrange.js";
 
 st.palMode = "";
 
@@ -65,6 +68,7 @@ let palPrevSeq = 0;
 const PAL_PLACEHOLDER = {
   "": "Search commands, chats, and settings…",
   theme: "Search themes…",
+  snooze: "Snooze until…",
   file: "part of a path — cron-lock, service.ts, src/shared…",
   code: "a piece of code — runExclusively(, LOCK_PREFIX…",
   linear: "part of the title or the key — PED-661…"
@@ -94,7 +98,7 @@ function setPalMode(mode) {
   st.palSelId = "";
   st.palPrev = { key: "", at: 0, lines: [], loading: false, error: "" };
   $("pal").classList.toggle("wide", WIDE_MODES.has(st.palMode));
-  $("pal-scope").textContent = st.palMode === "file" ? phrase("open file") : st.palMode === "code" ? phrase("search code") : st.palMode === "linear" ? phrase("Linear issue") : st.palMode === "theme" ? phrase("change theme") : phrase("everything");
+  $("pal-scope").textContent = st.palMode === "file" ? phrase("open file") : st.palMode === "code" ? phrase("search code") : st.palMode === "linear" ? phrase("Linear issue") : st.palMode === "theme" ? phrase("change theme") : st.palMode === "snooze" ? phrase("snooze") : phrase("everything");
   if (raycastOn()) $("pal-scope").innerHTML = `<span>${esc($("pal-scope").textContent)}</span>`;
   $("pal-scope").classList.toggle("lit", !!st.palMode);
   $("pal-q").placeholder = phrase(PAL_PLACEHOLDER[st.palMode] || PAL_PLACEHOLDER[""]);
@@ -514,6 +518,40 @@ function messageRows(words, shown, subjects, now, query) {
     }));
 }
 
+function settleChat(key) {
+  if (st.open === key) closeTile();
+  settleSeats([key]);
+}
+
+function chatMarkRows(seat) {
+  if (!seat?.name || seat.anon) return [];
+  const key = seat.name;
+  const section = seatSection(key);
+  const ctx = seat.title || key;
+  const search = "chat conversa";
+  return [
+    section === "settled"
+      ? { id: "chat:unsettle", icon: "i-reload", name: phrase("reopen this chat"), ctx, search: `${search} reopen unsettle reabrir`, go: () => unsettleSeats([key]) }
+      : { id: "chat:settle", icon: "i-check", name: phrase("settle this chat"), ctx, search: `${search} settle done concluir`, go: () => settleChat(key) },
+    section === "pinned"
+      ? { id: "chat:unpin", icon: "i-pin", name: phrase("unpin this chat"), ctx, search: `${search} unpin desafixar`, go: () => togglePinSeat(key) }
+      : { id: "chat:pin", icon: "i-pin", name: phrase("pin this chat"), ctx, search: `${search} pin fixar`, go: () => togglePinSeat(key) },
+    section === "snoozed"
+      ? { id: "chat:wake", icon: "i-alarm", name: phrase("wake this chat now"), ctx: backSaid(seatMark(key).snoozeUntil), search: `${search} wake snooze acordar adiar`, go: () => wakeSeats([key]) }
+      : { id: "chat:snooze", icon: "i-alarm", name: phrase("snooze this chat…"), ctx, search: `${search} snooze later adiar soneca`, stay: true, go: () => { st.palSnoozeFor = key; $("pal-q").value = ""; setPalMode("snooze"); } }
+  ];
+}
+
+function snoozeModeRows(q) {
+  const key = st.palSnoozeFor;
+  const seat = st.data.sessions.find((one) => one.name === key);
+  const head = { sec: seat ? phrase("snooze “{title}”", { title: seat.title || key }) : phrase("snooze") };
+  if (!seat) return [head, { id: "snooze:none", icon: "i-alarm", quiet: true, name: phrase("No results"), go: () => {} }];
+  const rows = snoozeRows([key]).filter((one) => !one.sep).map((one, at) => ({ id: `snooze:${at}`, icon: one.icon, name: one.label, ctx: one.note || "", go: (opts) => one.go(opts) }));
+  const found = rankRows(rows, searchWords(q));
+  return [head, ...(found.length ? found : [{ id: "snooze:none", icon: "i-alarm", quiet: true, name: phrase("No results"), go: () => {} }])];
+}
+
 function rootActionRows() {
   const current = focusedSeat();
   return [
@@ -521,6 +559,7 @@ function rootActionRows() {
     { id: "mode:file", action: "openFile", icon: "i-file", name: phrase("open file…"), ctx: phrase("search by path in every repo — {what}", { what: st.palFiles.total ? phrase("{n} files indexed", { n: st.palFiles.total.toLocaleString() }) : phrase("this machine and the server") }), key: keyHint("openFile"), stay: true, go: () => setPalMode("file") },
     { id: "mode:code", action: "searchCode", icon: "i-mag", name: phrase("search code…"), ctx: phrase("a real grep in the repos, on both sides"), key: keyHint("searchCode"), stay: true, go: () => setPalMode("code") },
     ...(current ? [{ id: "root:find", action: "find", icon: "i-mag", name: phrase("find in the current chat"), ctx: current.title || current.name, key: keyHint("find"), go: () => run("find") }] : []),
+    ...chatMarkRows(current),
     { id: "root:theme", icon: "i-image", name: phrase("change theme…"), ctx: phrase("the colours of the app and the terminals"), search: "theme tema cores colors appearance aparência", stay: true, go: () => setPalMode("theme") },
     { id: "root:prs", icon: "i-pr", name: phrase("open pull requests"), ctx: phrase("ci, diff, review and merge"), go: () => openPrs() },
     { id: "root:usage", action: "usage", icon: "i-chart", name: phrase("usage and concurrency"), ctx: phrase("how many chats you really hold at once"), key: keyHint("usage"), go: () => run("usage") },
@@ -617,6 +656,7 @@ function palModel(q) {
   if (st.palMode === "code") return palCodeRows(q);
   if (st.palMode === "linear") return palLinearRows(q);
   if (st.palMode === "theme") return themeRows(q);
+  if (st.palMode === "snooze") return snoozeModeRows(q);
   const rows = [];
   const rc = raycastOn();
   const onlyActions = q.startsWith(">");
@@ -673,47 +713,11 @@ function palModel(q) {
     id: `block:${i}`,
     icon: "i-grid",
     name: phrase("block {n}", { n: blockNumber(i) }),
-    ctx: `${labelOf(b, ofBlock(b)).txt || phrase("unnamed")}${st.spaces.length > 1 ? ` · ${spaceName(spaceOf(b.ws))}` : ""}`,
+    ctx: labelOf(b, ofBlock(b)).txt || phrase("unnamed"),
     go: () => goToBlock(i)
   }));
   if (rc) for (const r of list) r.verb = "Go to the block";
   section(phrase("blocks"), ranked(list));
-
-  /* one workspace has nothing to switch to, so the switching rows only exist from the second on */
-  const floors = st.spaces.length > 1
-    ? st.spaces.map((w) => ({
-      id: `space:${w.id}`,
-      icon: "i-grid",
-      name: spaceName(w),
-      ctx: phrase("{n} blocks · {m} chats", { n: blocksOf(w.id).length, m: seatsOf(w.id) }),
-      go: () => goToSpace(w.id)
-    }))
-    : [];
-  /* renaming and closing lived only behind the right button, where nobody found them */
-  floors.push({
-    id: "space:rename",
-    icon: "i-grid",
-    name: phrase("rename this workspace"),
-    ctx: spaceName(spaceOf(st.space)),
-    go: () => renameSpace(st.space)
-  });
-  floors.push({
-    id: "space:new",
-    icon: "i-grid",
-    name: phrase("new workspace"),
-    ctx: phrase("the next chat opens in it"),
-    go: () => goToSpace(openSpace("").id)
-  });
-  if (st.spaces.length > 1) {
-    floors.push({
-      id: "space:close",
-      icon: "i-grid",
-      name: phrase("close the workspace you are on"),
-      ctx: spaceCloseNote(st.space),
-      go: () => closeSpace(st.space, null)
-    });
-  }
-  section(phrase("workspaces"), ranked(floors));
 
   const reviews = st.prs.map((p) => ({
     id: `pr:${p.key}`,
@@ -764,6 +768,7 @@ function palActions() {
     { icon: "i-term", name: phrase("new terminal on the server"), ctx: phrase("a plain remote shell"), go: () => openShell("cloud") },
     ...(Array.isArray(st.data?.hosts) ? st.data.hosts : []).map((one) => ({ icon: "i-term", name: phrase("new terminal on {host}", { host: one.label }), ctx: phrase("a plain shell on that host, in the folder its chats open in"), search: `terminal shell ssh host remote remoto ${one.id}`, go: () => openShell("cloud", one.id) })),
     { icon: "i-grid", name: phrase("workspace"), ctx: phrase("the repos, skills and MCPs the hive.json declares"), go: () => openWorkspace() },
+    ...(canArrange() ? [{ action: "arrange", icon: "i-grid", name: phrase("the floors"), ctx: phrase("every block at once — carry a seat from one block to another"), key: keyHint("arrange"), go: () => openArrange() }] : []),
     { icon: "i-plug", name: phrase("connect an agent from outside"), ctx: phrase("copies the command that gives a Claude Code outside the hive these tools — it can read the chats"), search: "mcp external agent agente externo conectar", go: () => copyExternalMcp("read") },
     { icon: "i-plug", name: phrase("connect an agent from outside that can talk"), ctx: phrase("the same, but it can also message and ask the chats"), search: "mcp external agent agente externo conectar operate", go: () => copyExternalMcp("operate") },
     { action: "dim", icon: "i-grid", name: st.dimOn ? phrase("stop dimming the other seats") : phrase("dim the other seats while you type"),

@@ -46,9 +46,7 @@ const PR = { key: "acme/hive#9", session: "ana", repo: "acme/hive", number: 9, t
 function hive({ said = [], known = [] } = {}) {
   st.LIMIT = 4;
   st.data = { sessions: ["ana", "bia"].map(seat), spawning: [], archived: [], pod: { up: false, name: "" } };
-  st.spaces = [{ id: "w0", name: "" }];
-  st.space = "w0";
-  st.blocks = [{ id: "b0", ws: "w0", label: "", manual: true, keys: ["ana", "bia"] }];
+  st.blocks = [{ id: "b0", label: "", manual: true, keys: ["ana", "bia"] }];
   st.block = 0;
   st.focus = 0;
   st.open = null;

@@ -2,7 +2,7 @@ import { forkCut, forkSessionAt, rewindCut, rowsOf, rowsText, withUuids } from "
 import { eventLine } from "../../server/engine/protocol.mjs";
 
 export const REWIND_BUSY = new Set(["working", "stalled", "spawning"]);
-export const FORK_CARRIES = ["model", "model_id", "effort", "home", "dirs"];
+export const FORK_CARRIES = ["model", "model_id", "effort", "home", "dirs", "codeMode"];
 
 export function refusalOf(seat, doing = "go back") {
   if (!seat) return "that chat is not open on this machine";

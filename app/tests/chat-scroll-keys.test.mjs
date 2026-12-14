@@ -23,9 +23,7 @@ const moved = [];
 function hive({ typing = null } = {}) {
   st.LIMIT = 4;
   st.data = { sessions: [seat("uma")], spawning: [], archived: [], pod: { up: false, name: "" } };
-  st.spaces = [{ id: "w0", name: "" }];
-  st.space = "w0";
-  st.blocks = [{ id: "b0", ws: "w0", label: "", manual: true, keys: ["uma"] }];
+  st.blocks = [{ id: "b0", label: "", manual: true, keys: ["uma"] }];
   st.block = 0;
   st.focus = 0;
   st.open = null;

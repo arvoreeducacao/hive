@@ -66,6 +66,7 @@ test("every translated phrase is a phrase the app really says", () => {
     + readFileSync(join(HERE, "assets/themes.mjs"), "utf8")
     + readFileSync(join(HERE, "lib", "slack.mjs"), "utf8")
     + readFileSync(join(HERE, "lib", "tasks.mjs"), "utf8")
+    + readFileSync(join(HERE, "lib", "hive-agent.mjs"), "utf8")
     + readFileSync(join(HERE, "doctor", "doctor-readings.mjs"), "utf8")
     + server;
   const orphans = Object.keys(PT_BR).filter((said) => !source.includes(said));

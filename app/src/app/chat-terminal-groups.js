@@ -97,6 +97,13 @@ function activateTerminal(s, name) {
   return true;
 }
 
+function neighbourTerminal(s, step) {
+  const order = s.groups.flatMap((group) => group.names);
+  const at = order.indexOf(s.active);
+  if (at < 0) return "";
+  return order[(at + step + order.length) % order.length];
+}
+
 function groupWord(group) {
   if (!group || group.names.length < 2) return "Single";
   return group.dir === STACKED ? "Stacked" : "Side by side";
@@ -104,4 +111,4 @@ function groupWord(group) {
 
 const groupHeadersShown = (s) => s.groups.length > 1 || s.groups.some((group) => group.names.length > 1);
 
-export { MAX_PER_GROUP, SIDE_BY_SIDE, STACKED, activateTerminal, activeGroup, groupHeadersShown, groupWord, nextNumber, normalizeGroups, placeTerminal, removeTerminal, renameTerminal, splitFull, terminalNamed, visibleNames };
+export { MAX_PER_GROUP, SIDE_BY_SIDE, STACKED, activateTerminal, activeGroup, groupHeadersShown, groupWord, neighbourTerminal, nextNumber, normalizeGroups, placeTerminal, removeTerminal, renameTerminal, splitFull, terminalNamed, visibleNames };

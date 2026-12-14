@@ -1,26 +1,21 @@
-import { mock, test } from "node:test";
+import { test } from "node:test";
 import assert from "node:assert/strict";
 import { app, dom, state, views } from "./dom.mjs";
 
 const st = await state();
 await views();
-const { CLIMB_WAIT, climbTo, closeArrange, dressDrag, landOnFloor, openArrange, paintArrange, stopClimb } = await app("arrange");
+const { closeArrange, dressDrag, openArrange, paintArrange } = await app("arrange");
 const { $ } = await app("core");
 
 const host = $("arrange");
-const floors = () => [...host.querySelectorAll(".floor")];
-const floorOf = (id) => host.querySelector(`.floor[data-w="${id}"]`);
+const floor = () => host.querySelector(".floor");
 const cardOf = (i) => host.querySelector(`.a-card[data-i="${i}"]`);
 const chipOf = (key) => host.querySelector(`.a-chip[data-key="${key}"]`);
 const blockOf = (key) => st.blocks.find((b) => b.keys.includes(key));
 const keysOf = (i) => [...st.blocks[i].keys];
 
-function laySpaces(names) {
-  st.spaces = names.map((name, i) => ({ id: `w${i}`, name, tint: `#0${i}` }));
-}
-
 function lay(shape) {
-  st.blocks = shape.map((b, i) => ({ id: `b${i}`, ws: b.ws || "w0", label: "", manual: true, keys: [...b.keys] }));
+  st.blocks = shape.map((b, i) => ({ id: `b${i}`, label: "", manual: true, keys: [...b.keys] }));
   st.block = 0;
   st.arrangeHeld = null;
   st.arrangeDragging = false;
@@ -37,10 +32,7 @@ function fresh(shape) {
   st.seatsKnown = true;
   const keys = (shape || []).flatMap((b) => b.keys);
   st.data = { sessions: keys.map((name) => ({ name, state: "idle" })), spawning: [], archived: [], pod: { up: false, name: "" } };
-  laySpaces(["hive", "crm"]);
   lay(shape || []);
-  st.space = "w0";
-  st.arrangeFloor = "w0";
   openArrange();
 }
 
@@ -56,19 +48,19 @@ function drag(el, type, extra = {}) {
 const click = (el) => el.dispatchEvent(new dom.Event("click", { bubbles: true, cancelable: true }));
 
 const FOUR = [
-  { ws: "w0", keys: ["a1", "a2", "a3", "a4"] },
-  { ws: "w0", keys: ["b1", "b2", "b3", "b4"] },
-  { ws: "w0", keys: ["c1"] },
-  { ws: "w1", keys: ["d1"] }
+  { keys: ["a1", "a2", "a3", "a4"] },
+  { keys: ["b1", "b2", "b3", "b4"] },
+  { keys: ["c1"] },
+  { keys: ["d1"] }
 ];
 
 test("the card you grabbed is still on the page, which is what keeps the gesture alive", () => {
   fresh(FOUR);
   const chip = chipOf("a1");
-  const surface = floorOf("w0").querySelector(".surface");
+  const surface = floor().querySelector(".surface");
   drag(chip, "dragstart");
   assert.ok(host.contains(chip), "the very element under the pointer survived the start of the drag");
-  assert.equal(floorOf("w0").querySelector(".surface"), surface, "and the floor around it was not rebuilt");
+  assert.equal(floor().querySelector(".surface"), surface, "and the floor around it was not rebuilt");
   assert.ok(chip.classList.contains("lifting"));
   assert.equal(st.arrangeHeld, "a1");
 });
@@ -125,75 +117,17 @@ test("a lane with room takes the seat without anyone leaving", () => {
   assert.deepEqual(keysOf(0), ["a2", "a3", "a4"]);
 });
 
-test("resting on the floor above brings it to the front, and only after the wait", () => {
+test("let go on the floor outside any lane, the seat stays where it was", () => {
   fresh(FOUR);
   st.arrangeHeld = "a1";
-  mock.timers.enable({ apis: ["setTimeout", "Date"] });
-  try {
-    climbTo("w1");
-    assert.equal(st.arrangeFloor, "w0", "a pointer passing by does not change floor");
-    assert.ok(floorOf("w1").classList.contains("climbing"));
-    mock.timers.tick(CLIMB_WAIT + 10);
-    assert.equal(st.arrangeFloor, "w1", "resting there did");
-  } finally {
-    mock.timers.reset();
-  }
-  assert.ok(host.contains(chipOf("a1")), "and the seat in the hand crossed the floor with the deck");
-});
-
-test("the pointer leaving before the wait is up climbs nothing", () => {
-  fresh(FOUR);
-  st.arrangeHeld = "a1";
-  mock.timers.enable({ apis: ["setTimeout", "Date"] });
-  try {
-    climbTo("w1");
-    stopClimb();
-    mock.timers.tick(CLIMB_WAIT + 10);
-    assert.equal(st.arrangeFloor, "w0");
-    assert.ok(!floorOf("w1").classList.contains("climbing"));
-  } finally {
-    mock.timers.reset();
-  }
-});
-
-test("a seat let go on another floor changes workspace with it", () => {
-  fresh(FOUR);
-  st.arrangeHeld = "a1";
-  landOnFloor("w1");
-  assert.equal(blockOf("a1").ws, "w1");
-  assert.equal(st.arrangeHeld, null);
-});
-
-test("let go on the floor it already lives in, the seat stays where it was", () => {
-  fresh(FOUR);
-  st.arrangeHeld = "a1";
-  landOnFloor("w0");
+  click(floor());
   assert.deepEqual(keysOf(0), ["a1", "a2", "a3", "a4"]);
   assert.equal(st.arrangeHeld, null);
 });
 
-test("let go on the floor that opens a workspace, the seat opens it", () => {
+test("the floor has no door to rename or close anything", () => {
   fresh(FOUR);
-  st.arrangeHeld = "a1";
-  landOnFloor("");
-  assert.equal(st.spaces.length, 3);
-  assert.equal(blockOf("a1").ws, st.spaces[2].id);
-  assert.deepEqual([...blockOf("a1").keys], ["a1"]);
-});
-
-test("clicking a lane with a seat in hand puts it down, instead of walking you to that workspace", () => {
-  fresh(FOUR);
-  st.arrangeHeld = "a1";
-  click(floorOf("w1"));
-  assert.equal(blockOf("a1").ws, "w1");
-  assert.equal(st.space, "w0", "you did not travel: the seat did");
-});
-
-test("every floor carries a door to rename and close its workspace", () => {
-  fresh(FOUR);
-  const doors = floors().filter((el) => el.dataset.w).map((el) => el.querySelector(".tag .fl-more-btn"));
-  assert.ok(doors.length >= 2);
-  assert.ok(doors.every((one) => one && one.dataset.w));
+  assert.equal(floor().querySelector(".tag, .fl-more-btn, .fl-name"), null);
 });
 
 test("a full lane says what happens when you let go anywhere on it", () => {
@@ -206,12 +140,13 @@ test("a full lane says what happens when you let go anywhere on it", () => {
 
 test("the floor shell is bound once, however many times the deck is painted", () => {
   fresh(FOUR);
-  const floor = floorOf("w1");
+  const was = floor();
   paintArrange();
   paintArrange();
-  assert.equal(floorOf("w1"), floor, "the same section, so its listeners were not stacked");
+  assert.equal(floor(), was, "the same section, so its listeners were not stacked");
   st.arrangeHeld = "a1";
-  click(floor);
-  assert.equal(blockOf("a1").ws, "w1");
-  assert.equal(st.blocks.filter((b) => b.keys.includes("a1")).length, 1, "the seat landed once");
+  click(was);
+  assert.equal(st.arrangeHeld, null, "one click let go of the seat");
+  assert.equal(st.blocks.filter((b) => b.keys.includes("a1")).length, 1, "and it is still in one block");
+  assert.ok(!host.hidden, "a click that puts a seat down does not close the pile");
 });

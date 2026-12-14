@@ -23,9 +23,7 @@ const seat = (name) => ({ name, title: name, where: "local", state: "idle", kind
 function hive() {
   st.LIMIT = 4;
   st.data = { sessions: ["s0", "s1", "o0"].map(seat), spawning: [], archived: [], pod: { up: false, name: "" } };
-  st.spaces = [{ id: "w0", name: "" }];
-  st.space = "w0";
-  st.blocks = [{ id: "b0", ws: "w0", label: "", manual: true, keys: ["s0", "s1"] }, { id: "b1", ws: "w0", label: "", manual: true, keys: ["o0"] }];
+  st.blocks = [{ id: "b0", label: "", manual: true, keys: ["s0", "s1"] }, { id: "b1", label: "", manual: true, keys: ["o0"] }];
   st.block = 0;
   st.focus = 0;
   st.open = null;
@@ -38,8 +36,7 @@ function hive() {
   st.chords = {};
   st.keys = {
     seat: { meta: true, code: "Digit" },
-    block: { alt: true, code: "Digit" },
-    space: { meta: true, alt: true, code: "Digit" }
+    block: { alt: true, code: "Digit" }
   };
   dropHold();
   render();
@@ -135,12 +132,11 @@ test("every key cap of the bar, the tiles and the search hides until the modifie
   const rule = page.split("\n").find((line) => line.includes("body:not(.key-caps)"));
   assert.ok(rule, "app.html has one rule that hides the caps at rest in both visuals");
   assert.match(rule, /\{ display: none; \}/);
-  for (const cap of ["#blocks .ws-btn kbd", "#strip .num.rc-key", "#k-plane", "#k-pal", ".tile .t-key"]) {
+  for (const cap of ["#strip .num.rc-key", "#k-plane", "#k-pal", ".tile .t-key"]) {
     assert.ok(rule.includes(cap), `${cap} is hidden at rest`);
   }
   assert.match(top, /@media \(min-width: 1280px\) \{ :where\(body\.experience-raycast:not\(\.key-caps\)\) #blocks button\[data-i\] \.rc-key \{ display: none; \} \}/,
     "a block tab hides its key at rest only while it has room for its name; in a narrow window the key is the whole label");
-  assert.doesNotMatch(top, /\.ws-btn:is\(:hover[^}]*\.rc-key \{ display: inline-grid/, "hovering the workspace no longer reveals its key: the tooltip says it");
 });
 
 test("the rail hides the block key at rest only where the header has words, not in the narrow rail where the key is the label", () => {

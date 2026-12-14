@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { chordOf, shortcutText, withShortcut } from "../src/app/chat-terminal-keys.js";
+import { chordOf, cycleText, shortcutText, withShortcut } from "../src/app/chat-terminal-keys.js";
 import { terminalNavKey } from "../src/app/terminal-keys.js";
 
 const key = (code, extra = {}) => ({ type: "keydown", code, metaKey: false, ctrlKey: false, altKey: false, shiftKey: false, ...extra });
@@ -29,9 +29,26 @@ test("on the Mac the drawer's chords stay with the rest of the app outside the d
   assert.equal(chordOf(cmd("KeyD", { altKey: true }), { mac: true, ...inTerminal }), "");
 });
 
+test("on the Mac ⌃Tab and ⌃⇧Tab step through the drawer's terminals, anywhere in the drawer and nowhere else", () => {
+  const tab = (extra) => key("Tab", { ctrlKey: true, ...extra });
+  assert.equal(chordOf(tab(), { mac: true, ...inTerminal }), "next");
+  assert.equal(chordOf(tab({ shiftKey: true }), { mac: true, ...inTerminal }), "previous");
+  assert.equal(chordOf(tab(), { mac: true, ...inBar }), "next", "the list and the bar count as the drawer");
+  assert.equal(chordOf(tab(), { mac: true, ...outside }), "");
+  assert.equal(chordOf(key("Tab"), { mac: true, ...inTerminal }), "", "a bare Tab is the shell's completion");
+  assert.equal(chordOf(key("Tab", { shiftKey: true }), { mac: true, ...inTerminal }), "");
+  assert.equal(chordOf(cmd("Tab"), { mac: true, ...inTerminal }), "", "⌘Tab is the system's");
+  assert.equal(chordOf(tab({ metaKey: true }), { mac: true, ...inTerminal }), "");
+  assert.equal(chordOf(tab({ altKey: true }), { mac: true, ...inTerminal }), "");
+  for (const code of ["BracketLeft", "BracketRight"]) assert.equal(chordOf(cmd(code, { shiftKey: true }), { mac: true, ...inTerminal }), "", "⇧⌘[ and ⇧⌘] stay the app's previous and next chat");
+  assert.equal(cycleText({ mac: true }), "⌃Tab");
+  assert.equal(cycleText({ mac: true, shift: true }), "⌃⇧Tab");
+  assert.equal(cycleText({ mac: false }), "");
+});
+
 test("off the Mac the drawer takes no key at all: split, new and close live on the buttons", () => {
   for (const where of [inTerminal, inBar, outside]) {
-    for (const code of ["KeyD", "KeyW", "KeyN", "KeyK", "KeyJ"]) {
+    for (const code of ["KeyD", "KeyW", "KeyN", "KeyK", "KeyJ", "Tab"]) {
       assert.equal(chordOf(ctrl(code), { mac: false, ...where }), "", code);
       assert.equal(chordOf(ctrl(code, { shiftKey: true }), { mac: false, ...where }), "", `shift+${code}`);
     }

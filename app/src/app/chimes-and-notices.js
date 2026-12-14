@@ -1,7 +1,7 @@
 import { render } from "./arrange.js";
 import { mugPlay } from "./avatars.js";
 import { saveConfig } from "./brand-face.js";
-import { frameUrlOf, openCockpit, tabsSaid } from "./chat-and-panes.js";
+import { frameUrlOf, openCockpit, showBrowser, tabsSaid } from "./chat-and-panes.js";
 import { activeItems, soloSeat } from "./blocks.js";
 import { $, LABEL, esc, phrase, raycastOn, st } from "./core.js";
 import { focusSeat, goTo } from "./focus-navigation.js";
@@ -485,4 +485,53 @@ function announceCanopy() {
   if (st.answeredAlert) earcon("answered");
 }
 
-export { openNewestSeatNotice, pinSeatNotice, seatNoticeModel, seatNoticeOf, settleSeatNotices, ACTION_OF_NOTICE, WORKING_EXIT_GRACE_MS, lookingAt, openChatFromNotice, paintBadge, waitingCount, CANOPY_NOTICES_AT_ONCE, CANOPY_NOTICE_STAYS, DEFAULT_SOUNDS, LOUDEST, NOTICES_AT_ONCE, NOTICE_KINDS, SOUNDS, SOUND_IDS, SWITCHED, VOLUME_DEFAULT, adoptNotices, announceCanopy, announceChange, askForNotices, canopyNoticeOf, dropCanopyNotice, earcon, ensureAudio, flipNotice, levelOf, noticeIsOn, noticesAllowed, openedTabs, paintNotices, pickedSounds, playSample, playSound, previousTabs, sampleOf, samples, setAnswered, setKnocks, setSound, setSounds, setVolume, showNotice, soundOf };
+function hostOfPage(url) {
+  try {
+    const seen = new URL(url);
+    return seen.host || decodeURIComponent(seen.pathname).split("/").filter(Boolean).pop() || url;
+  } catch {
+    return String(url || "");
+  }
+}
+
+function seatPageNoticeOf(s, url) {
+  const card = document.createElement("div");
+  card.className = "cn cn-page";
+  card.dataset.seat = s.name;
+  card.setAttribute("role", "status");
+  if (raycastOn()) card.innerHTML = `
+    <div class="cn-shot"><b><svg aria-hidden="true"><use href="#i-browser"/></svg></b></div>
+    <div class="cn-body">
+      <div class="cn-head"><span class="cn-seat"></span></div>
+      <div class="cn-say"><span class="cn-line">${phrase("opened a page")}</span> · <span class="cn-tab"></span></div>
+      <div class="cn-acts"><button type="button" class="cn-go">${phrase("see it beside")}</button></div>
+    </div>`;
+  else card.innerHTML = `
+    <div class="cn-shot"><b><svg aria-hidden="true"><use href="#i-browser"/></svg></b></div>
+    <div class="cn-body">
+      <div class="cn-seat"></div>
+      <div class="cn-line">${phrase("opened a page")}</div>
+      <div class="cn-tab"></div>
+      <button class="cn-go">${phrase("see it beside")}</button>
+    </div>`;
+  card.querySelector(".cn-seat").textContent = raycastOn() ? s.title || s.name : s.name;
+  card.querySelector(".cn-tab").textContent = hostOfPage(url);
+  const go = (ev) => { ev.stopPropagation(); showBrowser(s.name); dropCanopyNotice(card); };
+  card.addEventListener("click", go);
+  card.querySelector(".cn-go").addEventListener("click", go);
+  card._t = setTimeout(() => dropCanopyNotice(card), CANOPY_NOTICE_STAYS);
+  return card;
+}
+
+function announceSeatPages(firstPages) {
+  if (!firstPages?.length) return;
+  const stack = $("canopyNotices");
+  for (const { name, url } of firstPages) {
+    const s = (st.data?.sessions || []).find((one) => one.name === name) || { name };
+    for (const old of stack.querySelectorAll(`.cn-page[data-seat="${CSS.escape(name)}"]`)) old.remove();
+    stack.appendChild(seatPageNoticeOf(s, url));
+    while (stack.children.length > CANOPY_NOTICES_AT_ONCE) stack.firstElementChild.remove();
+  }
+}
+
+export { announceSeatPages, hostOfPage, seatPageNoticeOf, openNewestSeatNotice, pinSeatNotice, seatNoticeModel, seatNoticeOf, settleSeatNotices, ACTION_OF_NOTICE, WORKING_EXIT_GRACE_MS, lookingAt, openChatFromNotice, paintBadge, waitingCount, CANOPY_NOTICES_AT_ONCE, CANOPY_NOTICE_STAYS, DEFAULT_SOUNDS, LOUDEST, NOTICES_AT_ONCE, NOTICE_KINDS, SOUNDS, SOUND_IDS, SWITCHED, VOLUME_DEFAULT, adoptNotices, announceCanopy, announceChange, askForNotices, canopyNoticeOf, dropCanopyNotice, earcon, ensureAudio, flipNotice, levelOf, noticeIsOn, noticesAllowed, openedTabs, paintNotices, pickedSounds, playSample, playSound, previousTabs, sampleOf, samples, setAnswered, setKnocks, setSound, setSounds, setVolume, showNotice, soundOf };

@@ -6,7 +6,7 @@ How a chat opens, runs, talks to other chats, compacts, changes provider, fails,
 
 A chat is one agent session in the Hive. The code and the tools call it a seat. It has a name, a provider (claude, codex, kimi, kiro, cursor, gemini, antigravity or opencode), a model and a folder.
 
-- A **native chat** is driven by the Hive: markdown, cards, instant commands, questions as buttons. Most features in this topic (queue, plan mode, provider change, sleep, context window) need a native chat.
+- A **native chat** is driven by the Hive: markdown, cards, instant commands, questions as buttons. Most features in this topic (queue, provider change, sleep, context window) need a native chat.
 - A **TUI chat** is the provider's own terminal program, shown as a live terminal in the tile.
 - A **terminal** seat is a plain shell (see "The terminal and shell lines").
 
@@ -86,19 +86,8 @@ Pick "anonymous" under "Where it runs". The box says: "Runs on this mac and leav
 | `/mcp` | lists the chat's MCP servers and their state |
 | `/agents` | lists the subagents the session knows (Claude only) |
 | `/config` | sets Claude options: autoCompact, thinking, verbose, recap, checkpoints, turnDuration, outputStyle, language (Claude only) |
-| `/plane-mode [off]` | turns plan mode on, or off with `off` (Claude only) |
 
 Other slash commands come from the provider itself. If a chat answers "this seat's driver is older than the native commands", close it and reopen it with the same name: resume keeps the conversation.
-
-## Plan mode
-
-Plan mode is for native Claude chats. Type `/plane-mode` to turn it on. The pill "plan mode" says "this chat plans before it does anything, and nothing runs until you approve; /plane-mode off turns it back".
-
-In plan mode the chat writes a plan, and the plan becomes a card. The plan ends with a block of fronts, one line per chat to open: `name · agent/model · aqui|servidor · repo · one line of work`. The card shows each front with pickers for "which chat program runs this front", "the model this front runs on" and "where this front runs".
-
-- "Approve and open" (or "Approve" when there are no fronts) approves. The chats open as you set them on the card. The card shows "{n} of 3 of the budget".
-- "Change the plan" keeps planning.
-- After approval the chat leaves plan mode on its own. The mode stays across sleep.
 
 ## Naming and renaming a chat
 
@@ -211,8 +200,9 @@ Code Mode is an experimental Claude Code feature: Claude writes a piece of JavaS
 
 - **Turn it on**: the `codeMode` key in `~/.hive/config.jsonc`, or Settings, "Experimental", "start Claude chats in Code Mode". Off by default.
 - **Which chats take it**: new native Claude chats on this machine. The driver opens the session with `CLAUDE_CODE_EXPERIMENTAL_CODE_MODE=1` in the `env` of the SDK `settings` option, the only place where `claude -p` and Agent SDK apps read it. Cloud chats, TUI chats and anonymous chats do not take it.
-- **A chat keeps the mode it was born with**: the driver writes `codeMode` to `sessions/<chat>.json` when the session starts and reads it back on every resume. Claude Code refuses to resume a Code Mode session with the mode off, and a session born without it resumes without it. A change in Settings reaches only new chats, `/fresh` included.
+- **A chat keeps the mode it was born with**: the driver writes `codeMode` to `sessions/<chat>.json` when the session starts and reads it back on every resume. A revive from "Past sessions" opens under a new name and takes the mode from the chat that held the conversation, and a fork keeps the mode of the chat it came from. Claude Code refuses to resume a Code Mode session with the mode off, and a session born without it resumes without it. A change in Settings reaches only new chats, `/fresh` included.
 - **No remote control**: Claude Code turns Code Mode off, with no warning, when the session has `--remote-control`. A Code Mode chat opens without it.
+- **Logins it can resume on**: Claude Code does not resume a Code Mode session on a login by API key. When the plan of a Code Mode chat runs out, the chat skips the API key logins in the order and waits for the next reset if no other login has room. Moving it to an API key login by hand is refused: "this chat runs in Code Mode, and Claude Code does not resume a Code Mode chat on a login by API key".
 - **When Claude Code refuses**: the chat posts Claude Code's own line, for example `Code Mode (experimental) isn't available: ...`, and runs with the ordinary tools. Requirements: Claude Code 2.1.323 or newer, a subscription, Console or cloud-provider login (not a gateway), and Opus 5.5, Sonnet 5.5, Haiku 5.5 or Fable 5.2.
 
 ## Sleep and idle compaction on long silence
@@ -271,7 +261,7 @@ The Hive tracks the folders each chat works in and finds the worktrees in them. 
 
 ## When an account runs dry
 
-If a provider refuses a turn because a limit is spent ("you've hit your … limit", "usage limit reached", "credit balance is too low"):
+If a provider refuses a turn because a limit is spent ("you've hit your … limit", "usage limit reached", "you have reached your specified API usage limits", "credit balance is too low"):
 
 1. The Hive marks that login as spent for the whole machine, until its reset time (or 30 minutes if the message gives none).
 2. The next login with room, in the provider's order, takes the turn over: "{gone} had no room left — {here} picked the turn up from here".

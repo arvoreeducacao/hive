@@ -24,7 +24,7 @@ function fresh() {
   st.block = 0;
   st.focus = 0;
   st.open = null;
-  st.blocks = [{ id: "b1", ws: st.space, label: "", manual: false, keys: [] }];
+  st.blocks = [{ id: "b1", label: "", manual: false, keys: [] }];
   asked.length = 0;
 }
 

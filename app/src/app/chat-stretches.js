@@ -1,4 +1,5 @@
 import { watchProviderTransfer } from "./provider-transfer.js";
+import { forgetAgentTasks } from "./agent-tasks.js";
 import { render } from "./arrange.js";
 import { activeItems } from "./blocks.js";
 import { whichAction } from "./brand-face.js";
@@ -6,7 +7,7 @@ import { NATIVE_COMMANDS, openSeatPicker, paintMentions, refreshCatalog, runNati
 import { paintEditPencil } from "./edit-message.js";
 import { paintForkButton } from "./chat-fork.js";
 import { paintReplyButton, takesMessage } from "./chat-reply.js";
-import { FOLLOW_SLACK, svConvCutKey, svConvElements, svConvHasBar, svConvLetGo, svConvMount, svConvPrepend, svConvRestore, svConvScrolled, svConvSeed, svConvShow, svConvShowNow, svConvFlush, svConvShowSubs, svConvShown, svConvShownAt, svConvStick, svConvTimelineOn, svConvTurnStarts, svConvTurnsBehind } from "./conversation-model.js";
+import { FOLLOW_SLACK, svConvBubbleOfCid, svConvCutKey, svConvElements, svConvHasBar, svConvLetGo, svConvMount, svConvPrepend, svConvResay, svConvRestore, svConvScrolled, svConvSeed, svConvSending, svConvShow, svConvShowNow, svConvFlush, svConvShowSubs, svConvShown, svConvShownAt, svConvSteer, svConvStick, svConvTimelineOn, svConvTurnStarts, svConvTurnsBehind, svConvUnsay, svConvUnsteer } from "./conversation-model.js";
 import { inkChips } from "./context-chips.js";
 import { COMPOSER_MIN, IS_MAC, SV_ASK, SV_ASK_SLIM, batch, commandCounts, commandSpot, commandsIn, isImageName, isNativeCommand, phrase, st, withCommand, withoutCommand, composerShaped } from "./core.js";
 import { releaseKeyboard } from "./focus-navigation.js";
@@ -18,7 +19,6 @@ import { composerKeys } from "./composer-keys.js";
 import { clearTooLong, followTooLong, refuseTooLong } from "./composer-length.js";
 import { paintPromptLinkButton } from "./prompt-links.js";
 import { canSteer, composerCommands, composerLive, composerPickTaken, composerSendTaken, dispatchMode, followUp, paintComposer, requestStop, sendIntent, stopGuarding } from "./composer-modes.js";
-import { PLAN_PROMPT } from "./composer-plan.js";
 import { paintQueue } from "./composer-queue.js";
 import { openQuoteNote } from "./quote-note.js";
 import { clipMarkup, wireClip } from "./composer-bar.js";
@@ -183,8 +183,30 @@ function svCmd(e, cmd) {
   return new Promise((resolve) => {
     const timer = setTimeout(() => { e.pending.delete(cid); resolve({ ok: false, silent: true, error: phrase("the driver did not answer") }); }, 35000);
     e.pending.set(cid, (reply) => { clearTimeout(timer); resolve({ cid, ...reply }); });
-    e.ws.send(JSON.stringify({ ...cmd, cid }));
+    try {
+      e.ws.send(JSON.stringify({ ...cmd, cid }));
+    } catch (wrong) {
+      clearTimeout(timer);
+      e.pending.delete(cid);
+      resolve({ ok: false, error: String(wrong?.message || wrong) });
+    }
   });
+}
+
+const WARM_EVERY_MS = 60000;
+
+function noteDriverSleep(e, ev) {
+  if (ev?.type !== "driver") return;
+  if (ev.subtype === "slept") e.asleep = true;
+  else if (ev.subtype === "woke") e.asleep = false;
+  else if (ev.subtype === "started") e.asleep = ev.asleep === true;
+}
+
+function warmWhileTyping(e, text, now = Date.now()) {
+  if (!e.asleep || e.ws?.readyState !== 1 || !text.trim() || now - (e.warmedAt || 0) < WARM_EVERY_MS) return false;
+  e.warmedAt = now;
+  void svCmd(e, { type: "warm" });
+  return true;
 }
 
 function runShellInChat(e, { command, quiet }) {
@@ -262,6 +284,7 @@ function svReset(e) {
   forgetSubagentRuns(e);
   e.pendingTools = new Map();
   e.shells = new Map();
+  forgetAgentTasks(e);
   e.run = null;
   e.atBottom = true;
   e.lastScrollY = 0;
@@ -270,6 +293,8 @@ function svReset(e) {
 }
 
 const SV_TURNS = 5;
+
+const SV_UNBATCHED_SETTLE_MS = 1500;
 
 const UP_KEYS = new Set(["PageUp", "Home", "ArrowUp"]);
 
@@ -481,35 +506,53 @@ function svEarlier(e, ev) {
   return svEarlierBar(e, ev);
 }
 
+function svLinkFrame(e, obj) {
+  if (obj?.bridge_reply) {
+    const waiter = e.pending.get(obj.cid);
+    if (waiter) { e.pending.delete(obj.cid); waiter(obj.bridge_reply); }
+    else if (obj.bridge_reply.error) svLine(e, "sv-meta warn", obj.bridge_reply.error);
+    return;
+  }
+  svEvent(e, obj);
+}
+
+function svLinkBatch(e, batch) {
+  for (const obj of batch) {
+    try {
+      svLinkFrame(e, obj);
+    } catch (err) {
+      console.warn(`a batched event failed (${obj?.type}/${obj?.subtype || ""}): ${String(err?.stack || err).split("\n").slice(0, 5).join(" | ")}`);
+    }
+  }
+}
+
 function connectStructured(e) {
   const ws = new HiveSocket(`/events?name=${encodeURIComponent(e.name)}&where=${e.where}&from=${e.lastSeq}&window=${e.window || "turns"}&turns=${SV_TURNS}`);
   e.ws = ws;
   e.since = Date.now();
-  ws.onmessage = (mev) => {
-    let obj;
-    try { obj = JSON.parse(mev.data); } catch { return; }
-    if (obj.bridge_reply) {
-      const waiter = e.pending.get(obj.cid);
-      if (waiter) { e.pending.delete(obj.cid); waiter(obj.bridge_reply); }
-      else if (obj.bridge_reply.error) svLine(e, "sv-meta warn", obj.bridge_reply.error);
-      return;
-    }
-    svEvent(e, obj);
-  };
-  ws.onclose = () => { if (e.ws === ws) e.ws = null; };
-  ws.onerror = () => {};
-  ws.onopen = () => setTimeout(() => {
-    if (e.ws !== ws) return;
+  let settled = false;
+  const settle = () => {
+    if (settled || e.ws !== ws) return;
+    settled = true;
     refreshDriverState(e);
     if (!e.context) refreshContext(e);
     if (!e.catalog) refreshCatalog(e);
     void watchProviderTransfer(e);
-  }, 1500);
+  };
+  ws.onmessage = (mev) => {
+    let obj;
+    try { obj = JSON.parse(mev.data); } catch { return; }
+    if (!Array.isArray(obj)) return svLinkFrame(e, obj);
+    svLinkBatch(e, obj);
+    settle();
+  };
+  ws.onclose = () => { if (e.ws === ws) e.ws = null; };
+  ws.onerror = () => {};
+  ws.onopen = () => setTimeout(settle, SV_UNBATCHED_SETTLE_MS);
 }
 
 function recallable(text) {
   const said = String(text || "").trim();
-  if (said.startsWith(PLAN_PROMPT)) return "";
   const rest = splitLeadingQuotes(said)?.rest ?? said;
   return rest.replace(/\[Image #\d+\] ?/g, "").trim();
 }
@@ -726,25 +769,86 @@ function getStructured(s) {
     paintActivity(e);
     return item;
   };
-  const userBubble = (text, cid, images, uuid = "") => {
+  const userBubble = (text, cid, images, uuid = "", sending = "") => {
     const bubble = svLine(e, "sv-user", splitPeerHandle(text || "").body || "(image)");
     paintMentions(bubble);
     if (cid) bubble.dataset.cid = cid;
     if (uuid) bubble.dataset.uuid = uuid;
+    if (sending) bubble.sending = sending;
     for (const path of images) svUserThumb(e, bubble, path);
     return bubble;
+  };
+  const bubbleSent = (shownText, cid, images, uuid) => {
+    if (!svConvSending(e, cid, "", uuid)) userBubble(shownText, cid, images, uuid);
   };
   /* a seat whose program cannot take a message mid-turn refuses the steer, and the message stays in line. */
   const steerIn = (shownText, sending, pinned, cid, uuid) => {
     svCmd(e, { type: "saynow", target: cid }).then((s) => {
       if (s?.ok || s?.gone) {
         svWasDequeuedEarly(e, cid);
-        userBubble(shownText, cid, sending, uuid);
+        bubbleSent(shownText, cid, sending, uuid);
         return void paintActivity(e);
       }
       if (!s?.silent) e.steerRefused = true;
+      svConvUnsay(e, cid);
+      svConvUnsteer(e, cid);
       enqueue(shownText, sending, pinned, cid, uuid);
     });
+  };
+  const boxFree = () => !heldDraft() && !textarea.value.trim() && !e.tray.count() && !e.files.count() && !e.quotes.count();
+  const sayFailed = (going, r) => {
+    const { cid, text, images, quotes, row } = going;
+    if (row && !e.queuedEls?.includes(row)) return;
+    if (row) dropFromTray(row);
+    if (going.steer) svConvUnsteer(e, cid);
+    if (!svConvSending(e, cid, "failed")) userBubble(text, cid, images, "", "failed");
+    const back = going.fromDraft;
+    if (back) {
+      putWords({ text, images, quotes }, boxFree() ? "replace" : "append");
+      syncCommand();
+      autosize();
+      paintReady();
+      keepBox();
+    }
+    svLine(e, "sv-meta warn", r?.error || (back ? phrase("the message did not reach this chat — it is still in the box") : phrase("the message did not reach this chat")));
+  };
+  const rowLanded = (going, r, shownText, waits) => {
+    const { row } = going;
+    if (!e.queuedEls?.includes(row)) return;
+    if (waits) {
+      row.dataset.uuid = r.uuid || "";
+      if (shownText === going.text) return;
+      row.dataset.text = shownText;
+      delete row.dataset.sig;
+      return void paintQueue(e);
+    }
+    dropFromTray(row);
+    bubbleSent(shownText, going.cid, going.images, r.uuid);
+    paintActivity(e);
+  };
+  const sayLanded = (going, r) => {
+    const { cid, text, images, quotes, steer, row } = going;
+    if (!r?.ok) {
+      if (!e.saidSeqs?.has(cid)) return sayFailed(going, r);
+      if (!row) svConvSending(e, cid, "");
+      return;
+    }
+    const shownText = typeof r.shown === "string" ? r.shown : text;
+    if (!row && shownText !== text) {
+      svConvResay(e, cid, splitPeerHandle(shownText).body || "(image)", images);
+      const block = svConvBubbleOfCid(e, cid);
+      if (block) paintMentions(block);
+    }
+    const wentIn = svWasDequeuedEarly(e, cid);
+    const waits = !wentIn && (r.queued ?? (e.turnOpen && !r.dismissed));
+    if (row) return rowLanded(going, r, shownText, waits);
+    if (waits && steer) return steerIn(shownText, images, quotes, cid, r.uuid);
+    if (waits) {
+      svConvUnsay(e, cid);
+      return void enqueue(shownText, images, quotes, cid, r.uuid);
+    }
+    if (steer) svConvUnsteer(e, cid);
+    bubbleSent(shownText, cid, images, r.uuid);
   };
   const clearBox = () => {
     textarea.value = "";
@@ -801,28 +905,19 @@ function getStructured(s) {
       if (fromDraft) clearBox();
       return;
     }
-    if (fromDraft) {
-      e.sending = true;
-      paintComposer(e);
+    const cid = `c${++e.cmdSeq}-${e.tag}`;
+    const going = { cid, text, images: sending, quotes: pinned, steer, fromDraft, row: null };
+    if (fromDraft) e.atBottom = true;
+    if (!steer && e.turnOpen) going.row = enqueue(text, sending, pinned, cid, "");
+    else {
+      userBubble(text, cid, sending, "", "pending");
+      if (steer) svConvSteer(e, cid);
     }
+    if (fromDraft) clearBox();
+    paintComposer(e);
     const steers = steer ? { steer: true } : {};
-    svCmd(e, sending.length ? { type: "say", text, images: sending, ...steers } : { type: "say", text, ...steers }).then((r) => {
-      if (fromDraft) e.sending = false;
-      /* the driver refusing, the socket being down, the driver not answering at all: every one of
-         these used to end here without a word, and the person read it as a box that stopped
-         working. the words stay in the box and the reason goes into the conversation. */
-      if (!r?.ok) {
-        paintComposer(e);
-        return void svLine(e, "sv-meta warn", r?.error || phrase("the message did not reach this chat — it is still in the box"));
-      }
-      if (fromDraft) e.atBottom = true;
-      const shownText = typeof r.shown === "string" ? r.shown : text;
-      const wentIn = svWasDequeuedEarly(e, r.cid);
-      const waits = !wentIn && (r.queued ?? (e.turnOpen && !r.dismissed));
-      if (waits && steer && r.cid) steerIn(shownText, sending, pinned, r.cid, r.uuid);
-      else if (waits) enqueue(shownText, sending, pinned, r.cid, r.uuid);
-      else userBubble(shownText, r.cid, sending, r.uuid);
-      if (fromDraft) clearBox();
+    svCmd(e, sending.length ? { type: "say", text, images: sending, cid, ...steers } : { type: "say", text, cid, ...steers }).then((r) => {
+      sayLanded(going, r);
       paintComposer(e);
     });
   };
@@ -841,12 +936,11 @@ function getStructured(s) {
       paintActivity(e);
     });
   };
-  const putBack = (item, mode = "append") => {
-    const imgs = JSON.parse(item.dataset.images || "[]");
-    const quoted = JSON.parse(item.dataset.quotes || "[]");
+  const putBack = (item, mode = "append") => putWords({ text: item.dataset.text || "", images: JSON.parse(item.dataset.images || "[]"), quotes: JSON.parse(item.dataset.quotes || "[]") }, mode);
+  const putWords = ({ text, images: imgs, quotes: quoted }, mode = "append") => {
     const kept = new Set();
     IMAGE_MARK_RE.lastIndex = 0;
-    const back = withoutQuotes(quoted, item.dataset.text || "").replace(IMAGE_MARK_RE, (mark, n) => {
+    const back = withoutQuotes(quoted, text).replace(IMAGE_MARK_RE, (mark, n) => {
       const path = imgs[Number(n) - 1];
       if (!path) return mark;
       kept.add(Number(n) - 1);
@@ -933,7 +1027,7 @@ function getStructured(s) {
        sent, nothing said. the box keeps the words and the reason goes into the conversation. */
     if (out.error) return void svLine(e, "sv-meta warn", out.error);
     if (refuseTooLong(host, out.text)) return;
-    const steer = composerLive(e) && !e.planAsk && dispatchMode({ running: e.turnOpen, alternate, steerable: canSteer(e), preferred: followUp() }) === "steer";
+    const steer = composerLive(e) && dispatchMode({ running: e.turnOpen, alternate, steerable: canSteer(e), preferred: followUp() }) === "steer";
     deliver(out.text, out.images, true, steer);
   };
   host.querySelector(".sv-composer").addEventListener("submit", (ev) => { ev.preventDefault(); say(); });
@@ -1222,6 +1316,7 @@ function getStructured(s) {
     }
   });
   textarea.addEventListener("input", () => {
+    warmWhileTyping(e, textarea.value);
     if (e.histIdx != null && textarea.value !== e.sent[e.histIdx]) e.histIdx = null;
     if (e.stashOpen) e.stashOpen = false;
     keepBox();
@@ -1292,7 +1387,9 @@ function keepStructuredUp() {
 }
 
 function svGutter(e) {
-  const bar = e.scroll.offsetWidth - e.scroll.clientWidth;
+  const width = e.scroll.offsetWidth;
+  if (!width) return;
+  const bar = width - e.scroll.clientWidth;
   if (e.bar === bar) return;
   e.bar = bar;
   e.host.style.setProperty("--sv-bar", `${bar}px`);
@@ -1332,7 +1429,7 @@ function svFlightScale(host) {
 }
 
 function svReserve(e) {
-  if (!e.host.isConnected) return;
+  if (!e.host.isConnected || !e.host.offsetHeight) return;
   const scale = svFlightScale(e.host);
   const floor = e.host.getBoundingClientRect().bottom;
   let ceiling = floor;
@@ -1469,4 +1566,4 @@ function offeredCommands(e) {
   return { list: [...list.filter((name) => !(name in extra)), ...Object.keys(extra)], info: { ...info, ...extra } };
 }
 
-export { SV_AIR, drawInk, listInkMarks, SV_EARLIER_NEAR, SV_FLOOR, SV_KEEP_BLOCKS, SV_KEEP_TURNS, SV_SPARE, SV_TURNS, asQuote, attachFilesToSeat, blockKind, connectStructured, getStructured, interruptStructured, healStructuredScroll, keepStructuredUp, loadingChips, mountStructured, quoteTray, rememberSent, runShellBox, seatReceiving, seatRefused, shellBoxToChat, shapeComposer, soakDrafts, stepHistory, svAttachImage, svCmd, svEarlier, svEarlierBar, svEarlierBlocks, svEarlierSay, svEarlierSeq, svEarlierWords, svFlightScale, svGutter, svLoadEarlier, svLoadWhole, svLoadingChips, svNarrow, svRevealBlock, svReserve, svReset, svRoom, svSpliceEarlier, svTrimTurns, svTypePath, svUnfoldTurns, withQuotes, withoutQuotes };
+export { SV_AIR, WARM_EVERY_MS, drawInk, listInkMarks, SV_EARLIER_NEAR, SV_FLOOR, SV_KEEP_BLOCKS, SV_KEEP_TURNS, SV_SPARE, SV_TURNS, asQuote, attachFilesToSeat, blockKind, connectStructured, getStructured, interruptStructured, healStructuredScroll, keepStructuredUp, loadingChips, mountStructured, quoteTray, rememberSent, runShellBox, seatReceiving, seatRefused, shellBoxToChat, shapeComposer, soakDrafts, stepHistory, svAttachImage, svCmd, svEarlier, svEarlierBar, svEarlierBlocks, svEarlierSay, svEarlierSeq, svEarlierWords, svFlightScale, svGutter, svLoadEarlier, svLoadWhole, svLoadingChips, svNarrow, svRevealBlock, svReserve, svReset, svRoom, svSpliceEarlier, svTrimTurns, svTypePath, svUnfoldTurns, noteDriverSleep, warmWhileTyping, SV_UNBATCHED_SETTLE_MS, withQuotes, withoutQuotes };

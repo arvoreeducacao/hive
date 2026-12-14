@@ -4,11 +4,13 @@ import { saveConfig } from "./brand-face.js";
 import { paintPills } from "./chat-and-panes.js";
 import { adoptConfirm, confirmBefore } from "./confirmations.js";
 import { $, esc, phrase, solidMounts, st, svgIcon } from "./core.js";
+import { lucide } from "./lucide.js";
 import { macPermissionsHere, openMacPermissions } from "./mac-permissions.js";
 import { structPool } from "./structured-seats.js";
 
 st.effortStyle = EFFORT_STYLE_DEFAULT;
 st.slashSkills = true;
+st.routing = true;
 st.devicesOn = true;
 st.deviceAgents = true;
 st.background = BACKGROUND_DEFAULT;
@@ -24,8 +26,8 @@ const BACKGROUND_SAYS = {
 };
 const PROVIDER_CHECK_NAMES = { auto: "With the mode above", "30s": "Every 30 s", "1m": "Every minute", "5m": "Every 5 min", "15m": "Every 15 min", off: "Off" };
 const CONFIRM_ROWS = { unpin: "t-confirm-unpin", archive: "t-confirm-archive", closeChat: "t-confirm-close-chat", closeTerminal: "t-confirm-close-terminal" };
-const FLIPS = { slashSkills: "t-slash-skills", devicesOn: "t-devices", deviceAgents: "t-device-agents" };
-const FLIP_KEYS = { slashSkills: "slashSkills", devicesOn: "devices", deviceAgents: "deviceAgents" };
+const FLIPS = { slashSkills: "t-slash-skills", devicesOn: "t-devices", deviceAgents: "t-device-agents", routing: "t-routing" };
+const FLIP_KEYS = { slashSkills: "slashSkills", devicesOn: "devices", deviceAgents: "deviceAgents", routing: "routing" };
 
 let onBattery = false;
 
@@ -103,6 +105,48 @@ const DEVICE_ROWS = [
   { key: "ios", name: "iOS", icon: "i-phone" }
 ];
 
+const PLATFORM_NAMES = { android: "Android", ios: "iOS" };
+
+const devicesOn = { stopping: new Set(), trouble: "" };
+
+function bootedRow(one) {
+  const key = `${one.platform}:${one.serial}`;
+  const stopping = devicesOn.stopping.has(key) || devicesOn.stopping.has("all");
+  const where = one.seat ? phrase("In use by the chat {name}", { name: one.seat }) : phrase("No chat is using it");
+  const off = phrase("Turn off {name}", { name: one.name });
+  return `<li title="${esc(`${one.serial} · ${where}`)}"><span class="dh-ico" aria-hidden="true">${svgIcon("i-phone")}</span><span class="dh-name"><b>${esc(one.name)}</b><span class="dh-sub">${esc(PLATFORM_NAMES[one.platform] || one.platform)}</span></span><button type="button" class="dh-stop" data-act="device-off" data-platform="${esc(one.platform)}" data-serial="${esc(one.serial)}" aria-label="${esc(off)}" title="${esc(off)}"${stopping ? " disabled" : ""}>${lucide("stop")}</button></li>`;
+}
+
+function paintDevicesOn(booted) {
+  const group = $("devices-on-group");
+  const list = $("devices-on");
+  if (!group || !list) return;
+  group.hidden = !booted.length && !devicesOn.trouble;
+  const all = booted.length > 1 ? `<li class="dh-all"><button type="button" class="dh-all-btn" data-act="devices-off-all"${devicesOn.stopping.size ? " disabled" : ""}>${esc(phrase("turn off all"))}</button></li>` : "";
+  const trouble = devicesOn.trouble ? `<li class="dh-trouble" role="alert">${esc(devicesOn.trouble)}</li>` : "";
+  list.innerHTML = booted.map(bootedRow).join("") + all + trouble;
+}
+
+async function turnDevicesOff(asked, key) {
+  devicesOn.stopping.add(key);
+  devicesOn.trouble = "";
+  paintDevicesHere();
+  const said = await fetch("/api/device/stop", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(asked) })
+    .then((r) => r.json())
+    .catch(() => ({ error: phrase("no connection") }));
+  devicesOn.stopping.delete(key);
+  const failed = said.error || (said.stopped || []).find((one) => one.error)?.error || "";
+  devicesOn.trouble = failed ? phrase("Could not turn it off: {why}", { why: failed }) : "";
+  paintDevicesHere();
+}
+
+function devicesOnClick(event) {
+  const hit = event.target.closest?.("button[data-act]");
+  if (!hit || hit.disabled) return;
+  if (hit.dataset.act === "devices-off-all") turnDevicesOff({ all: true }, "all");
+  else if (hit.dataset.act === "device-off") turnDevicesOff({ platform: hit.dataset.platform, serial: hit.dataset.serial }, `${hit.dataset.platform}:${hit.dataset.serial}`);
+}
+
 async function paintDevicesHere() {
   const list = $("devices-here");
   if (!list) return;
@@ -120,6 +164,7 @@ async function paintDevicesHere() {
     const state = phrase(ready ? "ready" : "not found");
     return `<li title="${esc(why)}"><span class="dh-ico" aria-hidden="true">${svgIcon(row.icon)}</span><b>${esc(row.name)}</b><span class="dh-state${ready ? " ready" : ""}" role="img" aria-label="${esc(`${state} · ${why}`)}">${svgIcon(ready ? "i-check" : "i-minus")}</span></li>`;
   }).join("");
+  paintDevicesOn(said?.booted || []);
 }
 
 function repaintPills() {
@@ -132,6 +177,7 @@ function adoptBehavior(r) {
   const paceWas = `${st.background}:${st.providerCheck}`;
   st.effortStyle = EFFORT_STYLES.includes(config.effortStyle) ? config.effortStyle : EFFORT_STYLE_DEFAULT;
   st.slashSkills = config.slashSkills !== false;
+  st.routing = config.routing !== false;
   st.devicesOn = config.devices !== false;
   st.deviceAgents = config.deviceAgents !== false;
   st.background = BACKGROUND_MODES.includes(config.background) ? config.background : BACKGROUND_DEFAULT;
@@ -194,6 +240,7 @@ function wireBehavior() {
   document.addEventListener("hive:providers", paintBehavior);
   document.addEventListener("hive:pref-pane", (event) => { if (event.detail === "devices") paintDevicesHere(); });
   $("perm-open")?.addEventListener("click", () => openMacPermissions());
+  $("devices-on")?.addEventListener("click", devicesOnClick);
   applyPace();
   watchBattery();
   paintBehavior();

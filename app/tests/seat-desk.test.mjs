@@ -5,6 +5,8 @@ import { createDesk } from "../lib/seat-desk.mjs";
 import { attachSeat } from "../lib/seat-link.mjs";
 
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+const eventsIn = (sent) => sent.flatMap((line) => { const one = JSON.parse(line); return Array.isArray(one) ? one : [one]; });
+const BATCH_LANDS = 50;
 
 function fakeSessions({ history = { events: [], seq: 0 }, onCommand = async () => ({ ok: true }) } = {}) {
   const asked = [];
@@ -75,8 +77,10 @@ test("the tile opens through the desk: history first, live event after, without 
 
   desk.deliver("meu-assento", { seq: 1, type: "assistant" });
   desk.deliver("meu-assento", { seq: 2, type: "result" });
+  await wait(BATCH_LANDS);
 
-  assert.deepEqual(sent.map((line) => JSON.parse(line).seq), [1, 2], "the event that had already landed came back again");
+  assert.deepEqual(eventsIn(sent).map((event) => event.seq), [1, 2], "the event that had already landed came back again");
+  assert.deepEqual(sent.map((line) => Array.isArray(JSON.parse(line))), [true, true], "the history and the live event each travel as one batch");
   seat.stop();
 });
 
@@ -154,15 +158,16 @@ test("a tile holding the cursor of a diary that was deleted starts over on the n
   const sent = [];
 
   const seat = attachSeat({ client: desk.client, stream: desk.stream, name: "meu-assento", from: 180694, send: (line) => sent.push(line) });
-  for (let round = 0; round < 40 && sent.length < 4; round += 1) await wait(10);
+  for (let round = 0; round < 40 && eventsIn(sent).length < 4; round += 1) await wait(10);
 
-  const got = sent.map((line) => JSON.parse(line));
+  const got = eventsIn(sent);
   assert.deepEqual(got[0], { type: "driver", subtype: "diary_reset" }, "the tile was not told its picture belongs to a driver that is gone");
   assert.deepEqual(got.slice(1).map((event) => event.seq), [1, 2, 3], "the new diary's events were dropped as already seen");
   assert.deepEqual(sessions.asked.filter(([what]) => what === "history").map(([, , from]) => from), [180694, 0]);
 
   desk.deliver("meu-assento", { seq: 4, type: "assistant" });
-  assert.equal(JSON.parse(sent.at(-1)).seq, 4);
+  await wait(BATCH_LANDS);
+  assert.equal(eventsIn(sent).at(-1).seq, 4);
   seat.stop();
 });
 
@@ -176,8 +181,9 @@ test("a diary that starts over while the tile is open is followed from its first
 
   desk.deliver("meu-assento", { seq: 1, type: "system", subtype: "init" });
   desk.deliver("meu-assento", { seq: 2, type: "assistant" });
+  await wait(BATCH_LANDS);
 
-  const got = sent.map((line) => JSON.parse(line));
+  const got = eventsIn(sent);
   assert.deepEqual(got.map((event) => event.subtype === "diary_reset" ? "reset" : event.seq), [41, "reset", 1, 2]);
   seat.stop();
 });
@@ -192,7 +198,8 @@ test("an event the tile already has does not look like a diary starting over", a
 
   desk.deliver("meu-assento", { seq: 2, type: "result" });
   desk.deliver("meu-assento", { seq: 3, type: "assistant" });
+  await wait(BATCH_LANDS);
 
-  assert.deepEqual(sent.map((line) => JSON.parse(line).seq), [1, 2, 3]);
+  assert.deepEqual(eventsIn(sent).map((event) => event.seq), [1, 2, 3]);
   seat.stop();
 });

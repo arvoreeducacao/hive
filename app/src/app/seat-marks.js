@@ -1,4 +1,4 @@
-import { cleanThreads, customSnoozeUntil, sectionOf, snoozeChoices, sweepMarks } from "/assets/thread-rules.mjs";
+import { cleanThreads, customSnoozeUntil, isIndefiniteSnooze, sectionOf, snoozeChoices, sweepMarks } from "/assets/thread-rules.mjs";
 import { clockOptions } from "./clock-format.js";
 import { esc, phrase, st } from "./core.js";
 import { hudUndo } from "./hud.js";
@@ -112,11 +112,16 @@ function change(keys, edit) {
 const many = (keys, one, more) => (keys.length === 1 ? phrase(one, { title: titleOf(keys[0]) }) : phrase(more, { n: keys.length }));
 
 function wakeSaid(until, now = new Date()) {
+  if (isIndefiniteSnooze(until)) return phrase("until you wake it");
   const at = new Date(until);
   const time = at.toLocaleTimeString([], clockOptions({ hour: "2-digit", minute: "2-digit" }));
   if (at.toDateString() === now.toDateString()) return time;
   return `${at.toLocaleDateString([], { weekday: "short" })} ${time}`;
 }
+
+const backSaid = (until) => (isIndefiniteSnooze(until) ? wakeSaid(until) : phrase("back {when}", { when: wakeSaid(until) }));
+
+const snoozedSaid = (until) => (isIndefiniteSnooze(until) ? phrase("snoozed until you wake it") : phrase("snoozed till {when}", { when: wakeSaid(until) }));
 
 function settleSeats(keys, { undo = true } = {}) {
   const restore = change(keys, (m) => {
@@ -310,7 +315,7 @@ function marksStatusLines(name, now = Date.now()) {
   const section = sectionOf(mark, now);
   if (section === "snoozed") {
     const left = mark.snoozeUntil - now;
-    return [{ id: "snoozed", icon: "alarm", label: left >= 60000 ? phrase("Snoozed, {left} left", { left: spanSaid(left) }) : phrase("Snoozed"), action: phrase("Wake now"), act: "unsnooze" }];
+    return [{ id: "snoozed", icon: "alarm", label: left >= 60000 && !isIndefiniteSnooze(mark.snoozeUntil) ? phrase("Snoozed, {left} left", { left: spanSaid(left) }) : phrase("Snoozed"), action: phrase("Wake now"), act: "unsnooze" }];
   }
   if (section === "settled") {
     const ago = now - (mark.settledAt || now);
@@ -327,4 +332,4 @@ function marksStatusAct(name, act) {
   return null;
 }
 
-export { asksBefore, adoptSeatMarks, adoptThreads, forgetSeatMark, isShelved, marksStatusAct, marksStatusLines, openCustomSnooze, seatMark, seatSection, seenSeat, setNeverSettles, settleSeat, settleSeats, snoozeChoicesNow, snoozeSeats, stampOf, sweepSeatMarks, togglePinSeat, unsettleSeats, wakeSaid, wakeSeats };
+export { asksBefore, adoptSeatMarks, backSaid, adoptThreads, forgetSeatMark, isShelved, marksStatusAct, marksStatusLines, openCustomSnooze, seatMark, seatSection, seenSeat, setNeverSettles, settleSeat, settleSeats, snoozeChoicesNow, snoozedSaid, snoozeSeats, stampOf, sweepSeatMarks, togglePinSeat, unsettleSeats, wakeSaid, wakeSeats };

@@ -66,7 +66,7 @@ export function nameFromAnswer(line, prompt) {
   return nameFromMission(prompt);
 }
 
-export const NAMER_MODELS = { claude: "haiku", codex: "gpt-5.6-luna", kimi: "", kiro: "claude-haiku-4.5", cursor: "", gemini: "flash", antigravity: "" };
+export const NAMER_MODELS = { claude: "haiku", codex: "gpt-5.6-luna", kimi: "", kiro: "claude-haiku-4.5", cursor: "", gemini: "flash", antigravity: "gemini-4-carbon-low" };
 
 export function kimiAnswer(out) {
   const said = [];

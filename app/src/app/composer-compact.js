@@ -34,7 +34,7 @@ function compactOffer(e, now = Date.now()) {
   const tokens = Number(e.context?.t) || 0;
   if (tokens < COMPACTION_SUGGESTION_MIN_TOKENS || !e.lastTurnAt) return 0;
   if (now - e.lastTurnAt < (e.cacheTtlMs || RESUME_COMPACTION_FALLBACK_MS)) return 0;
-  if (e.turnOpen || e.sending || e.ask || e.planAsk || e.editing || e.queueHeld || e.freshArmed || e.providerTransfer) return 0;
+  if (e.turnOpen || e.sending || e.ask || e.editing || e.queueHeld || e.freshArmed || e.providerTransfer) return 0;
   if (e.ws?.readyState !== 1) return 0;
   if (COMPACT_COMMAND.test(String(e.box.textarea?.value || "").trim())) return 0;
   return composerMode(e) === "idle" ? tokens : 0;

@@ -89,6 +89,52 @@ export function parseRss(text) {
   return bytes;
 }
 
+const WINDOWS_PROCESSES = "Get-CimInstance Win32_Process | ForEach-Object { '{0} {1} {2}' -f $_.ProcessId, $_.ParentProcessId, $_.WorkingSetSize }";
+
+export function parseWindowsProcesses(text) {
+  const rows = [];
+  for (const line of String(text || "").split("\n")) {
+    const found = /^\s*(\d+)\s+(\d+)\s+(\d+)\s*$/.exec(line);
+    if (found) rows.push({ pid: Number(found[1]), ppid: Number(found[2]), bytes: Number(found[3]) });
+  }
+  return rows;
+}
+
+export async function readWindowsProcesses({ run = exec } = {}) {
+  return parseWindowsProcesses((await run("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", WINDOWS_PROCESSES])).out);
+}
+
+export function memoryByRoot(roots, rows) {
+  const children = new Map();
+  const bytesOf = new Map();
+  for (const row of rows || []) {
+    bytesOf.set(row.pid, row.bytes);
+    if (row.ppid === row.pid) continue;
+    if (!children.has(row.ppid)) children.set(row.ppid, []);
+    children.get(row.ppid).push(row.pid);
+  }
+  const held = new Map();
+  for (const [seat, root] of roots) {
+    if (!bytesOf.has(root)) continue;
+    const seen = new Set([root]);
+    const queue = [root];
+    let sum = 0;
+    for (let at = 0; at < queue.length; at += 1) {
+      const pid = queue[at];
+      sum += bytesOf.get(pid) || 0;
+      for (const child of children.get(pid) || []) if (!seen.has(child)) { seen.add(child); queue.push(child); }
+    }
+    held.set(seat, (held.get(seat) || 0) + sum);
+  }
+  return held;
+}
+
+export function driverRoots(drivers) {
+  const roots = new Map();
+  for (const [seat, driver] of drivers || []) if (Number.isInteger(driver?.pid) && driver.pid > 1) roots.set(seat, driver.pid);
+  return roots;
+}
+
 export async function readRss({ platform = process.platform, run = exec } = {}) {
   if (platform === "win32") return new Map();
   return parseRss((await run("ps", ["-axo", "pid=,rss="])).out);

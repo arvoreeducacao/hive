@@ -36,9 +36,7 @@ const keyed = (key) => actions().find((one) => one.key === key);
 
 function show(p) {
   st.data = { sessions: [], spawning: [], archived: [], pod: { up: false, name: "" } };
-  st.spaces = [{ id: "w0", name: "" }];
-  st.space = "w0";
-  st.blocks = [{ id: "b0", ws: "w0", keys: [] }];
+  st.blocks = [{ id: "b0", keys: [] }];
   st.block = 0;
   st.prs = [p];
   st.openPr = p.key;

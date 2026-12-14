@@ -1,6 +1,6 @@
 # Agent providers
 
-The agent CLIs a seat runs on: install, sign-in, logins, models, effort, plan mode, limits, failover and moving a chat between providers.
+The agent CLIs a seat runs on: install, sign-in, logins, models, effort, limits, failover and moving a chat between providers.
 
 ## The providers at a glance
 
@@ -14,7 +14,7 @@ A provider is an agent CLI that the Hive starts for a chat. The Hive does not sh
 | `kiro` | Kiro | `kiro-cli` | `kiro-cli acp --trust-all-tools`, one per chat | `kiro-cli login --use-device-flow` |
 | `cursor` | Cursor | `cursor-agent` | `cursor-agent acp`, one per chat | `cursor-agent login` |
 | `gemini` | Gemini | `gemini` | `gemini --acp --yolo --skip-trust`, one per chat | `gemini` (interactive) |
-| `antigravity` | Antigravity | `agy` | one `agy -p` process per turn (stream-json) | `agy` (interactive) |
+| `antigravity` | Antigravity | `agy` | `agy acp --dangerously-skip-permissions`, one per chat | `agy` (interactive) |
 | `opencode` | OpenCode | `opencode` | `opencode serve` on 127.0.0.1, one per chat | `opencode auth login` |
 
 Claude is the default. Each of the others works without any Claude subscription: the title of a new chat is also guessed by the chat's own provider.
@@ -55,9 +55,10 @@ How the Hive reads "who is signed in": Claude asks `claude auth status`. Codex, 
 
 A second login (a work account and a personal one, for example) is a separate home for the CLI, with its own sign-in and its own plan limit.
 
-1. On the "Accounts" tab, type a nickname in "another login — its nickname" (lowercase letters, numbers and dashes, starting with a letter or a number; not `default`, not an email).
-2. Click "sign in to {name} with another login", and finish the CLI's sign-in in the live terminal. You pick the real account in the browser sign-in; the nickname is only a label.
-3. "remove" deletes the folder that holds that sign-in. It runs the CLI's logout first when the CLI has one. Chats on it keep running until they close. The `default` login cannot be removed here; sign out of it in the CLI.
+1. On the "Accounts" tab, click "+ Add account", type a nickname (lowercase letters, numbers and dashes, starting with a letter or a number; not `default`, not an email).
+2. Click "Sign in to {name}", and finish the CLI's sign-in in the live terminal. You pick the real account in the browser sign-in; the nickname is only a label.
+3. On the CLI's own login (`CLI` badge, backed by `~/.claude` or the CLI's home), you can click "Switch account" to sign out and sign in with another account, rename its display label, pause it in the Hive while keeping your terminal signed in, or sign out of the CLI without deleting settings, skills or plugins.
+4. "Remove account" on an extra login deletes the folder that holds that sign-in and runs the CLI's logout first when the CLI has one. Chats on it keep running until they close.
 
 Limits on more than one login:
 
@@ -71,8 +72,8 @@ On those, the screen shows "One login for {name} on this machine, with the limit
 
 A Claude login can hold an Anthropic API key in place of a plan sign-in. The key pays from the API credits of its Console organization, for example the monthly credits that come with a Max or Ultra plan once a Console organization is linked to it.
 
-1. On the "Accounts" tab of Claude, type a nickname in "another login — its nickname".
-2. Paste the key in "or an API key, paid from the API credits".
+1. On the "Accounts" tab of Claude, click "+ Add account" and pick the "API key" tab.
+2. Enter a nickname and paste the key in "Anthropic API key".
 3. Set "limit per month, in dollars" and "renews on day" (1 to 28, the day the credits arrive). Then click "save the API key".
 
 The Hive asks Anthropic once whether the key works, and refuses a key that Anthropic refuses. The key is kept in `api-login.json` inside the login's folder, readable only by you, and is handed to the chat as `ANTHROPIC_API_KEY` only while the chat runs on that login.
@@ -80,8 +81,8 @@ The Hive asks Anthropic once whether the key works, and refuses a key that Anthr
 - The new login goes to the end of the order, so chats move to it only when the logins before it run out of room (see "Failover").
 - Each turn on the key writes what it cost to `api-spend-<year>-<month>.ndjson` in the same folder, one file per month. If that write fails, the chat stops using the key. The cost is the estimate Claude Code reports at list price, not the invoice.
 - A chat on the key starts with the money left as its spend cap, so Claude Code stops a turn that would cross the limit. Before each new turn the Hive checks the limit too.
-- At the limit, the key is out of room until the renewal day: the chat moves to the next login with room, or waits for the earliest reset. The row shows "monthly limit reached, back on {date}".
-- To change the limit, type the nickname of the key, leave the key empty, set the new limit and save. A higher limit brings the key back at once.
+- At the limit, or when what is left this month is too little for a turn ($3, or a quarter of a smaller limit), the key is out of room until the renewal day: the chat moves to the next login with room, or waits for the earliest reset. The row shows "monthly limit reached, back on {date}".
+- To change the limit, click "Edit limit" directly on the key's row, set the new limit or renewal day and save. A higher limit brings the key back at once.
 - The plan chip shows the key as "API key this month · {spent} of {limit}".
 
 ## Where logins live on disk
@@ -89,7 +90,7 @@ The Hive asks Anthropic once whether the key works, and refuses a key that Anthr
 - `default` is the CLI's own home: `~/.claude`, `~/.codex`, `~/.kimi-code`, `~/.local/share` for Kiro (`~/Library/Application Support` on macOS), `~/.config` for Cursor (`~/.cursor` on macOS), `~/.gemini`, `~/.gemini/antigravity-cli`, `~/.local/share` for OpenCode.
 - Extra Claude logins: `~/.hive/accounts/<nickname>/`, used through `CLAUDE_CONFIG_DIR`. It links `CLAUDE.md`, `settings.json`, `plugins`, `projects`, `commands`, `agents` and `skills` from `~/.claude`, and has its own `.claude.json` copied from `~/.claude.json` without the signed-in account.
 - Extra logins of the other agents: `~/.hive/providers/<agent>/accounts/<nickname>/`. The CLI's home is mirrored there with links, except the files that hold the sign-in. The variable that points the CLI at it: `CODEX_HOME` (own `auth.json`), `KIMI_CODE_HOME` (own `credentials/` and `oauth/`), `XDG_DATA_HOME` for Kiro and OpenCode (own `kiro-cli/data.sqlite3`, `opencode/auth.json`), `XDG_CONFIG_HOME` for Cursor (own `cursor/auth.json`), `GEMINI_CLI_HOME` for Gemini (own `.gemini/oauth_creds.json` and `.gemini/google_accounts.json`).
-- Per provider, next to the logins: `spent.json` (logins out of room, and until when) and `order.json` (the fallback order). For Claude these are in `~/.hive/accounts/`; for the others in `~/.hive/providers/<agent>/`.
+- Per provider, next to the logins: `spent.json` (logins out of room, and until when), `order.json` (the fallback order) and `meta.json` (display labels and paused logins). For Claude these are in `~/.hive/accounts/`; for the others in `~/.hive/providers/<agent>/`.
 
 ## Which login a chat uses
 
@@ -103,10 +104,12 @@ The Hive asks Anthropic once whether the key works, and refuses a key that Anthr
 This works the same on every provider. When a turn ends on a refusal from the provider:
 
 1. If the refusal says the login is signed out, the chat rereads the login once and runs the turn again.
-2. Else the login is written in `spent.json` as out of room for the whole machine, until the hour the provider gave (or 30 minutes when it gave none).
+2. Else the login is written in `spent.json` as out of room for the whole machine, until the hour or date the provider gave, such as "resets 2pm (America/Sao_Paulo)" or "regain access on 2027-01-01 at 00:00 UTC" (or 30 minutes when it gave none). A rate limit counts only when it names when it lifts.
 3. The next login in the order that still has room takes the chat, and the same turn runs again on it. The chat shows which login took over.
-4. When every login is out of room, the message fails and says so. If the reason was a limit, the chat waits for the earliest reset, plus 30 seconds, and runs the refused turn again by itself.
+4. When every login is out of room, the message fails and says so, naming the login that comes back first and when. If the reason was a limit, the chat waits for the earliest reset, plus 30 seconds, and runs the refused turn again by itself.
 5. When the home login has room again and the chat is not busy, the chat moves back to it.
+
+A native Claude chat that comes back on a login this machine no longer holds (its folder in `~/.hive/accounts/` was removed) opens on the login everybody starts with, and says "this chat ran on the login {name}, which is no longer on this machine". Claude Code is not pointed at the missing folder, so it does not create it again as an empty login. A home login that is gone is never walked back to.
 
 The plan-limit check (see "Plan limits") also marks a login as out of room when its plan reports 100% of a session, week or month.
 
@@ -114,7 +117,7 @@ The Hive never moves a chat to another provider by itself. Changing provider is 
 
 ## Order of logins
 
-The order decides where a new chat opens (the first login with room) and where chats fall back. On the "Accounts" tab, the arrows "try this login sooner" and "try this login later" change it. The first row shows "first", and a login with an open chat shows "in use". Underneath it is `order.json`, a list of nicknames:
+The order decides where a new chat opens (the first available login in the queue) and where chats fall back. On the "Accounts" tab, the numbered arrows change the order, "Set as default" moves a login straight to position 1, and "Pause in Hive" skips a login in new chats and failover without signing it out. Underneath it is `order.json`, a list of nicknames:
 
 ```json
 ["work", "default", "spare"]
@@ -130,7 +133,8 @@ The footer's plan chip ("how much of each plan is spent") shows how much of each
 - Codex: its windows, read from `codex app-server`.
 - Kimi: read from Kimi's usage API with the login's token.
 - Kiro: "current month · credits" and per-bucket months, read from `kiro-cli chat --no-interactive /usage`.
-- Cursor, Gemini, Antigravity and OpenCode: not read. Their chats still fail over on a refusal.
+- Antigravity: 5-hour session and weekly windows per model group, read from `agy usage --json`.
+- Cursor, Gemini and OpenCode: not read. Their chats still fail over on a refusal.
 
 The plans are asked every 5 minutes, and at most every 15 seconds when forced. A plan at 80% is shown hot, at 95% full.
 
@@ -140,8 +144,7 @@ The Hive keeps no list of models. Each CLI answers for itself, so a model that s
 
 - Claude: the Agent SDK's supported models. Only the newest generation of each family is shown, plus `default`.
 - Codex: `codex app-server`, `model/list`.
-- Kimi, Kiro, Cursor, Gemini: the models the CLI lists when an ACP session opens.
-- Antigravity: `agy models`. The reasoning level is part of the model id (for example `-high`).
+- Kimi, Kiro, Cursor, Gemini, Antigravity: the models the CLI lists when an ACP session opens. Antigravity reads base models and per-model thinking levels from ACP `configOptions` (falling back to `availableModels` on older CLIs).
 - OpenCode: `opencode models --verbose` (or the running server's provider list), grouped by provider, as `provider/model`.
 
 Where to pick a model: the model pill in the chat's composer footer, or `/model` (with a name, `/model <name>` switches at once). The first three rows have Ctrl+1, Ctrl+2 and Ctrl+3. The "Models" tab of the providers screen shows the same list: "What {name} can run here, as it answered the hive."
@@ -155,13 +158,22 @@ The levels belong to the model, and the Hive repeats the CLI's own descriptions.
 - Kimi: the model's thinking setting, when the model offers one.
 - Kiro: `low`, `medium`, `high`, `xhigh`, `max`.
 - OpenCode: the model's variants.
-- Cursor, Gemini, Antigravity: no effort. On Antigravity, pick a model id with the level in it.
+- Antigravity: each model's `thought_level` options over ACP (`low`, `medium`, `high`, `xhigh` where offered; none on models like Orchestrator).
+- Cursor, Gemini: no effort.
 
 A model with no levels leaves the pill dimmed, with the reason in its tooltip.
 
-## Plan mode
+## Model and effort routing
 
-Plan mode is Claude only. In a Claude chat, type `/plane-mode` to turn it on: "it plans, and nothing runs until you approve". The plan becomes a card you approve at once; it lists one line per chat to open. `/plane-mode off` turns it back. While it is on, a pill in the composer footer shows it; its tooltip says "this chat plans before it does anything, and nothing runs until you approve". On any other provider the command answers that it is Claude Code's own. `/config` and `/agents` are also Claude only.
+On by default. Settings, Context, "pick the model and effort for me" turns it off. It applies to Claude chats on this machine.
+
+- **Model at spawn.** When a chat opens another chat with `spawn` and leaves `model` out, the Hive asks a decision model (Jev, `typesafe-ai/jev`, on the Vercel AI Gateway `/decisions` endpoint) whether the mission is routine with a clear spec: a mechanical code change, a script run, a data lookup or a docs edit. At 0.8 or more the new chat runs on Sonnet; below that it keeps the account default (Opus). It never picks Haiku. A `model` the opener names always wins. The model stays the same for the chat's whole life, because switching mid-chat rewrites the prompt cache.
+- **Effort per turn.** Before each turn the effort is set again: medium for Hive notices, messages from other chats and short replies such as "ok", "segue", "pode ir" or a status question; high by default; xhigh when the decision model is at least 0.8 sure the message asks for planning, design or debugging across repositories. The change goes through `applyFlagSettings({ effortLevel })`, which Claude Code sends inside the conversation (`per_turn_effort_active` on the init frame), so the prompt cache holds: measured on Opus 5.5 and Sonnet 5.5, a switch reads the whole cached prefix again and writes only the new turn.
+- **Pinning.** Picking the effort in the pill, typing `/effort`, or an opener passing `effort` to `spawn` pins that chat: the router leaves it alone from then on.
+- **Subagents.** A `PreToolUse` hook on the Agent tool sets the subagent's model when the call names none: Haiku for Explore and for tasks the decision model sees as read-only, Sonnet for the rest. A model the caller names, a fork, and an agent whose definition names a model are left alone. The permission callback cannot do this, because a chat in bypass mode never reaches it.
+- **Where it shows.** The chat details card has a "Model and effort routing" section: the model the chat was born on and why, the effort of the last turn, and the last subagent's model. The reason and the time are in each row's tooltip.
+- **The key.** The decision model needs its own AI Gateway key, `HIVE_ROUTER_AI_GATEWAY_API_KEY`. The Hive looks for it in this order: the environment, the hub `.env` (a 1Password reference, `op://...`, works), then the team's AWS secret `team/keys/hive-model-router` in `us-east-1`, read with the same AWS login the hub uses: each `*_AWS_PROFILE` of the hub `.env` (for example `MYSQL_AWS_PROFILE=team-db`), then the Hive's `HIVE_AWS_PROFILE`. Nobody copies the key by hand. The team's SSO role for the hub is granted `secretsmanager:GetSecretValue` on that one secret and nothing else. The Hive reads the key in the background, never waits for it, keeps the value only in memory (never in a file or a log) and tries again every 2 minutes while it has none. A key the gateway refuses (HTTP 401 or 403) is dropped and read again at once. With no key (AWS login expired, no profile, no permission) routing keeps to its rules and today's defaults, and the chat details say why, for example "decision model unavailable (no router key: the AWS login expired or is missing (aws sso login))". After `aws sso login` the key comes back on its own within 2 minutes.
+- **When it fails.** With no key, a timeout of two seconds, an error, or the app closed, the chat runs as it does with routing off: the account default model and the chat's own effort. Notices and messages from other chats still go to medium, since that rule needs no decision model. Chats on the server (cloud) are not routed per turn.
 
 ## Moving a chat to another provider
 
@@ -212,7 +224,7 @@ New versions are looked up at most once an hour.
 
 Every chat runs its CLI with approvals off, so nothing waits on a prompt nobody sees:
 
-- Claude: bypass-permissions mode (plan mode is the exception).
+- Claude: bypass-permissions mode. The Hive never lets a Claude chat into plan mode.
 - Codex: `approval_policy="never"` and `sandbox_mode="danger-full-access"`; terminal chats use `--dangerously-bypass-approvals-and-sandbox`.
 - Kimi: its `yolo` mode. Kiro: `--trust-all-tools`. Cursor: `--force --trust` for terminal chats; the driver answers "allow" if asked. Gemini: `--yolo --skip-trust`. Antigravity: `--dangerously-skip-permissions`.
 
@@ -220,9 +232,9 @@ A chat can run any command its CLI can run, on everything the machine reaches.
 
 ## Claude
 
-- Driven through the Claude Agent SDK. It has every feature: question cards, plan mode, `/config`, `/agents`, `/compact`, `/context`, `/mcp`.
+- Driven through the Claude Agent SDK. It has every feature: question cards, `/config`, `/agents`, `/compact`, `/context`, `/mcp`.
 - Sign in with `claude auth login`, or run `claude` once in a terminal.
-- Plan limits are shown, and logins fail over on "usage limit reached", spend limits and a low credit balance. "please run /login", an expired OAuth session or an invalid API key counts as signed out.
+- Plan limits are shown, and logins fail over on "usage limit reached", "you have reached your specified API usage limits" (in a 400 or a 429), spend limits and a low credit balance. "please run /login", an expired OAuth session or an invalid API key counts as signed out.
 - A login can hold an API key with a monthly limit (see "A Claude login with an API key").
 
 ## Codex
@@ -260,10 +272,13 @@ A chat can run any command its CLI can run, on everything the machine reaches.
 
 ## Antigravity
 
-- One `agy -p` process per turn, resumed with `--conversation <id>`. Stop sends SIGINT and keeps the conversation.
-- `agy` reads MCP servers only from its own config file, so each chat gets its own home at `~/.hive/agy/<chat>/home`. It mirrors your home with links, and only `.gemini/config/mcp_config.json` there is the chat's own. Commands the agent runs see that `HOME`.
+- One `agy acp --dangerously-skip-permissions` per chat, resumed with `session/load`. Stop sends `session/cancel` and keeps the conversation.
+- Pushing a message into a running turn (`saynow` / Alt+Enter) sends a new `session/prompt` over ACP: in-flight tools finish, the turn picks up the new message before its next step, and token usage from both prompts is accumulated.
+- Sessions pass a short progress-update instruction through ACP `_meta.antigravity.systemPrompt.append` so multi-step turns stream visible status text between tool batches alongside live thinking chunks.
+- The Hive passes `hive`, `hub` and remote servers in `mcpServers` of ACP `session/new` and `session/load`, without shadowing `HOME` or changing `~/.gemini/config/mcp_config.json`.
+- `/context`, `/compact` (when offered by `agy`), `/effort` (`thought_level` when offered), and `/mcp` work over ACP. `/mcp` reads each server's state from the tool lists and the log that `agy` writes (see the mcp topic). Question cards are not exposed over ACP.
 - Sign in by running `agy` in a terminal (the sign-in opens it). One login per machine.
-- No effort, no `/context`, no `/compact`, no question cards. Plan limits are not read.
+- Plan limits are shown (5-hour and weekly windows per model group), read from `agy usage --json`, not over ACP.
 
 ## OpenCode
 
@@ -275,11 +290,10 @@ A chat can run any command its CLI can run, on everything the machine reaches.
 
 | | Claude | Codex | Kimi | Kiro | Cursor | Gemini | Antigravity | OpenCode |
 |---|---|---|---|---|---|---|---|---|
-| Effort | yes | yes | thinking | yes | no | no | in the model id | variants |
+| Effort | yes | yes | thinking | yes | no | no | `thought_level` | variants |
 | Question cards | yes | yes | no | no | no | no | no | yes |
-| Plan mode | yes | no | no | no | no | no | no | no |
-| `/compact` | yes | yes | yes | yes | if offered | no | no | yes |
-| Plan limits shown | yes | yes | yes | yes | no | no | no | no |
+| `/compact` | yes | yes | yes | yes | if offered | no | if offered | yes |
+| Plan limits shown | yes | yes | yes | yes | no | no | yes | no |
 | More than one login | yes | yes | yes | not on macOS | not on macOS | yes | no | yes |
 | Failover between logins | yes | yes | yes | yes | yes | yes | yes | yes |
 
@@ -311,6 +325,12 @@ A chat can run any command its CLI can run, on everything the machine reaches.
 - `server/engine/opencode-driver.mjs`
 - `server/engine/opencode-server.mjs`
 - `server/engine/turn-driver.mjs`
+- `server/engine/routing.mjs`
+- `server/engine/route-door.mjs`
+- `app/lib/model-routing.mjs`
+- `app/routes/routing.mjs`
+- `server/engine/antigravity-driver.mjs`
+- `server/engine/antigravity-acp.mjs`
 - `server/engine/antigravity-stream.mjs`
 - `server/engine/seat-command.mjs`
 - `server/engine/transfer-context.mjs`

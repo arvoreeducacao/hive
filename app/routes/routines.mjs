@@ -108,6 +108,15 @@ export function createRoutineDomain({ home, openJob, runJob, precheckRun, appOpe
     return fired;
   }
 
+  async function runNow(id, { force = false } = {}) {
+    const was = all().find((one) => one.id === id);
+    if (!was) return { error: "that routine is gone" };
+    const at = now();
+    const run = await fire(was, { force, at });
+    const routine = recordOn(was.id, { ...run, byHand: true }, at, (recorded, current) => ({ ...recorded, nextAt: current.nextAt }));
+    return { run, routine };
+  }
+
   function register(on, bodyOf) {
     on("GET", "/api/routines", async (req, res, url, json) => json({ routines: all(), now: now() }));
 
@@ -148,13 +157,8 @@ export function createRoutineDomain({ home, openJob, runJob, precheckRun, appOpe
 
     on("POST", "/api/routines/run", async (req, res, url, json) => {
       const body = await bodyOf(req);
-      const list = all();
-      const was = list.find((one) => one.id === String(body.id || ""));
-      if (!was) return json({ error: "that routine is gone" }, 404);
-      const at = now();
-      const run = await fire(was, { force: body.force === true, at });
-      const next = recordOn(was.id, { ...run, byHand: true }, at, (recorded, current) => ({ ...recorded, nextAt: current.nextAt }));
-      return json({ ok: true, run, routine: next });
+      const done = await runNow(String(body.id || ""), { force: body.force === true });
+      return done.error ? json({ error: done.error }, 404) : json({ ok: true, ...done });
     });
   }
 
@@ -189,7 +193,7 @@ export function createRoutineDomain({ home, openJob, runJob, precheckRun, appOpe
     });
   }
 
-  return { register, registerHook, tick, fire, precheck, hook, settled };
+  return { register, registerHook, tick, fire, runNow, precheck, hook, settled, all, save };
 }
 
 export function registerRoutineRoutes(on, context) {

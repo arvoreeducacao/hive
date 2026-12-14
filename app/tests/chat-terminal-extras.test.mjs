@@ -27,6 +27,19 @@ test("a link in a terminal of the chat opens in the browser of that chat's panel
   assert.ok(web.webStateOf("ada").tabs.some((tab) => tab.url === "http://localhost:4173/lotes"), "a tab of the chat's browser holds the page");
 });
 
+test("a link in the terminal of a chat that runs in a terminal opens in that chat's browser", () => {
+  opened.length = 0;
+  const tile = document.createElement("div");
+  tile.className = "tile";
+  tile.dataset.name = "bia";
+  tile.innerHTML = `<div class="well"><div class="host"><canvas></canvas></div></div>`;
+  document.body.append(tile);
+  openLink({ target: tile.querySelector("canvas") }, "https://linear.app/acme/issue/EXP-231");
+  tile.remove();
+  assert.deepEqual(opened, [], "the link does not leave the app");
+  assert.ok(web.webStateOf("bia").tabs.some((tab) => tab.url === "https://linear.app/acme/issue/EXP-231"), "a tab of the chat's browser holds the page");
+});
+
 test("a link outside the terminals of a chat still opens the way it did", () => {
   opened.length = 0;
   openLink({ target: document.body }, "https://example.com/");

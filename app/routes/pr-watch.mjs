@@ -1,22 +1,7 @@
 import { readPrLinks, readPrRegistry } from "../lib/prs.mjs";
-import { PR_WATCH_FAILURES_MAX, PR_WATCH_FIELDS, PR_WATCH_RATE_PAUSE_MS, chatPrKeys, keptSnapshot, newWatch, newsOf, readWatches, snapshotOf, wakeText, watchOf, withoutGone, writeWatches } from "../lib/pr-watch.mjs";
+import { PR_WATCH_FAILURES_MAX, PR_WATCH_RATE_PAUSE_MS, chatPrKeys, keptSnapshot, newWatch, newsOf, readWatches, snapshotOf, wakeText, watchOf, withoutGone, writeWatches } from "../lib/pr-watch.mjs";
 
-const GH_WAIT = 25000;
-const RATE_LIMITED = /rate limit|\b429\b|secondary rate|abuse detection/i;
 const NO_LOGIN = "the hive could not tell your GitHub login, so it cannot tell your own comments from others' — check gh auth status";
-
-export function githubPrReader(shr) {
-  return async (key) => {
-    const [repo, number] = String(key).split("#");
-    const said = await shr("gh", ["pr", "view", number, "-R", repo, "--json", PR_WATCH_FIELDS], { timeout: GH_WAIT });
-    if (said.ok) {
-      try { return { raw: JSON.parse(said.out) }; } catch { return { error: "gh answered something unreadable" }; }
-    }
-    const error = String(said.error || "").trim();
-    if (RATE_LIMITED.test(error)) return { rateLimited: true, error };
-    return { error: error.split("\n").filter(Boolean).pop() || "gh did not return this pull request" };
-  };
-}
 
 export async function chatPrsFromRegistry(name) {
   return chatPrKeys(await readPrRegistry(), await readPrLinks(), name);

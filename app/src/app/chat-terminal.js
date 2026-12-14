@@ -15,8 +15,8 @@ import { dropTerminal, mount, observer, onWheel, refit } from "./terminal-histor
 import { keepTerminalKeys, terminalNavKey } from "./terminal-keys.js";
 import { openTerminalMenu } from "./terminal-menu.js";
 import { paintWithTiles } from "./tile-extras.js";
-import { chordOf, shortcutText, withShortcut } from "./chat-terminal-keys.js";
-import { MAX_PER_GROUP, SIDE_BY_SIDE, STACKED, activateTerminal, activeGroup, groupHeadersShown, groupWord, nextNumber, normalizeGroups, placeTerminal, removeTerminal, renameTerminal, splitFull, terminalNamed, visibleNames } from "./chat-terminal-groups.js";
+import { chordOf, cycleText, shortcutText, withShortcut } from "./chat-terminal-keys.js";
+import { MAX_PER_GROUP, SIDE_BY_SIDE, STACKED, activateTerminal, activeGroup, groupHeadersShown, groupWord, neighbourTerminal, nextNumber, normalizeGroups, placeTerminal, removeTerminal, renameTerminal, splitFull, terminalNamed, visibleNames } from "./chat-terminal-groups.js";
 
 const STATE_KEY = "hive.chatTerminal";
 const HEIGHT_DEFAULT = 280;
@@ -425,10 +425,14 @@ function sideHtml(s) {
   }).join("");
 }
 
+const cycleHint = () => (IS_MAC ? phrase("Next terminal ({next}), previous ({previous})", { next: cycleText({ mac: true }), previous: cycleText({ mac: true, shift: true }) }) : "");
+
 function paintSide(node, s) {
   const side = node.querySelector(".ct-side");
   const many = s.terminals.length > 1;
   side.hidden = !many;
+  const hint = cycleHint();
+  if (hint) side.title = hint;
   node.classList.toggle("ct-many", many);
   const html = many ? sideHtml(s) : "";
   if (side.dataset.html === html) return;
@@ -784,8 +788,17 @@ const drawerOfFocus = () => {
 
 const inDrawerTerminal = () => !!drawerOfFocus() && !!document.activeElement.closest(".ct-pane");
 
+function cycleTerminal(chat, step) {
+  const s = stateOf(chat);
+  const name = s ? neighbourTerminal(s, step) : "";
+  if (!name) return false;
+  return pickTerminal(chat, name, true);
+}
+
 const CHORD_RUNS = {
   clear: (chat) => clearTerminal(chat),
+  next: (chat) => cycleTerminal(chat, 1),
+  previous: (chat) => cycleTerminal(chat, -1),
   split: (chat) => addTerminal(chat, "split", SIDE_BY_SIDE),
   "split-down": (chat) => addTerminal(chat, "split", STACKED),
   new: (chat) => addTerminal(chat, "new"),
@@ -809,7 +822,17 @@ function drawerLink(ev, uri) {
   return true;
 }
 
+function seatTerminalLink(ev, uri) {
+  const target = ev?.target;
+  if (!target?.closest || target.closest(".ct")) return false;
+  const chat = target.closest(".well")?.closest(".tile[data-name]")?.dataset.name || "";
+  if (!chat || !/^https?:\/\//i.test(String(uri || ""))) return false;
+  openWebPage(chat, uri);
+  return true;
+}
+
 routeTerminalLinks(drawerLink);
+routeTerminalLinks(seatTerminalLink);
 
 window.addEventListener("keydown", (event) => {
   if (!drawerChord(event)) return;
