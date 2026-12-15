@@ -13,9 +13,9 @@ const MOD = IS_MAC ? "⌘" : "Ctrl";
 
 const ALTERNATE_KEYS = IS_MAC ? "⌘↵" : "Ctrl+Enter";
 
-const FOLLOW_UPS = ["queue", "steer"];
+const FOLLOW_UPS = ["queue", "steer", "smart"];
 
-const FOLLOW_UP_DEFAULT = "queue";
+const FOLLOW_UP_DEFAULT = "smart";
 
 const SEND_SHORTCUTS = ["enter", "mod-enter-multiline", "mod-enter"];
 
@@ -31,6 +31,7 @@ const SEND_ICONS = {
   idle: SEND_ARROW,
   steer: composerIcon("cornerUpRight"),
   queue: composerIcon("listPlus"),
+  smart: composerIcon("sparkles"),
   edit: composerIcon("check"),
   resume: composerIcon("play"),
   busy: SPINNER
@@ -44,12 +45,23 @@ function onComposerMode(hook) {
 
 let followUpPreference = FOLLOW_UP_DEFAULT;
 
+let smartSteerAvailable = true;
+
 function setFollowUp(value) {
   followUpPreference = FOLLOW_UPS.includes(value) ? value : FOLLOW_UP_DEFAULT;
   repaintComposers();
 }
 
+function setSmartSteerOn(on) {
+  const next = on !== false;
+  if (smartSteerAvailable === next) return;
+  smartSteerAvailable = next;
+  repaintComposers();
+}
+
 const followUp = () => followUpPreference;
+
+const smartSteerOn = () => smartSteerAvailable;
 
 let sendShortcutPreference = "enter";
 
@@ -130,9 +142,13 @@ const queuedCompact = (e) => (e.queuedEls || []).some((el) => el.dataset.system 
 
 const canSteer = (e) => !e.steerRefused && !compacting(e) && !queuedCompact(e);
 
-function dispatchMode({ running, alternate, steerable = true, preferred = FOLLOW_UP_DEFAULT }) {
+function dispatchMode({ running, alternate, steerable = true, preferred = FOLLOW_UP_DEFAULT, smartOn = smartSteerAvailable }) {
   if (!running) return "auto";
   if (!steerable) return "queue";
+  if (preferred === "smart") {
+    if (!smartOn) return alternate ? "steer" : "queue";
+    return alternate ? "steer" : "smart";
+  }
   const other = preferred === "steer" ? "queue" : "steer";
   return alternate ? other : preferred;
 }
@@ -207,11 +223,15 @@ function sendLabels(e, mode) {
   if (mode === "edit") return { label: phrase("Update queued message"), tip: phrase("Update queued message") };
   if (mode === "resume") return { label: phrase(RESUME), tip: phrase(RESUME) };
   if (mode === "idle") return { label: phrase("Submit message"), tip: phrase("Submit message") };
-  const label = mode === "queue" ? phrase("Queue message") : phrase("Steer message");
+  const label = mode === "queue" ? phrase("Queue message") : mode === "smart" ? phrase("Auto-route message") : phrase("Steer message");
   if (!canSteer(e)) return { label, tip: label };
-  const tip = followUp() === "steer"
-    ? phrase("Click to steer, {modifier}-click or {shortcut} to queue", { modifier: MOD, shortcut: ALTERNATE_KEYS })
-    : phrase("Click to queue, {modifier}-click or {shortcut} to steer", { modifier: MOD, shortcut: ALTERNATE_KEYS });
+  const tip = followUp() === "smart" && smartSteerAvailable
+    ? (mode === "steer"
+      ? phrase("Click to steer now, release {modifier} to let the router decide", { modifier: MOD })
+      : phrase("Click to auto-route (steers if relevant), {modifier}-click or {shortcut} to steer now", { modifier: MOD, shortcut: ALTERNATE_KEYS }))
+    : followUp() === "steer"
+      ? phrase("Click to steer, {modifier}-click or {shortcut} to queue", { modifier: MOD, shortcut: ALTERNATE_KEYS })
+      : phrase("Click to queue, {modifier}-click or {shortcut} to steer", { modifier: MOD, shortcut: ALTERNATE_KEYS });
   return { label, tip };
 }
 
@@ -227,7 +247,7 @@ function paintSend(e, form, mode) {
   if (send.title !== tip) send.title = tip;
   if (send.getAttribute("aria-label") !== label) send.setAttribute("aria-label", label);
   putAttr(send, "aria-busy", e.sending ? "true" : "false");
-  putDisabled(send, !!e.sending || ((mode === "idle" || mode === "steer" || mode === "queue" || mode === "edit") && !boxHasContent(e)));
+  putDisabled(send, !!e.sending || ((mode === "idle" || mode === "steer" || mode === "queue" || mode === "smart" || mode === "edit") && !boxHasContent(e)));
   putHidden(send, mode === "question" || stopShown(e, mode));
 }
 
@@ -280,5 +300,5 @@ if (typeof window !== "undefined") {
 
 export {
   ALTERNATE_KEYS, FOLLOW_UPS, MOD, SEND_SHORTCUTS, STOP_LANDED_GUARD_MS, STOP_PENDING_MAX_MS, boxHasContent, canSteer, composerCommands, composerDriverNote, composerDriverState, composerLive, composerSaw, composerMode, composerPickTaken, composerSendTaken, dispatchMode, followUp,
-  holdMod, keyHint, onComposerDriver, onComposerMode, onComposerSend, onComposerSlash, paintComposer, repaintComposers, requestStop, requiresModifier, resumeOffered, sendIntent, sendShortcut, setFollowUp, setSendShortcut, stopGuarding, stopLanded, stopShown
+  holdMod, keyHint, onComposerDriver, onComposerMode, onComposerSend, onComposerSlash, paintComposer, repaintComposers, requestStop, requiresModifier, resumeOffered, sendIntent, sendShortcut, setFollowUp, setSendShortcut, setSmartSteerOn, smartSteerOn, stopGuarding, stopLanded, stopShown
 };

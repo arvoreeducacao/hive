@@ -33,7 +33,7 @@ let convSolid = null;
 const TOOK_SHOWN_FROM_MS = 10;
 
 function svConvSeed() {
-  return { blocks: [], subs: [], seq: 0, shownFrom: null, thinking: null, retrying: null, steers: new Set(), unreadSteers: new Set(), steerStep: false };
+  return { blocks: [], subs: [], seq: 0, shownFrom: null, thinking: null, retrying: null, steers: new Set(), unreadSteers: new Set(), autoSteers: new Map(), steerStep: false };
 }
 
 const svConvHasBar = (blocks) => blocks[0]?.kind === "node" && String(blocks[0].key).endsWith(":earlier");
@@ -118,7 +118,7 @@ function svConvLook(e) {
   const extra = timelineHook?.look?.(e) || {};
   return {
     say: phrase, busy: !!e.turnOpen, waiting: (e.asked?.size || 0) > 0, since: extra.since || svConvTurnSince(e), thinking: e.conv.thinking?.text || "", tools: st.toolCalls || "all",
-    steers: e.conv.steers, unreadSteers: e.conv.unreadSteers, unfolded: tl.unfolded, expanded: tl.expanded, users: tl.users,
+    steers: e.conv.steers, unreadSteers: e.conv.unreadSteers, autoSteers: e.conv.autoSteers, unfolded: tl.unfolded, expanded: tl.expanded, users: tl.users,
     turnFiles: extra.turnFiles || timelineBase?.turnFiles?.(e) || null, status: [...svConvBackground(e), ...(extra.status || marksStatusLines(e.name))]
   };
 }
@@ -141,11 +141,11 @@ function svConvLegacy(row) {
 function svConvLookSaid(e, look) {
   if (!look) return "";
   return JSON.stringify([e.conv.blocks.length, e.conv.shownFrom, look.busy, look.waiting, look.since, look.thinking.length, look.tools,
-    look.steers.size, look.unreadSteers.size, look.unfolded.size, look.expanded.size, look.users.size, look.status]);
+    look.steers.size, look.unreadSteers.size, look.autoSteers?.size || 0, look.unfolded.size, look.expanded.size, look.users.size, look.status]);
 }
 
 function svConvTurnsSaid(look) {
-  return JSON.stringify([look.tools, [...look.steers], [...look.unreadSteers], [...look.unfolded], [...look.expanded], [...look.users]]);
+  return JSON.stringify([look.tools, [...look.steers], [...look.unreadSteers], [...(look.autoSteers?.keys() || [])], [...look.unfolded], [...look.expanded], [...look.users]]);
 }
 
 function svConvSettledRows(e, shown, look) {
@@ -610,7 +610,7 @@ const KEEP_WORDS = () => ({
 });
 
 function svConvSaid(e, text) {
-  const block = svConvPush(e, { key: svConvKey(e), kind: "said", parts: renderMarkdownBlocks(text), streaming: false, stamped: false, at: "", said: "", shots: [], words: KEEP_WORDS() });
+  const block = svConvPush(e, { key: svConvKey(e), kind: "said", raw: String(text || ""), parts: renderMarkdownBlocks(text), streaming: false, stamped: false, at: "", said: "", shots: [], words: KEEP_WORDS() });
   svConvShots(e, block, shotsOfSaid(text));
   return block;
 }
@@ -619,6 +619,7 @@ function svConvSettle(e, text) {
   const block = e.draft?.block;
   if (!block || e.draft.raw.trim() !== String(text).trim() || !e.conv.blocks.includes(block)) return null;
   block.streaming = false;
+  block.raw = String(text || "");
   block.parts = renderMarkdownBlocks(text);
   svConvStamp(e, block);
   svConvShots(e, block, shotsOfSaid(text));
@@ -681,10 +682,11 @@ function svConvTurnStart(e) {
   svConvShowAt(e, blocks[at]);
 }
 
-function svConvSteer(e, cid) {
+function svConvSteer(e, cid, meta = null) {
   if (!cid) return;
   e.conv.steers.add(cid);
   e.conv.unreadSteers.add(cid);
+  if (meta) e.conv.autoSteers.set(cid, meta);
   e.conv.steerStep = false;
   svConvShow(e);
 }
@@ -967,7 +969,9 @@ function svConvSending(e, cid, sending, uuid = "") {
 }
 
 function svConvUnsteer(e, cid) {
-  if (!e.conv.steers.delete(cid)) return;
+  const had = e.conv.steers.delete(cid);
+  e.conv.autoSteers?.delete(cid);
+  if (!had) return;
   e.conv.unreadSteers.delete(cid);
   svConvShow(e);
 }

@@ -308,7 +308,7 @@ All settings live in `~/.hive/config.jsonc` (`$HIVE_HOME/config.jsonc` when `HIV
 
 | Key | Values (default) | UI | Topic |
 | --- | --- | --- | --- |
-| `autocompact` | `auto` or `100k`–`1000k` (`auto`) | The conversation, "sum up the conversation at" | "seats" |
+| `autocompact` | `auto` or `100k`–`1000k` (`auto`: the hub's `hive.json`, else `400k`) | The conversation, "sum up the conversation at" | "seats" |
 | `closeQuietAfterDays` | 0 (never) or 1–90 (2) | The conversation, "close a chat after it sits quiet for" | "seats" |
 | `pruneDiariesAfterDays` | 0 (never) or 1–365 (30) | The conversation, "clear a closed chat's screen history after" | "seats" |
 | `titleInstructions` | `{ all, projects }`, text up to 2000 characters (`""`) | The conversation, "Titles" | "seats" |

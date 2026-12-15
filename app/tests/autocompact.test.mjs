@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { seatCommand } from "../../server/engine/seat-command.mjs";
 import { cleanAutocompact, cleanPatch, AUTOCOMPACT_AUTO } from "../lib/config.mjs";
-import { autocompactFromConfig, autocompactThousands, AUTOCOMPACT_FLOOR_K, AUTOCOMPACT_CEILING_K } from "../../server/engine/agents.mjs";
+import { autocompactFromConfig, autocompactThousands, AUTOCOMPACT_DEFAULT_K, AUTOCOMPACT_FLOOR_K, AUTOCOMPACT_CEILING_K } from "../../server/engine/agents.mjs";
 import { app, dom, state } from "./dom.mjs";
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
@@ -67,12 +67,19 @@ test("the patch cleans the size the same way the file does", () => {
   assert.deepEqual(problems, []);
 });
 
-test("the driver reads the size off the flag, and one out of range reads as none", () => {
+test("the person's own size wins, then the team's, then 400k", () => {
+  assert.equal(AUTOCOMPACT_DEFAULT_K, 400);
   assert.equal(autocompactFromConfig({ autocompact: "200k" }), "200k");
-  assert.equal(autocompactFromConfig({ autocompact: undefined }), "");
-  assert.equal(autocompactFromConfig({ autocompact: AUTOCOMPACT_AUTO }), "");
-  assert.equal(autocompactFromConfig({ autocompact: "50k" }), "");
-  assert.equal(autocompactFromConfig({ autocompact: "200000" }), "");
+  assert.equal(autocompactFromConfig({ autocompact: "200k" }, { team: "600k" }), "200k", "the person's own size wins over the team's");
+  assert.equal(autocompactFromConfig({ autocompact: "200k" }, { team: AUTOCOMPACT_AUTO }), "200k");
+  assert.equal(autocompactFromConfig({ autocompact: AUTOCOMPACT_AUTO }, { team: "600k" }), "600k", "an empty field takes the team's size");
+  assert.equal(autocompactFromConfig({ autocompact: undefined }, { team: "300k" }), "300k");
+  assert.equal(autocompactFromConfig({ autocompact: AUTOCOMPACT_AUTO }, { team: "auto" }), "", "the team can leave it to the agent");
+  assert.equal(autocompactFromConfig({ autocompact: undefined }), "400k", "with neither set, chats compact at 400k");
+  assert.equal(autocompactFromConfig({ autocompact: AUTOCOMPACT_AUTO }), "400k");
+  assert.equal(autocompactFromConfig({ autocompact: AUTOCOMPACT_AUTO }, { team: "50k" }), "400k", "a team size out of range falls back to 400k");
+  assert.equal(autocompactFromConfig({ autocompact: "50k" }), "400k");
+  assert.equal(autocompactFromConfig({ autocompact: "200000" }), "400k");
   assert.equal(autocompactThousands("250k"), 250);
   assert.equal(autocompactThousands("0k"), 0);
 });
@@ -88,7 +95,8 @@ test("every size the config keeps is one the claude flag accepts", () => {
 test("the server reads the size from the file and hands it to every seat it brings back", () => {
   assert.match(server, /autocompact: cleanAutocompact\(raw\.autocompact/);
   assert.match(server, /async function autocompactNow\(\)/);
-  assert.match(server, /return autocompactFromConfig\(config\)/);
+  assert.match(server, /return autocompactFromConfig\(config, \{ team: await teamAutocompact\(\) \}\)/);
+  assert.match(server, /hubAutocompactOf\(await readFile\(join\(HUB, MANIFEST_FILE\)/);
   assert.match(server, /--dangerously-skip-permissions\$\{compactFlag\}/);
   for (const carries of [
     /const compactAt = await autocompactNow\(\)/,
@@ -115,6 +123,10 @@ test("the settings screen counts in k, so the field holds three digits and not s
   assert.equal(field.value, "350", "the screen shows the size in k, never in tokens");
   adoptAutocompact({ config: { autocompact: AUTOCOMPACT_AUTO } });
   assert.equal(field.value, "", "auto leaves the field empty, not zeroed");
+  adoptAutocompact({ config: { autocompact: AUTOCOMPACT_AUTO }, defaults: { autocompact: "400k" } });
+  assert.equal(field.placeholder, "400", "the empty field shows the size it takes from the team");
+  adoptAutocompact({ config: { autocompact: AUTOCOMPACT_AUTO }, defaults: { autocompact: "" } });
+  assert.equal(field.placeholder, "auto", "a team that leaves it to the agent shows auto");
 
   saved.length = 0;
   field.value = "250";

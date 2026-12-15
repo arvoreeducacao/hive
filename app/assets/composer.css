@@ -197,8 +197,16 @@ body.experience-raycast .sv-composer .sv-btns .sv-talk { width: 32px; height: 32
 .sv .sv-queue .sv-qitem.cp-q { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; width: 100%; padding: 0; border: 0; font-size: 14px; color: var(--cp-muted); animation: cp-q-in .15s ease-out; }
 .sv .sv-queue .sv-qitem.cp-q[hidden] { display: none; }
 @keyframes cp-q-in { from { opacity: 0; } }
-.sv .cp-q-bubble { box-sizing: border-box; display: flex; flex-direction: column; gap: 8px; min-width: 0; max-width: 80%; padding: 8px 12px; border: 1px dashed color-mix(in srgb, var(--cp-muted) 40%, transparent); border-radius: 18px; line-height: 20px; color: var(--cp-muted); }
+.sv .cp-q-bubble { box-sizing: border-box; display: flex; flex-direction: column; gap: 8px; min-width: 0; max-width: 80%; padding: 8px 12px; border: 1px dashed color-mix(in srgb, var(--cp-muted) 40%, transparent); border-radius: 18px; line-height: 20px; color: var(--cp-muted); transition: border-color .2s, background-color .2s; }
 .sv .cp-q-bubble.editing { border-color: color-mix(in srgb, var(--cp-primary) 60%, transparent); color: var(--cp-fg); }
+.sv .cp-q-bubble.checking { border-color: color-mix(in srgb, var(--cp-primary) 48%, transparent); background: color-mix(in srgb, var(--cp-primary) 4%, transparent); animation: cp-q-check 1.6s ease-in-out infinite; }
+@keyframes cp-q-check { 0%, 100% { border-color: color-mix(in srgb, var(--cp-primary) 30%, transparent); } 50% { border-color: color-mix(in srgb, var(--cp-primary) 62%, transparent); } }
+.sv .cp-q-route { display: inline-flex; align-items: center; gap: 4px; margin-right: 4px; font: 400 11.5px/16px var(--cp-font); color: var(--cp-muted); white-space: nowrap; }
+.sv .cp-q-route .cp-i { width: 12px; height: 12px; }
+.sv .cp-q-route.checking { color: color-mix(in srgb, var(--cp-primary) 82%, var(--cp-muted)); }
+.sv .cp-q-route.checking .cp-i { animation: cp-q-spark 1.4s ease-in-out infinite; }
+@keyframes cp-q-spark { 0%, 100% { opacity: .55; transform: scale(.92); } 50% { opacity: 1; transform: scale(1.06); } }
+.sv .cp-q-route.queued { opacity: .82; }
 .sv .cp-q-text { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 .sv .cp-q-thumbs { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
 .sv .cp-q-thumb { width: 32px; height: 32px; overflow: hidden; border: 1px solid var(--cp-border); border-radius: 6px; background: var(--cp-bg); }
@@ -221,7 +229,9 @@ body.experience-raycast .sv-composer .sv-btns .sv-talk { width: 32px; height: 32
 .sv .sv-user.sv-failed { outline: 1px dashed color-mix(in srgb, var(--yellow) 70%, transparent); outline-offset: -1px; }
 .sv .sv-user:has(> .tl-steer-mark) { position: relative; margin-top: 26px; overflow: visible; }
 .sv .sv-user .tl-steer-mark { position: absolute; right: 4px; bottom: calc(100% + 6px); display: flex; align-items: center; gap: 4px; font: 400 12px/14px var(--cp-font); color: var(--cp-muted); white-space: nowrap; }
+.sv .sv-user .tl-steer-mark.auto.unread { color: color-mix(in srgb, var(--cp-primary) 84%, var(--cp-fg)); }
 .sv .sv-user .tl-steer-mark .tl-i { width: 12px; height: 12px; }
+@media (prefers-reduced-motion: reduce) { .sv .cp-q-bubble.checking, .sv .cp-q-route.checking .cp-i { animation: none; } }
 .sv .sv-scroll .sv-q:not(.answered) { display: none; }
 .sv .sv-scroll .sv-q.answered.summed { padding: 0; border: 0; background: none; box-shadow: none; }
 .sv .sv-scroll .sv-q.answered.summed > :not(.qsum) { display: none; }

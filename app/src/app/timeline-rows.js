@@ -338,6 +338,7 @@ function deriveTimelineRows(blocks, look = null) {
   const steer = (b) => steersTurn(b, steers);
   const inTurn = (b) => staysInTurn(b, steers);
   const unreadSteers = look.unreadSteers || new Set();
+  const autoSteers = look.autoSteers || new Map();
   const unfolded = look.unfolded || new Set();
   const expanded = look.expanded || new Set();
   const users = look.users || new Set();
@@ -354,7 +355,9 @@ function deriveTimelineRows(blocks, look = null) {
     if (sender) return { kind: "block", key: b.key, block: b, derived: true, steer: steer(b), from: { name: sender.name, seat: sender.seat || sender.name, says: sender.says }, gist: gistOf(b.text), open: users.has(b.key), long: false, toggle: "" };
     const long = shouldCollapseUserMessage(b.text ?? "");
     const open = long && users.has(b.key);
-    return { kind: "block", key: b.key, block: b, derived: true, steer: steer(b), steerUnread: steer(b) && unreadSteers.has(b.dataset.cid), long, open, toggle: long ? (open ? say("Show less") : say("Show full message")) : "" };
+    const steered = steer(b);
+    const steerAuto = steered ? (autoSteers.get(b.dataset.cid) || null) : null;
+    return { kind: "block", key: b.key, block: b, derived: true, steer: steered, steerUnread: steered && unreadSteers.has(b.dataset.cid), steerAuto, long, open, toggle: long ? (open ? say("Show less") : say("Show full message")) : "" };
   };
   const sent = (b) => b.kind === "peer" && senders.has(b.sends);
 

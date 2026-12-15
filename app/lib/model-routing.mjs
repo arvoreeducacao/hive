@@ -7,11 +7,9 @@ import { ROUTER_KEY_NAME } from "../../server/engine/routing.mjs";
 export const ROUTES_FILE = "routing.json";
 export const ROUTES_KEPT_FOR = 14 * 24 * 60 * 60 * 1000;
 export const KEY_RETRY_MS = 2 * 60 * 1000;
-export const ROUTER_KEY_SECRET = "team/keys/hive-model-router";
-export const ROUTER_KEY_REGION = "us-east-1";
 
 const SEAT = /^[a-z0-9][a-z0-9_-]{0,79}$/;
-const KINDS = new Set(["spawn", "turn", "subagent"]);
+const KINDS = new Set(["spawn", "turn", "subagent", "steer"]);
 
 export const routesFile = (home) => join(home, ROUTES_FILE);
 
@@ -39,6 +37,7 @@ export function decisionLine(decision, now = Date.now()) {
   const line = { source: String(decision?.source || ""), reason: String(decision?.reason || "").slice(0, 160), at: now };
   if (decision?.model !== undefined) line.model = String(decision.model || "");
   if (decision?.effort !== undefined) line.effort = String(decision.effort || "");
+  if (decision?.action !== undefined) line.action = String(decision.action || "");
   if (Number.isFinite(decision?.probability)) line.probability = Math.round(decision.probability * 100) / 100;
   return line;
 }
@@ -116,11 +115,12 @@ export function awsTrouble(text) {
   return said.split("\n").filter(Boolean).pop().slice(0, 120);
 }
 
-export async function keyFromAws({ run, profiles = [""], secret = ROUTER_KEY_SECRET, region = ROUTER_KEY_REGION }) {
+export async function keyFromAws({ run, profiles = [""], secret = "", region = "" }) {
+  if (!secret) return { error: "no AWS secret is named for the key" };
   const tried = profiles.length ? profiles : [""];
   let trouble = "";
   for (const profile of tried) {
-    const args = ["secretsmanager", "get-secret-value", "--secret-id", secret, "--region", region, "--query", "SecretString", "--output", "text"];
+    const args = ["secretsmanager", "get-secret-value", "--secret-id", secret, ...(region ? ["--region", region] : []), "--query", "SecretString", "--output", "text"];
     if (profile) args.push("--profile", profile);
     const said = await run("aws", args).catch((wrong) => ({ ok: false, error: String(wrong?.message || wrong) }));
     const value = said?.ok ? String(said.out || "").trim() : "";

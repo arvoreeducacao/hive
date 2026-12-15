@@ -7,6 +7,7 @@ import { $, esc, phrase, solidMounts, st, svgIcon } from "./core.js";
 import { lucide } from "./lucide.js";
 import { macPermissionsHere, openMacPermissions } from "./mac-permissions.js";
 import { structPool } from "./structured-seats.js";
+import { setSmartSteerOn } from "./composer-modes.js";
 
 st.effortStyle = EFFORT_STYLE_DEFAULT;
 st.slashSkills = true;
@@ -28,6 +29,23 @@ const PROVIDER_CHECK_NAMES = { auto: "With the mode above", "30s": "Every 30 s",
 const CONFIRM_ROWS = { unpin: "t-confirm-unpin", archive: "t-confirm-archive", closeChat: "t-confirm-close-chat", closeTerminal: "t-confirm-close-terminal" };
 const FLIPS = { slashSkills: "t-slash-skills", devicesOn: "t-devices", deviceAgents: "t-device-agents", routing: "t-routing" };
 const FLIP_KEYS = { slashSkills: "slashSkills", devicesOn: "devices", deviceAgents: "deviceAgents", routing: "routing" };
+
+const ROUTER_MODELS = ["default", "opus", "sonnet", "haiku"];
+const ROUTER_MODEL_NAMES = { default: "account default", opus: "Opus", sonnet: "Sonnet", haiku: "Haiku" };
+const STEER_ROUTER_MODELS = ["typesafe-ai/jev", "google/gemini-2.5-flash-lite", "openai/gpt-4.1-nano", "anthropic/claude-haiku-4.5", "off"];
+const STEER_ROUTER_MODEL_NAMES = {
+  "typesafe-ai/jev": "Jev (fast decision model)",
+  "google/gemini-2.5-flash-lite": "Gemini 2.5 Flash Lite",
+  "openai/gpt-4.1-nano": "GPT-4.1 Nano",
+  "anthropic/claude-haiku-4.5": "Claude Haiku 4.5",
+  off: "Off (keep in queue)"
+};
+const ROUTER_EFFORTS = ["low", "medium", "high", "xhigh", "max"];
+const ROUTER_FROM = { you: "yours", team: "team", default: "default" };
+const CERTAINTY_RANGE = [50, 99];
+
+st.router = {};
+st.routerDefaults = null;
 
 let onBattery = false;
 
@@ -87,6 +105,7 @@ function paintSegments(host, values, worn, names) {
 }
 
 function paintBehavior() {
+  paintRouter();
   paintSegments($("f-effort-style"), EFFORT_STYLES, st.effortStyle, (value) => phrase(EFFORT_STYLE_NAMES[value]));
   paintSegments($("f-background"), BACKGROUND_MODES, st.background, (value) => phrase(BACKGROUND_NAMES[value]));
   for (const button of $("f-background")?.querySelectorAll("button[data-value]") || []) button.title = phrase(BACKGROUND_SAYS[button.dataset.value]);
@@ -178,6 +197,8 @@ function adoptBehavior(r) {
   st.effortStyle = EFFORT_STYLES.includes(config.effortStyle) ? config.effortStyle : EFFORT_STYLE_DEFAULT;
   st.slashSkills = config.slashSkills !== false;
   st.routing = config.routing !== false;
+  st.router = config.router && typeof config.router === "object" ? JSON.parse(JSON.stringify(config.router)) : {};
+  if (r?.defaults?.router) st.routerDefaults = r.defaults.router;
   st.devicesOn = config.devices !== false;
   st.deviceAgents = config.deviceAgents !== false;
   st.background = BACKGROUND_MODES.includes(config.background) ? config.background : BACKGROUND_DEFAULT;
@@ -199,6 +220,88 @@ function setBehavior(field, value) {
   if (field === "background" || field === "providerCheck") applyPace();
   paintBehavior();
   return saveBehavior({ [FLIP_KEYS[field] || field]: value });
+}
+
+const routerPath = (el, attr) => String(el.dataset[attr] || "").split(".");
+
+function routerOwn(group, leaf) {
+  const value = st.router?.[group]?.[leaf];
+  return value === undefined || value === null || value === "" ? undefined : value;
+}
+
+function routerShown(group, leaf) {
+  const own = routerOwn(group, leaf);
+  if (own !== undefined) return { value: own, from: "you" };
+  const team = st.routerDefaults;
+  return { value: team?.[group]?.[leaf] ?? "", from: team?.from?.[group]?.[leaf] === "team" ? "team" : "default" };
+}
+
+function fillRouterSelect(el, group, leaf, value) {
+  const steer = group === "model" && leaf === "steer";
+  const choices = steer ? [...STEER_ROUTER_MODELS] : group === "model" ? [...ROUTER_MODELS] : [...ROUTER_EFFORTS];
+  if (value && !choices.includes(value)) choices.push(value);
+  const names = (one) => (steer ? phrase(STEER_ROUTER_MODEL_NAMES[one] || one) : group === "model" ? phrase(ROUTER_MODEL_NAMES[one] || one) : one);
+  fillSelect(el, choices, names);
+  el.value = value;
+}
+
+function paintRouter() {
+  const off = st.routing === false;
+  const steerModel = String(routerShown("model", "steer").value || "").trim().toLowerCase();
+  setSmartSteerOn(!off && steerModel !== "off");
+  for (const box of document.querySelectorAll("#help .rt-group")) box.classList.toggle("off", off);
+  for (const el of document.querySelectorAll("#help [data-router]")) {
+    const [group, leaf] = routerPath(el, "router");
+    const shown = routerShown(group, leaf);
+    el.disabled = off;
+    if (el !== document.activeElement) {
+      if (group === "certainty") el.value = shown.value === "" ? "" : String(shown.value);
+      else fillRouterSelect(el, group, leaf, String(shown.value || ""));
+    }
+    const row = el.closest(".set-row");
+    const chip = row?.querySelector("[data-router-from]");
+    if (chip) {
+      chip.className = `rt-from rt-${shown.from}`;
+      chip.textContent = phrase(ROUTER_FROM[shown.from]);
+    }
+    const reset = row?.querySelector("[data-router-reset]");
+    if (reset) {
+      if (!reset.innerHTML) reset.innerHTML = svgIcon("i-reload");
+      reset.hidden = shown.from !== "you" || off;
+      reset.title = phrase("back to the team's value or the default");
+      reset.setAttribute("aria-label", phrase("back to the team's value or the default"));
+    }
+  }
+}
+
+function saveRouter(group, leaf, value) {
+  const next = JSON.parse(JSON.stringify(st.router || {}));
+  const leaves = { ...(next[group] || {}) };
+  if (value === undefined) delete leaves[leaf];
+  else leaves[leaf] = value;
+  if (Object.keys(leaves).length) next[group] = leaves;
+  else delete next[group];
+  st.router = next;
+  paintRouter();
+  return saveBehavior({ router: next });
+}
+
+function setRouter(el) {
+  const [group, leaf] = routerPath(el, "router");
+  if (group !== "certainty") return saveRouter(group, leaf, el.value || undefined);
+  const n = Number(String(el.value).trim());
+  if (!Number.isInteger(n) || n < CERTAINTY_RANGE[0] || n > CERTAINTY_RANGE[1]) {
+    const shown = routerShown(group, leaf).value;
+    el.value = shown === "" ? "" : String(shown);
+    paintRouter();
+    return null;
+  }
+  return saveRouter(group, leaf, n);
+}
+
+function resetRouter(button) {
+  const [group, leaf] = routerPath(button, "routerReset");
+  return saveRouter(group, leaf, undefined);
 }
 
 function setConfirm(action, on) {
@@ -236,6 +339,14 @@ function wireBehavior() {
   $("f-provider-check")?.addEventListener("change", (event) => setBehavior("providerCheck", event.target.value));
   $("f-text-writer")?.addEventListener("change", (event) => setBehavior("textWriter", event.target.value));
   for (const [field, id] of Object.entries(FLIPS)) $(id)?.addEventListener("click", () => setBehavior(field, st[field] === false));
+  document.addEventListener("change", (event) => {
+    const el = event.target?.closest?.("[data-router]");
+    if (el) setRouter(el);
+  });
+  document.addEventListener("click", (event) => {
+    const button = event.target?.closest?.("[data-router-reset]");
+    if (button) resetRouter(button);
+  });
   for (const [action, id] of Object.entries(CONFIRM_ROWS)) $(id)?.addEventListener("click", () => setConfirm(action, !confirmBefore(action)));
   document.addEventListener("hive:providers", paintBehavior);
   document.addEventListener("hive:pref-pane", (event) => { if (event.detail === "devices") paintDevicesHere(); });
@@ -248,4 +359,4 @@ function wireBehavior() {
 
 solidMounts.push(() => wireBehavior());
 
-export { paintDevicesHere, BACKGROUND_NAMES, BACKGROUND_SAYS, CONFIRM_ROWS, EFFORT_STYLE_NAMES, PROVIDER_CHECK_NAMES, adoptBehavior, applyPace, paintBehavior, setBehavior, setConfirm };
+export { paintDevicesHere, BACKGROUND_NAMES, BACKGROUND_SAYS, CONFIRM_ROWS, EFFORT_STYLE_NAMES, PROVIDER_CHECK_NAMES, adoptBehavior, applyPace, paintBehavior, resetRouter, setBehavior, setConfirm, setRouter };

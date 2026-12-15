@@ -116,7 +116,7 @@ import { registerHiveRoutes } from "./routes/hive.mjs";
 import { registerDraftRoutes } from "./routes/drafts.mjs";
 import { registerRoutingRoutes } from "./routes/routing.mjs";
 import { awsProfilesOf, keyAsWritten, keyFromAws, noteRoute, runAws, pinRoute, readRoutes, routerKeyHolder, withRoutes } from "./lib/model-routing.mjs";
-import { askJev, routeSpawn } from "../server/engine/routing.mjs";
+import { askJev, routeSpawn, routerFrom } from "../server/engine/routing.mjs";
 import { readVaultValue } from "./lib/hub-vault.mjs";
 import { draftOf, dropGoneDrafts, keepDraft, readDrafts } from "./lib/drafts.mjs";
 import { registerInboxRoutes } from "./routes/inbox.mjs";
@@ -183,7 +183,7 @@ import { FLEET_PATH, createFleetNudges, createTurnWatch, serveFleetNudges } from
 import { askTheDoor, findCloudServer, NO_ADDRESS } from "./lib/cloud-door.mjs";
 import { avatarFor, avatarKey } from "./assets/avatar/avatar.mjs";
 import { moodOf } from "./assets/mood.mjs";
-import { DEFAULT_GATEWAY_PORT, workspaceOf, readManifest } from "./lib/hub-workspace.mjs";
+import { DEFAULT_GATEWAY_PORT, MANIFEST_FILE, hubAutocompactOf, hubRouterOf, workspaceOf, readManifest } from "./lib/hub-workspace.mjs";
 import { HUB_MARKERS, cloudRepoOfTheHub, hubLookOf, hubPathFrom, makeHub } from "./lib/hub-path.mjs";
 import { FIRST_FLIGHT, firstFlightAgentOf, firstFlightMission } from "./lib/first-flight.mjs";
 import { SETTLE_MS, memoFile, stampOf } from "./lib/file-memo.mjs";
@@ -394,8 +394,8 @@ const CONFIG_HEADER = `// hive — written by the app's panels, safe to edit by 
 // phone may read and drive the seats of this machine), machines (whether your own
 // other computers may do the same), shelf (the private GitHub repo the
 // pages you publish live in), autocompact (how far a seat's conversation runs
-// before it is summed up and carried on — \`auto\` leaves it to the agent,
-// \`100k\` to \`1000k\` sets your own ceiling; a seat takes it when it comes
+// before it is summed up and carried on — \`auto\` takes the team's default from the hub's
+// hive.json, or 400k, and \`100k\` to \`1000k\` sets your own ceiling; a seat takes it when it comes
 // back), startOver (how much of the conversation, in thousands of characters,
 // a chat carries into a new session when its context does not fit — 0 sums it
 // up instead; a seat takes it when it comes back), contextUsage (whether a
@@ -514,7 +514,7 @@ async function readConfig() {
   if (!config.avatar) config.avatar = avatarKey(avatarFor(DEV || ""));
   const has = { terminal: raw.terminal !== undefined, terminalShell: raw.terminalShell !== undefined, experience: raw.experience !== undefined, experienceOff: raw.experienceOff !== undefined, infoWidth: raw.infoWidth !== undefined, infoHeight: raw.infoHeight !== undefined, threadWidth: raw.threadWidth !== undefined, splitsLearned: raw.splitsLearned !== undefined, font: raw.font !== undefined, sound: raw.sound !== undefined, answered: raw.answered !== undefined, sounds: raw.sounds !== undefined, volume: raw.volume !== undefined, look: raw.look !== undefined, layout: raw.layout !== undefined, blockSize: raw.blockSize !== undefined, theme: raw.theme !== undefined, themes: raw.themes !== undefined, dim: raw.dim !== undefined, visual: raw.visual !== undefined, share: raw.share !== undefined, knocks: raw.knocks !== undefined, phone: raw.phone !== undefined, stt: raw.stt !== undefined, sttLanguage: raw.sttLanguage !== undefined, sttModel: raw.sttModel !== undefined, meetings: raw.meetings !== undefined, machines: raw.machines !== undefined, machine: raw.machine !== undefined, shelf: raw.shelf !== undefined, avatar: raw.avatar !== undefined, wear: raw.wear !== undefined, providers: raw.providers !== undefined, extensions: raw.extensions !== undefined, brandFace: raw.brandFace !== undefined, gaze: raw.gaze !== undefined, autocompact: raw.autocompact !== undefined, startOver: raw.startOver !== undefined, continueAfterRestart: raw.continueAfterRestart !== undefined, contextUsage: raw.contextUsage !== undefined, toolCalls: raw.toolCalls !== undefined, titleInstructions: raw.titleInstructions !== undefined, quitShortcut: raw.quitShortcut !== undefined, autoUpdateAgents: raw.autoUpdateAgents !== undefined, closeQuietAfterDays: raw.closeQuietAfterDays !== undefined, pruneDiariesAfterDays: raw.pruneDiariesAfterDays !== undefined, threads: raw.threads !== undefined, keys: raw.keys !== undefined || fromLegacy, screenReaderAnnouncements: raw.screenReaderAnnouncements !== undefined, screenReaderWindowTitle: raw.screenReaderWindowTitle !== undefined, keepAwakeWhileAgentsWork: raw.keepAwakeWhileAgentsWork !== undefined, prViews: raw.prViews !== undefined, appearance: raw.appearance !== undefined, themeLight: raw.themeLight !== undefined, contrast: raw.contrast !== undefined, glass: raw.glass !== undefined, panelMotion: raw.panelMotion !== undefined, chatWidth: raw.chatWidth !== undefined, ...behaviorHas(raw), promptSuggestions: raw.promptSuggestions !== undefined, codeMode: raw.codeMode !== undefined, multiplexer: raw.multiplexer !== undefined, sendShortcut: raw.sendShortcut !== undefined, followUp: raw.followUp !== undefined };
   shareAgentTools(HIVE_HOME, config);
-  return { config, defaults: { font: FONT_DEFAULTS, terminalShell: loginShell() }, file: tilde(CONFIG_FILE), has, fromLegacy, multiplexer: multiplexerNow(), error: unreadable.join(" · "), ignored: problems.join(" · ") };
+  return { config, defaults: { font: FONT_DEFAULTS, terminalShell: loginShell(), autocompact: autocompactFromConfig({}, { team: await teamAutocompact() }), router: routerFrom({}, { team: await teamRouter() }) }, file: tilde(CONFIG_FILE), has, fromLegacy, multiplexer: multiplexerNow(), error: unreadable.join(" · "), ignored: problems.join(" · ") };
 }
 
 function multiplexerNow() {
@@ -545,9 +545,14 @@ const keepAwakeTick = keepAwake
   })
   : async () => {};
 
+async function teamAutocompact() {
+  if (!HUB) return "";
+  return hubAutocompactOf(await readFile(join(HUB, MANIFEST_FILE), "utf8").catch(() => null));
+}
+
 async function autocompactNow() {
   const { config } = await readConfig();
-  return autocompactFromConfig(config);
+  return autocompactFromConfig(config, { team: await teamAutocompact() });
 }
 
 async function ensureConfigFile() {
@@ -4154,10 +4159,13 @@ async function runAnonymousJob(job, body) {
 const routerKey = routerKeyHolder({
   written: () => keyAsWritten({ hub: HUB }),
   resolve: (raw) => readVaultValue(raw, { gateway: routerKeyThroughGateway }),
-  fromCloud: async () => keyFromAws({
-    run: (cmd, args) => runAws(cmd, args),
-    profiles: awsProfilesOf({ envText: await readFile(join(HUB, ".env"), "utf8").catch(() => ""), hiveProfile: AWS_PROFILE || "" })
-  })
+  fromCloud: async () => {
+    const envText = await readFile(join(HUB, ".env"), "utf8").catch(() => "");
+    const named = (key) => process.env[key] || envText.match(new RegExp(`^\\s*(?:export\\s+)?${key}\\s*=\\s*["']?([^"'\\n]+?)["']?\\s*$`, "m"))?.[1] || "";
+    const secret = named("HIVE_ROUTER_KEY_AWS_SECRET");
+    if (!secret) return null;
+    return keyFromAws({ run: (cmd, args) => runAws(cmd, args), profiles: awsProfilesOf({ envText, hiveProfile: AWS_PROFILE || "" }), secret, region: named("HIVE_ROUTER_KEY_AWS_REGION") });
+  }
 });
 
 async function askRouterModel(asked) {
@@ -4183,12 +4191,21 @@ async function routingOn() {
   return (await readConfig()).config.routing !== false;
 }
 
+async function teamRouter() {
+  if (!HUB) return {};
+  return hubRouterOf(await readFile(join(HUB, MANIFEST_FILE), "utf8").catch(() => null));
+}
+
+async function routerNow() {
+  return routerFrom((await readConfig()).config, { team: await teamRouter() });
+}
+
 async function routedSpawn(name, body, mission) {
   const by = String(body.by || "").trim();
   if (!by) return body;
   if (String(body.effort || "").trim()) pinRoute(HIVE_HOME, name, `${by} set the effort to ${String(body.effort).trim()}`);
   try {
-    const decision = await routeSpawn({ mission, model: body.model, agent: String(body.agent || "").trim().toLowerCase(), on: await routingOn(), key: routerKey.now(), ask: askRouterModel });
+    const decision = await routeSpawn({ mission, model: body.model, agent: String(body.agent || "").trim().toLowerCase(), on: await routingOn(), key: routerKey.now(), ask: askRouterModel, router: await routerNow() });
     if (decision.source !== "skipped") noteRoute(HIVE_HOME, name, "spawn", decision);
     return decision.source === "router" && decision.model ? { ...body, model: decision.model } : body;
   } catch {
@@ -7862,7 +7879,7 @@ const workspaceDomain = registerWorkspaceRoutes(on, { sh, shr, inBash, podUp, on
 registerPrActionRoutes(on, { bodyOf: body, gh: (args, options = {}) => shr("gh", args, { timeout: 30000, maxBuffer: 16 << 20, ...options }), forget: (key) => prDomain.forget(key) });
 registerHiveRoutes(on, { collect, secretAsks: () => secretAsks.pending() });
 registerHostRoutes(on, { bodyOf: body, listHosts: () => hostList(), addHost: (target) => addHost(target), forgetHost: (id) => forgetHost(id), foldersOnHost: (id, path, more) => foldersOnHost(id, path, more), setHostFolder: (id, folder) => setHostFolder(id, folder) });
-registerRoutingRoutes(on, { bodyOf: body, HIVE_HOME, isSeatName, routingOn, routerKey: () => routerKey.now(), ask: askRouterModel });
+registerRoutingRoutes(on, { bodyOf: body, HIVE_HOME, isSeatName, routingOn, routerNow, routerKey: () => routerKey.now(), ask: askRouterModel });
 registerDraftRoutes(on, { bodyOf: body, HIVE_HOME, isSeatName, publish: async (name, text, at) => { await phoneBridge.sendDraft(name, text, at); } });
 registerInboxRoutes(on, { bodyOf: body, HIVE_HOME, settled: (keys) => { cleanUpSettled(keys).catch(() => {}); }, localSeats: () => (cache.data?.sessions || []).filter((one) => one.where === "local" && !one.anon).map((one) => one.name) });
 registerMcpRoutes(on, { bodyOf: body, isSeatName, mcpLogins, onTheServer, startMcpLogin });

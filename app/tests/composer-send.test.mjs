@@ -14,7 +14,7 @@ const { refreshDriverState } = await app("structured-seats");
 const { stopClock } = await app("composer-force-stop");
 const { compactTokens } = await app("composer-compact");
 const { dictationMoved, voiceClock, waveLook } = await app("composer-dictation");
-const { chooseSendShortcut, followUpSaid } = await app("composer-prefs");
+const { chooseFollowUp, chooseSendShortcut, followUpSaid } = await app("composer-prefs");
 
 const MOD = IS_MAC ? { metaKey: true } : { ctrlKey: true };
 const settle = () => new Promise((go) => setTimeout(go, 10));
@@ -86,11 +86,20 @@ test("the composer obeys the send shortcut: enter alone does not send when the s
 test("the settings say what the opposite key is for the shortcut chosen", () => {
   chooseSendShortcut("mod-enter", true);
   try {
-    assert.match(followUpSaid(), /Shift \+ Enter to do the opposite/);
+    assert.match(followUpSaid(), /Shift \+ Enter to steer immediately/);
     assert.equal(document.getElementById("f-send-shortcut").value, "mod-enter");
     assert.equal(document.getElementById("f-follow-up-say").textContent, followUpSaid());
-  } finally { chooseSendShortcut("enter", true); }
-  assert.match(followUpSaid(), /\+ Enter to do the opposite/);
+    chooseFollowUp("queue", true);
+    assert.match(followUpSaid(), /Shift \+ Enter to do the opposite/);
+  } finally {
+    chooseFollowUp("smart", true);
+    chooseSendShortcut("enter", true);
+  }
+  assert.match(followUpSaid(), /\+ Enter to steer immediately/);
+  chooseFollowUp("queue", true);
+  try {
+    assert.match(followUpSaid(), /\+ Enter to do the opposite/);
+  } finally { chooseFollowUp("smart", true); }
 });
 
 test("a held queue turns the send button into resume, and enter in the empty box resumes", async () => {

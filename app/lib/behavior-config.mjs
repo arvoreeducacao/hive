@@ -1,3 +1,4 @@
+import { cleanRouter } from "../../server/engine/routing.mjs";
 import { BACKGROUND_DEFAULT, BACKGROUND_MODES, CONFIRM_DEFAULTS, EFFORT_STYLE_DEFAULT, EFFORT_STYLES, PROVIDER_CHECK_DEFAULT, PROVIDER_CHECKS, TEXT_WRITER_DEFAULT, TEXT_WRITERS } from "../assets/behavior-defaults.mjs";
 
 export { BACKGROUND_DEFAULT, BACKGROUND_MODES, CONFIRM_DEFAULTS, EFFORT_STYLE_DEFAULT, EFFORT_STYLES, PROVIDER_CHECK_DEFAULT, PROVIDER_CHECKS, TEXT_WRITER_DEFAULT, TEXT_WRITERS };
@@ -9,6 +10,7 @@ const BEHAVIOR_DEFAULTS = {
   confirm: {},
   slashSkills: true,
   routing: true,
+  router: {},
   devices: true,
   deviceAgents: true,
   background: BACKGROUND_DEFAULT,
@@ -52,6 +54,7 @@ const CLEANERS = {
   confirm: cleanConfirm,
   slashSkills: (raw, where, problems) => flag(raw, "slashSkills", true, where, problems),
   routing: (raw, where, problems) => flag(raw, "routing", true, where, problems),
+  router: cleanRouter,
   devices: (raw, where, problems) => flag(raw, "devices", true, where, problems),
   deviceAgents: (raw, where, problems) => flag(raw, "deviceAgents", true, where, problems),
   background: (raw, where, problems) => oneOf(raw, "background", BACKGROUND_MODES, BACKGROUND_DEFAULT, where, problems),

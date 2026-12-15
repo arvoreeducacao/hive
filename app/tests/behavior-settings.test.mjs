@@ -91,3 +91,51 @@ test("the routing switch saves routing alone and paints what the file says", asy
   assert.deepEqual(sent.find((one) => one.url.includes("/api/config")).body, { config: { routing: true } });
   adoptBehavior({ config: {} });
 });
+
+test("the router rows show each value, where it comes from, and save or take back only the person's own", async () => {
+  const defaults = {
+    model: { routine: "sonnet", other: "default", readOnly: "claude-haiku-5-5", writes: "sonnet" },
+    certainty: { routine: 60, hard: 80, readOnly: 90 },
+    effort: { light: "medium", regular: "high", hard: "xhigh" },
+    from: { model: { routine: "default", other: "default", readOnly: "team", writes: "default" }, certainty: { routine: "default", hard: "default", readOnly: "team" }, effort: { light: "default", regular: "default", hard: "default" } },
+  };
+  adoptBehavior({ config: { router: { certainty: { routine: 55 } } }, defaults: { router: defaults } });
+  const el = (id) => document.getElementById(id);
+  const chip = (id) => el(id).closest(".set-row").querySelector("[data-router-from]");
+  const reset = (id) => el(id).closest(".set-row").querySelector("[data-router-reset]");
+  assert.equal(el("f-router-certainty-routine").value, "55");
+  assert.equal(chip("f-router-certainty-routine").textContent, "yours");
+  assert.equal(reset("f-router-certainty-routine").hidden, false);
+  assert.equal(el("f-router-certainty-readOnly").value, "90");
+  assert.equal(chip("f-router-certainty-readOnly").textContent, "team");
+  assert.equal(reset("f-router-certainty-readOnly").hidden, true, "only the person's own value has an arrow");
+  assert.equal(el("f-router-model-readOnly").value, "claude-haiku-5-5", "a model the team names by id is offered as it is");
+  assert.equal(el("f-router-model-other").value, "default");
+  assert.equal(chip("f-router-effort-hard").textContent, "default");
+  sent.length = 0;
+  el("f-router-effort-hard").value = "max";
+  el("f-router-effort-hard").dispatchEvent(new Event("change", { bubbles: true }));
+  await settle();
+  assert.deepEqual(sent.find((one) => one.url.includes("/api/config")).body, { config: { router: { certainty: { routine: 55 }, effort: { hard: "max" } } } });
+  sent.length = 0;
+  adoptBehavior({ config: { router: { certainty: { routine: 55 }, effort: { hard: "max" } } } });
+  reset("f-router-certainty-routine").click();
+  await settle();
+  assert.deepEqual(sent.find((one) => one.url.includes("/api/config")).body, { config: { router: { effort: { hard: "max" } } } });
+  sent.length = 0;
+  el("f-router-certainty-hard").value = "30";
+  el("f-router-certainty-hard").dispatchEvent(new Event("change", { bubbles: true }));
+  await settle();
+  assert.equal(sent.length, 0, "a certainty out of range is not saved");
+  assert.equal(el("f-router-certainty-hard").value, "80", "the field shows the value that still holds");
+  adoptBehavior({ config: { routing: false } });
+  assert.equal(el("f-router-model-routine").disabled, true, "the rows rest while routing is off");
+  adoptBehavior({ config: { routing: true, router: { model: { steer: "google/gemini-2.5-flash-lite" } } }, defaults: { router: { ...defaults, model: { ...defaults.model, steer: "typesafe-ai/jev" }, certainty: { ...defaults.certainty, steer: 75 } } } });
+  assert.equal(el("f-router-model-steer").value, "google/gemini-2.5-flash-lite");
+  assert.equal(el("f-router-certainty-steer").value, "75");
+  sent.length = 0;
+  el("f-router-model-steer").value = "off";
+  el("f-router-model-steer").dispatchEvent(new Event("change", { bubbles: true }));
+  await settle();
+  assert.deepEqual(sent.find((one) => one.url.includes("/api/config")).body, { config: { router: { model: { steer: "off" } } } });
+});

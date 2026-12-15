@@ -37,6 +37,7 @@ const TL_ICONS = {
   stop: '<circle cx="12" cy="12" r="10"/><rect x="9" y="9" width="6" height="6" rx="1"/>',
   message: '<path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z"/>',
   merge: '<circle cx="18" cy="18" r="3"/><circle cx="6" cy="6" r="3"/><path d="M6 21V9a9 9 0 0 0 9 9"/>',
+  sparkles: '<path d="M9.937 15.5A2 2 0 0 0 8.5 14.063l-6.135-1.582a.5.5 0 0 1 0-.962L8.5 9.936A2 2 0 0 0 9.937 8.5l1.582-6.135a.5.5 0 0 1 .963 0L14.063 8.5A2 2 0 0 0 15.5 9.937l6.135 1.581a.5.5 0 0 1 0 .964L15.5 14.063a2 2 0 0 0-1.437 1.437l-1.582 6.135a.5.5 0 0 1-.963 0z"/><path d="M20 3v4"/><path d="M22 5h-4"/>',
   working: '<path d="M10.1 2.182a10 10 0 0 1 3.8 0"/><path d="M13.9 21.818a10 10 0 0 1-3.8 0"/><path d="M17.609 3.721a10 10 0 0 1 2.69 2.7"/><path d="M2.182 13.9a10 10 0 0 1 0-3.8"/><path d="M20.279 17.609a10 10 0 0 1-2.7 2.69"/><path d="M21.818 10.1a10 10 0 0 1 0 3.8"/><path d="M3.721 6.391a10 10 0 0 1 2.7-2.69"/><path d="M6.391 20.279a10 10 0 0 1-2.69-2.7"/>'
 };
 
@@ -266,11 +267,23 @@ function Bubble(props) {
         <Show when={props.row?.steer}>
           <span
             class="tl-steer-mark"
-            classList={{ unread: !!props.row.steerUnread }}
-            title={props.row.steerUnread ? phrase("Waiting for the agent to read this. It reads steers between steps, after a running command finishes.") : phrase("Steered the active turn")}
+            classList={{ unread: !!props.row.steerUnread, auto: !!props.row.steerAuto }}
+            title={
+              props.row.steerAuto
+                ? (props.row.steerUnread
+                  ? phrase("Auto-steered into the active turn{sure}. Waiting for the agent to read this between steps.", { sure: Number.isFinite(props.row.steerAuto.probability) ? ` (${Math.round(props.row.steerAuto.probability * 100)}%)` : "" })
+                  : phrase("Auto-steered into the active turn{sure}{why}", { sure: Number.isFinite(props.row.steerAuto.probability) ? ` (${Math.round(props.row.steerAuto.probability * 100)}%)` : "", why: props.row.steerAuto.reason ? ` · ${props.row.steerAuto.reason}` : "" }))
+                : (props.row.steerUnread
+                  ? phrase("Waiting for the agent to read this. It reads steers between steps, after a running command finishes.")
+                  : phrase("Steered the active turn"))
+            }
           >
-            <TlIcon name="redo" />
-            <span>{props.row.steerUnread ? phrase("Steer · waiting to be read") : phrase("Steer")}</span>
+            <TlIcon name={props.row.steerAuto ? "sparkles" : "redo"} />
+            <span>
+              {props.row.steerAuto
+                ? (props.row.steerUnread ? phrase("Auto-steered · waiting to be read") : phrase("Auto-steered"))
+                : (props.row.steerUnread ? phrase("Steer · waiting to be read") : phrase("Steer"))}
+            </span>
           </span>
         </Show>
         <Show when={props.block.thumbs.some((thumb) => !thumb.inline)}>

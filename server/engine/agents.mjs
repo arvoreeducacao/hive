@@ -617,6 +617,7 @@ agents.kiro = {
 export const AUTOCOMPACT_AUTO = "auto";
 export const AUTOCOMPACT_FLOOR_K = 100;
 export const AUTOCOMPACT_CEILING_K = 1000;
+export const AUTOCOMPACT_DEFAULT_K = 400;
 const AUTOCOMPACT_SHAPE = /^([1-9]\d*)\s*k$/i;
 
 export function autocompactThousands(asked) {
@@ -630,9 +631,11 @@ export function autocompactTokens(asked) {
   return autocompactThousands(asked) * 1000;
 }
 
-export function autocompactFromConfig(config) {
-  const k = autocompactThousands(config?.autocompact);
-  return k ? `${k}k` : "";
+export function autocompactFromConfig(config, { team = "" } = {}) {
+  const own = autocompactThousands(config?.autocompact);
+  if (own) return `${own}k`;
+  if (String(team ?? "").trim().toLowerCase() === AUTOCOMPACT_AUTO) return "";
+  return `${autocompactThousands(team) || AUTOCOMPACT_DEFAULT_K}k`;
 }
 
 export const PROMPT_SUGGESTIONS_ENV = "HIVE_PROMPT_SUGGESTIONS";
