@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { PROVIDERS, PROVIDER_IDS, mirrorHome, oneLoginOnly, providerEnv, providerEnvDir, providerHome, providerOf, providerOwn, providerSelfDir } from "../../server/engine/providers.mjs";
 import { accountDir, accountsHeld } from "../../server/engine/accounts.mjs";
 import { shapeAccount } from "./accounts.mjs";
-import { antigravityIdentity } from "../../server/engine/antigravity-stream.mjs";
+import { antigravityIdentity, needsLogin as antigravityNeedsLogin } from "../../server/engine/antigravity-stream.mjs";
 
 export { PROVIDERS, PROVIDER_IDS, providerOf, antigravityIdentity, mirrorHome };
 
@@ -112,7 +112,8 @@ export async function providerIdentity({ home, provider, dir, run, platform = pr
   if (provider === "antigravity") {
     if (!run) return { loggedIn: false, email: "", tier: "", blind: true };
     const said = await run(spec.binary, ["models"], providerEnv(provider, dir)).catch(() => "");
-    return { ...antigravityIdentity(said), blind: !said };
+    const who = antigravityIdentity(said);
+    return { ...who, blind: !who.loggedIn && !antigravityNeedsLogin(said) };
   }
   if (provider === "kiro") {
     if (!existsSync(join(root, "kiro-cli", "data.sqlite3"))) return { loggedIn: false, email: "", tier: "", blind: false };
@@ -155,7 +156,7 @@ export function providerSettings(config, provider) {
 export function providerReadiness({ enabled, installed, accounts, label }) {
   if (!enabled) return { ready: false, why: `${label} is turned off in providers` };
   if (!installed) return { ready: false, why: `${label} is not installed on this machine` };
-  const signed = (accounts || []).filter((one) => one.loggedIn);
+  const signed = (accounts || []).filter((one) => one.loggedIn || one.blind);
   if (!signed.length) return { ready: false, why: `nobody is signed in to ${label} — open providers to sign in` };
   if (!signed.some((one) => !one.paused)) return { ready: false, why: `all ${label} logins are paused in providers` };
   return { ready: true, why: "" };

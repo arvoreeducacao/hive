@@ -86,7 +86,7 @@ test("a chat weighs what every process born under its name holds, and another hi
 const claude = (name, extra = {}) => ({ name, where: "local", kind: "structured", agent: "claude", state: "idle", title: `title of ${name}`, ...extra });
 const awake = { ok: true, rests: true, session_id: "abc", asleep: false, working: false, questions: [], queued: 0, tasks: 0 };
 
-test("only a claude chat at rest can be put to sleep: a turn, a question, a queue, background work or another agent keeps it awake", () => {
+test("a chat at rest can be put to sleep: a turn, a question, a queue, background work or the per-turn driver keeps it awake", () => {
   assert.equal(canRest(claude("a"), awake), true);
   assert.equal(canRest(claude("a"), { ...awake, working: true }), false);
   assert.equal(canRest(claude("a"), { ...awake, questions: ["q1"] }), false);
@@ -94,7 +94,9 @@ test("only a claude chat at rest can be put to sleep: a turn, a question, a queu
   assert.equal(canRest(claude("a"), { ...awake, tasks: 1 }), false);
   assert.equal(canRest(claude("a"), { ...awake, asleep: true }), false);
   assert.equal(canRest(claude("a", { state: "needs" }), awake), false);
-  assert.equal(canRest(claude("a", { agent: "codex" }), awake), false);
+  assert.equal(canRest(claude("a", { agent: "codex" }), awake), true);
+  assert.equal(canRest(claude("a", { agent: "gemini" }), awake), true);
+  assert.equal(canRest(claude("a", { agent: "aider" }), awake), false);
   assert.equal(canRest(claude("a", { kind: "" }), awake), false);
   assert.equal(canRest(claude("a"), null), false, "a chat whose driver did not answer is left alone");
   assert.equal(canRest(claude("a"), { ...awake, session_id: "" }), false, "a chat that never had a turn has no conversation to wake up on");
@@ -102,7 +104,8 @@ test("only a claude chat at rest can be put to sleep: a turn, a question, a queu
   assert.equal(canRest(claude("a"), old), false, "a chat opened by an older hive does not know how to rest on request");
   assert.equal(restsAfterReopen(claude("a"), old), true);
   assert.equal(restsAfterReopen(claude("a"), awake), false);
-  assert.equal(restsAfterReopen(claude("a", { agent: "codex" }), old), false);
+  assert.equal(restsAfterReopen(claude("a", { agent: "codex" }), old), true, "a codex driver from before rests once it is reopened");
+  assert.equal(restsAfterReopen(claude("a", { agent: "aider" }), old), false);
   assert.equal(canRest(claude("a"), { ok: false }), false);
 });
 

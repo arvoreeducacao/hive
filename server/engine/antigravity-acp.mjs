@@ -8,6 +8,7 @@ import {
 import { BINARY, LOGIN_HINT, needsLogin, loginTrouble, toolCard } from "./antigravity-stream.mjs";
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { basename, join } from "node:path";
+import { cleanQuestions } from "./tool-questions.mjs";
 
 export {
   BINARY, LOGIN_HINT, GATEWAY_TOKEN_ENV, needsLogin, loginTrouble, initializeParams, mcpServersFor,
@@ -153,6 +154,12 @@ export function canCompact(ctx) {
   return Array.isArray(ctx?.commands) && ctx.commands.includes("compact");
 }
 
+export function autocompactVerdict({ used, ceiling, compactedFrom }) {
+  if (!ceiling || !used) return "wait";
+  if (used < ceiling) return compactedFrom ? "settled" : "wait";
+  return compactedFrom ? "stuck" : "compact";
+}
+
 export function addPromptUsage(ctx, usage) {
   if (!ctx?.usage || !usage || typeof usage !== "object") return;
   ctx.usage.input_tokens += Number(usage.inputTokens ?? usage.input_tokens) || 0;
@@ -178,11 +185,13 @@ export function normalizeAgyMcpTool(name, knownServers = []) {
     for (const candidate of [server, slug]) {
       const prefix = `mcp_${candidate}_`;
       if (raw.startsWith(prefix) && raw.length > prefix.length) {
-        return `mcp__${server}__${raw.slice(prefix.length)}`;
+        const rest = raw.slice(prefix.length);
+        const suffixed = /^[0-9a-f]{8}_(.+)$/.exec(rest);
+        return `mcp__${server}__${suffixed ? suffixed[1] : rest}`;
       }
     }
   }
-  const fallback = /^mcp_([a-z0-9-]+?)_(.+)$/i.exec(raw);
+  const fallback = /^mcp_([a-z0-9-]+?)_(?:[0-9a-f]{8}_)?(.+)$/i.exec(raw);
   return fallback ? `mcp__${fallback[1]}__${fallback[2]}` : raw;
 }
 
@@ -245,10 +254,73 @@ function resolveCard(held, servers) {
   return card;
 }
 
+export const AGY_QUESTION_TOOL = "ask_question";
+const RECOMMENDED_FIRST = /^\s*\(recommended\)\s*/i;
+
+function agyOption(raw) {
+  if (typeof raw === "string") return { label: raw.trim(), description: "" };
+  if (!raw || typeof raw !== "object") return { label: "", description: "" };
+  const label = String(raw.label ?? raw.text ?? raw.title ?? "").trim();
+  return { label, description: String(raw.description ?? "").trim() };
+}
+
+function recommendedLast(option) {
+  if (!RECOMMENDED_FIRST.test(option.label)) return option;
+  return { ...option, label: `${option.label.replace(RECOMMENDED_FIRST, "")} (Recommended)` };
+}
+
+export function agyQuestions(input) {
+  const list = Array.isArray(input?.questions) ? input.questions : [];
+  const questions = [];
+  for (const q of list) {
+    const question = String(q?.question ?? "").trim();
+    const options = (Array.isArray(q?.options) ? q.options : []).map(agyOption).filter((o) => o.label).map(recommendedLast);
+    if (!question || options.length < 2) continue;
+    const header = String(q?.header ?? "").trim();
+    questions.push({ question, header, options, multiSelect: q?.is_multi_select === true || q?.multiSelect === true });
+  }
+  return questions;
+}
+
+export function agyQuestionEcho(input) {
+  const list = Array.isArray(input?.questions) ? input.questions : [];
+  return list.map((q) => {
+    const options = (Array.isArray(q?.options) ? q.options : []).map(agyOption).filter((o) => o.label);
+    return [String(q?.question ?? "").trim(), ...options.map((o, at) => `- [${at + 1}] ${o.label}`)].join("\n");
+  }).join("\n");
+}
+
+const squeezed = (text) => String(text || "").replace(/\s+/g, " ").trim();
+
+function pastEcho(ctx, chunk) {
+  if (typeof ctx.echo !== "string") return chunk;
+  const heard = ctx.echoHeard + chunk;
+  const echo = squeezed(ctx.echo);
+  if (echo.startsWith(squeezed(heard))) {
+    ctx.echoHeard = heard;
+    if (squeezed(heard) === echo) {
+      ctx.echo = null;
+      ctx.echoHeard = "";
+    }
+    return "";
+  }
+  ctx.echo = null;
+  ctx.echoHeard = "";
+  return heard;
+}
+
 function openAgyTool(ctx, id, held, servers) {
   const card = resolveCard(held, servers);
   held.resolvedName = card.name;
   held.emitted = true;
+  if (card.name === AGY_QUESTION_TOOL && !ctx.replaying) {
+    const cleaned = cleanQuestions(agyQuestions(card.input));
+    if (!cleaned.error) {
+      ctx.asked = cleaned.questions;
+      ctx.echo = agyQuestionEcho(card.input);
+      ctx.echoHeard = "";
+    }
+  }
   return [...flushPending(ctx), assistant([{ type: "tool_use", id, name: card.name, input: card.input }])];
 }
 
@@ -270,8 +342,9 @@ export function translate(msg, ctx, { servers = [] } = {}) {
   if (ctx.muted) return [];
   if (kind === "agent_message_chunk") {
     const raw = update.content?.type === "text" ? update.content.text || "" : "";
-    if (!raw) return [];
-    const text = ctx.text ? raw : raw.replace(/^(?:\r?\n)+/, "");
+    const shown = raw ? pastEcho(ctx, raw) : "";
+    if (!shown) return [];
+    const text = ctx.text ? shown : shown.replace(/^(?:\r?\n)+/, "");
     if (!text || (!ctx.text && !text.trim())) return [];
     const out = flushThought(ctx);
     ctx.text += text;
@@ -420,13 +493,33 @@ export function readAgyCatalog(dir) {
   return catalog;
 }
 
-export function mcpStatusFromAgy({ servers = [], catalog = {}, trouble = {}, openedAt = 0, now = Date.now(), graceMs = MCP_GRACE_MS } = {}) {
+export function mcpStatusFromAgy({ servers = [], catalog = {}, trouble = {}, openedAt = 0, now = Date.now(), graceMs = MCP_GRACE_MS, oauthMeta = {} } = {}) {
   return (servers || []).map((s) => {
     const name = s?.name || "";
     const listed = catalog[name];
     const said = trouble[name];
     const failure = typeof said === "string" ? { error: said, at: 0 } : said;
     const fresh = openedAt && listed && listed.at >= openedAt - 2000;
+    const meta = oauthMeta?.[name];
+    if (meta?.proxied) {
+      if (meta.grantNeedsAuth) return { name, status: "needs-auth", error: meta.authError || "", tools: [] };
+      if (fresh) return { name, status: "connected", error: "", tools: listed.tools };
+      if (!openedAt || now - openedAt < graceMs) return { name, status: "pending", error: "", tools: [] };
+      if (failure) return { name, status: "failed", error: failure.error, tools: [] };
+      return { name, status: "failed", error: MCP_SIGN_IN_HINT, tools: [] };
+    }
+    if (meta?.oauthCandidate) {
+      if (fresh && !(failure && failure.at > listed.at)) return { name, status: "connected", error: "", tools: listed.tools };
+      if (meta.grantNeedsAuth) return { name, status: "needs-auth", error: meta.authError || "", tools: [] };
+      if (failure) {
+        if (/OAuth setup failed|unauthorized|401/i.test(failure.error)) return { name, status: "needs-auth", error: "", tools: [] };
+        return { name, status: "failed", error: failure.error, tools: [] };
+      }
+      if (!openedAt || now - openedAt < graceMs) return { name, status: "pending", error: "", tools: [] };
+      if (meta.oauthEvidence === true) return { name, status: "needs-auth", error: "", tools: [] };
+      if (meta.oauthEvidence === undefined) return { name, status: "pending", error: "", tools: [] };
+      return { name, status: "failed", error: MCP_SIGN_IN_HINT, tools: [] };
+    }
     if (fresh && !(failure && failure.at > listed.at)) return { name, status: "connected", error: "", tools: listed.tools };
     if (failure) return { name, status: "failed", error: failure.error, tools: [] };
     if (!openedAt || now - openedAt < graceMs) return { name, status: "pending", error: "", tools: [] };

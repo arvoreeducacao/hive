@@ -20,7 +20,8 @@ async function handle(request) {
   if (method === "ping") return {};
   if (method === "tools/list") return { tools: toolsFor(ceilingOf(process.env)) };
   if (method === "tools/call") {
-    const call = calls[params?.name];
+    const name = String(params?.name || "");
+    const call = Object.hasOwn(calls, name) ? calls[name] : null;
     if (!call) throw new Error(`unknown tool ${params?.name}`);
     return await call(params.arguments || {});
   }

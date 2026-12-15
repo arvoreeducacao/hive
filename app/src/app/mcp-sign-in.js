@@ -9,7 +9,7 @@ const MCP_LOGIN_WAIT = 300000;
 
 const MCP_LOGIN_BEAT = 2000;
 
-const ASKED_ONCE_PER_SESSION = new Set(["codex", "opencode", "kiro"]);
+const ASKED_ONCE_PER_SESSION = new Set(["codex", "opencode", "kiro", "antigravity"]);
 
 const announced = new Set();
 

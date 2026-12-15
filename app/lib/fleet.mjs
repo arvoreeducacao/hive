@@ -7,6 +7,7 @@ import { hubClaudeArgs } from "../../server/engine/hub-settings.mjs";
 import { providerEnv } from "../../server/engine/providers.mjs";
 import { accountDir } from "../../server/engine/accounts.mjs";
 import { driverFileFor } from "../../server/sessions.mjs";
+import { agentRests } from "../../server/sleep.mjs";
 const SAFE_PATH = /^[\w./~-]+$/;
 /* a Windows folder never reaches the restore script: on that side the seat is
    spawned straight from argv, so a space or a colon in it is not a shell problem. */
@@ -66,7 +67,7 @@ function structuredDriverCmd(seat, dir, autocompact = "") {
   const model = seat.model ? ` --model '${seat.model}'` : "";
   const compactAt = autocompact ? ` --autocompact ${autocompact}` : "";
   const asAgent = agent ? ` --agent ${agent}` : "";
-  const asleep = seat.asleep && !agent ? " --asleep" : "";
+  const asleep = seat.asleep && agentRests(agent || "claude") ? " --asleep" : "";
   return `node ${dir}/${driverFileFor(agent || "claude")}${asAgent} --name ${seat.name} --cwd \\$PWD --resume-id ${seat.id}${model}${compactAt}${asleep}`;
 }
 
@@ -217,7 +218,7 @@ export function localRestorePlan(seats, { hub, hiveHome, remoteControl = true, e
       const dir = engineDir || join(hub, REPO_FOLDER, "server", "engine");
       const args = [join(dir, driverFileFor(agent || "claude")), ...(agent ? ["--agent", agent] : []), "--name", seat.name, "--cwd", cwd, "--resume-id", seat.id, ...withModel];
       if (autocompact) args.push("--autocompact", autocompact);
-      if (seat.asleep && !agent) args.push("--asleep");
+      if (seat.asleep && agentRests(agent || "claude")) args.push("--asleep");
       return { name: seat.name, kind: "structured", cwd, fallback: hub, program: "node", args, env: { ...account, HIVE_STATE_DIR: hiveHome } };
     }
     if (agent) {

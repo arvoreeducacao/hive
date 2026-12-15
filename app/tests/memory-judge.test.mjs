@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { batches, createScopeJudge, judgeArgs, readVerdicts } from "../lib/memory-judge.mjs";
+import { agyJudgeArgs, batches, createScopeJudge, judgeArgs, readVerdicts } from "../lib/memory-judge.mjs";
 
 test("the judge runs claude headless, with no tools, no MCP, no settings and a schema", () => {
   const args = judgeArgs();
@@ -41,4 +41,36 @@ test("a big folder is judged in batches, and one failed batch does not lose the 
   assert.equal(said.verdicts.length, 45);
   assert.deepEqual(said.failures, ["timeout"]);
   assert.equal(most, 2, "two batches run at once, never more");
+});
+
+test("the judge falls back to agy headless json-schema when claude is unavailable", async () => {
+  const args = agyJudgeArgs({ prompt: "classify" });
+  for (const flag of ["-p", "--output-format", "--json-schema", "--disable-slash-commands", "--print-timeout"]) {
+    assert.ok(args.includes(flag), flag);
+  }
+  assert.deepEqual(
+    readVerdicts(JSON.stringify({ status: "SUCCESS", response: JSON.stringify({ verdicts: [{ id: "p/a.md", scope: "team", reason: "system" }] }) }), ["p/a.md"]),
+    { verdicts: [{ id: "p/a.md", scope: "team", reason: "system" }] },
+  );
+  assert.match(readVerdicts(JSON.stringify({ status: "ERROR", error: "not logged in" }), ["p/a.md"]).error, /not logged in/);
+
+  let fallbackCalls = 0;
+  const judge = createScopeJudge({
+    run: async () => ({ ok: false, out: "", error: "claude: command not found" }),
+    fallbackRun: async (passedArgs) => {
+      fallbackCalls += 1;
+      assert.ok(passedArgs.includes("--json-schema"));
+      return {
+        ok: true,
+        out: JSON.stringify({
+          status: "SUCCESS",
+          structured_output: { verdicts: [{ id: "p/a.md", scope: "personal", reason: "machine setup" }] },
+        }),
+      };
+    },
+  });
+  const said = await judge([{ id: "p/a.md", name: "a", description: "", body: "local machine" }]);
+  assert.equal(fallbackCalls, 1);
+  assert.deepEqual(said.failures, []);
+  assert.deepEqual(said.verdicts, [{ id: "p/a.md", scope: "personal", reason: "machine setup" }]);
 });

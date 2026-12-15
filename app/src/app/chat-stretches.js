@@ -1367,6 +1367,7 @@ function mountStructured(s, well) {
     requestAnimationFrame(() => svConvRestore(e));
   }
   if (!e.ws && Date.now() - (e.since || 0) >= RETRY_AFTER) connectStructured(e);
+  else if (e.providerTransfer && e.ws?.readyState === 1) void watchProviderTransfer(e);
 }
 
 function soakDrafts() {

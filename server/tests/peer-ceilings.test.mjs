@@ -4,11 +4,12 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { allows, narrowest, readCeiling, writeCeiling } from "../peer/ceilings.mjs";
-import { PEER_TOOLS, TOOL_ACCESS, peerCalls, toolsFor } from "../peer/peer-tools.mjs";
+import { PEER_TOOLS, QUESTION_TOOL, TOOL_ACCESS, peerCalls, toolsFor } from "../peer/peer-tools.mjs";
 
 test("every tool of the hive declares the access it needs, and nothing else is declared", () => {
-  assert.deepEqual(PEER_TOOLS.map((tool) => tool.name).filter((name) => !TOOL_ACCESS[name]), []);
-  assert.deepEqual(Object.keys(TOOL_ACCESS).filter((name) => !PEER_TOOLS.some((tool) => tool.name === name)), []);
+  const every = [...PEER_TOOLS, QUESTION_TOOL];
+  assert.deepEqual(every.map((tool) => tool.name).filter((name) => !TOOL_ACCESS[name]), []);
+  assert.deepEqual(Object.keys(TOOL_ACCESS).filter((name) => !every.some((tool) => tool.name === name)), []);
 });
 
 test("a ceiling allows what is at or under it, and a child can only narrow its parent's", () => {

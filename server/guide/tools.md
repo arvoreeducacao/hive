@@ -4,7 +4,7 @@ The seat's browser and phone, tasks, routines, secrets, PRs and the other workin
 
 ## Who may call these tools
 
-Every tool in this topic is a tool of the `hive` MCP server that each seat gets. Each tool needs a ceiling, and a chat only sees the tools its ceiling allows (see the "seats" topic for how a ceiling is set).
+Every tool in this topic is a tool of the `hive` MCP server that each seat gets. To keep the tool list small across every provider, only the core peer and seat tools (`peers`, `message`, `ask`, `peek`, `read_chat`, `guide`, `rename`, `spawn`, `close`) and `ask_person` are listed directly, so hooks that match a tool by name still see them; the working tools below are deferred behind `describe_tools` (pass exact names or a prefix such as `browser_`, `device_`, `pull_request_`, `ci_`, `html_` or `theme_`) and `call_tool` (pass `name` and `arguments`). Each tool needs a ceiling, and a chat only sees and reaches the tools its ceiling allows (see the "seats" topic for how a ceiling is set).
 
 - `read`: `browser_screenshot`, `browser_snapshot`, `browser_cookies`, `browser_console`, `browser_network`, `device_screenshot`, `device_tree`, `device_logs`, `html_preview`, `html_render`, `pull_request_read`, `pull_request_list`, `ci_logs`.
 - `operate`: everything that acts: `browser_navigate`, `browser_profile`, `browser_resize`, `browser_eval`, `browser_click`, `browser_hover`, `browser_type`, `browser_select_option`, `browser_press_key`, `browser_wait_for`, `browser_tabs`, `browser_back`, `browser_forward`, `browser_reload`, `browser_upload`, all other `device_*` tools, `park`, `task`, `buzz`, `reply_on_slack`, `ask_person`, `request_secret`, `pull_request_create`, `pull_request_update`, `pull_request_respond`, `ci_rerun`.

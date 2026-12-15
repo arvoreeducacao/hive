@@ -301,7 +301,7 @@ test("a provider with no models says so", () => {
 test("sending while dictating waits for the words, then sends them", async () => {
   const { e, types } = seat((cmd) => (cmd.type === "say" ? { ok: true, cid: cmd.cid } : { ok: true }));
   const talk = e.host.querySelector(".sv-talk");
-  st.stt = { ...st.stt, enabled: true, ready: true, state: "writing", owner: talk, since: Date.now() };
+  st.stt = { ...st.stt, enabled: true, ready: true, state: "writing", waiting: [talk] };
   dictationMoved(st.stt);
   assert.ok(e.host.querySelector(".cp-voice:not([hidden])") !== null);
   press(e);
@@ -309,7 +309,7 @@ test("sending while dictating waits for the words, then sends them", async () =>
   assert.deepEqual(types(), []);
   assert.deepEqual(e.sendAfterDictation, { alternate: false });
   box(e).value = "what I said";
-  st.stt = { ...st.stt, state: "idle", said: "", owner: null };
+  st.stt = { ...st.stt, state: "idle", said: "", waiting: [] };
   dictationMoved(st.stt);
   await settle();
   assert.deepEqual(types(), ["say"]);
@@ -318,15 +318,33 @@ test("sending while dictating waits for the words, then sends them", async () =>
 test("a dictation that heard nothing sends nothing", async () => {
   const { e, types } = seat();
   const talk = e.host.querySelector(".sv-talk");
-  st.stt = { ...st.stt, enabled: true, ready: true, state: "writing", owner: talk, since: Date.now() };
+  st.stt = { ...st.stt, enabled: true, ready: true, state: "writing", waiting: [talk] };
   dictationMoved(st.stt);
   box(e).value = "old draft";
   e.box.say();
-  st.stt = { ...st.stt, state: "idle", said: "I heard nothing", owner: null };
+  st.stt = { ...st.stt, state: "idle", said: "I heard nothing", saidBy: talk, waiting: [] };
   dictationMoved(st.stt);
   await settle();
   assert.deepEqual(types(), []);
   assert.equal(e.sendAfterDictation, null);
+});
+
+test("a message waiting for its words goes out while another chat is still recording", async () => {
+  const { e, types } = seat((cmd) => (cmd.type === "say" ? { ok: true, cid: cmd.cid } : { ok: true }));
+  const talk = e.host.querySelector(".sv-talk");
+  const elsewhere = document.createElement("button");
+  st.stt = { ...st.stt, enabled: true, ready: true, state: "hearing", owner: elsewhere, waiting: [talk] };
+  dictationMoved(st.stt);
+  assert.ok(e.host.querySelector(".cp-voice.writing:not([hidden])") !== null, "this chat still says it is writing");
+  press(e);
+  await settle();
+  assert.deepEqual(types(), []);
+  assert.equal(st.stt.state, "hearing", "sending here never stops the recording of the other chat");
+  box(e).value = "what I said";
+  st.stt = { ...st.stt, waiting: [] };
+  dictationMoved(st.stt);
+  await settle();
+  assert.deepEqual(types(), ["say"]);
 });
 
 test("the dictation pill counts minutes and draws its bars from the mic level", () => {

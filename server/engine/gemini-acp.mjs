@@ -59,10 +59,29 @@ export function toolInputOf(update) {
   return typeof path === "string" && path ? { file_path: path, description } : { description };
 }
 
+const WRITE_TOOL_ID = /^write(?:_file|_to_file)\b/i;
+const WRITE_TOOL_TITLE = /^(?:write(?:_file|_to_file|\s+file|\s+to)?|writing(?:\s+to)?)\b/i;
+
+export function isGeminiWriteTool(update) {
+  return WRITE_TOOL_ID.test(String(update?.toolCallId || "")) || WRITE_TOOL_TITLE.test(String(update?.title || ""));
+}
+
 export function translate(msg, ctx) {
   const update = msg?.params?.update;
-  if (update?.sessionUpdate !== "tool_call" || !update.toolCallId || update.rawInput) return translateAcp(msg, ctx);
-  return translateAcp({ ...msg, params: { ...msg.params, update: { ...update, rawInput: toolInputOf(update) } } }, ctx);
+  if (update?.sessionUpdate === "tool_call" && update.toolCallId) {
+    const next = update.rawInput ? update : { ...update, rawInput: toolInputOf(update) };
+    const events = translateAcp({ ...msg, params: { ...msg.params, update: next } }, ctx);
+    if (isGeminiWriteTool(next)) {
+      for (const ev of events) {
+        if (ev.type !== "assistant") continue;
+        for (const block of ev.message?.content || []) {
+          if (block.type === "tool_use" && block.id === next.toolCallId && block.name === "edit") block.name = "write";
+        }
+      }
+    }
+    return events;
+  }
+  return translateAcp(msg, ctx);
 }
 
 export function stderrTrouble(rawLine) {

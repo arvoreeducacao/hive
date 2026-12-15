@@ -90,8 +90,14 @@ test("the peer tools introduce themselves the way an mcp server has to", async (
     const hello = await client.call("initialize", { protocolVersion: "2024-11-05" });
     assert.equal(hello.result.serverInfo.name, "hive");
     assert.ok(hello.result.capabilities.tools);
-    const list = (await client.call("tools/list", {})).result.tools.map((t) => t.name);
-    assert.deepEqual(list, ["peers", "message", "ask", "peek", "read_chat", "guide", "publish", "reply_on_page", "html_preview", "html_render", "browser_navigate", "browser_screenshot", "browser_profile", "browser_set_cookie", "browser_cookies", "browser_resize", "browser_eval", "browser_snapshot", "browser_click", "browser_hover", "browser_type", "browser_select_option", "browser_press_key", "browser_wait_for", "browser_tabs", "browser_back", "browser_forward", "browser_reload", "browser_upload", "browser_network", "browser_console", "device_open", "device_screenshot", "device_tap", "device_swipe", "device_type", "device_key", "device_tree", "device_logs", "device_close", "spawn", "close", "rename", "link_pr", "unlink_pr", "park", "task", "buzz", "reply_on_slack", "request_secret", "ask_person", "pull_request_read", "pull_request_list", "pull_request_create", "pull_request_update", "pull_request_respond", "pull_request_merge", "ci_logs", "ci_rerun", "theme_read", "theme_set"]);
+    const listed = (await client.call("tools/list", {})).result.tools;
+    const list = listed.map((t) => t.name);
+    assert.deepEqual(list, ["peers", "message", "ask", "peek", "read_chat", "guide", "spawn", "close", "rename", "ask_person", "describe_tools", "call_tool"]);
+    const deferred = listed.find((t) => t.name === "call_tool").inputSchema.properties.name.enum;
+    assert.deepEqual(deferred, ["publish", "reply_on_page", "html_preview", "html_render", "browser_navigate", "browser_screenshot", "browser_profile", "browser_set_cookie", "browser_cookies", "browser_resize", "browser_eval", "browser_snapshot", "browser_click", "browser_hover", "browser_type", "browser_select_option", "browser_press_key", "browser_wait_for", "browser_tabs", "browser_back", "browser_forward", "browser_reload", "browser_upload", "browser_network", "browser_console", "device_open", "device_screenshot", "device_tap", "device_swipe", "device_type", "device_key", "device_tree", "device_logs", "device_close", "link_pr", "unlink_pr", "park", "task", "buzz", "reply_on_slack", "request_secret", "pull_request_read", "pull_request_list", "pull_request_create", "pull_request_update", "pull_request_respond", "pull_request_merge", "ci_logs", "ci_rerun", "theme_read", "theme_set"]);
+    const described = await client.call("tools/call", { name: "describe_tools", arguments: { names: ["browser_navigate"] } });
+    assert.match(said(described), /browser_navigate: /);
+    assert.match(said(described), /Arguments \(JSON schema\):/);
   } finally {
     client.stop();
     await rm(base, { recursive: true, force: true });

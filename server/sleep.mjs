@@ -6,6 +6,11 @@ import { liveServerRoot, shippedServerRoot } from "./engine/peer-module.mjs";
 export const SLEEP_AFTER_MS = 30 * 60 * 1000;
 export const SLEEP_UNWATCHED_MS = 15 * 60 * 1000;
 export const REBIRTH_CHILD_GRACE_MS = 10000;
+export const RESTING_AGENTS = ["claude", "codex", "kimi", "kiro", "cursor", "gemini", "antigravity", "opencode"];
+
+export function agentRests(agent = "claude") {
+  return RESTING_AGENTS.includes(agent || "claude");
+}
 
 const ARGS_A_REBIRTH_DROPS = new Set(["--prompt-file", "--session-id", "--resume-id"]);
 
@@ -86,7 +91,7 @@ export function comesBackAsleep(seat, { stateDir, env = process.env, now = Date.
 }
 
 export function bootsAsleep({ structured = false, agent = "claude", asleep = false, queued = 0, lastActivity = 0, now, afterMs }) {
-  if (!structured || agent !== "claude" || !afterMs || queued > 0) return false;
+  if (!structured || !agentRests(agent) || !afterMs || queued > 0) return false;
   if (asleep) return true;
   return lastActivity > 0 && now - lastActivity >= afterMs;
 }

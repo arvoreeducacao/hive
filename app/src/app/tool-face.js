@@ -102,4 +102,17 @@ function artifactLink(text) {
   return urls.length === 1 ? urls[0] : "";
 }
 
-export { ARG_KEYS, ARTIFACT_LINK, CD_PREFIX, MCP_GLYPHS, SKILL_TOOL, TOOL_FACES, artifactLink, homeless, oneLine, shellLine, shortPath, toolArg, toolFace, toolSays, toolTitle, trimBody };
+const HIVE_CALL_TOOL = /^(?:mcp__)?hive(?:__|:)call_tool$/i;
+const HIVE_TOOL_NAME = /^[a-z][a-z0-9_]{0,63}$/;
+
+function unwrapHiveCall(block) {
+  if (!block || typeof block !== "object") return block;
+  if (!HIVE_CALL_TOOL.test(String(block.name || ""))) return block;
+  const inp = block.input && typeof block.input === "object" && !Array.isArray(block.input) ? block.input : null;
+  const inner = typeof inp?.name === "string" ? inp.name.trim() : "";
+  if (!HIVE_TOOL_NAME.test(inner)) return block;
+  const args = inp.arguments && typeof inp.arguments === "object" && !Array.isArray(inp.arguments) ? inp.arguments : {};
+  return { ...block, name: `mcp__hive__${inner}`, input: args };
+}
+
+export { ARG_KEYS, ARTIFACT_LINK, CD_PREFIX, HIVE_CALL_TOOL, MCP_GLYPHS, SKILL_TOOL, TOOL_FACES, artifactLink, homeless, oneLine, shellLine, shortPath, toolArg, toolFace, toolSays, toolTitle, trimBody, unwrapHiveCall };

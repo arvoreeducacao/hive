@@ -1,5 +1,4 @@
 import { createServer } from "node:http";
-import { execFile } from "node:child_process";
 import { randomBytes, createHash } from "node:crypto";
 import { readFileSync, writeFileSync, mkdirSync, existsSync, readlinkSync, chmodSync, statSync, realpathSync } from "node:fs";
 import { dirname, resolve, join } from "node:path";
@@ -21,6 +20,12 @@ import {
 import { HUB_SERVER, PEER_SERVER } from "./mcp-gateway.mjs";
 import { hubFacade } from "./hub-facade.mjs";
 import { HIVE_INSTRUCTIONS, ceilingOf, peerCalls, toolsFor } from "../peer/peer-tools.mjs";
+import { createVaultStore, readVaultBatch, readVaultRef } from "./vault-store.mjs";
+import { stateDir } from "../engine/paths.mjs";
+import { remoteMcpServers } from "../engine/codex-app-server.mjs";
+import { OAuthSignedOut, createOAuthGrantStore, resolveRemoteHeaders } from "./remote-oauth.mjs";
+
+export { readVaultRef };
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const SELF = fileURLToPath(import.meta.url);
@@ -69,43 +74,8 @@ export function envRefs(spec) {
 }
 
 const VAULT_REF = /^op:\/\//;
-const VAULT_TIMEOUT_MS = 120 * 1000;
 
 export const isVaultRef = (value) => VAULT_REF.test(String(value ?? "").trim());
-
-export function readVaultRef(ref, run = execFile) {
-  return new Promise((done, fail) => {
-    run("op", ["read", "--no-newline", ref], { timeout: VAULT_TIMEOUT_MS, encoding: "utf8" }, (error, stdout, stderr) => {
-      if (!error) return done(stdout);
-      const why = error.code === "ENOENT" ? "o op nao esta instalado" : String(stderr || error.message).trim().split("\n")[0];
-      fail(new Error(`nao consegui ler ${ref} do 1Password: ${why}`));
-    });
-  });
-}
-
-export async function resolveVaultRefs(values, read = readVaultRef, cache = new Map()) {
-  const out = {};
-  for (const [key, value] of Object.entries(values || {})) {
-    if (!isVaultRef(value)) {
-      out[key] = value;
-      continue;
-    }
-    const ref = String(value).trim();
-    if (!cache.has(ref)) cache.set(ref, read(ref).catch((error) => { cache.delete(ref); throw error; }));
-    out[key] = await cache.get(ref);
-  }
-  return out;
-}
-
-const VAULT_WARM_PARALLEL = 4;
-
-async function eachLimited(items, limit, work) {
-  const queue = [...items];
-  const workers = Array.from({ length: Math.min(limit, queue.length) }, async () => {
-    while (queue.length) await work(queue.shift()).catch(() => {});
-  });
-  await Promise.all(workers);
-}
 
 export function vaultRefsOf(definitions, source) {
   const refs = new Set();
@@ -195,7 +165,8 @@ export function buildPeerFacade(seatEnv) {
   const server = new Server({ name: "hive", version: "1.0.0" }, { capabilities: { tools: {} }, instructions: HIVE_INSTRUCTIONS });
   server.setRequestHandler(ListToolsRequestSchema, async () => ({ tools: toolsFor(ceilingOf(seatEnv), seatEnv) }));
   server.setRequestHandler(CallToolRequestSchema, async (request) => {
-    const call = calls[request.params.name];
+    const name = String(request.params.name || "");
+    const call = Object.hasOwn(calls, name) ? calls[name] : null;
     if (!call) throw new Error(`unknown tool ${request.params.name}`);
     return call(request.params.arguments || {});
   });
@@ -208,9 +179,12 @@ export function createGateway(options = {}) {
   const baseEnv = { ...process.env, ...(options.env || {}) };
   let envStamp = "";
   let env = baseEnv;
-  const vaultRead = options.vaultRead || readVaultRef;
-  const vaultCache = new Map();
-  let vaultWarm = null;
+  const log = options.log || ((...a) => console.error("[mcp-gateway]", ...a));
+  const vault = createVaultStore({
+    readOne: options.vaultRead || readVaultRef,
+    readMany: options.vaultReadMany || (options.vaultRead ? null : readVaultBatch),
+    log,
+  });
 
   function envFileStamp() {
     try {
@@ -226,8 +200,6 @@ export function createGateway(options = {}) {
     if (stamp === envStamp) return false;
     envStamp = stamp;
     env = loadDotEnv(envFile, { ...baseEnv }, { override: true });
-    vaultCache.clear();
-    vaultWarm = null;
     return true;
   }
 
@@ -256,12 +228,17 @@ export function createGateway(options = {}) {
   const manifestDir = options.manifestDir || join(hub, ".mcp-servers", ".manifest");
   const token = options.token || resolveToken({ env, tokenFile: join(hub, ".mcp-servers", ".token") });
   const idleMs = options.idleMs ?? DEFAULT_IDLE_MS;
-  const log = options.log || ((...a) => console.error("[mcp-gateway]", ...a));
 
   const manifestFile = options.manifestFile || join(hub, "hive.json");
+  const mcpJsonFile = options.mcpJsonFile || join(hub, ".mcp.json");
+  const oauthStore = options.oauthStore || createOAuthGrantStore(options.stateDir || stateDir(baseEnv));
+  const oauthAsk = options.oauthAsk || fetch;
   const upstreams = new Map();
   const manifests = new Map();
   const starting = new Map();
+  const remoteUpstreams = new Map();
+  const remoteManifests = new Map();
+  const remoteStarting = new Map();
 
   function manifestPath(name) {
     return join(manifestDir, `${name}.${manifestKey(definitions[name], hub)}.json`);
@@ -311,21 +288,20 @@ export function createGateway(options = {}) {
     return out;
   }
 
-  function forgetVault() {
-    if (!vaultCache.size) return [];
-    vaultCache.clear();
-    vaultWarm = null;
+  function forgetVault(refs) {
+    const asked = Array.isArray(refs) ? refs.map((ref) => String(ref).trim()) : undefined;
+    const forgotten = new Set(vault.forget(asked));
+    if (!forgotten.size) return [];
     return Object.entries(definitions)
-      .filter(([, definition]) => [...envRefs(definition.env), ...envRefs(definition.headers)].some((key) => isVaultRef(env[key])))
+      .filter(([, definition]) => [...envRefs(definition.env), ...envRefs(definition.headers)].some((key) => forgotten.has(String(env[key] ?? "").trim())))
       .map(([name]) => name);
   }
 
-  function warmVault() {
-    if (!vaultWarm) vaultWarm = eachLimited(vaultRefsOf(definitions, env), VAULT_WARM_PARALLEL, (ref) => resolveVaultRefs({ ref }, vaultRead, vaultCache));
-    return vaultWarm;
+  function hubRefs() {
+    return [...new Set([...envVaultRefs(loadDotEnv(envFile, {}, { override: true })), ...vaultRefsOf(definitions, env)])];
   }
 
-  async function connectUpstream(name) {
+  async function connectUpstream(name, { quiet = false } = {}) {
     refreshEnv();
     const definition = definitions[name];
     const faltando = missingEnvKeys(definition, env);
@@ -334,17 +310,20 @@ export function createGateway(options = {}) {
       if (definition.url) throw new Error(aviso);
       log(aviso);
     }
-    const named = [...envRefs(definition.env), ...envRefs(definition.headers)];
-    const own = Object.fromEntries(named.map((key) => [key, env[key]]));
-    const source = { ...env, ...(await resolveVaultRefs(own, vaultRead, vaultCache)) };
-    if (Object.values(own).some(isVaultRef)) warmVault();
+    const source = { ...env };
+    const vaulted = [...envRefs(definition.env), ...envRefs(definition.headers)].filter((key) => isVaultRef(source[key]));
+    if (vaulted.length) {
+      const refs = vaulted.map((key) => String(source[key]).trim());
+      const values = await vault.read(refs, { also: hubRefs(), quiet });
+      vaulted.forEach((key, at) => { source[key] = values.get(refs[at]); });
+    }
     const resolved = { env: expandEnv(definition.env, source), headers: expandEnv(definition.headers, source) };
     const client = new Client({ name: "hive-gateway", version: "1.0.0" }, { capabilities: {} });
     await client.connect(transportFor(definition, resolved));
     return client;
   }
 
-  async function ensureUpstream(name) {
+  async function ensureUpstream(name, options) {
     const live = upstreams.get(name);
     if (live) {
       live.lastUsed = Date.now();
@@ -352,7 +331,7 @@ export function createGateway(options = {}) {
     }
     if (starting.has(name)) return starting.get(name);
     const attempt = (async () => {
-      const client = await connectUpstream(name);
+      const client = await connectUpstream(name, options);
       upstreams.set(name, { client, lastUsed: Date.now() });
       log(`subiu ${name}`);
       scheduleReap();
@@ -366,10 +345,10 @@ export function createGateway(options = {}) {
     }
   }
 
-  async function harvest(name) {
+  async function harvest(name, options) {
     const cached = readManifest(name);
     if (cached) return cached;
-    const client = await ensureUpstream(name);
+    const client = await ensureUpstream(name, options);
     const capabilities = client.getServerCapabilities() || {};
     const manifest = {
       serverInfo: client.getServerVersion() || { name, version: "0.0.0" },
@@ -395,14 +374,170 @@ export function createGateway(options = {}) {
 
   let reapTimer = null;
 
+  function activePort() {
+    return http.address()?.port || Number(options.port || env.HIVE_MCP_GATEWAY_PORT || DEFAULT_PORT);
+  }
+
+  function remoteDefinitionOf(name) {
+    if (!existsSync(mcpJsonFile)) return null;
+    try {
+      const text = readFileSync(mcpJsonFile, "utf8");
+      return remoteMcpServers(text, activePort()).find((entry) => entry.name === name) || null;
+    } catch {
+      return null;
+    }
+  }
+
+  function nonAuthRemoteHeaders(headers) {
+    const out = {};
+    for (const [key, value] of Object.entries(resolveRemoteHeaders(headers, env))) {
+      if (key.toLowerCase() === "authorization") continue;
+      out[key] = value;
+    }
+    return out;
+  }
+
+  function isAuthFailure(error) {
+    if (error?.code === 401 || error?.status === 401) return true;
+    if (typeof error?.code === "number" && error.code < 0) return false;
+    return /\b401\b|\bunauthorized\b|\binvalid_token\b/i.test(String(error?.message || error || ""));
+  }
+
+  function isSessionFailure(error) {
+    if (error?.code === 404 || error?.status === 404) return true;
+    if (typeof error?.code === "number" && error.code < 0) return false;
+    return /not connected|session not found|session expired|transport.*closed/i.test(String(error?.message || error || ""));
+  }
+
+  async function closeRemoteUpstream(name) {
+    remoteManifests.delete(name);
+    const live = remoteUpstreams.get(name);
+    if (!live) return;
+    remoteUpstreams.delete(name);
+    try {
+      await live.client.close();
+    } catch {}
+    log(`slept remote ${name}`);
+  }
+
+  async function ensureRemoteUpstream(name, { forceRefresh = false } = {}) {
+    if (!forceRefresh && remoteStarting.has(name)) return remoteStarting.get(name);
+    if (forceRefresh && remoteStarting.has(name)) {
+      await remoteStarting.get(name).catch(() => {});
+    }
+    const spec = remoteDefinitionOf(name);
+    if (!spec) throw new Error(`remote server ${name} is not configured`);
+    const attempt = (async () => {
+      refreshEnv();
+      const accessToken = await oauthStore.freshToken(name, spec.url, { forceRefresh, ask: oauthAsk });
+      const existing = remoteUpstreams.get(name);
+      if (existing && !forceRefresh && existing.token === accessToken) {
+        existing.lastUsed = Date.now();
+        return existing.client;
+      }
+      if (existing) {
+        remoteUpstreams.delete(name);
+        try {
+          await existing.client.close();
+        } catch {}
+      }
+      const headers = { ...nonAuthRemoteHeaders(spec.headers), Authorization: `Bearer ${accessToken}` };
+      const client = new Client({ name: "hive-gateway", version: "1.0.0" }, { capabilities: {} });
+      await client.connect(new StreamableHTTPClientTransport(new URL(spec.url), { requestInit: { headers } }));
+      remoteUpstreams.set(name, { client, lastUsed: Date.now(), token: accessToken });
+      log(`woke remote ${name}`);
+      scheduleReap();
+      return client;
+    })();
+    remoteStarting.set(name, attempt);
+    try {
+      return await attempt;
+    } finally {
+      remoteStarting.delete(name);
+    }
+  }
+
+  async function withRemoteClient(name, fn) {
+    try {
+      const client = await ensureRemoteUpstream(name);
+      return await fn(client);
+    } catch (error) {
+      if (error instanceof OAuthSignedOut) throw error;
+      if (isAuthFailure(error)) {
+        await closeRemoteUpstream(name);
+        try {
+          const freshClient = await ensureRemoteUpstream(name, { forceRefresh: true });
+          return await fn(freshClient);
+        } catch (retryError) {
+          if (retryError instanceof OAuthSignedOut || isAuthFailure(retryError)) {
+            const spec = remoteDefinitionOf(name);
+            if (spec) oauthStore.markNeedsAuth(name, retryError.message);
+            throw new OAuthSignedOut(`${name} needs authorization — run /mcp and click authenticate`);
+          }
+          throw retryError;
+        }
+      }
+      if (isSessionFailure(error)) {
+        await closeRemoteUpstream(name);
+        const nextClient = await ensureRemoteUpstream(name);
+        return await fn(nextClient);
+      }
+      throw error;
+    }
+  }
+
+  async function harvestRemote(name) {
+    const spec = remoteDefinitionOf(name);
+    if (!spec) throw new Error(`remote server ${name} is not configured`);
+    const cached = remoteManifests.get(name);
+    if (cached && cached.url === spec.url) return cached.manifest;
+    const manifest = await withRemoteClient(name, async (client) => {
+      const capabilities = client.getServerCapabilities() || {};
+      return {
+        serverInfo: client.getServerVersion() || { name, version: "0.0.0" },
+        capabilities,
+        tools: capabilities.tools ? (await client.listTools()).tools : [],
+        prompts: capabilities.prompts ? (await client.listPrompts()).prompts : [],
+        resources: capabilities.resources ? (await client.listResources()).resources : [],
+      };
+    });
+    remoteManifests.set(name, { url: spec.url, manifest });
+    return manifest;
+  }
+
+  function buildRemoteFacade(name, manifest) {
+    const declared = {};
+    if (manifest.capabilities.tools || manifest.tools.length) declared.tools = {};
+    if (manifest.capabilities.prompts) declared.prompts = {};
+    if (manifest.capabilities.resources) declared.resources = {};
+    const server = new Server(
+      { name: `${manifest.serverInfo.name} (hub)`, version: manifest.serverInfo.version },
+      { capabilities: declared },
+    );
+    server.setRequestHandler(ListToolsRequestSchema, async () => ({ tools: manifest.tools }));
+    server.setRequestHandler(CallToolRequestSchema, async (request) => withRemoteClient(name, (client) => client.callTool(request.params)));
+    if (declared.prompts) {
+      server.setRequestHandler(ListPromptsRequestSchema, async () => ({ prompts: manifest.prompts }));
+      server.setRequestHandler(GetPromptRequestSchema, async (request) => withRemoteClient(name, (client) => client.getPrompt(request.params)));
+    }
+    if (declared.resources) {
+      server.setRequestHandler(ListResourcesRequestSchema, async () => ({ resources: manifest.resources }));
+      server.setRequestHandler(ReadResourceRequestSchema, async (request) => withRemoteClient(name, (client) => client.readResource(request.params)));
+    }
+    return server;
+  }
+
   async function reap(now = Date.now()) {
     for (const [name, live] of [...upstreams]) {
       if (now - live.lastUsed >= idleMs) await closeUpstream(name);
     }
+    for (const [name, live] of [...remoteUpstreams]) {
+      if (now - live.lastUsed >= idleMs) await closeRemoteUpstream(name);
+    }
   }
 
   function scheduleReap() {
-    if (reapTimer || !upstreams.size) return;
+    if (reapTimer || (!upstreams.size && !remoteUpstreams.size)) return;
     reapTimer = setTimeout(async () => {
       reapTimer = null;
       await reap().catch(() => {});
@@ -467,6 +602,7 @@ export function createGateway(options = {}) {
         catalogados: Object.keys(definitions).filter((n) => Boolean(readManifest(n))).length,
         hub: `/mcp/${HUB_SERVER}`,
         peer: `/mcp/${PEER_SERVER}`,
+        remoteOauth: true,
         pid: process.pid,
         script: SELF,
         scriptMtimeMs: SELF_MTIME_MS,
@@ -477,11 +613,23 @@ export function createGateway(options = {}) {
     const denied = authorize(req, token);
     if (denied) return reply(res, 401, { error: denied });
     if (url.pathname === "/reload") {
+      let asked;
+      try {
+        asked = await readBody(req);
+      } catch {
+        return reply(res, 400, { error: "corpo nao e JSON" });
+      }
       const trocou = refreshEnv();
       const servidores = reloadDefinitions();
-      const doCofre = forgetVault();
+      const doCofre = forgetVault(asked?.forget);
       const dormem = trocou ? [...upstreams.keys()] : [...new Set([...servidores.removidos, ...servidores.mudados, ...doCofre])].filter((name) => upstreams.has(name));
       await Promise.all(dormem.map(closeUpstream));
+      const remoteTargets = trocou || asked?.remote === true
+        ? [...new Set([...remoteUpstreams.keys(), ...remoteManifests.keys()])]
+        : typeof asked?.remote === "string" && asked.remote.trim()
+          ? [asked.remote.trim()]
+          : [];
+      await Promise.all(remoteTargets.map(closeRemoteUpstream));
       return reply(res, 200, { ok: true, recarregado: trocou, cofre: doCofre.length > 0, servidores, envFile, faltando: missingByServer() });
     }
     if (url.pathname === "/vault/read") {
@@ -496,11 +644,31 @@ export function createGateway(options = {}) {
       const request = vaultRequestOf(body, env);
       if (request.error) return reply(res, request.unknown ? 403 : 400, request);
       try {
-        const values = await resolveVaultRefs(Object.fromEntries(request.refs.map((ref) => [ref, ref])), vaultRead, vaultCache);
-        return reply(res, 200, { values });
+        const values = await vault.read(request.refs, { also: hubRefs(), fresh: body.fresh === true });
+        return reply(res, 200, { values: Object.fromEntries(values) });
       } catch (error) {
         return reply(res, 502, { error: String(error?.message || error) });
       }
+    }
+    const remoteMatch = /^\/mcp\/remote\/([A-Za-z0-9_.-]+)$/.exec(url.pathname);
+    if (remoteMatch) {
+      const remoteName = remoteMatch[1];
+      if (!remoteDefinitionOf(remoteName)) return reply(res, 404, { error: `remote server ${remoteName} is not configured` });
+      try {
+        const body = req.method === "POST" ? await readBody(req) : undefined;
+        const facade = buildRemoteFacade(remoteName, await harvestRemote(remoteName));
+        const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined });
+        res.on("close", () => {
+          transport.close().catch(() => {});
+          facade.close().catch(() => {});
+        });
+        await facade.connect(transport);
+        await transport.handleRequest(req, res, body);
+      } catch (error) {
+        log(`failed remote ${remoteName}: ${error?.message || error}`);
+        if (!res.headersSent) reply(res, error instanceof OAuthSignedOut ? 401 : 500, { error: String(error?.message || error) });
+      }
+      return;
     }
     const match = /^\/mcp\/([A-Za-z0-9_.-]+)$/.exec(url.pathname);
     if (!match) return reply(res, 404, { error: "rota desconhecida" });
@@ -554,7 +722,7 @@ export function createGateway(options = {}) {
       const faltando = Object.keys(definitions).filter((nome) => !readManifest(nome));
       for (const nome of faltando) {
         try {
-          await harvest(nome);
+          await harvest(nome, { quiet: true });
         } catch (erro) {
           log(`nao catalogou ${nome}: ${erro?.message || erro}`);
         }
@@ -575,7 +743,10 @@ export function createGateway(options = {}) {
     async close() {
       if (reapTimer) clearTimeout(reapTimer);
       reapTimer = null;
-      await Promise.all([...upstreams.keys()].map(closeUpstream));
+      await Promise.all([
+        ...[...upstreams.keys()].map(closeUpstream),
+        ...[...remoteUpstreams.keys()].map(closeRemoteUpstream),
+      ]);
       await new Promise((done) => http.close(done));
     },
   };

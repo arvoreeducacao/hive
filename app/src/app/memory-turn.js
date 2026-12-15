@@ -2,7 +2,8 @@ import { phrase } from "./core.js";
 import { svConvKey, svConvPush, svConvShow } from "./conversation-model.js";
 
 const MEMORY_PATH = /[\\/]\.claude[\\/]projects[\\/]([^\\/]+)[\\/]memory[\\/]([^\\/]+\.md)$/;
-const CREATED = /^\s*File created successfully/i;
+const WRITE_TOOL = /^(?:write|write_file|write_to_file)$/i;
+const CREATED = /^\s*(?:File created successfully|Created file\.?|Successfully created)/i;
 const FENCE = "---";
 const SCOPES = ["team", "personal"];
 
@@ -31,8 +32,8 @@ function unquote(value) {
 }
 
 function memoryWriteOf(name, input) {
-  if (name !== "Write" || !input || typeof input !== "object") return null;
-  const found = MEMORY_PATH.exec(String(input.file_path || ""));
+  if (!WRITE_TOOL.test(String(name || "")) || !input || typeof input !== "object") return null;
+  const found = MEMORY_PATH.exec(String(input.file_path || input.path || ""));
   if (!found || found[2] === "MEMORY.md" || found[2].startsWith(".")) return null;
   const fields = frontOf(input.content);
   const scope = fields.get("metadata.scope") ?? fields.get("scope") ?? "";
@@ -52,7 +53,14 @@ const freshTurn = () => ({ pending: new Map(), created: [] });
 function sawToolUse(turn, block) {
   if (block?.type !== "tool_use") return;
   const memory = memoryWriteOf(block.name, block.input);
-  if (memory) turn.pending.set(block.id, memory);
+  if (memory) {
+    turn.pending.set(block.id, memory);
+    return;
+  }
+  if (block.name === "edit") {
+    const fallback = memoryWriteOf("write", block.input);
+    if (fallback) turn.pending.set(block.id, { ...fallback, requireCreateResult: true });
+  }
 }
 
 function resultText(content) {
@@ -64,10 +72,18 @@ function sawToolResult(turn, block, result) {
   if (block?.type !== "tool_result" || !turn.pending.has(block.tool_use_id)) return;
   const memory = turn.pending.get(block.tool_use_id);
   turn.pending.delete(block.tool_use_id);
-  if (block.is_error || !createdByWrite(resultText(block.content), result)) return;
-  const at = turn.created.findIndex((one) => one.id === memory.id);
-  if (at >= 0) turn.created[at] = memory;
-  else turn.created.push(memory);
+  if (block.is_error) return;
+  if (memory.requireCreateResult ? result?.type !== "create" : !createdByWrite(resultText(block.content), result)) return;
+  const { requireCreateResult: _unused, ...entry } = memory;
+  const fromDisk = result?.memory && typeof result.memory === "object" ? result.memory : null;
+  if (fromDisk) {
+    if (typeof fromDisk.name === "string" && fromDisk.name) entry.name = fromDisk.name.slice(0, 200);
+    if (typeof fromDisk.description === "string" && fromDisk.description) entry.description = fromDisk.description.replace(/\s+/g, " ").slice(0, 300);
+    if (SCOPES.includes(fromDisk.scope)) entry.scope = fromDisk.scope;
+  }
+  const at = turn.created.findIndex((one) => one.id === entry.id);
+  if (at >= 0) turn.created[at] = entry;
+  else turn.created.push(entry);
 }
 
 function endTurn(turn) {

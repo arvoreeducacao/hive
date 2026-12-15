@@ -60,6 +60,30 @@ test("a local MCP redirect is trimmed, capped and written into the running termi
   assert.deepEqual(writes, [`${"x".repeat(2000)}\r`]);
 });
 
+test("a local OAuth redirect completes via completeRedirect when present on the job", async () => {
+  const hive = mcpHarness();
+  const seen = [];
+  hive.mcpLogins.set("cedro|team-drive", {
+    state: "running",
+    where: "local",
+    completeRedirect: async (value) => { seen.push(value); },
+  });
+
+  assert.deepEqual(await hive.call("POST", { name: "cedro", server: "team-drive", redirect: " http://127.0.0.1:9999/callback?code=1&state=s " }), [
+    { value: { ok: true }, status: 200 }
+  ]);
+  assert.deepEqual(seen, ["http://127.0.0.1:9999/callback?code=1&state=s"]);
+
+  hive.mcpLogins.set("cedro|team-drive", {
+    state: "running",
+    where: "local",
+    completeRedirect: async () => { throw new Error("OAuth state mismatch"); },
+  });
+  assert.deepEqual(await hive.call("POST", { name: "cedro", server: "team-drive", redirect: "http://127.0.0.1:9999/callback?code=1&state=bad" }), [
+    { value: { error: "OAuth state mismatch" }, status: 400 }
+  ]);
+});
+
 test("a cloud MCP redirect is sent to its tmux auth session", async () => {
   const hive = mcpHarness();
   hive.mcpLogins.set("cedro|figma", { state: "running", where: "cloud" });

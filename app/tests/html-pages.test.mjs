@@ -225,3 +225,14 @@ test("a page stays in the chat when the turn folds its work away", async () => {
   const rows = deriveTimelineRows(blocks, { say: (text) => text });
   assert.ok(rows.some((row) => row.kind === "block" && row.key === "c"), "the page row is not folded into Worked for");
 });
+
+test("html_render called through hive call_tool still renders the inline page card", async () => {
+  const e = seatOf("pages-deferred");
+  const row = svToolCard(e, { id: "tu-deferred", name: "mcp__hive__call_tool", input: { name: "html_render", arguments: { html: "<h1>Sales</h1>", title: "Sales by month", height: 420 } } }, true);
+  assert.equal(row.dataset.page, "1");
+  assert.equal(row.dataset.state, "drawing");
+  await svToolResult(e, { tool_use_id: "tu-deferred", content: answer(PAGE) }, true);
+  await settle();
+  assert.equal(row.dataset.state, "ready");
+  assert.ok(row.querySelector("iframe.sv-page-frame"));
+});

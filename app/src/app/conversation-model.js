@@ -19,7 +19,7 @@ import { paintSaidCommand, splitLeadingQuotes, structPool, svQuoteCard, workSumm
 import { marksStatusAct, marksStatusLines } from "./seat-marks.js";
 import { fillWithPastes, hasPasted } from "./pasted-text.js";
 import { AGENT_TOOL, ASYNC_LAUNCH, DIFF_HUNK, IMAGE_NOTE_ONLY, SUB_LOG_MAX, SUB_STALE, diffLines, openArtifact, paintSubs, svArtLanded, svSubAsync, svSubPin, svSubUnpin, tookLabel } from "./subagents-dock.js";
-import { SKILL_TOOL, artifactLink, oneLine, toolArg, toolFace, toolTitle, trimBody } from "./tool-face.js";
+import { SKILL_TOOL, artifactLink, oneLine, toolArg, toolFace, toolTitle, trimBody, unwrapHiveCall } from "./tool-face.js";
 import { commandResult, deriveTimelineRows, lastTurnAt, legacyRows, workedFor } from "./timeline-rows.js";
 import { jumpToQuote, needleOf, quotedBlock, quoteLines } from "./quote-jump.js";
 import { chatsOpenedIn, hiveCallOf } from "./orchestration-summary.js";
@@ -808,7 +808,8 @@ function svConvFavicon(e, block) {
   return faviconOf(page || e.browserPage || "");
 }
 
-function svConvTool(e, block, live) {
+function svConvTool(e, rawBlock, live) {
+  const block = unwrapHiveCall(rawBlock);
   const face = toolFace(block.name);
   const card = {
     key: svConvKey(e), kind: "tool", running: true, keep: false,

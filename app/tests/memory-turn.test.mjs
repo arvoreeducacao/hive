@@ -185,3 +185,28 @@ test("a seat on the server shows no card, since its memory folder is not on this
   done(e);
   assert.equal(cards(e).length, 0);
 });
+
+test("antigravity and gemini write events show the same end-of-turn memory card while plain edits stay quiet", async () => {
+  serve({
+    "-Users-ana-hub/agy-note.md": { gone: false, scope: "team", title: "Agy note" },
+    "-Users-ana-hub/gem-note.md": { gone: false, scope: "personal", title: "Gem note" },
+  });
+  const e = getStructured({ name: "mem-turn-agy", where: "local", agent: "antigravity" });
+  document.body.appendChild(e.host);
+  say(e, "remember this");
+  svEvent(e, { seq: ++seq, type: "assistant", message: { content: [{ type: "tool_use", id: "ag1", name: "write", input: { file_path: `${HOME}/agy-note.md` } }] } });
+  svEvent(e, { seq: ++seq, type: "user", tool_use_result: { type: "create", memory: { name: "agy-note", description: "saved by agy", scope: "team" } }, message: { content: [{ type: "tool_result", tool_use_id: "ag1", content: "{}" }] } });
+  svEvent(e, { seq: ++seq, type: "assistant", message: { content: [{ type: "tool_use", id: "ge1", name: "edit", input: { file_path: `${HOME}/gem-note.md` } }] } });
+  svEvent(e, { seq: ++seq, type: "user", tool_use_result: { type: "create", memory: { name: "gem-note", description: "saved by gemini", scope: "personal" } }, message: { content: [{ type: "tool_result", tool_use_id: "ge1", content: "" }] } });
+  svEvent(e, { seq: ++seq, type: "assistant", message: { content: [{ type: "tool_use", id: "ed1", name: "edit", input: { file_path: `${HOME}/existing.md` } }] } });
+  svEvent(e, { seq: ++seq, type: "user", message: { content: [{ type: "tool_result", tool_use_id: "ed1", content: "Created file." }] } });
+  done(e);
+  assert.equal(cards(e).length, 1);
+  await settle();
+  svConvFlushAll();
+  const card = e.host.querySelector(".sv-memturn");
+  assert.ok(card);
+  assert.match(card.querySelector(".mh").textContent, /2 new memories/);
+  assert.deepEqual([...card.querySelectorAll(".mname")].map((one) => one.textContent), ["Agy note", "Gem note"]);
+  assert.deepEqual([...card.querySelectorAll(".mscope [aria-pressed=\"true\"]")].map((one) => one.dataset.scope), ["team", "personal"]);
+});

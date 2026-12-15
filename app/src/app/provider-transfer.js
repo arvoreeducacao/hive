@@ -89,64 +89,138 @@ function paintTransferBar(e, job, status, composer, words) {
   composer?.setAttribute("aria-busy", e.providerTransfer ? "true" : "false");
 }
 
+function finishTransfer(e, job) {
+  providerTransferState(e, job);
+  if (!job.fresh) {
+    const selected = job.phase === "done" ? job : job.source;
+    if (selected) { e.agent = selected.agent; e.model = selected.model; }
+    e.catalog = null;
+    e.catalogPull = null;
+    e.catalogError = "";
+    e.effort = "";
+    e.account = undefined;
+    paintPills(e);
+    const refreshed = refreshCatalog(e, true);
+    refreshContext(e);
+    pull();
+    return refreshed;
+  }
+  refreshContext(e);
+  pull();
+  return Promise.resolve();
+}
+
+function resetTransferWatch(e) {
+  const epoch = (e.transferEpoch || 0) + 1;
+  e.transferEpoch = epoch;
+  e.transferSettled = null;
+  e.transferWatch = null;
+  const wake = e.transferWake;
+  e.transferWake = null;
+  if (wake) wake(null);
+  return epoch;
+}
+
+function transferPause(e, ms) {
+  return new Promise((done) => {
+    const wake = (job) => {
+      clearTimeout(timer);
+      if (e.transferWake === wake) e.transferWake = null;
+      done(job);
+    };
+    const timer = setTimeout(() => {
+      if (e.transferWake === wake) e.transferWake = null;
+      done(null);
+    }, ms);
+    e.transferWake = wake;
+  });
+}
+
+export function settleProviderTransfer(e, { fresh = false, agent = "", model = "" } = {}) {
+  const current = e.providerTransfer;
+  if (!current || !!current.fresh !== !!fresh) return false;
+  const job = {
+    ...current,
+    ...(agent ? { agent } : {}),
+    ...(model ? { model } : {}),
+    phase: "done"
+  };
+  e.transferEpoch = (e.transferEpoch || 0) + 1;
+  e.transferSettled = job;
+  const wake = e.transferWake;
+  e.transferWake = null;
+  if (wake) wake(job);
+  void finishTransfer(e, job);
+  return true;
+}
+
 export async function watchProviderTransfer(e) {
-  if (e.transferWatching) return;
-  e.transferWatching = true;
-  try {
-    while (e.host.isConnected) {
+  if (e.transferWatch) return e.transferWatch;
+  const run = (async () => {
+    while (e.host.isConnected || (e.providerTransfer && e.ws?.readyState === 1)) {
+      const epoch = e.transferEpoch || 0;
       const result = await svCmd(e, { type: "control", op: "transferStatus" });
+      if ((e.transferEpoch || 0) !== epoch) {
+        const settled = e.transferSettled;
+        if (settled) e.transferSettled = null;
+        return settled || null;
+      }
       if (!result?.ok) {
-        if (!e.providerTransfer) return;
-        await new Promise((done) => setTimeout(done, 1500));
+        if (!e.providerTransfer) return null;
+        const settled = await transferPause(e, 1500);
+        if (settled) { e.transferSettled = null; return settled; }
         continue;
       }
       const job = result.data;
-      if (!job) { providerTransferState(e, null); return; }
+      if (!job) { providerTransferState(e, null); return null; }
       const wasChanging = !!e.providerTransfer;
-      providerTransferState(e, job);
       if (["done", "failed"].includes(job.phase)) {
-        if (!wasChanging) return;
-        if (!job.fresh) {
-          const selected = job.phase === "done" ? job : job.source;
-          if (selected) { e.agent = selected.agent; e.model = selected.model; }
-          e.catalog = null;
-          e.catalogPull = null;
-          e.catalogError = "";
-          e.effort = "";
-          e.account = undefined;
-          paintPills(e);
-          await refreshCatalog(e, true);
-        }
-        refreshContext(e);
-        pull();
+        if (!wasChanging) { providerTransferState(e, job); return job; }
+        await finishTransfer(e, job);
         return job;
       }
-      await new Promise((done) => setTimeout(done, 1000));
+      providerTransferState(e, job);
+      const settled = await transferPause(e, 1000);
+      if (settled) { e.transferSettled = null; return settled; }
     }
-  } finally { e.transferWatching = false; }
+    return null;
+  })();
+  e.transferWatch = run;
+  try { return await run; }
+  finally { if (e.transferWatch === run) e.transferWatch = null; }
 }
 
 export async function switchSeatProvider(e, agent, model) {
   closeSeatPicker(e);
   if (e.providerTransfer) return;
+  const epoch = resetTransferWatch(e);
   providerTransferState(e, { agent, model, phase: "preparing" });
   const result = await svCmd(e, { type: "control", op: "switchProvider", agent, model });
+  if ((e.transferEpoch || 0) !== epoch) return;
   if (!result?.ok && !result?.silent) {
     providerTransferState(e, { phase: "failed", error: result.error || phrase("the session did not answer") });
     return;
   }
+  if (result?.data && !["done", "failed"].includes(result.data.phase)) providerTransferState(e, result.data);
   void watchProviderTransfer(e);
 }
 
 export async function startFresh(e, { clean = false } = {}) {
   closeSeatPicker(e);
   if (e.providerTransfer) return null;
+  const epoch = resetTransferWatch(e);
   providerTransferState(e, { agent: e.agent, fresh: true, phase: "preparing" });
   const result = await svCmd(e, { type: "control", op: "startFresh", ...(clean ? { clean: true } : {}) });
+  if ((e.transferEpoch || 0) !== epoch) {
+    const settled = e.transferSettled;
+    if (settled) e.transferSettled = null;
+    return settled || { fresh: true, phase: "done" };
+  }
   if (!result?.ok && !result?.silent) {
     const failed = { fresh: true, phase: "failed", error: result.error || phrase("the session did not answer") };
     providerTransferState(e, failed);
     return failed;
   }
+  if (result?.data && !["done", "failed"].includes(result.data.phase)) providerTransferState(e, result.data);
   return watchProviderTransfer(e);
 }

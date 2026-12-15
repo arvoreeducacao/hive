@@ -61,7 +61,7 @@ function workspaceHarness(over = {}) {
     },
     writeFileImpl: async (path, text) => { written.set(path, text); files.set(path, text); },
     mkdirImpl: async (path) => { made.push(path); },
-    fetchImpl: async (url, init) => { reloads.push({ url, auth: init?.headers?.authorization }); return { ok: true, json: async () => ({ ok: true, servidores: { novos: ["posthog"], removidos: [], mudados: [] }, faltando: { posthog: ["POSTHOG_API_KEY"] } }) }; },
+    fetchImpl: over.fetchImpl || (async (url, init) => { reloads.push({ url, auth: init?.headers?.authorization }); return { ok: true, json: async () => ({ ok: true, servidores: { novos: ["posthog"], removidos: [], mudados: [] }, faltando: { posthog: ["POSTHOG_API_KEY"] } }) }; }),
     existsImpl: (path) => dirs.has(path.replace(/\/\.git$/, "")),
     readdirImpl: async (path) => {
       if (!dirs.has(path)) throw new Error("ENOENT");
@@ -119,20 +119,63 @@ test("the workspace room registers two reads, the three writes that add somethin
   ]);
 });
 
-test("the credential check runs op read into /dev/null and never answers with the value", async () => {
-  const ran = [];
-  const hive = workspaceHarness({ shr: () => async (command, args) => { ran.push([command, ...args]); return { ok: true, out: "", error: "" }; } });
+const CHECKED_REF = "op://Privado/context7/credencial";
+
+function hubWithVaultCredential(hive) {
   hive.files.set("/workspace/hub/.mcp-servers/servers.json", JSON.stringify({ servers: { context7: { command: "npx", env: { CONTEXT7_API_KEY: "${CONTEXT7_API_KEY}" } } } }));
-  hive.files.set("/workspace/hub/.env", "CONTEXT7_API_KEY=op://Privado/context7/credencial\nOUTRA=solta\n");
+  hive.files.set("/workspace/hub/.mcp-servers/.token", "tok");
+  hive.files.set("/workspace/hub/.env", `CONTEXT7_API_KEY=${CHECKED_REF}\nOUTRA=solta\n`);
+}
+
+test("the credential check asks the gateway to read the reference again and never answers with the value", async () => {
+  const asked = [];
+  const ran = [];
+  const hive = workspaceHarness({
+    shr: () => async (command) => { ran.push(command); return { ok: true, out: "", error: "" }; },
+    opImpl: async (args) => { ran.push(args.join(" ")); return { ok: false, out: "", error: "op must not run here" }; },
+    fetchImpl: async (url, init) => {
+      asked.push({ url, body: JSON.parse(init.body) });
+      return { ok: true, status: 200, json: async () => ({ values: { [CHECKED_REF]: "held-by-the-gateway" } }) };
+    }
+  });
+  hubWithVaultCredential(hive);
 
   const [answer] = await hive.post("/api/workspace/credential", { key: "CONTEXT7_API_KEY" });
   assert.equal(answer.status, 200);
   assert.deepEqual(answer.value, { key: "CONTEXT7_API_KEY", kind: "vault", profile: "", ok: true, reason: "ok" });
-  assert.deepEqual(ran, [["bash", "-c", 'op read --no-newline "$1" >/dev/null', "op-check", "op://Privado/context7/credencial"]]);
+  assert.deepEqual(asked, [{ url: "http://127.0.0.1:4671/vault/read", body: { refs: [CHECKED_REF], fresh: true } }]);
+  assert.deepEqual(ran, []);
 
   const [refused] = await hive.post("/api/workspace/credential", { key: "OUTRA" });
   assert.equal(refused.status, 400);
-  assert.equal(ran.length, 1);
+  assert.equal(asked.length, 1);
+});
+
+test("the credential check reads 1Password itself only when the gateway is out of reach", async () => {
+  const ran = [];
+  const hive = workspaceHarness({
+    opImpl: async (args) => { ran.push(args); return { ok: false, out: "", error: "ENOENT" }; },
+    fetchImpl: async () => { throw new TypeError("fetch failed"); }
+  });
+  hubWithVaultCredential(hive);
+
+  const [answer] = await hive.post("/api/workspace/credential", { key: "CONTEXT7_API_KEY" });
+  assert.deepEqual([answer.value.ok, answer.value.reason], [false, "no-op"]);
+  assert.deepEqual(ran, [["read", "--no-newline", CHECKED_REF]]);
+});
+
+test("a credential change tells the gateway which reference to read again, and keeps the others", async () => {
+  const reloaded = [];
+  const hive = workspaceHarness({ fetchImpl: async (url, init) => {
+    reloaded.push(JSON.parse(init.body));
+    return { ok: true, json: async () => ({ ok: true }) };
+  } });
+  hive.files.set("/workspace/hub/.mcp-servers/.token", "tok");
+  hive.files.set("/workspace/hub/.env", "A_TOKEN=one\n");
+
+  await hive.domain.keepCredential({ key: "TRACKER_TOKEN", value: "op://Private/tracker/credential", vault: true });
+  await hive.domain.keepCredential({ key: "A_TOKEN", value: "two", vault: false });
+  assert.deepEqual(reloaded, [{ forget: ["op://Private/tracker/credential"] }, { forget: [] }]);
 });
 
 test("the workspace read carries the credentials without any value", async () => {

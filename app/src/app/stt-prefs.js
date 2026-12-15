@@ -3,7 +3,8 @@ import { saveConfig } from "./brand-face.js";
 import { $, esc, phrase, st } from "./core.js";
 import { microphoneChoices, microphones } from "./meetings-prefs.js";
 import { ask } from "./pod.js";
-import { onDictation, pullDictation } from "./stt.js";
+import { whenMotionChanges } from "./pure-helpers.js";
+import { onDictation, pullDictation, repaintDictation } from "./stt.js";
 
 const BUSY_BEAT = 700;
 
@@ -145,6 +146,7 @@ function quicken(sound) {
 
 export function bootSttPrefs() {
   if (!$("t-stt")) return;
+  whenMotionChanges.push(repaintDictation);
   onDictation((sound) => { paintStt(sound); quicken(sound); });
   paintStt();
 

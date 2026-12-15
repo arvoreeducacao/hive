@@ -494,7 +494,7 @@ export function credentialsOf({ envText, servers, mcpJson }) {
 
 export function credentialCheckOf(key, values) {
   const kind = credentialKindOf(key, values);
-  if (kind === "vault") return { kind, command: "bash", args: ["-c", 'op read --no-newline "$1" >/dev/null', "op-check", values[key]] };
+  if (kind === "vault") return { kind, ref: String(values[key]).trim() };
   if (kind === "sso") {
     const profile = nearestSibling(key, values, "AWS_PROFILE") || values.AWS_PROFILE || "default";
     return { kind, profile, command: "aws", args: ["sts", "get-caller-identity", "--profile", profile, "--query", "Arn", "--output", "text"] };
@@ -504,11 +504,11 @@ export function credentialCheckOf(key, values) {
 
 export function credentialAnswerOf(check, got) {
   const base = { kind: check.kind, profile: check.profile || "" };
-  if (!check.command) return { ...base, ok: false, reason: check.kind === "empty" ? "empty" : "in-file" };
+  if (!check.command && !check.ref) return { ...base, ok: false, reason: check.kind === "empty" ? "empty" : "in-file" };
   if (got?.ok) return { ...base, ok: true, reason: "ok" };
   const error = String(got?.error || "");
   const detail = error.trim().split("\n").filter(Boolean).pop() || "?";
-  if (check.kind === "vault") return { ...base, ok: false, reason: /command not found|ENOENT|\b127\b/.test(error) ? "no-op" : "vault-failed", detail };
+  if (check.kind === "vault") return { ...base, ok: false, reason: /not installed|command not found|ENOENT|\b127\b/.test(error) ? "no-op" : "vault-failed", detail };
   return { ...base, ok: false, reason: /expired|sso|token/i.test(error) ? "sso-expired" : "aws-failed", detail };
 }
 

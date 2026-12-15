@@ -98,6 +98,8 @@ function ContextBody(props) {
         <Show when={c().free}><span class="free">{c().free}</span></Show>
       </div>
       <span class="sv-meta">{c().meta}</span>
+      <Show when={c().done}><span class="sv-meta ctx-done">{c().done}</span></Show>
+      <Show when={c().warn}><span class="sv-meta warn">{c().warn}</span></Show>
       <button type="button" class="ctx-go" disabled={c().go.busy} on:click={() => props.actions.compact()}>{c().go.label}</button>
     </>
   );

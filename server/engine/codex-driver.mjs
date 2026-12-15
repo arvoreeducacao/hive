@@ -11,6 +11,7 @@ import { accountDirFromEnv, providerEnv, providerEnvName, providerRanDry } from 
 import { aBirthCarriesAMission, aFullPaneMustNeverWedgeTheSeat, arg, forgetWhatTheNameHeld, missionShots, tailOfFile, makeSessionStore, makeWarnOnce, makeEventsTrouble, createSeatServer, makeDirsTrail } from "./seat-core.mjs";
 import { shellEnvFileFor } from "./shell-env.mjs";
 import { createRpcClient } from "./rpc-stdio.mjs";
+import { createChildRest } from "./child-rest.mjs";
 import { hasConversationEvents, replayCodexThread } from "./codex-history.mjs";
 import { DEFAULT_PORT, ensureGateway, gatewayPaths, hubFor } from "../gateway/mcp-gateway.mjs";
 import {
@@ -32,6 +33,7 @@ const base = stateDir();
 const side = sideOf(base);
 const cwd = arg("--cwd", process.cwd());
 const promptFile = arg("--prompt-file");
+const bornAsleep = process.argv.includes("--asleep");
 const autocompactAt = autocompactTokens(arg("--autocompact"));
 let model = arg("--model");
 let effort = arg("--effort");
@@ -125,6 +127,18 @@ const expecting = answerHold({
 const pendingQuestions = new Map();
 let client = null;
 let opening = null;
+const rest = createChildRest({
+  bornAsleep,
+  anonymous: process.argv.includes("--anon"),
+  occupation: () => ({ leaving, sessionId, busy: gate.busy || !!activeTurnId || !!opening, queued: gate.queued, questions: pendingQuestions.size, tasks: 0 }),
+  putDown: () => {
+    const held = client;
+    client = null;
+    held?.close();
+  },
+  emit,
+  persist: (patch) => persistSession(patch),
+});
 let ctx = newThreadContext();
 let activeTurnId = "";
 let awaited = null;
@@ -161,6 +175,7 @@ function theServerWentMute() {
 let interruptAskedAt = 0;
 
 function endTurn(resultEvent) {
+  rest.touch();
   activeTurnId = "";
   ctx = { ...newThreadContext(), lastUsage: ctx.lastUsage || null, contextWindow: ctx.contextWindow || 0 };
   if (resultEvent) emit(resultEvent);
@@ -313,6 +328,8 @@ async function openAppServer() {
 
 function dispatchSay(item) {
   if (!item) return;
+  rest.wake();
+  rest.touch();
   if (!item.providerContext) item = { ...item, text: transferText(item.text, sessionStore), providerContext: true };
   lastSaid = item;
   if (item.cid) {
@@ -399,6 +416,7 @@ function forceStop(reply) {
 
 function handleCommand(cmd, reply) {
   if (cmd.type === "forceStop") return forceStop(reply);
+  if (rest.command(cmd, reply, { warm: () => { openAppServer().catch(() => {}); } })) return;
   if (cmd.type === "say") {
     const images = Array.isArray(cmd.images) ? cmd.images.filter((p) => typeof p === "string") : [];
     if ((typeof cmd.text !== "string" || !cmd.text.trim()) && !images.length) return reply({ ok: false, error: "say needs text" });
@@ -497,7 +515,7 @@ function handleCommand(cmd, reply) {
     return reply({ ok: true });
   }
   if (cmd.type === "state") {
-    return reply({ ok: true, pid: process.pid, name, side, agent: AGENT, model, effort, session_id: sessionId, seq, questions: [...pendingQuestions.keys()], queued: gate.queued, held: gate.held, queue: gate.items(), working: gate.busy, expecting: expecting.waitingOn(), events_write_failed: eventsTrouble.broken });
+    return reply({ ok: true, pid: process.pid, name, side, agent: AGENT, model, effort, session_id: sessionId, seq, questions: [...pendingQuestions.keys()], queued: gate.queued, held: gate.held, queue: gate.items(), working: gate.busy, expecting: expecting.waitingOn(), events_write_failed: eventsTrouble.broken, ...rest.state() });
   }
   if (cmd.type === "control") {
     const ops = {
@@ -564,7 +582,7 @@ function handleCommand(cmd, reply) {
     const op = ops[cmd.op];
     if (!op) return reply({ ok: false, error: `${LABEL} seats do not support /${cmd.op}` });
     Promise.resolve().then(op).then(
-      (data) => reply({ ok: true, data }),
+      (data) => reply({ ok: true, data: rest.remember(cmd.op, data) }),
       (err) => reply({ ok: false, error: String(err?.message || err) })
     );
     return;
@@ -574,10 +592,12 @@ function handleCommand(cmd, reply) {
 
 const server = createSeatServer({ sockFile, shellEnvFile: shellEnvFileFor(base, name), handleCommand, emit, leave, store: sessionStore, flush: () => sessionStore.flush() });
 
-emit({ type: "driver", subtype: "started", name, agent: AGENT, cwd, model: model || null, account: logins.name, base, resumed: sessionId || null, pid: process.pid });
+emit({ type: "driver", subtype: "started", name, agent: AGENT, cwd, model: model || null, account: logins.name, base, resumed: sessionId || null, pid: process.pid, asleep: bornAsleep });
 emit(initEvent({ replayed: true }));
 
-openAppServer().catch((e) => emit({ type: "driver", subtype: "error", error: `codex: ${String(e?.message || e)}` }));
+rest.start();
+persistSession({ asleep: bornAsleep });
+if (!bornAsleep) openAppServer().catch((e) => emit({ type: "driver", subtype: "error", error: `codex: ${String(e?.message || e)}` }));
 const goingHome = setInterval(() => { logins.goHome().catch(() => {}); }, 60000);
 goingHome.unref?.();
 
@@ -594,6 +614,7 @@ if (!arg("--resume-id") && !sessionStore.meta.turns_started && promptFile && exi
 async function leave(reason, code) {
   if (leaving) return;
   leaving = true;
+  rest.stop();
   emit({ type: "driver", subtype: "exit", reason });
   try { await interruptTurn(); } catch {}
   client?.close();

@@ -206,5 +206,21 @@ test("the settings of a provider fall back to the registry, and the readiness sa
   assert.deepEqual(providerReadiness({ enabled: true, installed: false, accounts: [], label: "Kimi" }), { ready: false, why: "Kimi is not installed on this machine" });
   assert.match(providerReadiness({ enabled: true, installed: true, accounts: [{ loggedIn: false }], label: "Kiro" }).why, /nobody is signed in to Kiro/);
   assert.deepEqual(providerReadiness({ enabled: true, installed: true, accounts: [{ loggedIn: true }], label: "Kiro" }), { ready: true, why: "" });
+  assert.deepEqual(providerReadiness({ enabled: true, installed: true, accounts: [{ loggedIn: false, blind: true }], label: "Antigravity" }), { ready: true, why: "" }, "a login the hive could not ask does not block the picker");
+  assert.match(providerReadiness({ enabled: true, installed: true, accounts: [{ loggedIn: false, blind: true, paused: true }], label: "Antigravity" }).why, /paused/);
   assert.deepEqual(PROVIDER_IDS, ["claude", "codex", "kimi", "kiro", "cursor", "gemini", "antigravity", "opencode"]);
+});
+
+test("a failed agy models reads as a login the hive could not ask, not as signed out", async () => {
+  const ask = (said) => providerIdentity({ home: "/h", provider: "antigravity", dir: "", run: async () => said, platform: "darwin" });
+  const timedOut = await ask("Fetching available models...");
+  assert.equal(timedOut.loggedIn, false);
+  assert.equal(timedOut.blind, true);
+  assert.equal((await ask("")).blind, true);
+  const thrown = await providerIdentity({ home: "/h", provider: "antigravity", dir: "", run: async () => { throw new Error("spawn agy ETIMEDOUT"); }, platform: "darwin" });
+  assert.equal(thrown.blind, true);
+  const out = await ask("You are not logged into Antigravity. Launch the CLI without arguments to sign in.");
+  assert.deepEqual([out.loggedIn, out.blind], [false, false]);
+  const ok = await ask("Fetching available models...\ngemini-4-neon-high\tGemini 4 Neon (High)\n");
+  assert.deepEqual([ok.loggedIn, ok.blind], [true, false]);
 });

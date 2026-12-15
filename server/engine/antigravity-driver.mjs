@@ -11,13 +11,18 @@ import { accountDirFromEnv, providerEnv, providerEnvName, providerRanDry } from 
 import { aBirthCarriesAMission, aFullPaneMustNeverWedgeTheSeat, arg, forgetWhatTheNameHeld, missionShots, tailOfFile, makeSessionStore, makeWarnOnce, makeEventsTrouble, createSeatServer, makeDirsTrail, toolDirs } from "./seat-core.mjs";
 import { shellEnvFileFor } from "./shell-env.mjs";
 import { createRpcClient } from "./rpc-stdio.mjs";
+import { createChildRest } from "./child-rest.mjs";
+import { makeNativeQuestions, makeToolQuestions } from "./tool-questions.mjs";
 import { autocompactTokens } from "./agents.mjs";
 import { DEFAULT_PORT, ensureGateway, gatewayPaths, hubFor } from "../gateway/mcp-gateway.mjs";
+import { createOAuthGrantStore, discoverOAuthServer, isOAuthCandidate, resolveRemoteHeaders } from "../gateway/remote-oauth.mjs";
 import { remoteMcpServers } from "./codex-app-server.mjs";
+import { createMemoryWriteTracker } from "./memory-writes.mjs";
+import { buildAntigravityMemoryPrompt, combineSystemPrompts } from "./antigravity-memory.mjs";
 import {
-  BINARY, SLASH_COMMANDS, acpArgs, loginTrouble, initializeParams, mcpServersFor, newSessionParams, loadSessionParams,
+  BINARY, PROGRESS_PROMPT, SLASH_COMMANDS, GATEWAY_TOKEN_ENV, acpArgs, loginTrouble, initializeParams, mcpServersFor, newSessionParams, loadSessionParams,
   setModelParams, setModelConfigParams, thinkingOption, setEffortParams, currentEffort, promptParams, resumeFellThrough,
-  modelsFromSession, currentModel, canCompact, addPromptUsage, newSessionContext, carryOver, flushPending, translate,
+  modelsFromSession, currentModel, canCompact, autocompactVerdict, addPromptUsage, newSessionContext, carryOver, flushPending, translate,
   finishTurn, contextUsage, serverRequestReply, stderrTrouble, AGY_MCP_CATALOG, AGY_LOG_DIR, readAgyTrouble, readAgyCatalog, mcpStatusFromAgy,
 } from "./antigravity-acp.mjs";
 
@@ -35,6 +40,7 @@ const base = stateDir();
 const side = sideOf(base);
 const cwd = arg("--cwd", process.cwd());
 const promptFile = arg("--prompt-file");
+const bornAsleep = process.argv.includes("--asleep");
 const autocompactAt = autocompactTokens(arg("--autocompact"));
 let model = arg("--model");
 let effort = arg("--effort");
@@ -122,6 +128,15 @@ function initEvent(extra = {}) {
 }
 
 const gate = sayGate({ kept: loadedMeta.queue, onChange: queueKeeper(persistSession, (event) => emit(event)) });
+const toolQuestions = makeToolQuestions({ emit });
+const nativeQuestions = makeNativeQuestions({
+  emit,
+  deliver: (text) => {
+    const item = gate.push({ text, images: [], cid: null });
+    if (item) dispatchSay(item);
+  },
+});
+const questionIds = () => [...toolQuestions.ids(), ...nativeQuestions.ids()];
 const expecting = answerHold({
   deliver: ({ from, text, images, side }) => {
     const item = gate.push({ text: peerSayText(from, text, side), images, cid: null });
@@ -130,6 +145,18 @@ const expecting = answerHold({
 });
 let client = null;
 let opening = null;
+const rest = createChildRest({
+  bornAsleep,
+  anonymous: process.argv.includes("--anon"),
+  occupation: () => ({ leaving, sessionId, busy: gate.busy || !!turning || !!opening, queued: gate.queued, questions: toolQuestions.size + nativeQuestions.size, tasks: 0 }),
+  putDown: () => {
+    const rpc = client;
+    client = null;
+    rpc?.close();
+  },
+  emit,
+  persist: (patch) => persistSession(patch),
+});
 let openEpoch = 0;
 let ctx = newSessionContext();
 let turning = null;
@@ -187,6 +214,7 @@ let interruptAskedAt = 0;
 function endTurn(events) {
   if (!turnLive) return;
   turnLive = false;
+  rest.touch();
   steerable = false;
   turning = null;
   for (const e of events || []) emit(e);
@@ -204,22 +232,81 @@ function hubServers(hub) {
   try { return Object.keys(JSON.parse(readFileSync(gatewayPaths(hub).servers, "utf8")).servers || {}); } catch { return []; }
 }
 
-const gateway = await ensureGateway({ hub: hubFor(cwd) }).catch((e) => ({ ok: false, reason: String(e?.message || e) }));
+let gateway = await ensureGateway({ hub: hubFor(cwd) }).catch((e) => ({ ok: false, reason: String(e?.message || e) }));
 emit({ type: "driver", subtype: "mcp_gateway", ok: !!gateway.ok, started: !!gateway.started, replaced: gateway.replaced || null, port: gateway.port || null, reason: gateway.reason || null });
-const gatewayLink = gateway.ok ? { port: gateway.port, servers: hubServers(hubFor(cwd)), hub: gateway.hub } : null;
+let gatewayLink = gateway.ok ? { port: gateway.port, servers: hubServers(hubFor(cwd)), hub: gateway.hub } : null;
+
+const oauthStore = createOAuthGrantStore(base);
+let mcpServers = [];
+let knownMcpNames = [];
+let oauthMeta = {};
 
 function hubRemoteServers(hub) {
   try { return remoteMcpServers(readFileSync(join(hub, ".mcp.json"), "utf8"), gateway.port || DEFAULT_PORT); } catch { return []; }
 }
 
-const remoteLink = hubRemoteServers(hubFor(cwd));
-const mcpServers = mcpServersFor({ seat: name, base, gateway: gatewayLink, remote: remoteLink });
-const knownMcpNames = mcpServers.map((s) => s.name);
+const oauthEvidence = new Map();
+
+function probeOAuthEvidence(one) {
+  const known = oauthEvidence.get(one.name);
+  if (known && known.url === one.url && (known.ok !== false || known.probing)) return;
+  const entry = known && known.url === one.url ? known : { url: one.url, ok: undefined };
+  entry.probing = true;
+  oauthEvidence.set(one.name, entry);
+  discoverOAuthServer(one.url, { headers: resolveRemoteHeaders(one.headers, childEnv), timeoutMs: 5000 })
+    .then(() => { entry.ok = true; }, () => { entry.ok = false; })
+    .finally(() => { entry.probing = false; });
+}
+
+function evidenceFor(name, url) {
+  const known = oauthEvidence.get(name);
+  return known && known.url === url ? known.ok : undefined;
+}
+
+function buildMcpState() {
+  const remoteLink = hubRemoteServers(hubFor(cwd));
+  const nextMeta = {};
+  const mappedRemote = remoteLink.map((one) => {
+    const oauthCandidate = isOAuthCandidate(one, childEnv);
+    if (oauthCandidate) probeOAuthEvidence(one);
+    const proxied = Boolean(oauthCandidate && gateway?.ok && gateway.remoteOauth && oauthStore.hasUsableGrant(one.name, one.url));
+    const grantNeedsAuth = Boolean(oauthCandidate && oauthStore.grantNeedsAuth(one.name, one.url));
+    const authError = grantNeedsAuth ? (oauthStore.read(one.name)?.auth_error || "") : "";
+    nextMeta[one.name] = { oauthCandidate, proxied, grantNeedsAuth, authError, url: one.url, oauthEvidence: oauthCandidate ? evidenceFor(one.name, one.url) : undefined };
+    if (!proxied) return one;
+    return {
+      name: one.name,
+      url: `http://127.0.0.1:${gateway.port}/mcp/remote/${encodeURIComponent(one.name)}`,
+      headers: gateway.token ? { Authorization: `Bearer ${gateway.token}` } : {},
+    };
+  });
+  oauthMeta = nextMeta;
+  const serverEnv = gateway?.token ? { ...childEnv, [GATEWAY_TOKEN_ENV]: gateway.token } : childEnv;
+  mcpServers = mcpServersFor({ seat: name, base, gateway: gatewayLink, remote: mappedRemote, env: serverEnv });
+  knownMcpNames = mcpServers.map((s) => s.name);
+}
+
+buildMcpState();
+const memoryWrites = createMemoryWriteTracker({ cwd, home: childEnv.HOME || homedir() });
+
+function sessionSystemPrompt() {
+  const home = childEnv.HOME || homedir();
+  return combineSystemPrompts(PROGRESS_PROMPT, buildAntigravityMemoryPrompt(cwd, { home }));
+}
 
 function onNotification(method, params, msg) {
   heardFromServer();
   const beforeOptions = ctx.configOptions;
-  for (const e of translate(msg, ctx, { servers: knownMcpNames })) emit(ctx.replaying ? { ...e, replayed: true } : e);
+  for (const raw of translate(msg, ctx, { servers: knownMcpNames })) {
+    const e = ctx.replaying ? raw : memoryWrites.observe(raw);
+    emit(ctx.replaying ? { ...e, replayed: true } : e);
+  }
+  if (ctx.asked) {
+    const asked = ctx.asked;
+    ctx.asked = null;
+    nativeQuestions.dismiss();
+    nativeQuestions.open(asked);
+  }
   if (ctx.configOptions !== beforeOptions && ctx.configOptions?.length) takeConfig({ configOptions: ctx.configOptions });
 }
 
@@ -234,6 +321,8 @@ function onExit(code, signal, said) {
   const wasOpen = !!client;
   client = null;
   opening = null;
+  toolQuestions.dismiss(`the agent went away (${said}) before this was answered`);
+  nativeQuestions.dismiss();
   if (leaving || !wasOpen) return;
   noteTrouble(`agy acp went away (${said}) — the next message reopens the conversation`);
   if (gate.busy) endTurn(finishTurn(ctx, "", sessionId, said));
@@ -246,7 +335,13 @@ function mcpStatus() {
   const home = childEnv.HOME || homedir();
   const catalog = readAgyCatalog(join(home, AGY_MCP_CATALOG));
   const trouble = readAgyTrouble(join(home, AGY_LOG_DIR), acpPid);
-  return mcpStatusFromAgy({ servers: mcpServers, catalog, trouble, openedAt: acpOpenedAt });
+  const freshMeta = {};
+  for (const [serverName, meta] of Object.entries(oauthMeta)) {
+    const grantNeedsAuth = Boolean(meta.oauthCandidate && oauthStore.grantNeedsAuth(serverName, meta.url));
+    const authError = grantNeedsAuth ? (oauthStore.read(serverName)?.auth_error || "") : "";
+    freshMeta[serverName] = { ...meta, grantNeedsAuth, authError, oauthEvidence: meta.oauthCandidate ? evidenceFor(serverName, meta.url) : undefined };
+  }
+  return mcpStatusFromAgy({ servers: mcpServers, catalog, trouble, openedAt: acpOpenedAt, oauthMeta: freshMeta });
 }
 
 function onStderr(line) {
@@ -315,6 +410,7 @@ async function changeEffort(rpc, level) {
 async function openAcp() {
   if (client?.alive) return client;
   if (opening) return opening;
+  buildMcpState();
   opening = (async () => {
     const epoch = openEpoch;
     const wantedModel = model;
@@ -326,23 +422,24 @@ async function openAcp() {
     try {
       await rpc.request("initialize", initializeParams());
       let opened;
+      const systemPromptAppend = sessionSystemPrompt();
       if (sessionId) {
         ctx.muted = !freshEventsFile;
         ctx.replaying = freshEventsFile;
         try {
-          opened = await rpc.request("session/load", loadSessionParams(sessionId, { cwd, mcpServers }), { timeoutMs: OPEN_TIMEOUT_MS });
+          opened = await rpc.request("session/load", loadSessionParams(sessionId, { cwd, mcpServers, systemPromptAppend }), { timeoutMs: OPEN_TIMEOUT_MS });
           opened = { ...opened, sessionId };
           if (freshEventsFile) emit({ type: "driver", subtype: "replayed", session_id: sessionId });
         } catch (e) {
           if (!resumeFellThrough(e?.message)) throw e;
           noteTrouble(`there is no conversation stored under ${sessionId} to pick up, so this seat starts one`);
-          opened = await rpc.request("session/new", newSessionParams({ cwd, mcpServers }), { timeoutMs: OPEN_TIMEOUT_MS });
+          opened = await rpc.request("session/new", newSessionParams({ cwd, mcpServers, systemPromptAppend }), { timeoutMs: OPEN_TIMEOUT_MS });
         } finally {
           ctx.muted = false;
           ctx.replaying = false;
         }
       } else {
-        opened = await rpc.request("session/new", newSessionParams({ cwd, mcpServers }), { timeoutMs: OPEN_TIMEOUT_MS });
+        opened = await rpc.request("session/new", newSessionParams({ cwd, mcpServers, systemPromptAppend }), { timeoutMs: OPEN_TIMEOUT_MS });
       }
       const id = opened?.sessionId || "";
       if (id && id !== sessionId) {
@@ -418,6 +515,8 @@ function sendPrompt(item) {
 
 function dispatchSay(item) {
   if (!item) return;
+  rest.wake();
+  rest.touch();
   if (!item.providerContext) item = { ...item, text: transferText(item.text, sessionStore), providerContext: true };
   lastSaid = item;
   if (item.cid) {
@@ -425,6 +524,7 @@ function dispatchSay(item) {
     emit({ type: "driver", subtype: "dispatched", cid: item.cid });
   }
   ctx = carryOver(ctx);
+  memoryWrites.startTurn();
   watchForSilence(item);
   turnLive = true;
   steerable = true;
@@ -464,19 +564,25 @@ async function quietPrompt(text) {
 }
 
 let autocompactFloor = 0;
+let compactedFrom = 0;
 
 async function compactWhenPastTheCeiling() {
   if (!autocompactAt || autocompactFloor || leaving || !client?.alive || !canCompact(ctx)) return;
-  const before = ctx.lastUsage?.total || 0;
-  if (before < autocompactAt) return;
-  emit({ type: "driver", subtype: "compact_asked", focus: null, queued: false, auto: true, tokens: before, ceiling: autocompactAt });
-  await quietPrompt("/compact");
-  const after = ctx.lastUsage?.total || null;
-  emit({ type: "system", subtype: "compact_boundary", compact_metadata: { trigger: "auto", pre_tokens: before, post_tokens: after } });
-  if (after && after >= autocompactAt) {
-    autocompactFloor = after;
-    noteTrouble(`autocompact at ${autocompactAt} tokens cannot be met here: after compacting, the seat still carries ${after} (tool schemas and instructions, not conversation) — raise the ceiling in the hive config, or trim the MCP list; automatic compaction is off for this seat until it reopens`);
+  const used = ctx.lastUsage?.total || 0;
+  const verdict = autocompactVerdict({ used, ceiling: autocompactAt, compactedFrom });
+  if (verdict === "settled") compactedFrom = 0;
+  if (verdict === "stuck") {
+    autocompactFloor = used;
+    noteTrouble(`autocompact at ${autocompactAt} tokens cannot be met here: agy compacted ${compactedFrom} tokens and the next turn still carried ${used} — raise the ceiling in the hive config, or trim the MCP list; automatic compaction is off for this seat until it reopens`);
+    compactedFrom = 0;
+    return;
   }
+  if (verdict !== "compact") return;
+  emit({ type: "driver", subtype: "compact_asked", focus: null, queued: false, auto: true, tokens: used, ceiling: autocompactAt });
+  await quietPrompt("/compact");
+  ctx.lastUsage = null;
+  compactedFrom = used;
+  emit({ type: "system", subtype: "compact_boundary", compact_metadata: { trigger: "auto", pre_tokens: used, post_tokens: null } });
 }
 
 async function interruptTurn() {
@@ -486,6 +592,8 @@ async function interruptTurn() {
 }
 
 function forceStop(reply) {
+  toolQuestions.dismiss(FORCE_STOPPED);
+  nativeQuestions.dismiss();
   const rpc = client;
   client = null;
   opening = null;
@@ -502,6 +610,7 @@ function forceStop(reply) {
 
 function handleCommand(cmd, reply) {
   if (cmd.type === "forceStop") return forceStop(reply);
+  if (rest.command(cmd, reply, { warm: () => { openAcp().catch(() => {}); } })) return;
   if (cmd.type === "say") {
     const images = Array.isArray(cmd.images) ? cmd.images.filter((p) => typeof p === "string") : [];
     if ((typeof cmd.text !== "string" || !cmd.text.trim()) && !images.length) return reply({ ok: false, error: "say needs text" });
@@ -512,11 +621,15 @@ function handleCommand(cmd, reply) {
       return reply({ ok: true, consumed: true });
     }
     emit(sayEvent(text, images, cmd.cid, from));
-    const item = gate.push({ text: from ? peerSayText(from, text, cmd.side) : text, images, cid: cmd.cid || null });
+    const dropped = from ? [] : toolQuestions.dismiss(text);
+    const unasked = from ? [] : nativeQuestions.dismiss();
+    const goes = !dropped.length || images.length > 0;
+    const item = goes ? gate.push({ text: from ? peerSayText(from, text, cmd.side) : text, images, cid: cmd.cid || null }) : null;
     if (item) dispatchSay(item);
-    const freed = !from && !cmd.steer ? gate.release() : null;
+    const freed = goes && !from && !cmd.steer ? gate.release() : null;
     if (freed) dispatchSay(freed);
-    const answer = { ok: true, dismissed: 0, queued: !item };
+    const answer = { ok: true, dismissed: dropped.length + unasked.length };
+    if (goes) answer.queued = !item;
     return reply(answer);
   }
   if (cmd.type === "expect") {
@@ -560,9 +673,8 @@ function handleCommand(cmd, reply) {
     if (item) dispatchSay(item);
     return reply({ ok: true, started: !!item, queued: gate.queued });
   }
-  if (cmd.type === "answer") {
-    return reply({ ok: false, error: `${LABEL} seats have no question cards to answer` });
-  }
+  if (cmd.type === "ask") return toolQuestions.ask(cmd, reply);
+  if (cmd.type === "answer") return nativeQuestions.has(cmd.id) ? nativeQuestions.answer(cmd, reply) : toolQuestions.answer(cmd, reply);
   if (cmd.type === "interrupt") {
     if (staleInterrupt(cmd)) {
       emit({ type: "driver", subtype: "stale_interrupt_dropped", waited_ms: Date.now() - cmd.sent });
@@ -571,6 +683,8 @@ function handleCommand(cmd, reply) {
     if (!gate.busy && !turning) return reply({ ok: false, error: "the seat was idle — there was no turn to stop" });
     gate.hold();
     interruptAskedAt = Date.now();
+    toolQuestions.dismiss("the person stopped the turn before answering");
+    nativeQuestions.dismiss();
     interruptTurn()
       .then((sent) => {
         if (sent) return;
@@ -585,7 +699,7 @@ function handleCommand(cmd, reply) {
     return reply({ ok: true });
   }
   if (cmd.type === "state") {
-    return reply({ ok: true, pid: process.pid, name, side, agent: AGENT, model, effort, session_id: sessionId, seq, questions: [], queued: gate.queued, held: gate.held, queue: gate.items(), working: gate.busy, expecting: expecting.waitingOn(), events_write_failed: eventsTrouble.broken });
+    return reply({ ok: true, pid: process.pid, name, side, agent: AGENT, model, effort, session_id: sessionId, seq, questions: questionIds(), queued: gate.queued, held: gate.held, queue: gate.items(), working: gate.busy, expecting: expecting.waitingOn(), events_write_failed: eventsTrouble.broken, ...rest.state() });
   }
   if (cmd.type === "control") {
     const ops = {
@@ -611,17 +725,35 @@ function handleCommand(cmd, reply) {
         return { fresh: "agy acp was closed — the next message opens it again on the same conversation" };
       },
       mcpReconnect: async () => {
+        if (!gateway?.ok || !gateway.remoteOauth) {
+          gateway = await ensureGateway({ hub: hubFor(cwd) }).catch((e) => ({ ok: false, reason: String(e?.message || e) }));
+          gatewayLink = gateway.ok ? { port: gateway.port, servers: hubServers(hubFor(cwd)), hub: gateway.hub } : null;
+        }
+        buildMcpState();
         client?.close();
         client = null;
         await openAcp();
+        const target = String(cmd.server || "").trim();
+        if (target) {
+          const deadline = Date.now() + 8000;
+          while (Date.now() < deadline) {
+            const list = mcpStatus();
+            const row = list.find((s) => s.name === target);
+            if (!row || row.status !== "pending") return list;
+            await sleep(300);
+          }
+        }
         return mcpStatus();
       },
       compact: async () => {
         if (gate.busy || turning) throw new Error("wait for the turn to end, then ask again");
         if (!canCompact(ctx)) throw new Error(`${LABEL} did not offer /compact for this session`);
         emit({ type: "driver", subtype: "compact_asked", focus: cmd.focus || null, queued: false });
+        const pre = ctx.lastUsage?.total || null;
         await quietPrompt(cmd.focus ? `/compact ${cmd.focus}` : "/compact");
-        emit({ type: "system", subtype: "compact_boundary", compact_metadata: { trigger: "manual", pre_tokens: null, post_tokens: ctx.lastUsage?.total || null } });
+        ctx.lastUsage = null;
+        if (autocompactAt && pre >= autocompactAt) compactedFrom = pre;
+        emit({ type: "system", subtype: "compact_boundary", compact_metadata: { trigger: "manual", pre_tokens: pre, post_tokens: null } });
         return { compacting: false, done: true };
       },
       setModel: async () => {
@@ -651,7 +783,7 @@ function handleCommand(cmd, reply) {
     const op = ops[cmd.op];
     if (!op) return reply({ ok: false, error: `${LABEL} seats do not support /${cmd.op}` });
     Promise.resolve().then(op).then(
-      (data) => reply({ ok: true, data }),
+      (data) => reply({ ok: true, data: rest.remember(cmd.op, data) }),
       (err) => reply({ ok: false, error: String(err?.message || err) })
     );
     return;
@@ -661,10 +793,12 @@ function handleCommand(cmd, reply) {
 
 const server = createSeatServer({ sockFile, shellEnvFile: shellEnvFileFor(base, name), handleCommand, emit, leave, store: sessionStore, flush: () => sessionStore.flush() });
 
-emit({ type: "driver", subtype: "started", name, agent: AGENT, cwd, model: model || null, account: logins.name, base, resumed: sessionId || null, pid: process.pid });
+emit({ type: "driver", subtype: "started", name, agent: AGENT, cwd, model: model || null, account: logins.name, base, resumed: sessionId || null, pid: process.pid, asleep: bornAsleep });
 emit(initEvent({ replayed: true }));
 
-openAcp().catch((e) => emit({ type: "driver", subtype: "error", error: `agy: ${String(e?.message || e)}` }));
+rest.start();
+persistSession({ asleep: bornAsleep });
+if (!bornAsleep) openAcp().catch((e) => emit({ type: "driver", subtype: "error", error: `agy: ${String(e?.message || e)}` }));
 const goingHome = setInterval(() => { logins.goHome().catch(() => {}); }, 60000);
 goingHome.unref?.();
 
@@ -681,6 +815,7 @@ if (!arg("--resume-id") && !sessionStore.meta.turns_started && promptFile && exi
 async function leave(reason, code) {
   if (leaving) return;
   leaving = true;
+  rest.stop();
   emit({ type: "driver", subtype: "exit", reason });
   try { await interruptTurn(); } catch {}
   client?.close();

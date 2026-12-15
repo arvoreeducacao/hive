@@ -382,6 +382,13 @@ test("a page from html_render becomes a page event only when it answers an html_
   assert.deepEqual(slim(renderResult("tu-4", { id: "../../etc/passwd", title: "fuga", height: 300 }), calls), [], "an id that is not a page id never reaches the disk");
   slim({ type: "assistant", message: { content: [{ type: "tool_use", id: "tu-5", name: "hive:html_render", input: {} }] } }, calls);
   assert.equal(slim({ type: "user", message: { content: [{ type: "tool_result", tool_use_id: "tu-5", content: JSON.stringify({ render: { id: PAGE_B, title: "texto", height: 200 } }) }] } }, calls)[0].id, PAGE_B);
+  const deferred = slim({ type: "assistant", message: { content: [{ type: "tool_use", id: "tu-6", name: "mcp__hive__call_tool", input: { name: "html_render", arguments: { title: "wrapped", height: 300 } } }] } }, calls);
+  assert.equal(deferred[0].name, "mcp__hive__html_render");
+  assert.ok(calls.has("tu-6"));
+  assert.deepEqual(slim(renderResult("tu-6", { id: PAGE_C, title: "wrapped", height: 300 }), calls), [{ hiveSeq: 0, ts: "", type: "page", id: PAGE_C, title: "wrapped", height: 300 }]);
+  const browser = slim({ type: "assistant", message: { content: [{ type: "tool_use", id: "tu-7", name: "mcp__hive__call_tool", input: { name: "browser_navigate", arguments: { url: "https://example.com" } } }] } }, calls);
+  assert.equal(browser[0].name, "mcp__hive__browser_navigate");
+  assert.equal(browser[0].target, "https://example.com");
 });
 
 test("the page an html_render call drew travels to the phone sealed as a blob, and one too big or gone travels as a note", async () => {

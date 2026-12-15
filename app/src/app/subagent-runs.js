@@ -1,4 +1,4 @@
-import { oneLine, toolArg, toolFace, toolTitle } from "./tool-face.js";
+import { oneLine, toolArg, toolFace, toolTitle, unwrapHiveCall } from "./tool-face.js";
 
 const AGENT_CALL = /^(agent|task)$/i;
 const ASYNC_LAUNCHED = /^Async agent launched successfully/;
@@ -135,12 +135,13 @@ function noteChildAssistant(e, run, ev) {
       pushEntry(run, { kind: "text", text: block.text.slice(0, TEXT_KEPT) });
       moved = true;
     } else if (block.type === "tool_use") {
-      const face = toolFace(block.name);
+      const shown = unwrapHiveCall(block);
+      const face = toolFace(shown.name);
       pushEntry(run, {
-        kind: "tool", id: String(block.id), name: String(block.name || ""), glyph: face.glyph, face: face.kind,
+        kind: "tool", id: String(shown.id), name: String(shown.name || ""), glyph: face.glyph, face: face.kind,
         label: face.server ? `${face.server} ${face.label}` : face.label,
-        arg: toolArg(block.name, block.input).slice(0, 300), title: toolTitle(block.name, block.input), state: "running",
-        screen: screenOf(block.name, block.input)
+        arg: toolArg(shown.name, shown.input).slice(0, 300), title: toolTitle(shown.name, shown.input), state: "running",
+        screen: screenOf(shown.name, shown.input)
       });
       moved = true;
     }

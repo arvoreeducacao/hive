@@ -26,7 +26,7 @@ import { hiveShellExec, writeHiveShellRc } from "../server/engine/hive-shell.mjs
 import { socketPathFor, isNamedPipe, whoHasTheDoor, sweepStale } from "./lib/doorstep.mjs";
 import { strandedHelpers, strandedServers } from "./lib/helpers.mjs";
 import { loginUrlIn, loginVerdict } from "./lib/mcp-login.mjs";
-import { antigravityKnownServers, antigravityServerToAdd } from "./lib/antigravity-mcp.mjs";
+import { runRemoteMcpOAuthLogin } from "./lib/mcp-oauth-login.mjs";
 import { keepShot, readShot } from "./lib/shot.mjs";
 import { machineName, peerOfTheBoard, teamFromBoard, liveliestOfDev, POKE_FRESH, GRANT_MS, LIVE_DIR, panelOf, pagesOf, watchersOf, readPanel, knockOf, pokeOf, readKnock, readSay, sayLine, grantLive, turnsOfTail, liveOfTail, liveFileOf, readPoke, canPoke, askOf, readAsk, readOutbox, answerOf, readAnswer, askLine, owedOf, owedLive, owedText, owedFrom, OWED_FILE } from "./lib/team.mjs";
 import { pickRepo, runsFromBundle, builtBundle, notesFromSubjects, updateFromReleases, updatePicked, releasesQuery, releaseOf, downloadScript, verifyScript, unpackScript, unpackedBundle, rpmInstallOf } from "./main/update.js";
@@ -1952,14 +1952,6 @@ async function codexKnowsTheServer(mcpServer, cwd) {
   if (!added.ok) console.log(`hive: codex would not take the mcp server ${missing.name}: ${String(added.error || "").split("\n").filter(Boolean).pop() || "no reason given"}`);
 }
 
-async function antigravityKnowsTheServer(mcpServer, cwd) {
-  const listed = await shr(...viaBash("agy", ["mcp", "list"]), { timeout: 15000, cwd });
-  const hubJson = await readFile(join(HUB, ".mcp.json"), "utf8").catch(() => "");
-  const missing = antigravityServerToAdd(hubJson, mcpServer, antigravityKnownServers(listed.out || ""));
-  if (!missing) return;
-  const added = await shr(...viaBash("agy", ["mcp", "add", "--type", "http", missing.name, missing.url]), { timeout: 15000, cwd, input: "" });
-  if (!added.ok) console.log(`hive: antigravity would not take the mcp server ${missing.name}: ${String(added.error || "").split("\n").filter(Boolean).pop() || "no reason given"}`);
-}
 
 const KIRO_LOGIN_WAIT_MS = 300000;
 
@@ -2036,9 +2028,7 @@ function startMcpLogin(name, mcpServer, where = "local") {
         return;
       }
       if (engine === "antigravity") {
-        await antigravityKnowsTheServer(mcpServer, cwd).catch(() => {});
-        job.state = "failed";
-        job.error = `antigravity signs in to an mcp server only from its own /mcp manager — run /mcp in an agy terminal in ${cwd}, authenticate ${mcpServer} there, then reopen the seat`;
+        await runRemoteMcpOAuthLogin({ serverName: mcpServer, hub: HUB, stateDir: HIVE_HOME, job, openUrl: openInBrowser });
         return;
       }
       if (engine === "codex") await codexKnowsTheServer(mcpServer, cwd);
@@ -7950,11 +7940,19 @@ async function judgeScopes(args, input) {
     await rm(dir, { recursive: true, force: true }).catch(() => {});
   }
 }
+async function judgeScopesWithAgy(args) {
+  const dir = await mkdtemp(join(tmpdir(), "hive-memory-judge-"));
+  try {
+    return await shr(...viaBash("agy", args), { timeout: JUDGE_TIMEOUT_MS, maxBuffer: 16 << 20, cwd: dir, own: true });
+  } finally {
+    await rm(dir, { recursive: true, force: true }).catch(() => {});
+  }
+}
 registerMemoryRoutes(on, {
   bodyOf: body,
   local: createLocalMemories({ projectsRoot: join(HOME, ".claude", "projects"), dataDir: join(HIVE_HOME, "memories"), home: HOME }),
   hub: createTeamMemoryHub({ gh: (args, opts = {}) => shr("gh", args, { timeout: 45000, maxBuffer: 16 << 20, ...opts }), repo: teamMemoryRepoNow }),
-  judge: createScopeJudge({ run: judgeScopes })
+  judge: createScopeJudge({ run: judgeScopes, fallbackRun: judgeScopesWithAgy })
 });
 registerHistoryRoutes(on, { isSeatName, paneHistory, readImage });
 registerAttachmentRoutes(on, { isSeatName, shotsDirOf, assetsDir: join(HUB, ".hive/assets"), cloudReach, slug, readAttachment });

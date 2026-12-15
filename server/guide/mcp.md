@@ -113,17 +113,18 @@ When the `.env` already holds a 1Password reference, the card offers to keep the
 
 A value in `.env` can be a 1Password secret reference instead of the secret, for example `CONTEXT7_API_KEY=op://Private/context7/credential`. Then the file holds no secret.
 
-- When the gateway starts a server, it runs `op read` for each reference in that server's `env` and `headers`. The server gets the value. The value is never written to disk.
-- Only the variables that the server names in `env` or `headers` are read. A variable that the server reads only from the inherited environment gets the reference text, not the value.
-- The first time a server needs a reference, the gateway reads that server's references, then reads every other reference the hub's servers name, in the background. One approval in the 1Password app covers all of them: the app asks again only after 10 minutes without a read, and by then every value is already in memory.
-- The gateway keeps each value in memory until `.env` changes or the gateway restarts. After you change a secret in 1Password, reload the gateway: the reload forgets every value read from 1Password and stops the servers that use one, so they start again with the new value. A reference that failed is read again the next time a server needs it.
-- The `op` command must be installed, and the 1Password app must allow it (Settings, Developer, "Integrate with 1Password CLI"). The first read can open an approval prompt in the app. If nobody approves it in 2 minutes, the server does not start, and the call fails with `nao consegui ler <reference> do 1Password: ...`.
+- When the gateway starts a server, it reads the references in that server's `env` and `headers` from 1Password. The server gets the value. The value is never written to disk.
+- Only the variables that the server names in `env` or `headers` reach a server as values. A variable that the server reads only from the inherited environment gets the reference text, not the value.
+- The first time anything needs a reference, the gateway reads every reference in `<hub>/.env` in one `op inject` call, so one approval in the 1Password app covers all of them. The gateway runs one `op` command at a time. If `op inject` cannot read the batch for a reason other than the approval, it reads the references one at a time, so one broken line does not block the others.
+- The gateway keeps each value in memory until it restarts, also when `.env` changes: only a reference it has not read yet asks 1Password again. After you change a secret in 1Password, press `check` on its row in the `credentials` card, which reads that one again, or call `POST /reload` with no body, which forgets every value and stops the servers that use one. A reference that failed is read again the next time something needs it. The catalog the gateway fills in when it starts does not open a new window after you refused one.
+- The `op` command must be installed, and the 1Password app must allow it (Settings, Developer, "Integrate with 1Password CLI"). The first read opens an approval prompt in the app. If nobody approves it in 2 minutes, the server does not start, and the call fails with `nao consegui ler <reference> do 1Password: ...`.
 - The server (cloud) has no person to approve the prompt. Keep plain values there.
 - A reference works inside a longer value too, for example a header `Bearer ${TRACKER_TOKEN}`.
 - A remote server in `<hub>/.mcp.json` does not go through the gateway: the chat gets the variable as it is in `.env`, so a reference reaches the server as text and fails. Give that server a `url` and `headers` entry in `servers.json` instead, and the gateway reads the reference.
-- In a chat, run a command that needs these values with `node "$HIVE_APP_SHIPPED/../server/gateway/vault-run.mjs" -- <command>`. In a terminal outside the Hive, use `node <hub>/hive/server/gateway/vault-run.mjs -- <command>`. It asks the gateway for the references in the gateway's `.env` (or in `--env-file=<file>`) and in the environment, and runs the command with the values. The gateway reads 1Password once for every chat, so the 1Password app does not ask again for each command. Each value is hidden in the output as `<concealed by 1Password>`, like `op run`; `--no-masking` turns that off.
-- The gateway gives only references that are already in `<hub>/.env`. For another reference, use `op run`. If the gateway is down or older than this command, `vault-run` uses `op run`, and the 1Password app asks for each command again.
-- Do not run `op run` or `op read` from a chat for a value that is in `<hub>/.env`. Each chat command runs in a new shell, and the 1Password app treats each new shell as a new session, so each one opens the approval prompt.
+- In a chat, run a command that needs these values with `node "$HIVE_APP_SHIPPED/../server/gateway/vault-run.mjs" -- <command>`. In a terminal outside the Hive, use `node <hub>/hive/server/gateway/vault-run.mjs -- <command>`. It asks the gateway for the references in the gateway's `.env` (or in `--env-file=<file>`) and in the environment, and runs the command with the values. The gateway reads 1Password once for every chat, so the 1Password app does not ask again for each command. If the gateway is still waiting for your approval, `vault-run` stops and says so instead of opening a second prompt. Each value is hidden in the output as `<concealed by 1Password>`, like `op run`; `--no-masking` turns that off.
+- The gateway gives only references that are already in `<hub>/.env`. For another reference, add its `KEY=op://...` line to that file and run `vault-run` again. If the gateway is down or older than this command, `vault-run` uses `op run`, and the 1Password app asks for each command again.
+- Do not run `op run` or `op read` from a chat. Each chat command runs in a new shell, and the 1Password app treats each new shell as a new session, so each one opens the approval prompt.
+- One approval does not last forever. The 1Password app ends it after 10 minutes without a command, after 12 hours at most, and when the app locks. The gateway does not need it again for a value it already holds, but it asks again after it restarts (a Hive update or a reboot of the machine) and when `.env` gains a new reference. No setting changes these limits. The `check the setup` button and `move to 1Password` run in the app, not in the gateway, so each can ask on its own.
 
 The workspace screen has a `credentials` card. It lists every credential that the hub's servers name, with where it lives: `in a file`, `in 1Password`, `SSO, no secret` or `not set`. `check the setup` says whether `op` is installed, connected to the app and signed in, and whether each SSO profile in `.env` is signed in. On a row `in a file`, `move to 1Password` saves the value in the item `hub-env` of the person's vault (`Employee`, `Private` or `Personal`), writes the reference in `.env` and reloads the gateway. The value never reaches the screen.
 
@@ -142,17 +143,18 @@ For the non-Claude providers, the Hive fills `${VAR}` in remote headers from the
 
 ## Servers that need an OAuth login
 
-In a chat, `/mcp` shows a server that waits for a login as `needs authorization`, with an `authenticate` button. Claude, Codex, Kiro and OpenCode report this status. Kimi, Cursor and Gemini do not report per-server status, so their servers show as `connecting`.
+In a chat, `/mcp` shows a server that waits for a login as `needs authorization`, with an `authenticate` button. Claude, Codex, Kiro, OpenCode and Antigravity report this status. Kimi, Cursor and Gemini do not report per-server status, so their servers show as `connecting`.
 
-Antigravity does not report per-server status over ACP either, so the Hive reads it from `agy` itself. A server whose tool list `agy` wrote to `~/.gemini/antigravity-cli/mcp/<server>/` after the chat's `agy acp` started shows `connected` with its tool count. A server with an `OAuth setup failed` or `connection closed unexpectedly` line in that process's log (`~/.gemini/antigravity-cli/log/acp-server-*-<pid>.log`) shows `failed` with the message. A server with neither shows `connecting` for 20 seconds, then `failed` with a hint to log in from an `agy` terminal.
+Antigravity does not report per-server status over ACP either, so the Hive reads it from `agy` itself and from `~/.hive/mcp-oauth/<server>.json`. A server whose tool list `agy` wrote to `~/.gemini/antigravity-cli/mcp/<server>/` after the chat's `agy acp` started shows `connected` with its tool count. A remote OAuth server without a usable token shows `needs authorization` with an `authenticate` button once its OAuth setup fails or after 20 seconds without tools. Once authenticated in the Hive, Antigravity connects to `http://127.0.0.1:4671/mcp/remote/<server>` with the gateway's bearer token, and the gateway injects and refreshes the OAuth access token upstream. Servers already signed in inside `agy` or carrying static headers keep connecting directly.
 
 What `authenticate` runs, in the chat's own folder:
 
 - **Claude:** `claude mcp login <server>` (with `--no-browser` on the server).
 - **Codex:** `codex mcp login <server>`. If Codex does not know the server yet and it is an `http` entry of `<hub>/.mcp.json`, the Hive first runs `codex mcp add <name> --url <url>`.
 - **OpenCode:** `opencode mcp auth <server>`.
+- **Antigravity:** the Hive runs OAuth 2.1 + PKCE on a local loopback callback (`http://127.0.0.1:<port>/callback`), stores the grant under `~/.hive/mcp-oauth/<server>.json`, reloads the gateway and reconnects the chat so `agy` talks to `/mcp/remote/<server>`.
 - **Kiro** (this machine only): no command. The Hive takes the login page that Kiro reported for the server and waits until Kiro says it is connected.
-- **Kimi, Cursor, Gemini, Antigravity:** the Hive cannot drive the login and says so. Kimi: sign in from a `kimi` terminal in the chat's folder. Cursor: run `agent mcp login` in a Cursor terminal there. Gemini: run `/mcp auth <server>` inside a `gemini` terminal there. Antigravity: run `/mcp` in an `agy` terminal there and authenticate the server. Then reopen the chat.
+- **Kimi, Cursor, Gemini:** the Hive cannot drive the login and says so. Kimi: sign in from a `kimi` terminal in the chat's folder. Cursor: run `agent mcp login` in a Cursor terminal there. Gemini: run `/mcp auth <server>` inside a `gemini` terminal there. Then reopen the chat.
 
 The flow in the card:
 
@@ -161,7 +163,7 @@ The flow in the card:
 3. The login gives up after 5 minutes (`the login timed out`).
 4. After a good login, the Hive reconnects that server in the chat: `<name> authenticated — its tools answer in this seat now`. If that fails, the line says to reopen the seat with the same name.
 
-The Hive keeps no OAuth token. The provider's own CLI stores it. The gateway runs no OAuth login: give a `servers.json` server its credential through `.env`.
+For Antigravity remote OAuth servers, the Hive stores the OAuth grant under `~/.hive/mcp-oauth/<server>.json` (mode 600) so the gateway can proxy `/mcp/remote/<server>` and refresh tokens automatically; for all other providers, the provider's own CLI stores the token. The gateway gives `servers.json` servers their credentials through `.env`.
 
 ## The MCP gateway
 
@@ -171,7 +173,7 @@ The gateway is one local process that runs the hub's `servers.json` servers for 
 - **Who starts it:** every chat checks `http://127.0.0.1:4671/health` when it opens. If nothing answers, the chat starts the gateway as a detached `node` process in `<hub>`, waits about 6 seconds, and logs to `<hub>/.mcp-servers/gateway.log`. On the server, the boot starts it (see "On the server").
 - **Which hub:** `HIVE_MCP_HUB`, then `HIVE_HUB`, else the first folder above the chat's folder that has `.mcp-servers/servers.json`. A hub without that file has no gateway and no `hub` server.
 - **Updates:** if the running gateway runs another file than the installed one (another Hive install, or a file from before an update), the next chat that opens stops it (SIGTERM) and starts the installed one.
-- **Routes:** `/health` (no token), `/reload`, `/mcp/hub`, `/mcp/hive`, and `/mcp/<server>` for one server.
+- **Routes:** `/health` (no token), `/reload`, `/mcp/hub`, `/mcp/hive`, `/mcp/<server>` for one server, and `/mcp/remote/<server>` for an authenticated remote OAuth server.
 - **Token:** `HIVE_MCP_GATEWAY_TOKEN` if set, else `<hub>/.mcp-servers/.token`. The gateway creates that file (48 hex characters, mode 600) on its first start. Every route except `/health` needs `Authorization: Bearer <token>`. A request with an `Origin` header (a browser page) is refused.
 - **On demand:** a server starts on its first call and sleeps after 10 idle minutes. Tool lists are cached in `<hub>/.mcp-servers/.manifest/`, one file per server definition and package version, so listing tools does not start a server. At start, the gateway catalogs in the background every server that has no cache yet.
 - **When it is down:** chats open without `hub`, Claude chats run `hive` as their own stdio child, user-level stdio servers start directly, and remote servers keep working.
@@ -357,6 +359,7 @@ OAuth logins for server chats run in a tmux session named `mcp-auth-<seat>` on t
 - `server/gateway/gateway.mjs`
 - `server/gateway/mcp-gateway.mjs`
 - `server/gateway/hub-facade.mjs`
+- `server/gateway/remote-oauth.mjs`
 - `server/engine/mcp-routing.mjs`
 - `server/engine/peer-module.mjs`
 - `server/engine/driver.mjs`
@@ -377,6 +380,7 @@ OAuth logins for server chats run in a tmux session named `mcp-auth-<seat>` on t
 - `app/routes/mcp.mjs`
 - `app/routes/external-mcp.mjs`
 - `app/lib/mcp-login.mjs`
+- `app/lib/mcp-oauth-login.mjs`
 - `app/lib/codex-mcp.mjs`
 - `app/lib/secrets.mjs`
 - `app/server.mjs`

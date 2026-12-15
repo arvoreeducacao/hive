@@ -247,20 +247,20 @@ A chat can run any command its CLI can run, on everything the machine reaches.
 
 - One `kimi acp` per chat, in `yolo` mode.
 - Sign in with `kimi login`. Kimi has no logout command, so removing a login only deletes its folder.
-- Plan limits are shown. No question cards.
+- Plan limits are shown. Question cards come through the Hive's `ask_user_question` tool (see "Question cards on every provider").
 
 ## Kiro
 
 - One `kiro-cli acp --trust-all-tools` per chat. `/context` and `/mcp` show Kiro's own breakdown and the real state of each MCP server.
 - Sign in with `kiro-cli login --use-device-flow`. On macOS, one login per Mac.
-- Plan limits are shown (monthly credits). No question cards.
+- Plan limits are shown (monthly credits). Question cards come through `ask_user_question`.
 - A tool whose schema has `oneOf`, `allOf` or `anyOf` at the top level makes Kiro refuse the whole tool list. `HIVE_KIRO_MCP_SKIP` (comma separated, with a default) lists MCP servers to leave out of Kiro chats. A chat that fails on this names the tool and the variable.
 
 ## Cursor
 
 - One `cursor-agent acp` per chat. Right after it starts, the driver authenticates with Cursor's own login; a chat with no login fails with one sentence pointing at the login.
 - Sign in with `cursor-agent login`. On macOS, one login per Mac.
-- No effort, no question cards. `/compact` works only when Cursor offers a compact command for the session. Plan limits are not read.
+- No effort. Question cards come through `ask_user_question`. `/compact` works only when Cursor offers a compact command for the session. Plan limits are not read.
 
 ## Gemini
 
@@ -268,7 +268,7 @@ A chat can run any command its CLI can run, on everything the machine reaches.
 - Gemini CLI has no login command. The sign-in opens the interactive `gemini`, where you pick Google or an API key. The choice is kept in Gemini's `settings.json` (`security.auth.selectedType`).
 - An API key login counts only when `GEMINI_API_KEY` is set in the environment the Hive runs in. Vertex AI counts with `GOOGLE_API_KEY` or `GOOGLE_CLOUD_PROJECT`. The app passes its own environment on, so start it from a shell that has these variables.
 - Google refuses personal Google accounts on Gemini CLI. On a personal account, use a Gemini API key or Vertex AI, or run the chat on Antigravity.
-- No effort, no question cards, no `/compact` (Gemini compacts by its own threshold). Plan limits are not read.
+- No effort, no `/compact` (Gemini compacts by its own threshold). Question cards come through `ask_user_question`. Plan limits are not read.
 
 ## Antigravity
 
@@ -276,7 +276,7 @@ A chat can run any command its CLI can run, on everything the machine reaches.
 - Pushing a message into a running turn (`saynow` / Alt+Enter) sends a new `session/prompt` over ACP: in-flight tools finish, the turn picks up the new message before its next step, and token usage from both prompts is accumulated.
 - Sessions pass a short progress-update instruction through ACP `_meta.antigravity.systemPrompt.append` so multi-step turns stream visible status text between tool batches alongside live thinking chunks.
 - The Hive passes `hive`, `hub` and remote servers in `mcpServers` of ACP `session/new` and `session/load`, without shadowing `HOME` or changing `~/.gemini/config/mcp_config.json`.
-- `/context`, `/compact` (when offered by `agy`), `/effort` (`thought_level` when offered), and `/mcp` work over ACP. `/mcp` reads each server's state from the tool lists and the log that `agy` writes (see the mcp topic). Question cards are not exposed over ACP.
+- `/context`, `/compact` (when offered by `agy`), `/effort` (`thought_level` when offered), and `/mcp` work over ACP. `/mcp` reads each server's state from the tool lists and the log that `agy` writes (see the mcp topic). `agy`'s own `ask_question` tool opens the same card: the plain-text copy of the question that `agy` writes is hidden, and the pick goes back as the next message. `ask_user_question` stays as a second way to ask.
 - Sign in by running `agy` in a terminal (the sign-in opens it). One login per machine.
 - Plan limits are shown (5-hour and weekly windows per model group), read from `agy usage --json`, not over ACP.
 
@@ -291,11 +291,22 @@ A chat can run any command its CLI can run, on everything the machine reaches.
 | | Claude | Codex | Kimi | Kiro | Cursor | Gemini | Antigravity | OpenCode |
 |---|---|---|---|---|---|---|---|---|
 | Effort | yes | yes | thinking | yes | no | no | `thought_level` | variants |
-| Question cards | yes | yes | no | no | no | no | no | yes |
+| Question cards | yes | yes | tool | tool | tool | tool | tool | yes |
 | `/compact` | yes | yes | yes | yes | if offered | no | if offered | yes |
 | Plan limits shown | yes | yes | yes | yes | no | no | yes | no |
 | More than one login | yes | yes | yes | not on macOS | not on macOS | yes | no | yes |
 | Failover between logins | yes | yes | yes | yes | yes | yes | yes | yes |
+
+## Question cards on every provider
+
+Claude, Codex and OpenCode ask with their own question tool. Kimi, Kiro, Cursor, Gemini and Antigravity have none, so the `hive` MCP server gives their chats one more direct tool: `ask_user_question`.
+
+- It takes the same shape as Claude's question tool: 1 to 4 questions, each with a short header and 2 to 4 options with a label and a description.
+- The chat shows the same card as a Claude chat, with a button per option and a field for an answer of your own.
+- A message you type while the card is open closes the card and goes to the agent as the answer.
+- Stop, force stop and an agent that exits close the card too.
+- The card closes by itself after 10 minutes (`wait_seconds`, from 30 seconds to 30 minutes), and the agent is told nobody answered.
+- Chats on Claude, Codex and OpenCode never see this tool.
 
 ## Troubleshooting
 

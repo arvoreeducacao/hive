@@ -25,11 +25,15 @@ test("the app writes the switch only when it changes, and the peer reads it back
 test("a chat opened with the switch off is not offered the device_ tools, and the rest stays", () => {
   const base = fresh();
   const env = { HIVE_STATE_DIR: base, HIVE_SEAT: "olhador", PATH: "" };
-  assert.ok(toolsFor("full", env).some((tool) => tool.name === "device_open"));
+  const deferredOf = (tools) => tools.find((tool) => tool.name === "call_tool")?.inputSchema?.properties?.name?.enum || [];
+  assert.ok(deferredOf(toolsFor("full", env)).includes("device_open"));
   shareAgentTools(base, { deviceAgents: false });
-  const names = toolsFor("full", env).map((tool) => tool.name);
+  const tools = toolsFor("full", env);
+  const names = tools.map((tool) => tool.name);
+  const deferred = deferredOf(tools);
   assert.equal(names.some(isDeviceTool), false);
-  assert.ok(names.includes("browser_navigate"));
+  assert.equal(deferred.some(isDeviceTool), false);
+  assert.ok(deferred.includes("browser_navigate"));
   assert.ok(names.includes("message"));
   shareAgentTools(base, {});
 });
@@ -41,5 +45,12 @@ test("a chat that already holds the tools is refused while the switch is off", a
   const said = await calls.device_screenshot({});
   assert.equal(said.isError, true);
   assert.match(said.content[0].text, /turned the device tools off/);
+  const viaGateway = await calls.call_tool({ name: "device_screenshot", arguments: {} });
+  assert.equal(viaGateway.isError, true);
+  assert.match(viaGateway.content[0].text, /turned the device tools off/);
+  const described = await calls.describe_tools({ names: ["device_open", "device_"] });
+  assert.equal(described.isError, undefined);
+  assert.match(described.content[0].text, /turned off for agents/);
+  assert.match(described.content[0].text, /no available tool starts with this prefix/);
   shareAgentTools(base, {});
 });

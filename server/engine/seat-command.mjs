@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 
 import { hiveShellExec } from "./hive-shell.mjs";
 import { providerEnv } from "./providers.mjs";
+import { agentRests } from "../sleep.mjs";
 
 const SHELL_SAFE = /^[A-Za-z0-9_@%+=:,./-]+$/;
 const ENV_NAME = /^[A-Za-z_][A-Za-z0-9_]*$/;
@@ -91,7 +92,7 @@ export function seatCommand({
     if (agent === "claude" && fast === true) words.push(" --fast");
     if (promptFile) words.push(` --prompt-file ${quoteForShell(promptFile)}`);
     if (anonymous) words.push(" --anon");
-    if (asleep && agent === "claude" && resumeId) words.push(" --asleep");
+    if (asleep && agentRests(agent) && resumeId) words.push(" --asleep");
   } else if (agent === "opencode") {
     const back = resumeId ? ` -s ${quoteForShell(resumeId)}` : continueLast ? " -c" : "";
     words.push(`${carried}${held}${mine} opencode --agent build${model_}${back}`);

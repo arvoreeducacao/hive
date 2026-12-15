@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { app, views } from "./dom.mjs";
 
 await views();
-const { runNativeCommand } = await app("chat-and-panes");
+const { runNativeCommand, svEvent } = await app("chat-and-panes");
 const { getStructured } = await app("chat-stretches");
 const { svConvFlushAll } = await app("conversation-model");
 
@@ -202,6 +202,93 @@ test("/context draws the bar and the legend in the dressed tones with what is fr
   await settle();
   assert.equal(go.textContent, "compact now");
   assert.equal(go.disabled, false);
+});
+
+test("a compact asked from /context repaints the card with the new numbers when it lands, and frees the button when it fails", async () => {
+  let usage = { maxTokens: 400000, totalTokens: 360000, percentage: 90, model: "opus", categories: [{ name: "Messages", tokens: 360000 }] };
+  let compact = { ok: true, data: { queued: true } };
+  const { e } = chat((cmd) => {
+    if (cmd.op === "context") return { ok: true, data: usage };
+    if (cmd.op === "compact") return compact;
+    return { ok: false };
+  });
+  await runNativeCommand(e, "context");
+  await settle();
+  const body = cardOf(e).querySelector(".body");
+  body.querySelector("button.ctx-go").click();
+  await settle();
+  assert.equal(body.querySelector("button.ctx-go").textContent, "queued — runs when this turn ends");
+  usage = { ...usage, totalTokens: 56000, percentage: 14, categories: [{ name: "Messages", tokens: 56000 }] };
+  svEvent(e, { type: "system", subtype: "compact_boundary", compact_metadata: { trigger: "manual", pre_tokens: 360000, post_tokens: 56000 } });
+  await settle();
+  assert.deepEqual([...body.querySelectorAll(".sv-meta")].map((one) => one.textContent), ["56,000 of 400,000 tokens · 14% · opus", "compacted · 90% → 14%"]);
+  assert.equal(body.querySelector(".bar > i").getAttribute("title"), "Messages: 56,000 tokens");
+  let go = body.querySelector("button.ctx-go");
+  assert.equal(go.textContent, "compact now");
+  assert.equal(go.disabled, false);
+  assert.equal(e.compactCards.size, 0);
+
+  compact = { ok: true, data: {} };
+  go.click();
+  await settle();
+  assert.equal(go.textContent, "compact asked");
+  svEvent(e, { type: "system", subtype: "status", status: null, compact_result: "failed", compact_error: "prompt too long" });
+  await settle();
+  go = body.querySelector("button.ctx-go");
+  assert.equal(go.textContent, "compact now");
+  assert.equal(go.disabled, false);
+  assert.equal(body.querySelector(".sv-meta.warn").textContent, "compact failed — prompt too long");
+  assert.equal(body.querySelector(".ctx-done"), null);
+});
+
+test("every /context card waiting on a compact settles when it lands, even one whose reply comes after the compaction", async () => {
+  let usage = { maxTokens: 400000, totalTokens: 360000, percentage: 90, model: "opus", categories: [] };
+  let reply;
+  let late = false;
+  const { e } = chat((cmd) => {
+    if (cmd.op === "context") return { ok: true, data: usage };
+    if (cmd.op === "compact") return late ? new Promise((done) => { reply = done; }) : { ok: true, data: { queued: true } };
+    return { ok: false };
+  });
+  await runNativeCommand(e, "context");
+  await settle();
+  await runNativeCommand(e, "context");
+  await settle();
+  const [first, second] = [...e.host.querySelectorAll(".sv-cmd")].map((one) => one.querySelector(".body"));
+  first.querySelector("button.ctx-go").click();
+  await settle();
+  late = true;
+  second.querySelector("button.ctx-go").click();
+  await settle();
+  usage = { ...usage, totalTokens: 56000, percentage: 14 };
+  svEvent(e, { type: "system", subtype: "compact_boundary", compact_metadata: {} });
+  await settle();
+  reply({ ok: true, data: { queued: true } });
+  await settle();
+  for (const body of [first, second]) {
+    const go = body.querySelector("button.ctx-go");
+    assert.equal(go.textContent, "compact now");
+    assert.equal(go.disabled, false);
+    assert.equal(body.querySelector(".ctx-done").textContent, "compacted · 90% → 14%");
+  }
+});
+
+test("a /context card dismissed before the compact lands stays gone", async () => {
+  const { e, asked } = chat((cmd) => {
+    if (cmd.op === "context") return { ok: true, data: { maxTokens: 400000, totalTokens: 360000, percentage: 90, model: "opus", categories: [] } };
+    if (cmd.op === "compact") return { ok: true, data: { queued: true } };
+    return { ok: false };
+  });
+  await runNativeCommand(e, "context");
+  await settle();
+  cardOf(e).querySelector("button.ctx-go").click();
+  await settle();
+  cardOf(e).querySelector(".ch button.cx").click();
+  const before = asked.filter((one) => one.op === "context").length;
+  svEvent(e, { type: "system", subtype: "compact_boundary", compact_metadata: {} });
+  await settle();
+  assert.equal(cardOf(e), null);
+  assert.equal(asked.filter((one) => one.op === "context").length, before + 1, "only the gauge asks again");
 });
 
 test("/mcp lists each server with its dot, its state and its tools, and says so when there is none", async () => {

@@ -116,7 +116,7 @@ export async function ensureGateway({
     const token = readToken();
     if (token) env.HIVE_MCP_GATEWAY_TOKEN = token;
     return token
-      ? { ok: true, started: false, adopted: true, port, token, hub: current.hub === `/mcp/${HUB_SERVER}`, peer: current.peer === `/mcp/${PEER_SERVER}` }
+      ? { ok: true, started: false, adopted: true, port, token, hub: current.hub === `/mcp/${HUB_SERVER}`, peer: current.peer === `/mcp/${PEER_SERVER}`, remoteOauth: current.remoteOauth === true }
       : { ok: false, adopted: true, port, reason: `gateway de pe na ${port}, mas a credencial nao esta em ${tokenFile} — aponte HIVE_HUB para o hub que subiu o gateway` };
   }
 
@@ -143,7 +143,7 @@ export async function ensureGateway({
     if (ready) {
       const token = readToken();
       if (token) env.HIVE_MCP_GATEWAY_TOKEN = token;
-      return { ok: true, started: true, port, token, hub: ready.hub === `/mcp/${HUB_SERVER}`, peer: ready.peer === `/mcp/${PEER_SERVER}`, replaced };
+      return { ok: true, started: true, port, token, hub: ready.hub === `/mcp/${HUB_SERVER}`, peer: ready.peer === `/mcp/${PEER_SERVER}`, remoteOauth: ready.remoteOauth === true, replaced };
     }
   }
   return { ok: false, reason: replaced ? `o gateway velho saiu (${replaced}) mas o novo nao respondeu a tempo` : "o gateway nao respondeu a tempo", port, replaced };
