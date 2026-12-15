@@ -56,18 +56,24 @@ test("the eight PR and CI tools are the hive's own, with the reference names and
 
 test("reading is open at the read ceiling, acting needs operate, and merging needs full", async () => {
   assert.deepEqual(PR_TOOLS.map((name) => TOOL_ACCESS[name]), ["read", "read", "operate", "operate", "operate", "full", "read", "operate"]);
-  const read = toolsFor("read").map((tool) => tool.name);
+  const deferredOf = (ceiling) => toolsFor(ceiling).find((tool) => tool.name === "call_tool")?.inputSchema?.properties?.name?.enum || [];
+  const read = deferredOf("read");
   assert.ok(read.includes("pull_request_read") && read.includes("pull_request_list") && read.includes("ci_logs"));
   assert.ok(!read.includes("ci_rerun") && !read.includes("pull_request_create"));
-  const operate = toolsFor("operate").map((tool) => tool.name);
+  const operate = deferredOf("operate");
   assert.ok(operate.includes("ci_rerun") && operate.includes("pull_request_respond"));
   assert.ok(!operate.includes("pull_request_merge"));
+  const full = deferredOf("full");
+  assert.ok(full.includes("pull_request_merge"));
   const base = await hive();
   try {
     writeCeiling(base, "seat", "operate");
     const refused = await peerCalls(envOf(base)).pull_request_merge({ expectedHeadSha: "abc1234" });
     assert.equal(refused.isError, true);
     assert.match(said(refused), /"operate" ceiling, and pull_request_merge needs "full"/);
+    const viaCallTool = await peerCalls(envOf(base)).call_tool({ name: "pull_request_merge", arguments: { expectedHeadSha: "abc1234" } });
+    assert.equal(viaCallTool.isError, true);
+    assert.match(said(viaCallTool), /"operate" ceiling, and pull_request_merge needs "full"/);
   } finally {
     await rm(base, { recursive: true, force: true });
   }

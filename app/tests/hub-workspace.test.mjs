@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert";
-import { linePlanOf, mcpsOf, readManifest, reposOf, skillDescriptionOf, skillsOf, workspaceOf } from "../lib/hub-workspace.mjs";
+import { hubAutocompactOf, hubRouterOf, linePlanOf, mcpsOf, readManifest, reposOf, skillDescriptionOf, skillsOf, workspaceOf } from "../lib/hub-workspace.mjs";
 
 const manifest = {
   repos: ["acme/api", "acme/acme", "acme/offboarding"],
@@ -417,4 +417,29 @@ test("the description of a skill comes from its front matter, then from the firs
   assert.equal(skillDescriptionOf("# thermos\n\n<!-- nota -->\nGuarda o café quente.\n\nMais texto.\n"), "Guarda o café quente.");
   assert.equal(skillDescriptionOf("---\nname: x\n---\n"), "");
   assert.equal(skillDescriptionOf(null), "");
+});
+
+test("the hub can carry the team's compaction ceiling, checked like the person's", () => {
+  const repos = ["northwind/api"];
+  assert.equal(hubAutocompactOf(JSON.stringify({ repos, autocompact: "300k" })), "300k");
+  assert.equal(hubAutocompactOf(JSON.stringify({ repos, autocompact: "auto" })), "auto");
+  assert.equal(hubAutocompactOf(JSON.stringify({ repos })), "");
+  assert.equal(hubAutocompactOf(null), "");
+  assert.equal(hubAutocompactOf("{not json"), "");
+  assert.deepEqual(readManifest(JSON.stringify({ repos, autocompact: "300k" })).issues, []);
+  const wrong = { repos, autocompact: "50k" };
+  assert.deepEqual(readManifest(JSON.stringify(wrong)).issues, [{ path: "/autocompact", message: "autocompact should be auto or a size from 100k to 1000k" }]);
+  assert.equal(hubAutocompactOf(JSON.stringify(wrong)), "");
+});
+
+test("the hub can carry the team's router settings, checked like the person's", () => {
+  const repos = ["northwind/api"];
+  const router = { certainty: { routine: 65 }, model: { readOnly: "claude-haiku-5-5" }, effort: { hard: "max" } };
+  assert.deepEqual(hubRouterOf(JSON.stringify({ repos, router })), router);
+  assert.deepEqual(hubRouterOf(JSON.stringify({ repos })), {});
+  assert.deepEqual(hubRouterOf(null), {});
+  assert.deepEqual(readManifest(JSON.stringify({ repos, router })).issues, []);
+  const wrong = { repos, router: { certainty: { routine: 30, turbo: 70 } } };
+  assert.deepEqual(readManifest(JSON.stringify(wrong)).issues.map((one) => one.path), ["/router", "/router"]);
+  assert.deepEqual(hubRouterOf(JSON.stringify(wrong)), {});
 });

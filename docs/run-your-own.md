@@ -380,7 +380,7 @@ someone is signed in. `/model` lists `agy models` (the reasoning level is part o
 
 ## One autocompact ceiling for every provider
 
-The `autocompact` line of the hive config (`auto`, or `100k` to `1000k`) reaches every structured seat, not
+The `autocompact` line of the hive config (`auto`, or `100k` to `1000k`; `auto` takes the `autocompact` of the hub's `hive.json`, else `400k`) reaches every structured seat, not
 only Claude. Each provider honours it its own way: Claude through `--autocompact`; Codex natively, as
 `model_auto_compact_token_limit` on its app-server (Codex caps it at 90% of the model's window and compacts
 by itself, the seat shows the boundary); Kimi and Kiro by the driver, which asks the provider for the

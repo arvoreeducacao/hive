@@ -1,12 +1,30 @@
 import { applies, repoName } from "../manifest/resolve.mjs";
+import { cleanRouter } from "../../server/engine/routing.mjs";
+import { cleanAutocompact } from "./config.mjs";
 
 const SAFE_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]{0,80}$/;
 const REPO_ENTRY = /^[\w.-]+\/[\w.-]+$/;
-const TOP_KEYS = new Set(["$schema", "repos", "skills", "mcps", "env", "integrations"]);
+const TOP_KEYS = new Set(["$schema", "repos", "skills", "mcps", "env", "integrations", "autocompact", "router"]);
 
 export const MANIFEST_FILE = "hive.json";
 export const DEFAULT_GATEWAY_PORT = 4671;
 export const HUB_SERVER = "hub";
+
+export function hubAutocompactOf(text) {
+  if (text === null || text === undefined) return "";
+  const read = readManifest(text);
+  if (read.state !== "read" || read.manifest.autocompact === undefined) return "";
+  const said = [];
+  const ceiling = cleanAutocompact(read.manifest.autocompact, "autocompact", said);
+  return said.length ? "" : ceiling;
+}
+
+export function hubRouterOf(text) {
+  if (text === null || text === undefined) return {};
+  const read = readManifest(text);
+  if (read.state !== "read" || read.manifest.router === undefined) return {};
+  return cleanRouter(read.manifest.router, "router", []);
+}
 
 export function isSafeRepoName(name) {
   return SAFE_NAME.test(String(name || ""));
@@ -86,6 +104,16 @@ export function readManifest(text) {
   });
   mapIssues("skills", parsed.skills, seen, issues);
   mapIssues("mcps", parsed.mcps, seen, issues);
+  if (parsed.autocompact !== undefined) {
+    const said = [];
+    cleanAutocompact(parsed.autocompact, "autocompact", said);
+    for (const one of said) issues.push({ path: "/autocompact", message: one.replace(/^autocompact: /, "") });
+  }
+  if (parsed.router !== undefined) {
+    const said = [];
+    cleanRouter(parsed.router, "router", said);
+    for (const one of said) issues.push({ path: "/router", message: one.replace(/^router: /, "") });
+  }
   for (const key of Object.keys(parsed)) {
     if (!TOP_KEYS.has(key)) issues.push({ path: `/${key}`, message: "not a key hive.json knows" });
   }
@@ -494,7 +522,7 @@ export function credentialsOf({ envText, servers, mcpJson }) {
 
 export function credentialCheckOf(key, values) {
   const kind = credentialKindOf(key, values);
-  if (kind === "vault") return { kind, command: "bash", args: ["-c", 'op read --no-newline "$1" >/dev/null', "op-check", values[key]] };
+  if (kind === "vault") return { kind, ref: String(values[key]).trim() };
   if (kind === "sso") {
     const profile = nearestSibling(key, values, "AWS_PROFILE") || values.AWS_PROFILE || "default";
     return { kind, profile, command: "aws", args: ["sts", "get-caller-identity", "--profile", profile, "--query", "Arn", "--output", "text"] };
@@ -504,11 +532,11 @@ export function credentialCheckOf(key, values) {
 
 export function credentialAnswerOf(check, got) {
   const base = { kind: check.kind, profile: check.profile || "" };
-  if (!check.command) return { ...base, ok: false, reason: check.kind === "empty" ? "empty" : "in-file" };
+  if (!check.command && !check.ref) return { ...base, ok: false, reason: check.kind === "empty" ? "empty" : "in-file" };
   if (got?.ok) return { ...base, ok: true, reason: "ok" };
   const error = String(got?.error || "");
   const detail = error.trim().split("\n").filter(Boolean).pop() || "?";
-  if (check.kind === "vault") return { ...base, ok: false, reason: /command not found|ENOENT|\b127\b/.test(error) ? "no-op" : "vault-failed", detail };
+  if (check.kind === "vault") return { ...base, ok: false, reason: /not installed|command not found|ENOENT|\b127\b/.test(error) ? "no-op" : "vault-failed", detail };
   return { ...base, ok: false, reason: /expired|sso|token/i.test(error) ? "sso-expired" : "aws-failed", detail };
 }
 

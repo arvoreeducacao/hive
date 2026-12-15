@@ -52,9 +52,9 @@ test("credentialsOf sem .env nem servers.json devolve lista vazia", () => {
   assert.deepEqual(credentialsOf({}), { items: [], counts: { total: 0, file: 0, empty: 0, vault: 0, sso: 0 } });
 });
 
-test("credentialCheckOf manda o valor do 1Password pro /dev/null e confere o SSO pelo perfil", () => {
-  const vault = credentialCheckOf("CONTEXT7_API_KEY", { CONTEXT7_API_KEY: "op://Privado/context7/credencial" });
-  assert.deepEqual(vault.args, ["-c", 'op read --no-newline "$1" >/dev/null', "op-check", "op://Privado/context7/credencial"]);
+test("credentialCheckOf hands back the 1Password reference and checks SSO by the profile", () => {
+  const vault = credentialCheckOf("CONTEXT7_API_KEY", { CONTEXT7_API_KEY: "op://Privado/context7/credencial " });
+  assert.deepEqual(vault, { kind: "vault", ref: "op://Privado/context7/credencial" });
   const sso = credentialCheckOf("MYSQL_PASSWORD", { MYSQL_AUTH: "iam", MYSQL_AWS_PROFILE: "acme-prd-sso" });
   assert.equal(sso.command, "aws");
   assert.equal(sso.profile, "acme-prd-sso");
@@ -62,7 +62,7 @@ test("credentialCheckOf manda o valor do 1Password pro /dev/null e confere o SSO
 });
 
 test("credentialAnswerOf traduz o resultado sem repassar a saida do comando", () => {
-  const vault = { kind: "vault", command: "bash" };
+  const vault = { kind: "vault", ref: "op://Privado/context7/credencial" };
   assert.deepEqual(credentialAnswerOf(vault, { ok: true, out: "" }), { kind: "vault", profile: "", ok: true, reason: "ok" });
   assert.equal(credentialAnswerOf(vault, { ok: false, error: "bash: line 1: op: command not found" }).reason, "no-op");
   const sso = { kind: "sso", command: "aws", profile: "acme-prd-sso" };

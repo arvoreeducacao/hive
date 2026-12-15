@@ -162,3 +162,10 @@ test("readVaultValue says why when 1Password cannot answer, and never hands back
   const locked = fakeOp({ "read --no-newline": { ok: false, out: "", error: "authorization prompt dismissed" } });
   assert.deepEqual(await readVaultValue("op://V/hub-env/K", { op: locked.op }), { value: "", error: "authorization prompt dismissed" });
 });
+
+test("readVaultValue does not open a second window while the gateway is still waiting for approval", async () => {
+  const { op, calls } = fakeOp({ "read --no-newline": { ok: true, out: "xoxp-from-op" } });
+  const gateway = async () => { throw new DOMException("The operation was aborted due to timeout", "TimeoutError"); };
+  assert.deepEqual(await readVaultValue("op://V/hub-env/K", { op, gateway }), { value: "", error: "1Password is still waiting for approval" });
+  assert.equal(calls.length, 0);
+});

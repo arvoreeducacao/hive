@@ -33,7 +33,7 @@ body.experience-raycast:where(html.fullscreen > *) #top .lights { display: none;
 :where(body.experience-raycast) #top :is(#btn-pal, #btn-more):is(:hover, :focus-visible, [aria-expanded="true"]) { color: var(--txt); background: color-mix(in srgb, var(--txt) 6%, transparent); }
 :where(body.experience-raycast) #top #btn-lim-alert { justify-content: center; width: 28px; height: 28px; padding: 0; border: 0; border-radius: var(--r2); }
 :where(body.experience-raycast) #top #btn-lim-alert:is(:hover, :focus-visible, [aria-expanded="true"]) { background: color-mix(in srgb, var(--txt) 6%, transparent); }
-:where(body.experience-raycast) #top #btn-lim-alert svg { width: 16px; height: 16px; }
+:where(body.experience-raycast) #top #btn-lim-alert svg { flex: none; width: 18px; height: 18px; }
 :where(body.experience-raycast) #top .right .ghost.res-alert { justify-content: center; width: 28px; height: 28px; padding: 0; border: 0; border-radius: var(--r2); }
 :where(body.experience-raycast) #top .res-alert:is(:hover, :focus-visible, [aria-expanded="true"]) { background: color-mix(in srgb, var(--txt) 6%, transparent); }
 :where(body.experience-raycast) #top .res-alert svg { flex: none; width: 18px; height: 18px; }

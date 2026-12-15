@@ -388,6 +388,8 @@ function adoptAutocompact(r) {
   if (!field || field === document.activeElement) return;
   const k = autocompactK(r.config?.autocompact);
   field.value = k ? String(k) : "";
+  const team = autocompactK(r.defaults?.autocompact);
+  field.placeholder = team ? String(team) : AUTOCOMPACT_AUTO;
   paintAutocompactReach();
 }
 

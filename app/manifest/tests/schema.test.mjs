@@ -21,3 +21,9 @@ test("schemaWith não muta o schema exportado", () => {
   schemaWith({ skills: ["delivery"], mcps: ["context7"] });
   assert.equal(schema.properties.skills.propertyNames, undefined);
 });
+
+test("the schema takes the same autocompact sizes the app does", () => {
+  const shape = new RegExp(schema.properties.autocompact.pattern);
+  for (const kept of ["auto", "100k", "400k", "1000k", "400 K"]) assert.ok(shape.test(kept), kept);
+  for (const refused of ["99k", "1001k", "50k", "0k", "10000k", "400000", ""]) assert.ok(!shape.test(refused), refused);
+});

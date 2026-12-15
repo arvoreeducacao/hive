@@ -186,7 +186,9 @@ Dictation turns speech into text in the composer. The model runs on this machine
 3. Press "download the model". It also fetches a small engine. "stop the download" stops it; "delete it from this machine" removes it. If the same model is already in the Hugging Face cache (`~/.cache/huggingface/hub` or `$HF_HOME/hub`), the button reads "set dictation up" and the model is not downloaded again.
 4. Pick "the microphone dictation listens to" (`sttMic`, empty is the system default) and "the language you talk in" (`sttLanguage`: empty to work it out, or `pt`, `en`, `es`, `fr`, `de`, `it`). With Parakeet, empty means the app language.
 
-To talk, press the microphone button in a composer, or hold the `talk` key (⌘D on macOS, Ctrl+Shift+Space on Linux/Windows) and let go to transcribe. A tap shorter than 0.4 s keeps it listening until you press again. Esc cancels. The system must allow the Hive to use the microphone.
+To talk, press the microphone button in a composer, or hold the `talk` key (⌘D on macOS, Ctrl+Shift+Space on Linux/Windows) and let go to transcribe. A tap shorter than 0.4 s keeps it listening until you press again. Esc cancels the recording. The system must allow the Hive to use the microphone.
+
+One microphone records at a time. As soon as a recording stops and its words are being written, you can talk into another composer. Each recording writes into the composer where it started, and the cursor stays where you moved it. The button of a composer that is waiting for its words shows the writing state. Up to 3 recordings can wait at once; above that the buttons are disabled and say why. With Settings, "Performance", "how the screen is drawn" (`visual`) set to `full`, there is no limit. In a waiting chat, Esc or the x next to "Transcribing…" drops the words that chat was waiting for; the others still arrive. The model stays loaded once, and writes the recordings one after another.
 
 Files live in `~/.hive/stt/`. Dictation runs on macOS (Apple silicon and Intel), Linux (x64, arm64) and Windows (x64). When the Hive app server itself runs on the cloud server, dictation is not available there; turn it on in the Hive on your machine.
 
@@ -306,7 +308,7 @@ All settings live in `~/.hive/config.jsonc` (`$HIVE_HOME/config.jsonc` when `HIV
 
 | Key | Values (default) | UI | Topic |
 | --- | --- | --- | --- |
-| `autocompact` | `auto` or `100k`–`1000k` (`auto`) | The conversation, "sum up the conversation at" | "seats" |
+| `autocompact` | `auto` or `100k`–`1000k` (`auto`: the hub's `hive.json`, else `400k`) | The conversation, "sum up the conversation at" | "seats" |
 | `closeQuietAfterDays` | 0 (never) or 1–90 (2) | The conversation, "close a chat after it sits quiet for" | "seats" |
 | `pruneDiariesAfterDays` | 0 (never) or 1–365 (30) | The conversation, "clear a closed chat's screen history after" | "seats" |
 | `titleInstructions` | `{ all, projects }`, text up to 2000 characters (`""`) | The conversation, "Titles" | "seats" |

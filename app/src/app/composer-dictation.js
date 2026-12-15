@@ -2,7 +2,7 @@ import { phrase, st } from "./core.js";
 import { composerIcon } from "./composer-icons.js";
 import { onComposerMode, onComposerSend, paintComposer } from "./composer-modes.js";
 import { structPool } from "./structured-seats.js";
-import { onDictation, onMicLevel, stopTalking } from "./stt.js";
+import { cancelTalking, composerInFocus, dictationAt, onDictation, onMicLevel, stopTalking, talkButtonFor } from "./stt.js";
 
 const WAVE_BARS = 24;
 
@@ -10,11 +10,11 @@ const WAVE_REST = 0.2;
 
 const CLOCK_MS = 250;
 
-const BUSY = new Set(["hearing", "writing"]);
-
 const talkOf = (e) => e?.host?.querySelector(".sv-composer .sv-talk") || null;
 
-const dictatingHere = (e) => BUSY.has(st.stt.state) && !!st.stt.owner && st.stt.owner === talkOf(e);
+const dictationOf = (e, sound = st.stt) => dictationAt(talkOf(e), sound);
+
+const dictatingHere = (e) => dictationOf(e) !== "";
 
 function voiceClock(ms) {
   const whole = Math.max(0, Math.floor((Number(ms) || 0) / 1000));
@@ -39,7 +39,7 @@ function pillOf(e, form) {
     + `<button type="button" class="cp-voice-ok" data-act="voice-finish">${composerIcon("check")}</button>`;
   pill.addEventListener("pointerdown", (ev) => { if (ev.target.closest("button")) ev.preventDefault(); });
   pill.querySelector(".cp-voice-x").addEventListener("click", () => cancelDictation(e));
-  pill.querySelector(".cp-voice-ok").addEventListener("click", () => finishDictation());
+  pill.querySelector(".cp-voice-ok").addEventListener("click", () => finishDictation(e));
   const anchor = btns.querySelector(".sv-talk") || btns.querySelector(".sv-send");
   if (anchor?.classList.contains("sv-talk")) anchor.after(pill);
   else if (anchor) anchor.before(pill);
@@ -48,12 +48,13 @@ function pillOf(e, form) {
 }
 
 function paintVoice(e, form, mode) {
-  const here = dictatingHere(e);
+  const at = dictationOf(e);
+  const here = at !== "";
   form.classList.toggle("cp-dictating", here);
   const pill = here ? pillOf(e, form) : form.querySelector(".sv-btns > .cp-voice");
   if (pill) pill.hidden = !here;
   if (!here || !pill) return;
-  const writing = st.stt.state === "writing";
+  const writing = at === "writing";
   pill.classList.toggle("writing", writing);
   const cancel = pill.querySelector(".cp-voice-x");
   cancel.setAttribute("aria-label", phrase("Cancel voice input"));
@@ -87,29 +88,33 @@ function tickVoiceClock(pill) {
   if (clock.textContent !== said) clock.textContent = said;
 }
 
-function voiceSeat() {
-  for (const e of structPool.values()) if (dictatingHere(e)) return e;
+function recordingSeat() {
+  for (const e of structPool.values()) if (dictationOf(e) === "hearing") return e;
+  return null;
+}
+
+function writingSeatInFocus() {
+  const talk = talkButtonFor(composerInFocus());
+  if (!talk) return null;
+  for (const e of structPool.values()) if (talkOf(e) === talk && dictationOf(e) === "writing") return e;
   return null;
 }
 
 function cancelDictation(e) {
-  if (e) e.sendAfterDictation = null;
-  for (const one of structPool.values()) one.sendAfterDictation = null;
-  stopTalking({ cancel: true });
+  e.sendAfterDictation = null;
+  cancelTalking(talkOf(e));
 }
 
-function finishDictation() {
-  if (st.stt.state === "hearing") stopTalking();
+function finishDictation(e) {
+  if (dictationOf(e) === "hearing") stopTalking();
 }
-
-let lastState = st.stt.state;
 
 let clockTimer = 0;
 
 function keepClock() {
   if (st.stt.state === "hearing" && !clockTimer) {
     clockTimer = setInterval(() => {
-      const e = voiceSeat();
+      const e = recordingSeat();
       if (!e) return;
       tickVoiceClock(e.host.querySelector(".sv-btns > .cp-voice"));
     }, CLOCK_MS);
@@ -120,32 +125,27 @@ function keepClock() {
   }
 }
 
-function sendWhatWasSaid(said) {
-  for (const e of structPool.values()) {
-    const wanted = e.sendAfterDictation;
-    if (!wanted) continue;
-    e.sendAfterDictation = null;
-    if (said || !e.box) continue;
-    e.box.say(wanted.alternate);
-  }
+function sendWhatWasSaid(e) {
+  const wanted = e.sendAfterDictation;
+  e.sendAfterDictation = null;
+  if (wanted && e.box) e.box.say(wanted.alternate);
 }
 
 function dictationMoved(sound) {
-  const was = lastState;
-  lastState = sound.state;
   keepClock();
   for (const e of structPool.values()) {
-    const here = dictatingHere(e);
-    if (!here && !e.dictating && !e.sendAfterDictation) continue;
-    e.dictating = here;
-    if (here && sound.state === "hearing" && was !== "hearing") e.voiceWave = Array(WAVE_BARS).fill(0);
+    const at = dictationOf(e, sound);
+    if (sound.said && sound.saidBy === talkOf(e)) e.sendAfterDictation = null;
+    if (!at && !e.dictating && !e.sendAfterDictation) continue;
+    if (at === "hearing" && e.dictating !== "hearing") e.voiceWave = Array(WAVE_BARS).fill(0);
+    e.dictating = at;
     paintComposer(e);
+    if (!at) sendWhatWasSaid(e);
   }
-  if (sound.state === "idle" && was !== "idle") sendWhatWasSaid(sound.said);
 }
 
 function heardLevel(level) {
-  const e = voiceSeat();
+  const e = recordingSeat();
   if (!e) return;
   const wave = (e.voiceWave ||= Array(WAVE_BARS).fill(0));
   wave.shift();
@@ -168,7 +168,7 @@ onComposerSend({
   take(e, asked) {
     if (!dictatingHere(e)) return false;
     if (!e.sendAfterDictation) e.sendAfterDictation = { alternate: !!asked.alternate };
-    finishDictation();
+    finishDictation(e);
     return true;
   }
 });
@@ -181,8 +181,8 @@ onMicLevel(heardLevel);
 
 if (typeof window !== "undefined") {
   window.addEventListener("keydown", (ev) => {
-    if (ev.key !== "Escape" || ev.isComposing || !BUSY.has(st.stt.state)) return;
-    const e = voiceSeat();
+    if (ev.key !== "Escape" || ev.isComposing || st.stt.state === "idle") return;
+    const e = st.stt.state === "hearing" ? recordingSeat() : writingSeatInFocus();
     if (!e) return;
     ev.preventDefault();
     ev.stopImmediatePropagation();

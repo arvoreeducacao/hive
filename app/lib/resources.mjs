@@ -1,6 +1,7 @@
 import { readFile, statfs } from "node:fs/promises";
 import os from "node:os";
 import { exec, sameHive } from "../../server/engine/leftovers.mjs";
+import { agentRests } from "../../server/sleep.mjs";
 
 export const MEMORY_HOT_PERCENT = 80;
 export const MEMORY_FULL_PERCENT = 92;
@@ -157,14 +158,14 @@ export function chatMood(session, driver) {
 }
 
 export function canRest(session, driver) {
-  if (session.kind !== "structured" || (session.agent || "claude") !== "claude" || session.anon) return false;
+  if (session.kind !== "structured" || !agentRests(session.agent) || session.anon) return false;
   if (!driver?.ok || driver.rests !== true || !driver.session_id || driver.asleep || driver.working) return false;
   if ((driver.questions || []).length || Number(driver.queued) > 0 || Number(driver.tasks) > 0) return false;
   return !BUSY_STATES.has(session.state);
 }
 
 export function restsAfterReopen(session, driver) {
-  return session.kind === "structured" && (session.agent || "claude") === "claude" && !!driver?.ok && driver.rests !== true;
+  return session.kind === "structured" && agentRests(session.agent) && !!driver?.ok && driver.rests !== true;
 }
 
 export function chatRows({ sessions = [], bytes = new Map(), rss = new Map(), drivers = new Map(), servers = new Map(), lastActiveAt = () => 0, now = Date.now() } = {}) {

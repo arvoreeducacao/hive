@@ -2,7 +2,7 @@ import { phrase, esc } from "./core.js";
 import { addDrawerBanner, onDrawerAct } from "./composer-drawer.js";
 import { composerIcon } from "./composer-icons.js";
 import { boxHasContent, onComposerDriver, onComposerSend, onComposerSlash, paintComposer } from "./composer-modes.js";
-import { startFresh } from "./provider-transfer.js";
+import { settleProviderTransfer, startFresh } from "./provider-transfer.js";
 import { refreshContext, svLine } from "./structured-seats.js";
 
 const CLEAR = /^\/clear\s*$/i;
@@ -92,7 +92,7 @@ onComposerDriver({
     if (ev.subtype !== "started_fresh" || !ev.clean) return false;
     if (live) {
       e.turnOpen = false;
-      refreshContext(e);
+      if (!settleProviderTransfer(e, { fresh: true })) refreshContext(e);
     }
     svLine(e, "sv-meta sv-new-session", phrase("New session"));
     return true;

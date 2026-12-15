@@ -94,6 +94,15 @@ test("gemini acp: a tool card opens as the tool starts, though gemini sends no r
   ]);
   assert.equal(read.find((e) => e.type === "user").message.content[0].content, "a\nb\n");
   assert.deepEqual(read.find((e) => e.type === "assistant").message.content[0].input, { file_path: "/w/README.md" });
+  const written = feed(ctx, [
+    { sessionUpdate: "tool_call", toolCallId: "write_file-3", status: "in_progress", title: "Writing to note.md", content: [], locations: [{ path: "/w/note.md" }], kind: "edit" },
+    { sessionUpdate: "tool_call_update", toolCallId: "write_file-3", status: "completed", title: "Writing to note.md", content: [], kind: "edit" },
+    { sessionUpdate: "tool_call", toolCallId: "replace-4", status: "in_progress", title: "README.md", content: [], locations: [{ path: "/w/README.md" }], kind: "edit" },
+    { sessionUpdate: "tool_call_update", toolCallId: "replace-4", status: "completed", title: "README.md", content: [], kind: "edit" },
+  ]);
+  const toolUses = written.filter((e) => e.type === "assistant").flatMap((e) => e.message.content);
+  assert.equal(toolUses.find((b) => b.id === "write_file-3").name, "write");
+  assert.equal(toolUses.find((b) => b.id === "replace-4").name, "edit");
   const end = finishTurn(ctx, "end_turn", S);
   assert.equal(end.at(-1).subtype, "success");
   assert.equal(end.filter((e) => e.type === "user").length, 1, "a card still open when the turn ends closes with it");

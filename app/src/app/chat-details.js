@@ -250,13 +250,21 @@ function turnRouteRow(line, pinned) {
   return { key: "turn", icon: "bars", label: phrase("Effort {effort} on the last turn{sure}", { effort: line.effort, sure: sureOf(line) }), title: whyOf(line) };
 }
 
+function steerRouteRow(line) {
+  if (!line) return null;
+  if (line.action === "steer") return { key: "steer", icon: "sparkles", label: phrase("Last queued message steered into the turn{sure}", { sure: sureOf(line) }), title: whyOf(line) };
+  if (line.action === "queue") return { key: "steer", icon: "sparkles", label: phrase("Last queued message kept in queue{sure}", { sure: sureOf(line) }), title: whyOf(line) };
+  return null;
+}
+
 function routingOf(s) {
   const route = s.route;
   if (!route) return null;
   const rows = [
     route.spawn ? spawnRouteRow(route.spawn) : null,
     turnRouteRow(route.turn, route.pinned),
-    route.subagent?.model ? { key: "subagent", icon: "bot", label: phrase("Last subagent on {model}", { model: modelSaid(route.subagent.model) }), title: whyOf(route.subagent) } : null
+    route.subagent?.model ? { key: "subagent", icon: "bot", label: phrase("Last subagent on {model}", { model: modelSaid(route.subagent.model) }), title: whyOf(route.subagent) } : null,
+    steerRouteRow(route.steer)
   ].filter(Boolean);
   return rows.length ? rows : null;
 }

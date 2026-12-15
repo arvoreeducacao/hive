@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import { createGateway, expandEnv, loadDotEnv, missingEnvKeys, authorize, manifestKey, seatEnvFrom, isVaultRef, readVaultRef, resolveVaultRefs, vaultRefsOf, invokedAsScript } from "../gateway/gateway.mjs";
+import { createGateway, expandEnv, loadDotEnv, missingEnvKeys, authorize, manifestKey, seatEnvFrom, isVaultRef, readVaultRef, vaultRefsOf, invokedAsScript } from "../gateway/gateway.mjs";
 
 const GATEWAY_SCRIPT = fileURLToPath(new URL("../gateway/gateway.mjs", import.meta.url));
 
@@ -630,8 +630,14 @@ test("the peer route serves whichever seat the header names, in process, with no
 
   const lista = await rpcAs(base, "token-de-teste", "asker", { jsonrpc: "2.0", id: 1, method: "tools/list", params: {} });
   assert.equal(lista.status, 200);
-  const names = lista.payload.result.tools.map((f) => f.name);
-  assert.ok(names.includes("peers") && names.includes("message") && names.includes("publish"), names.join(","));
+  const tools = lista.payload.result.tools;
+  const names = tools.map((f) => f.name);
+  const deferred = tools.find((f) => f.name === "call_tool")?.inputSchema?.properties?.name?.enum || [];
+  assert.ok(names.includes("peers") && names.includes("message") && names.includes("describe_tools") && names.includes("call_tool"), names.join(","));
+  assert.ok(deferred.includes("publish") && !names.includes("publish"), names.join(","));
+  const described = await rpcAs(base, "token-de-teste", "asker", { jsonrpc: "2.0", id: 11, method: "tools/call", params: { name: "describe_tools", arguments: { names: ["publish"] } } });
+  assert.equal(described.status, 200);
+  assert.match(described.payload.result.content[0].text, /publish: Put a page on the team's shelf/);
 
   const asAsker = await rpcAs(base, "token-de-teste", "asker", { jsonrpc: "2.0", id: 2, method: "tools/call", params: { name: "peers", arguments: {} } });
   assert.equal(asAsker.status, 200);
@@ -654,24 +660,6 @@ test("isVaultRef reconhece so referencia do 1Password", () => {
   assert.equal(isVaultRef("valor-cru"), false);
   assert.equal(isVaultRef(""), false);
   assert.equal(isVaultRef(undefined), false);
-});
-
-test("resolveVaultRefs troca so as referencias e le cada uma uma vez", async () => {
-  const lidas = [];
-  const read = async (ref) => { lidas.push(ref); return `valor de ${ref}`; };
-  const cache = new Map();
-  const out = await resolveVaultRefs({ A: "op://cofre/a/campo", B: "cru", C: "op://cofre/a/campo" }, read, cache);
-  assert.deepEqual(out, { A: "valor de op://cofre/a/campo", B: "cru", C: "valor de op://cofre/a/campo" });
-  await resolveVaultRefs({ D: "op://cofre/a/campo" }, read, cache);
-  assert.deepEqual(lidas, ["op://cofre/a/campo"]);
-});
-
-test("resolveVaultRefs nao guarda a falha e tenta de novo na proxima vez", async () => {
-  let vez = 0;
-  const read = async () => { vez += 1; if (vez === 1) throw new Error("travado"); return "ok"; };
-  const cache = new Map();
-  await assert.rejects(resolveVaultRefs({ A: "op://cofre/a/campo" }, read, cache), /travado/);
-  assert.deepEqual(await resolveVaultRefs({ A: "op://cofre/a/campo" }, read, cache), { A: "ok" });
 });
 
 test("readVaultRef chama op read e explica quando o op nao esta instalado", async () => {
@@ -786,21 +774,6 @@ test("o primeiro servidor com cofre le de uma vez as referencias de todos, e o s
 
   assert.equal((await chamar("/mcp/outro")).payload.result.content[0].text, "eco:oi:valor:outro");
   assert.equal(lidas.length, 2, "o segundo servidor usa o valor que ja foi lido");
-});
-
-test("uma referencia que falha na leitura em lote nao trava as outras e e tentada de novo no uso", async () => {
-  const definitions = { a: { env: { A: "${VAR_A}" } }, b: { env: { B: "${VAR_B}" } } };
-  const source = { VAR_A: "op://cofre/item/A", VAR_B: "op://cofre/item/B" };
-  let falhou = false;
-  const cache = new Map();
-  const read = async (ref) => {
-    if (ref.endsWith("/B") && !falhou) { falhou = true; throw new Error("janela fechada"); }
-    return `v:${ref}`;
-  };
-  await Promise.allSettled(vaultRefsOf(definitions, source).map((ref) => resolveVaultRefs({ ref }, read, cache)));
-  assert.equal(cache.has("op://cofre/item/A"), true);
-  assert.equal(cache.has("op://cofre/item/B"), false);
-  assert.deepEqual(await resolveVaultRefs({ B: "op://cofre/item/B" }, read, cache), { B: "v:op://cofre/item/B" });
 });
 
 test("o reload esquece os valores do 1Password e o servidor sobe de novo com o valor trocado", async (t) => {

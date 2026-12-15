@@ -77,6 +77,12 @@ test("a PR tool row in the chat shows the summary with the PR icon and the repos
   svConvToolLanded(e, { tool_use_id: "p2", is_error: true, content: "GitHub did not return o/r#12" }, true);
   const failed = (svConvFlushAll(), e.scroll).querySelector('.sv-tool[data-tool="mcp__hive__ci_logs"]');
   assert.equal(failed.querySelector(".tname").textContent, "Could not read the CI log of PR #12");
+  svConvTool(e, { id: "p3", name: "mcp__hive__call_tool", input: { name: "pull_request_read", arguments: { number: 12, repository: "o/r" } } }, true);
+  svConvToolLanded(e, { tool_use_id: "p3", content: [{ type: "text", text: answer() }] }, true);
+  const unwrapped = (svConvFlushAll(), e.scroll).querySelector('.sv-tool[data-tool="mcp__hive__pull_request_read"]');
+  assert.equal(unwrapped.querySelector(".tname").textContent, "Read PR #12");
+  assert.equal(unwrapped.querySelector(".targ").textContent, "o/r");
+  assert.equal(unwrapped.querySelector("summary use")?.getAttribute("href"), "#i-pr");
   e.convView.dispose();
   structPool.delete(e.name);
 });

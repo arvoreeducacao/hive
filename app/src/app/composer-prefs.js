@@ -14,9 +14,18 @@ const SEND_SHORTCUT_NAMES = {
   "mod-enter": () => phrase("{modifierLabel} + Enter always", { modifierLabel: MODIFIER })
 };
 
-const FOLLOW_UP_NAMES = { queue: () => phrase("Queue"), steer: () => phrase("Steer the current run") };
+const FOLLOW_UP_NAMES = {
+  queue: () => phrase("Queue"),
+  steer: () => phrase("Steer the current run"),
+  smart: () => phrase("Auto (steer when relevant)")
+};
 
 function followUpSaid(shortcut = sendShortcut()) {
+  if (followUp() === "smart") {
+    if (shortcut === "mod-enter") return phrase("Queues follow-ups and asks the router whether each message fits the active turn. Press {modifier} + Shift + Enter to steer immediately.", { modifier: MODIFIER });
+    if (shortcut === "mod-enter-multiline") return phrase("Queues follow-ups and asks the router whether each message fits the active turn. Press {modifier} + Enter for single-line prompts or {modifier} + Shift + Enter for multiline prompts to steer immediately.", { modifier: MODIFIER });
+    return phrase("Queues follow-ups and asks the router whether each message fits the active turn. Press {modifier} + Enter to steer immediately.", { modifier: MODIFIER });
+  }
   if (shortcut === "mod-enter") return phrase("Queue follow-ups while the agent runs or steer the current run. Press {modifier} + Shift + Enter to do the opposite for one message.", { modifier: MODIFIER });
   if (shortcut === "mod-enter-multiline") return phrase("Queue follow-ups while the agent runs or steer the current run. Press {modifier} + Enter for single-line prompts or {modifier} + Shift + Enter for multiline prompts to do the opposite for one message.", { modifier: MODIFIER });
   return phrase("Queue follow-ups while the agent runs or steer the current run. Press {modifier} + Enter to do the opposite for one message.", { modifier: MODIFIER });

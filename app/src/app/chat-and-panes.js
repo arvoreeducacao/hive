@@ -1,4 +1,4 @@
-import { startFresh, switchSeatProvider } from "./provider-transfer.js";
+import { settleProviderTransfer, startFresh, switchSeatProvider } from "./provider-transfer.js";
 import { render } from "./arrange.js";
 import { markCopied } from "./avatars.js";
 import { forgetSeat } from "./blocks.js";
@@ -35,7 +35,7 @@ import { dressWebPane, paintWebExtras, tabIconHtml, watchFrame, webChord } from 
 import { toClipboard } from "./terminal-history.js";
 import { closePrs, closeThreadPanel, exitReview, openThreadOf, prsOnScreen, pullPrs } from "./thread.js";
 import { closeQuestion, dropQuestion, questionCard } from "./question-card.js";
-import { ARTIFACT_LINK, toolSays, trimBody } from "./tool-face.js";
+import { ARTIFACT_LINK, toolSays, trimBody, unwrapHiveCall } from "./tool-face.js";
 import { svMcpApp } from "./mcp-apps.js";
 import { putHidden, putText } from "./dom-writes.js";
 import { readWake } from "/assets/pr-wake.mjs";
@@ -2549,6 +2549,7 @@ function svEvent(e, ev) {
       if (ev.compact_result && ev.compact_result !== "success") {
         svLine(e, "sv-meta warn", `${phrase("compact failed")}${ev.compact_error ? ` — ${ev.compact_error}` : ""}`);
         if (live) refreshContext(e);
+        if (live) settleCompactCards(e, `${phrase("compact failed")}${ev.compact_error ? ` — ${ev.compact_error}` : ""}`);
       }
       return;
     }
@@ -2559,6 +2560,7 @@ function svEvent(e, ev) {
       const how = m.trigger === "auto" ? phrase("on its own") : m.trigger === "idle" ? phrase("while idle, before the cache expired") : phrase("you asked");
       svLine(e, "sv-meta sv-compacted", phrase("context compacted ({how}) · {pre} → {post} tokens{secs}", { how, pre: kfmt(m.pre_tokens), post: kfmt(m.post_tokens), secs }));
       if (live) refreshContext(e);
+      if (live) settleCompactCards(e);
       return;
     }
     if (ev.subtype === "api_retry") {
@@ -2582,8 +2584,9 @@ function svEvent(e, ev) {
     if (live && !ev.parent_tool_use_id) {
       for (const b of ev.message?.content || []) {
         if (b.type === "tool_use") {
-          (e.pendingTools ||= new Map()).set(b.id, b.name);
-          svActivity(e, `running ${toolSays(b.name)}`);
+          const shown = unwrapHiveCall(b);
+          (e.pendingTools ||= new Map()).set(b.id, shown.name);
+          svActivity(e, `running ${toolSays(shown.name)}`);
         }
       }
     }
@@ -2661,7 +2664,7 @@ function svEvent(e, ev) {
       e.turnOpen = false;
       e.catalog = null;
       e.catalogPull = null;
-      paintPills(e);
+      if (!live || !settleProviderTransfer(e, { fresh: false, agent: ev.agent, model: ev.model || "" })) paintPills(e);
       return void svLine(e, "sv-meta", phrase("continued with {agent} · {model}", { agent: providerName(ev.agent), model: ev.model }));
     }
     if (ev.subtype === "started_fresh" && ev.auto) {
@@ -2670,7 +2673,7 @@ function svEvent(e, ev) {
     }
     if (ev.subtype === "started_fresh") {
       e.turnOpen = false;
-      if (live) refreshContext(e);
+      if (live && !settleProviderTransfer(e, { fresh: true })) refreshContext(e);
       return void svLine(e, "sv-meta", ev.history
         ? phrase("started fresh — your next message carries an extract of the old conversation, and the whole of it is in {file}", { file: ev.history })
         : phrase("started fresh"));
@@ -3940,11 +3943,34 @@ function setConfig(card, key, value) {
 async function compactFromCard(card) {
   const go = (label, busy) => paintCmdCard(card, { context: { ...card.s.context, go: { label, busy } } });
   go(phrase("compacting…"), true);
+  const waiting = card.e.compactCards ||= new Set();
+  waiting.add(card);
   const r = await svCmd(card.e, { type: "control", op: "compact", focus: "" });
-  if (r?.ok) return go(r.data?.queued ? phrase("queued — runs when this turn ends") : phrase("compact asked"), true);
+  if (r?.ok) {
+    if (waiting.has(card)) go(r.data?.queued ? phrase("queued — runs when this turn ends") : phrase("compact asked"), true);
+    return;
+  }
+  waiting.delete(card);
   go(phrase("compact now"), false);
   const msg = r?.error || phrase("failed");
   svLine(card.e, "sv-meta warn", OLD_DRIVER.test(msg) ? phrase("this seat's driver is older than the native commands — close the seat and reopen it with the same name; resume keeps the conversation") : msg);
+}
+
+function settleCompactCards(e, failed) {
+  const cards = [...(e.compactCards || [])];
+  e.compactCards?.clear();
+  for (const card of cards) settleCompactCard(e, card, failed);
+}
+
+async function settleCompactCard(e, card, failed) {
+  if (!card.view.el.isConnected || card.s.state !== "context") return;
+  const before = card.s.context.pct;
+  if (failed) return void paintCmdCard(card, { context: { ...card.s.context, warn: failed, done: "", go: { label: phrase("compact now"), busy: false } } });
+  const r = await svCmd(e, { type: "control", op: "context" });
+  if (!card.view.el.isConnected) return;
+  if (!r?.ok) return void paintCmdCard(card, { context: { ...card.s.context, warn: r?.error || phrase("the session did not answer"), go: { label: phrase("compact now"), busy: false } } });
+  const after = contextOf(r.data || {});
+  paintCmdCard(card, { context: { ...after, done: phrase("compacted · {before}% → {after}%", { before, after: after.pct }) } });
 }
 
 function svCmdCard(e, title) {
@@ -4015,6 +4041,9 @@ function contextOf(u) {
     legend: parts.map(({ c, tone }, at) => ({ key: String(at), tone, text: `${c.name} ${Math.round(c.tokens / 1000)}k` })),
     free,
     meta: `${(u.totalTokens ?? 0).toLocaleString()} of ${(u.maxTokens ?? 0).toLocaleString()} tokens · ${Math.round(u.percentage ?? 0)}% · ${u.model || ""}`,
+    pct: Math.round(u.percentage ?? 0),
+    done: "",
+    warn: "",
     go: { label: phrase("compact now"), busy: false }
   };
 }

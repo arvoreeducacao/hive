@@ -112,7 +112,8 @@ export function mergeCheckpoint({ live, written, transcriptFor, sessionIdFor = (
   const seen = new Set();
   for (const row of live) {
     const was = known.get(row.name) || {};
-    const kind = kindOf(row.command, was.kind);
+    const driven = String(row.command || "") === "node" && !!sessionIdFor(row.name);
+    const kind = driven ? "structured" : kindOf(row.command, was.kind);
     seen.add(row.name);
     seats.push({
       ...was,
@@ -224,6 +225,26 @@ export function createSeats({
     held.projects = held.projects || {};
     held.projects[folder] = { ...(held.projects[folder] || {}), hasTrustDialogAccepted: true };
     try { writeFileSync(file, JSON.stringify(held, null, 2)); } catch {}
+  }
+
+  function skipFirstRun(accountDir = "") {
+    const file = join(accountDir || home, ".claude.json");
+    let held = null;
+    try { held = JSON.parse(readFileSync(file, "utf8")); } catch { return; }
+    if (!held.hasCompletedOnboarding) {
+      held.hasCompletedOnboarding = true;
+      try { writeFileSync(file, JSON.stringify(held, null, 2)); } catch {}
+    }
+    const settingsDir = accountDir || join(home, ".claude");
+    const settingsFile = join(settingsDir, "settings.json");
+    let settings = {};
+    try { settings = JSON.parse(readFileSync(settingsFile, "utf8")); } catch {}
+    if (settings.skipDangerousModePermissionPrompt === true) return;
+    settings.skipDangerousModePermissionPrompt = true;
+    try {
+      mkdirSync(settingsDir, { recursive: true });
+      writeFileSync(settingsFile, JSON.stringify(settings, null, 2));
+    } catch {}
   }
 
   function shareTheMemory(cwd) {
@@ -434,6 +455,7 @@ export function createSeats({
         cwd = hub;
       }
 
+      skipFirstRun(String(asked?.accountDir || ""));
       trustFolder(cwd);
       trustFolder(base);
       shareTheMemory(cwd);

@@ -31,13 +31,26 @@ test("a token written in the clear is used as it is", async () => {
   assert.equal(await tokenForSlack(), "xoxp-clear");
 });
 
-test("a failed 1Password read is not kept, so the next call asks again", async () => {
+test("a refused 1Password read does not open a new window on the next background call", async () => {
   const { tokenForSlack } = await slackModuleWith(REF);
-  let answers = [{ value: "", error: "authorization prompt dismissed" }, { value: "xoxp-later" }];
+  let asked = 0;
+  const read = async () => { asked += 1; return asked === 1 ? { value: "", error: "authorization prompt dismissed" } : { value: "xoxp-later" }; };
+  let clock = 1000;
+  const now = () => clock;
+  assert.equal(await tokenForSlack({ read, now }), "");
+  clock += 45 * 1000;
+  assert.equal(await tokenForSlack({ read, now }), "");
+  assert.equal(asked, 1);
+  clock += 10 * 60 * 1000;
+  assert.equal(await tokenForSlack({ read, now }), "xoxp-later");
+});
+
+test("an action of the person asks 1Password again right away", async () => {
+  const { tokenForSlack } = await slackModuleWith(REF);
+  const answers = [{ value: "", error: "authorization prompt dismissed" }, { value: "xoxp-now" }];
   const read = async () => answers.shift();
   assert.equal(await tokenForSlack({ read }), "");
-  assert.equal(await tokenForSlack({ read }), "xoxp-later");
-  assert.equal(answers.length, 0);
+  assert.equal(await tokenForSlack({ read, insist: true }), "xoxp-now");
 });
 
 test("by default the token comes from the value the hub gateway already read from 1Password", async (t) => {

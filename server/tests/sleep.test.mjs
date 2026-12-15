@@ -172,7 +172,8 @@ test("a chat the hive opens again comes back asleep when it was asleep or idle p
   assert.equal(bootsAsleep({ ...resting, lastActivity: 0 }), false, "without a transcript date nothing says the chat was idle");
   assert.equal(bootsAsleep({ ...resting, asleep: true, queued: 1 }), false, "a chat with a message waiting has to answer it");
   assert.equal(bootsAsleep({ ...resting, asleep: true, afterMs: 0 }), false, "sleep turned off keeps every chat awake");
-  assert.equal(bootsAsleep({ ...resting, asleep: true, agent: "codex" }), false, "only the claude driver knows how to be born asleep");
+  assert.equal(bootsAsleep({ ...resting, asleep: true, agent: "gemini" }), true, "a gemini chat closes its agent the same way");
+  assert.equal(bootsAsleep({ ...resting, asleep: true, agent: "aider" }), false, "the per-turn driver holds no agent to leave closed");
   assert.equal(bootsAsleep({ ...resting, asleep: true, structured: false }), false, "a terminal chat has no driver to sleep");
 });
 

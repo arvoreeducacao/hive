@@ -8,7 +8,7 @@ import { liveOf } from "./leader-key.js";
 import { shotOfInput } from "./session-images.js";
 import { pullShelf, shelfTabsOf, shelfVersionsOf } from "./shelf.js";
 import { structPool, svAppend } from "./structured-seats.js";
-import { SKILL_TOOL, artifactLink, oneLine, toolArg, toolFace, toolTitle } from "./tool-face.js";
+import { SKILL_TOOL, artifactLink, oneLine, toolArg, toolFace, toolTitle, unwrapHiveCall } from "./tool-face.js";
 import { clockOptions } from "./clock-format.js";
 
 const AGENT_TOOL = /^(agent|task)$/i;
@@ -31,7 +31,8 @@ function svSubEcho(e, id, text) {
   return svSubStep(e, id, "say", "i-agent", text);
 }
 
-function svSubCall(e, id, block) {
+function svSubCall(e, id, rawBlock) {
+  const block = unwrapHiveCall(rawBlock);
   const face = toolFace(block.name);
   const label = face.server ? `${face.server} ${face.label}` : face.label;
   const step = svSubStep(e, id, face.kind, face.glyph, `${label} ${toolArg(block.name, block.input)}`.trim(), block.id);
@@ -93,7 +94,8 @@ function paintSubs(e) {
   return svConvSubs(e);
 }
 
-function svToolCard(e, block, live) {
+function svToolCard(e, rawBlock, live) {
+  const block = unwrapHiveCall(rawBlock);
   if (isPageTool(block.name)) return svPageRow(e, block, live);
   if (artifactPublish(block.name, block.input)) return svArtRow(e, block, live);
   return svConvTool(e, block, live);

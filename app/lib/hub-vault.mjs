@@ -107,6 +107,7 @@ export async function readVaultValue(value, { op = runOp, gateway } = {}) {
       return { value: await gateway(text) };
     } catch (wrong) {
       if (wrong?.status === GATEWAY_VAULT_REFUSED) return { value: "", error: vaultReasonOf(wrong.message) };
+      if (wrong?.name === "TimeoutError") return { value: "", error: "1Password is still waiting for approval" };
     }
   }
   const back = await op(["read", "--no-newline", text]);

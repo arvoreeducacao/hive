@@ -88,6 +88,11 @@ export async function readFromGateway(refs, { port, token, fetchImpl = fetch }) 
   throw error;
 }
 
+export function unknownRefAdvice(wanted, unknown, envFile) {
+  const lines = Object.entries(wanted).filter(([, ref]) => unknown.includes(ref)).map(([key, ref]) => `${key}=${ref}`);
+  return `Peca a pessoa pra acrescentar ${lines.join(" e ")} em ${envFile} e rode o vault-run de novo. Nao use op run num chat: cada chamada abre uma janela do 1Password.`;
+}
+
 function exitCodeOf(code, signal) {
   if (code !== null) return code;
   return signal ? 128 + (constants.signals[signal] || 0) : 1;
@@ -141,11 +146,15 @@ export async function main(argv = process.argv.slice(2), env = process.env, fetc
       values = await readFromGateway(refs, { port, token: gatewayTokenOf(hub, env), fetchImpl });
     } catch (error) {
       if (error.status === 403) {
-        console.error(`vault-run: ${error.message}: ${error.unknown.join(", ")}. Para outra referencia, use op run.`);
+        console.error(`vault-run: ${error.message}: ${error.unknown.join(", ")}. ${unknownRefAdvice(wanted, error.unknown, join(hub, ".env"))}`);
         return 2;
       }
       if (error.status === 502) {
         console.error(`vault-run: ${error.message}. Se o 1Password abriu uma janela, aprove e rode de novo.`);
+        return 1;
+      }
+      if (error.name === "TimeoutError") {
+        console.error("vault-run: o 1Password ainda espera a aprovacao. Aprove a janela e rode de novo.");
         return 1;
       }
       console.error(`vault-run: o gateway do Hive nao entregou o cofre (${error.message}); usando op run, que pede autorizacao no 1Password`);

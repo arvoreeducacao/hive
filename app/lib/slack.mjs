@@ -27,6 +27,8 @@ let slackTokenWhy = "";
 let slackWho = null;
 let storingThreads = false;
 const GATEWAY_VAULT_WAIT_MS = 125 * 1000;
+const VAULT_ASK_AGAIN_MS = 10 * 60 * 1000;
+let slackTokenRefused = { written: "", at: 0 };
 
 async function hubEnvValue(key) {
   try {
@@ -54,12 +56,16 @@ async function readFromHubGateway(ref) {
 
 const readSlackToken = (value) => readVaultValue(value, { gateway: readFromHubGateway });
 
-async function tokenForSlack({ read = readSlackToken } = {}) {
+async function tokenForSlack({ read = readSlackToken, insist = false, now = Date.now } = {}) {
   if (slackToken !== null) return slackToken;
+  const written = await slackTokenAsWritten();
+  if (slackToken !== null) return slackToken;
+  if (!insist && written === slackTokenRefused.written && now() - slackTokenRefused.at < VAULT_ASK_AGAIN_MS) return "";
   slackTokenAsk ||= (async () => {
-    const found = await read(await slackTokenAsWritten());
+    const found = await read(written);
     slackTokenWhy = found.error ? `could not read SLACK_USER_TOKEN from 1Password: ${found.error}` : "";
-    if (!found.error) slackToken = found.value;
+    if (found.error) slackTokenRefused = { written, at: now() };
+    else slackToken = found.value;
     return found.value;
   })().finally(() => { slackTokenAsk = null; });
   return slackTokenAsk;
@@ -84,7 +90,7 @@ async function askSlack(method, params) {
 }
 
 async function tellSlack(method, payload) {
-  const token = await tokenForSlack();
+  const token = await tokenForSlack({ insist: true });
   if (!token) throw new Error(noSlackToken());
   const r = await fetch(`https://slack.com/api/${method}`, {
     method: "POST",

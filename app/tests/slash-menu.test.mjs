@@ -159,9 +159,9 @@ test("what was said keeps the mark it had in the box", () => {
 });
 
 test("a message that goes out gives its command up, like it gives images and quotes up", () => {
-  const clear = slice(stretches, "const clearBox = () => {", "const deliver = (text, sending, fromDraft, steer = false)", "chat-stretches.js");
+  const clear = slice(stretches, "const clearBox = () => {", "const deliver = (text, sending, fromDraft, steer = false, smart = false)", "chat-stretches.js");
   assert.match(clear, /e\.command\.clear\(\);/, "clearing the box gives the command up");
-  const deliver = slice(stretches, "const deliver = (text, sending, fromDraft, steer = false)", "const dropFromTray", "chat-stretches.js");
+  const deliver = slice(stretches, "const deliver = (text, sending, fromDraft, steer = false, smart = false)", "const dropFromTray", "chat-stretches.js");
   assert.equal((deliver.match(/e\.command\.clear\(\)/g) || []).length, 1, "the mirrored seat lets it go on its own");
   assert.equal((deliver.match(/if \(fromDraft\) clearBox\(\);/g) || []).length, 3, "the shell line, the command the app answers itself and the sent message all clear the box");
   const native = slice(stretches, "const native = text.match(NATIVE_COMMANDS)", "svCmd(e, sending.length", "chat-stretches.js");

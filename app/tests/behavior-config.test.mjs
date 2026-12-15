@@ -10,6 +10,7 @@ test("a config that never names these settings reads as the hive of today", () =
     confirm: {},
     slashSkills: true,
     routing: true,
+    router: {},
     devices: true,
     deviceAgents: true,
     background: "balanced",
@@ -87,4 +88,12 @@ test("routing is on until the file turns it off, and only true or false turns it
   assert.equal(cleanBehavior({ routing: "off" }, "config", problems).routing, true);
   assert.equal(problems.length, 1);
   assert.deepEqual(cleanBehaviorPatch({ routing: false }, []), { routing: false });
+});
+
+test("the person's router settings are cleaned with the rest of the behavior", () => {
+  const problems = [];
+  assert.deepEqual(cleanBehavior({ router: { certainty: { routine: 60, hard: "" } } }, "config", problems).router, { certainty: { routine: 60 } });
+  assert.deepEqual(problems, []);
+  assert.deepEqual(cleanBehavior({ router: { certainty: { routine: 40 } } }, "config", problems).router, {});
+  assert.equal(problems.length, 1);
 });

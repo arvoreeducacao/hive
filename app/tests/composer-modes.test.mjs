@@ -63,11 +63,13 @@ const rows = (e) => [...e.host.querySelectorAll(".sv-queue .sv-qitem")];
 const bubbles = (e) => (svConvFlushAll(), [...e.scroll.querySelectorAll(".sv-user")]);
 const drawer = (e) => e.host.querySelector(".sv-drawer");
 
-test("a message sent while the turn runs queues by default; the modifier is what steers it", () => {
-  assert.equal(cp.followUp(), "queue");
+test("a message sent while the turn runs auto-routes by default; the modifier forces steer", () => {
+  assert.equal(cp.followUp(), "smart");
   assert.equal(cp.dispatchMode({ running: false, alternate: true }), "auto");
-  assert.equal(cp.dispatchMode({ running: true, alternate: false }), "queue");
+  assert.equal(cp.dispatchMode({ running: true, alternate: false }), "smart");
   assert.equal(cp.dispatchMode({ running: true, alternate: true }), "steer");
+  assert.equal(cp.dispatchMode({ running: true, alternate: false, smartOn: false }), "queue", "with auto-steer disabled, smart falls back to queue");
+  assert.equal(cp.dispatchMode({ running: true, alternate: false, preferred: "queue" }), "queue", "the person can choose queue as the default");
   assert.equal(cp.dispatchMode({ running: true, alternate: false, preferred: "steer" }), "steer", "the person can still choose steer as the default");
   assert.equal(cp.dispatchMode({ running: true, alternate: false, steerable: false }), "queue", "a turn that cannot take it, like one compacting, always queues");
 });
@@ -142,16 +144,22 @@ test("while the conversation compacts, enter queues and the button says so", asy
   assert.equal(rows(e).length, 1);
 });
 
-test("the button names what enter will do, and holding the modifier flips queue to steer", () => {
+test("the button names what enter will do, and holding the modifier flips to steer", () => {
   const { e } = seat({ busy: true });
   const send = e.host.querySelector(".sv-send");
-  assert.equal(form(e).dataset.cpMode, "queue");
-  assert.equal(send.getAttribute("aria-label"), "Queue message");
-  assert.match(send.title, /^Click to queue, .*-click or .* to steer$/);
+  assert.equal(form(e).dataset.cpMode, "smart");
+  assert.equal(send.getAttribute("aria-label"), "Auto-route message");
+  assert.match(send.title, /^Click to auto-route \(steers if relevant\), .*-click or .* to steer now$/);
   cp.holdMod(true);
   assert.equal(form(e).dataset.cpMode, "steer");
   assert.equal(send.getAttribute("aria-label"), "Steer message");
   cp.holdMod(false);
+  cp.setFollowUp("queue");
+  try {
+    assert.equal(form(e).dataset.cpMode, "queue");
+    assert.equal(send.getAttribute("aria-label"), "Queue message");
+    assert.match(send.title, /^Click to queue, .*-click or .* to steer$/);
+  } finally { cp.setFollowUp("smart"); }
   e.turnOpen = false;
   cp.paintComposer(e);
   assert.equal(send.getAttribute("aria-label"), "Submit message");
@@ -197,7 +205,7 @@ test("edit takes a queued message into the box and update rewrites it where it s
   assert.equal(resay.text, "mensagem 1, melhor");
   assert.equal(rows(e)[0].querySelector(".cp-q-text").textContent, "mensagem 1, melhor");
   assert.equal(box.value, "o que eu estava escrevendo", "what the person was writing comes back");
-  assert.equal(form(e).dataset.cpMode, "queue");
+  assert.equal(form(e).dataset.cpMode, "smart");
 });
 
 test("a driver from before the rewrite still gets the edit, said again at the back of the line", async () => {

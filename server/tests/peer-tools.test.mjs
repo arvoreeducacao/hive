@@ -5,7 +5,7 @@ import { mkdtemp, mkdir, writeFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { PEER_TOOLS, peerCalls } from "../peer/peer-tools.mjs";
+import { CALL_TOOL_NAME, DESCRIBE_TOOLS_NAME, DIRECT_TOOLS, PEER_TOOLS, peerCalls, toolsFor } from "../peer/peer-tools.mjs";
 
 const HERE = fileURLToPath(new URL("..", import.meta.url));
 
@@ -190,4 +190,100 @@ test("read_chat is a read tool, so a chat with the narrowest ceiling can still u
   const body = readFileSync(join(HERE, "peer", "peer-tools.mjs"), "utf8");
   assert.match(body, /read_chat: READ/);
   assert.match(body, /readChat\(found\.seat, args\.after, env\)/);
+});
+
+test("toolsFor keeps core peer tools direct and puts the rest behind describe_tools and call_tool", async () => {
+  const base = await hive();
+  try {
+    const env = { HIVE_STATE_DIR: base, HIVE_SEAT: "asker", PATH: "" };
+    const listed = toolsFor("full", env);
+    const names = listed.map((tool) => tool.name);
+    for (const core of DIRECT_TOOLS) assert.ok(names.includes(core), `core tool ${core} stays direct`);
+    assert.ok(names.includes(DESCRIBE_TOOLS_NAME));
+    assert.ok(names.includes(CALL_TOOL_NAME));
+    assert.equal(listed.length, DIRECT_TOOLS.size + 2);
+    const describeDef = listed.find((tool) => tool.name === DESCRIBE_TOOLS_NAME);
+    const callDef = listed.find((tool) => tool.name === CALL_TOOL_NAME);
+    assert.deepEqual(describeDef._meta, { "anthropic/alwaysLoad": false });
+    assert.deepEqual(callDef._meta, { "anthropic/alwaysLoad": false });
+    const deferredNames = callDef.inputSchema.properties.name.enum;
+    const expectedDeferred = PEER_TOOLS.filter((tool) => !DIRECT_TOOLS.has(tool.name)).map((tool) => tool.name);
+    assert.deepEqual(deferredNames, expectedDeferred);
+    assert.ok(JSON.stringify(listed).length < JSON.stringify(PEER_TOOLS).length / 2, "deferring non-core tools cuts the upfront schema payload");
+    const readListed = toolsFor("read", env);
+    const readCall = readListed.find((tool) => tool.name === CALL_TOOL_NAME);
+    assert.ok(readCall.inputSchema.properties.name.enum.includes("pull_request_read"));
+    assert.ok(!readCall.inputSchema.properties.name.enum.includes("pull_request_merge"));
+    assert.ok(!readListed.some((tool) => tool.name === "spawn"));
+  } finally {
+    await rm(base, { recursive: true, force: true });
+  }
+});
+
+test("describe_tools returns schemas on exact lookup, summaries on prefix lookup, and enforces ceiling without leaking schemas", async () => {
+  const base = await hive();
+  try {
+    const env = { HIVE_STATE_DIR: base, HIVE_SEAT: "asker", PATH: "" };
+    const full = peerCalls(env);
+    const exact = await full.describe_tools({ names: ["pull_request_merge", "html_render"] });
+    assert.ok(!exact.isError);
+    assert.match(said(exact), /pull_request_merge:/);
+    assert.match(said(exact), /"expectedHeadSha"/);
+    assert.match(said(exact), /html_render:/);
+    assert.match(said(exact), /Arguments \(JSON schema\):/);
+
+    const prefix = await full.describe_tools({ names: ["browser_", "ci"] });
+    assert.ok(!prefix.isError);
+    assert.match(said(prefix), /browser_navigate:/);
+    assert.match(said(prefix), /ci_logs:/);
+    assert.doesNotMatch(said(prefix), /Arguments \(JSON schema\):/);
+
+    const empty = await full.describe_tools({ names: [] });
+    assert.equal(empty.isError, true);
+    const tooMany = await full.describe_tools({ names: Array.from({ length: 21 }, () => "peers") });
+    assert.equal(tooMany.isError, true);
+    const nonString = await full.describe_tools({ names: [123] });
+    assert.equal(nonString.isError, true);
+
+    const readOnly = peerCalls({ HIVE_STATE_DIR: base, HIVE_CLIENT: "cli", HIVE_CLIENT_CEILING: "read", PATH: "" });
+    const denied = await readOnly.describe_tools({ names: ["pull_request_merge", "unknown_tool"] });
+    assert.ok(!denied.isError);
+    assert.match(said(denied), /pull_request_merge: unavailable under this chat's "read" ceiling/);
+    assert.doesNotMatch(said(denied), /expectedHeadSha/);
+    assert.match(said(denied), /unknown_tool: unknown tool/);
+  } finally {
+    await rm(base, { recursive: true, force: true });
+  }
+});
+
+test("call_tool dispatches through the guarded handlers and refuses recursion, non-object arguments, prototype keys and ceiling violations", async () => {
+  const base = await hive();
+  try {
+    const env = { HIVE_STATE_DIR: base, HIVE_SEAT: "asker", PATH: "" };
+    const calls = peerCalls(env);
+
+    const ok = await calls.call_tool({ name: "peers" });
+    assert.ok(!ok.isError);
+    assert.match(said(ok), /^you are asker \(/);
+
+    const recursiveCall = await calls.call_tool({ name: "call_tool", arguments: { name: "peers" } });
+    assert.equal(recursiveCall.isError, true);
+    const recursiveDescribe = await calls.call_tool({ name: "describe_tools", arguments: { names: ["peers"] } });
+    assert.equal(recursiveDescribe.isError, true);
+
+    const badArgs = await calls.call_tool({ name: "peers", arguments: ["not-an-object"] });
+    assert.equal(badArgs.isError, true);
+    assert.match(said(badArgs), /JSON object/);
+
+    const proto = await calls.call_tool({ name: "constructor" });
+    assert.equal(proto.isError, true);
+    assert.match(said(proto), /unknown tool/);
+
+    const readOnly = peerCalls({ HIVE_STATE_DIR: base, HIVE_CLIENT: "cli", HIVE_CLIENT_CEILING: "read", PATH: "" });
+    const blocked = await readOnly.call_tool({ name: "pull_request_merge", arguments: { expectedHeadSha: "abc" } });
+    assert.equal(blocked.isError, true);
+    assert.match(said(blocked), /ceiling/);
+  } finally {
+    await rm(base, { recursive: true, force: true });
+  }
 });

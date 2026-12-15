@@ -8,7 +8,7 @@ import { fileURLToPath } from "node:url";
 import { Readable } from "node:stream";
 import { text } from "node:stream/consumers";
 import { createGateway, vaultRequestOf } from "../gateway/gateway.mjs";
-import { CONCEALED, concealStream, parseArgs, refsByKey } from "../gateway/vault-run.mjs";
+import { CONCEALED, concealStream, main, parseArgs, refsByKey, unknownRefAdvice } from "../gateway/vault-run.mjs";
 
 const CLI = join(dirname(fileURLToPath(import.meta.url)), "..", "gateway", "vault-run.mjs");
 const TOKEN = "token-de-teste";
@@ -168,4 +168,24 @@ test("sem gateway e sem .env, o vault-run para e diz o que fazer", async () => {
   const saida = await runCli(["--", process.execPath, "-e", "1"], { HIVE_MCP_GATEWAY_PORT: "1", HIVE_HUB: join(tmpdir(), "hub-que-nao-existe") });
   assert.equal(saida.code, 2);
   assert.match(saida.stderr, /nao achei .*\.env\. Rode da raiz do hub/);
+});
+
+test("an unknown reference tells which line to add to the hub .env and not to use op run", () => {
+  const advice = unknownRefAdvice({ POSTHOG_API_KEY: "op://Employee/hub-env/POSTHOG_API_KEY", OTHER: "op://c/i/o" }, ["op://Employee/hub-env/POSTHOG_API_KEY"], "/hub/.env");
+  assert.match(advice, /POSTHOG_API_KEY=op:\/\/Employee\/hub-env\/POSTHOG_API_KEY em \/hub\/\.env/);
+  assert.doesNotMatch(advice, /OTHER/);
+  assert.match(advice, /Nao use op run/);
+});
+
+test("vault-run does not fall back to op run while the gateway is still waiting for approval", async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "vault-run-wait-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const envFile = join(dir, ".env");
+  writeFileSync(envFile, "SECRET=op://Private/fake/credential\n");
+  const said = [];
+  t.mock.method(console, "error", (line) => said.push(line));
+  const fetchImpl = async () => { throw new DOMException("The operation was aborted due to timeout", "TimeoutError"); };
+  const code = await main([`--env-file=${envFile}`, "--", "true"], { PATH: "/nonexistent", HIVE_HUB: dir }, fetchImpl);
+  assert.equal(code, 1);
+  assert.match(said.join("\n"), /ainda espera a aprovacao/);
 });

@@ -12,6 +12,17 @@ export const TEXT_CEILING = 6000;
 export const SHOT_CEILING = 4 * 1024 * 1024;
 export const PAGE_CEILING = 4 * 1024 * 1024;
 export const PAGE_TOOL = /^(mcp__)?hive(__|:)html_render$/i;
+const HIVE_CALL_TOOL = /^(?:mcp__)?hive(?:__|:)call_tool$/i;
+const HIVE_TOOL_NAME = /^[a-z][a-z0-9_]{0,63}$/;
+
+function unwrapHiveCall(block) {
+  if (!block || typeof block !== "object" || !HIVE_CALL_TOOL.test(String(block.name || ""))) return block;
+  const inp = block.input && typeof block.input === "object" && !Array.isArray(block.input) ? block.input : null;
+  const inner = typeof inp?.name === "string" ? inp.name.trim() : "";
+  if (!HIVE_TOOL_NAME.test(inner)) return block;
+  const args = inp.arguments && typeof inp.arguments === "object" && !Array.isArray(inp.arguments) ? inp.arguments : {};
+  return { ...block, name: `mcp__hive__${inner}`, input: args };
+}
 export const INTENT_FRESH_MS = 10 * 60 * 1000;
 export const SERVICE_BIRTH_FRESH_MS = 24 * 60 * 60 * 1000;
 export const MISSION_CEILING = 20000;
@@ -79,8 +90,11 @@ export function slim(event, pageCalls = new Set()) {
     const out = [];
     for (const block of blocksOf(event)) {
       if (block.type === "text" && block.text?.trim()) out.push({ ...head, type: "assistant", text: cut(block.text) });
-      if (block.type === "tool_use") out.push({ ...head, type: "tool", name: block.name, target: targetOf(block.name, block.input || {}) });
-      if (block.type === "tool_use" && block.id && PAGE_TOOL.test(String(block.name || ""))) pageCalls.add(block.id);
+      if (block.type === "tool_use") {
+        const shown = unwrapHiveCall(block);
+        out.push({ ...head, type: "tool", name: shown.name, target: targetOf(shown.name, shown.input || {}) });
+        if (shown.id && PAGE_TOOL.test(String(shown.name || ""))) pageCalls.add(shown.id);
+      }
     }
     return out;
   }

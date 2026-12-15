@@ -82,6 +82,17 @@ test("the checkpoint takes a structured seat's id from the record its driver kee
   assert.equal(byName.tui.id, "9f1c2ab3-claude-transcript", "a terminal still takes the newest transcript of its folder");
 });
 
+test("a node window whose driver keeps a session is structured even when the fleet first saw it as a chat", () => {
+  const seats = mergeCheckpoint({
+    live: [{ name: "hive-agent", cwd: "/w", command: "node" }],
+    written: [{ name: "hive-agent", where: "cloud", kind: "classic", id: "old" }],
+    transcriptFor: () => "a-claude-transcript",
+    sessionIdFor: () => "b5cd63fb-7784-4a17-9117-ca919824a1ca"
+  });
+  assert.equal(seats[0].kind, "structured", "a box restart brings the agent back as a terminal nobody can talk to");
+  assert.equal(seats[0].id, "b5cd63fb-7784-4a17-9117-ca919824a1ca");
+});
+
 test("a rebind keeps what the seat is and drops what a turn was doing", () => {
   const held = { session_id: "old", title: "o áudio mudo no CRM", errand: "olhar o CRM", cwd: "/w/crm", model: "opus", model_id: "claude-opus-5", pending: true };
   assert.deepEqual(sessionAfterBind(held, "new"), {
@@ -192,6 +203,13 @@ test("opening a chat gives it a window, and the agent is handed the flags, the f
   assert.equal(env.IS_SANDBOX, "1", "without this claude refuses --dangerously-skip-permissions as root");
   assert.equal(env.HIVE_STATE_DIR, base, "a state dir with a space in it did not survive the trip through tmux");
   assert.equal(env.HOME, home, "the box's home was not carried into the window");
+});
+
+test("a chat opened in the box never stops on claude's first-run screens", { skip: !hasTmux }, () => {
+  const config = JSON.parse(readFileSync(join(home, ".claude.json"), "utf8"));
+  assert.equal(config.hasCompletedOnboarding, true, "a new image asks for a theme and the agent waits on it forever");
+  const settings = JSON.parse(readFileSync(join(home, ".claude", "settings.json"), "utf8"));
+  assert.equal(settings.skipDangerousModePermissionPrompt, true, "the bypass warning holds the chat until someone answers it");
 });
 
 test("the seat this server just opened is one it can list, look at, talk to and close", { skip: !hasTmux }, async () => {

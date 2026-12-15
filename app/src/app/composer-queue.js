@@ -17,7 +17,7 @@ function queuePreview(text, images) {
 const userRows = (e) => (e.queuedEls || []).filter((el) => !el.dataset.system);
 
 function rowSignature(e, item, at, total) {
-  return JSON.stringify([item.dataset.text, item.dataset.images, e.editing?.item === item, at, total, !!e.turnOpen, !!e.ask, canSteer(e), phrase("Send now")]);
+  return JSON.stringify([item.dataset.text, item.dataset.images, item.dataset.route || "", item.dataset.routeTip || "", e.editing?.item === item, at, total, !!e.turnOpen, !!e.ask, canSteer(e), phrase("Send now")]);
 }
 
 function fillQueueRow(e, item, at, total) {
@@ -28,6 +28,13 @@ function fillQueueRow(e, item, at, total) {
   const quotes = JSON.parse(item.dataset.quotes || "[]");
   item.className = "sv-qitem cp-q";
   const editing = e.editing?.item === item;
+  const routeState = editing ? "" : (item.dataset.route || "");
+  const routeTip = item.dataset.routeTip || "";
+  const routeBadge = routeState === "checking"
+    ? `<span class="cp-q-route checking" title="${esc(phrase("Checking whether this fits the active turn"))}">${composerIcon("sparkles")}<span>${esc(phrase("Checking fit…"))}</span></span>`
+    : routeState === "queued"
+      ? `<span class="cp-q-route queued" title="${esc(routeTip || phrase("Kept in queue for the next turn"))}"><span>${esc(phrase("Next turn"))}</span></span>`
+      : "";
   const thumbs = images.map((path) => `<span class="cp-q-thumb"><img alt="${esc(path.split("/").pop())}" src="/api/image?path=${encodeURIComponent(path)}&where=${e.where}&name=${encodeURIComponent(e.name)}"></span>`).join("");
   const text = queuePreview(splitPeerHandle(item.dataset.text || "").body, images.length);
   const nowTip = !e.turnOpen ? phrase("Start a turn with this message") : canSteer(e) ? phrase("Send into the current turn") : phrase("Skip compaction and send this message");
@@ -36,11 +43,12 @@ function fillQueueRow(e, item, at, total) {
   const blocked = e.ask ? phrase("Answer the question to edit queued messages") : "";
   const acts = editing
     ? `<span class="cp-q-editing">${esc(phrase("Editing in the composer"))}</span><button type="button" class="cp-q-btn" data-act="q-cancel" aria-label="${esc(phrase("Cancel editing queued message"))}">${esc(phrase("Cancel"))}</button>`
-    : `<button type="button" class="cp-q-btn cp-q-icon cp-q-now" data-act="q-now" aria-label="${esc(phrase("Send now"))}" title="${esc(`${phrase("Send now")} · ${nowTip}${firstKeys}`)}">${composerIcon("arrowUp")}</button>`
+    : `${routeBadge}<button type="button" class="cp-q-btn cp-q-icon cp-q-now" data-act="q-now" aria-label="${esc(phrase("Send now"))}" title="${esc(`${phrase("Send now")} · ${nowTip}${firstKeys}`)}">${composerIcon("arrowUp")}</button>`
       + `<button type="button" class="cp-q-btn cp-q-icon" data-act="q-edit" aria-label="${esc(phrase("Edit queued message"))}" title="${esc(blocked || phrase("Edit in the composer") + lastKeys)}"${blocked ? " disabled" : ""}>${composerIcon("pencil")}</button>`
       + `<button type="button" class="cp-q-btn cp-q-icon" data-act="q-drop" aria-label="${esc(phrase("Remove queued message"))}" title="${esc(phrase("Remove from queue"))}">${composerIcon("x")}</button>`;
   item.setAttribute("aria-label", phrase("Queued message {n} of {total}, not sent", { n: at + 1, total }));
-  item.innerHTML = `<div class="cp-q-bubble${editing ? " editing" : ""}">${thumbs ? `<span class="cp-q-thumbs">${thumbs}</span>` : ""}<p class="cp-q-text"></p></div><div class="cp-q-acts">${acts}</div>`;
+  const bubbleClass = `cp-q-bubble${editing ? " editing" : ""}${routeState === "checking" ? " checking" : ""}`;
+  item.innerHTML = `<div class="${bubbleClass}">${thumbs ? `<span class="cp-q-thumbs">${thumbs}</span>` : ""}<p class="cp-q-text"></p></div><div class="cp-q-acts">${acts}</div>`;
   const said = item.querySelector(".cp-q-text");
   said.textContent = text || quotes.map((one) => `“${one.said}”`).join(" ");
   said.classList.toggle("cp-q-quoted", !text && !!quotes.length);

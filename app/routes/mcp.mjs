@@ -14,6 +14,10 @@ export function registerMcpRoutes(on, context) {
         await onTheServer('tmux send-keys -t "mcp-auth-$1" -l "$2"; tmux send-keys -t "mcp-auth-$1" Enter', [name, redirect], { timeout: 12000 });
         return json({ ok: true });
       }
+      if (typeof job.completeRedirect === "function") {
+        try { await job.completeRedirect(redirect); } catch (e) { return json({ error: e.message }, 400); }
+        return json({ ok: true });
+      }
       if (!job.child) return json({ error: "no login waiting for a redirect url" }, 400);
       try { job.child.write(redirect + "\r"); } catch (e) { return json({ error: e.message }, 500); }
       return json({ ok: true });

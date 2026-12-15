@@ -167,12 +167,14 @@ A model with no levels leaves the pill dimmed, with the reason in its tooltip.
 
 On by default. Settings, Context, "pick the model and effort for me" turns it off. It applies to Claude chats on this machine.
 
-- **Model at spawn.** When a chat opens another chat with `spawn` and leaves `model` out, the Hive asks a decision model (Jev, `typesafe-ai/jev`, on the Vercel AI Gateway `/decisions` endpoint) whether the mission is routine with a clear spec: a mechanical code change, a script run, a data lookup or a docs edit. At 0.8 or more the new chat runs on Sonnet; below that it keeps the account default (Opus). It never picks Haiku. A `model` the opener names always wins. The model stays the same for the chat's whole life, because switching mid-chat rewrites the prompt cache.
-- **Effort per turn.** Before each turn the effort is set again: medium for Hive notices, messages from other chats and short replies such as "ok", "segue", "pode ir" or a status question; high by default; xhigh when the decision model is at least 0.8 sure the message asks for planning, design or debugging across repositories. The change goes through `applyFlagSettings({ effortLevel })`, which Claude Code sends inside the conversation (`per_turn_effort_active` on the init frame), so the prompt cache holds: measured on Opus 5.5 and Sonnet 5.5, a switch reads the whole cached prefix again and writes only the new turn.
+- **Model at spawn.** When a chat opens another chat with `spawn` and leaves `model` out, the Hive asks a decision model (Jev, `typesafe-ai/jev`, on the Vercel AI Gateway `/decisions` endpoint) whether the mission is routine with a clear spec: a mechanical code change, a script run, a data lookup or a docs edit. At the routine certainty or more (60% unless set, see "Your own router") the new chat runs on Sonnet; below that it keeps the account default (Opus). It never picks Haiku. A `model` the opener names always wins. The model stays the same for the chat's whole life, because switching mid-chat rewrites the prompt cache.
+- **Effort per turn.** Before each turn the effort is set again: medium for Hive notices, messages from other chats and short replies such as "ok", "segue", "pode ir" or a status question; high by default; xhigh when the decision model is at least as sure as the hard certainty (80% unless set) that the message asks for planning, design or debugging across repositories. The change goes through `applyFlagSettings({ effortLevel })`, which Claude Code sends inside the conversation (`per_turn_effort_active` on the init frame), so the prompt cache holds: measured on Opus 5.5 and Sonnet 5.5, a switch reads the whole cached prefix again and writes only the new turn.
 - **Pinning.** Picking the effort in the pill, typing `/effort`, or an opener passing `effort` to `spawn` pins that chat: the router leaves it alone from then on.
-- **Subagents.** A `PreToolUse` hook on the Agent tool sets the subagent's model when the call names none: Haiku for Explore and for tasks the decision model sees as read-only, Sonnet for the rest. A model the caller names, a fork, and an agent whose definition names a model are left alone. The permission callback cannot do this, because a chat in bypass mode never reaches it.
+- **Subagents.** A `PreToolUse` hook on the Agent tool sets the subagent's model when the call names none: Haiku for Explore and for tasks the decision model sees as read-only with at least the read-only certainty (80% unless set), Sonnet for the rest. A model the caller names, a fork, and an agent whose definition names a model are left alone. The permission callback cannot do this, because a chat in bypass mode never reaches it.
+- **Queued messages (auto-steer).** With Follow-up behavior set to Auto (`followUp: "smart"`, the default), a message sent while a turn is running lands in the queue first and the Hive asks the decision model (`router.model.steer`, `typesafe-ai/jev` by default, or another Vercel AI Gateway model) with a compact digest of the active turn whether the message fits the work in progress. At the steer certainty or more (75% unless set), the Hive pushes it into the active turn via `saynow` without interrupting the run or losing prompt cache; otherwise it stays in the queue for the next turn. Set `followUp` to `queue` or `steer`, or set `router.model.steer` to `off`, to disable automatic steering.
+- **Your own router.** Every model, certainty and effort above can be changed. Each value is the first that is set of: your own, in `router` of `~/.hive/config.jsonc`; the team's, the same `router` in the hub's `hive.json` (see the "hub" topic); otherwise the built-in default. The shape, with the defaults: `"router": { "model": { "routine": "sonnet", "other": "default", "readOnly": "haiku", "writes": "sonnet", "steer": "typesafe-ai/jev" }, "certainty": { "routine": 60, "hard": 80, "readOnly": 80, "steer": 75 }, "effort": { "light": "medium", "regular": "high", "hard": "xhigh" } }`. `model.routine` and `model.other` are the models of a chat opened by another chat whose mission is routine or not; `model.readOnly` and `model.writes` are the subagent models; `model.steer` is the decision model for queued messages (`typesafe-ai/jev`, another AI Gateway model ID, or `off` to keep messages queued); `default` is the account's own model. `certainty` is a whole percent from 50 to 99: `routine` for an opened chat, `hard` for a turn, `readOnly` for a subagent, `steer` for auto-steering a queued message. `effort` is `low`, `medium`, `high`, `xhigh` or `max`: `light` for Hive notices, messages from other chats and short replies, `regular` for any other turn, `hard` for planning, design or cross-repo debugging. Set only what you change; a value out of shape is reported and ignored.
 - **Where it shows.** The chat details card has a "Model and effort routing" section: the model the chat was born on and why, the effort of the last turn, and the last subagent's model. The reason and the time are in each row's tooltip.
-- **The key.** The decision model needs its own AI Gateway key, `HIVE_ROUTER_AI_GATEWAY_API_KEY`. The Hive looks for it in this order: the environment, the hub `.env` (a 1Password reference, `op://...`, works), then the team's AWS secret `team/keys/hive-model-router` in `us-east-1`, read with the same AWS login the hub uses: each `*_AWS_PROFILE` of the hub `.env` (for example `MYSQL_AWS_PROFILE=team-db`), then the Hive's `HIVE_AWS_PROFILE`. Nobody copies the key by hand. The team's SSO role for the hub is granted `secretsmanager:GetSecretValue` on that one secret and nothing else. The Hive reads the key in the background, never waits for it, keeps the value only in memory (never in a file or a log) and tries again every 2 minutes while it has none. A key the gateway refuses (HTTP 401 or 403) is dropped and read again at once. With no key (AWS login expired, no profile, no permission) routing keeps to its rules and today's defaults, and the chat details say why, for example "decision model unavailable (no router key: the AWS login expired or is missing (aws sso login))". After `aws sso login` the key comes back on its own within 2 minutes.
+- **The key.** The decision model needs its own AI Gateway key, `HIVE_ROUTER_AI_GATEWAY_API_KEY`. The Hive looks for it in this order: the environment, the hub `.env` (a 1Password reference, `op://...`, works), then, only when the team names one, an AWS secret: `HIVE_ROUTER_KEY_AWS_SECRET` (the secret id) and optionally `HIVE_ROUTER_KEY_AWS_REGION`, set in the environment or the hub `.env`. It is read with the same AWS login the hub uses: each `*_AWS_PROFILE` of the hub `.env` (for example `MYSQL_AWS_PROFILE=team-db`), then the Hive's `HIVE_AWS_PROFILE`. Nobody copies the key by hand. The SSO role for the hub needs `secretsmanager:GetSecretValue` on that one secret and nothing else. The Hive reads the key in the background, never waits for it, keeps the value only in memory (never in a file or a log) and tries again every 2 minutes while it has none. A key the gateway refuses (HTTP 401 or 403) is dropped and read again at once. With no key (AWS login expired, no profile, no permission) routing keeps to its rules and today's defaults, and the chat details say why, for example "decision model unavailable (no router key: the AWS login expired or is missing (aws sso login))". After `aws sso login` the key comes back on its own within 2 minutes.
 - **When it fails.** With no key, a timeout of two seconds, an error, or the app closed, the chat runs as it does with routing off: the account default model and the chat's own effort. Notices and messages from other chats still go to medium, since that rule needs no decision model. Chats on the server (cloud) are not routed per turn.
 
 ## Moving a chat to another provider
@@ -247,20 +249,20 @@ A chat can run any command its CLI can run, on everything the machine reaches.
 
 - One `kimi acp` per chat, in `yolo` mode.
 - Sign in with `kimi login`. Kimi has no logout command, so removing a login only deletes its folder.
-- Plan limits are shown. No question cards.
+- Plan limits are shown. Question cards come through the Hive's `ask_user_question` tool (see "Question cards on every provider").
 
 ## Kiro
 
 - One `kiro-cli acp --trust-all-tools` per chat. `/context` and `/mcp` show Kiro's own breakdown and the real state of each MCP server.
 - Sign in with `kiro-cli login --use-device-flow`. On macOS, one login per Mac.
-- Plan limits are shown (monthly credits). No question cards.
+- Plan limits are shown (monthly credits). Question cards come through `ask_user_question`.
 - A tool whose schema has `oneOf`, `allOf` or `anyOf` at the top level makes Kiro refuse the whole tool list. `HIVE_KIRO_MCP_SKIP` (comma separated, with a default) lists MCP servers to leave out of Kiro chats. A chat that fails on this names the tool and the variable.
 
 ## Cursor
 
 - One `cursor-agent acp` per chat. Right after it starts, the driver authenticates with Cursor's own login; a chat with no login fails with one sentence pointing at the login.
 - Sign in with `cursor-agent login`. On macOS, one login per Mac.
-- No effort, no question cards. `/compact` works only when Cursor offers a compact command for the session. Plan limits are not read.
+- No effort. Question cards come through `ask_user_question`. `/compact` works only when Cursor offers a compact command for the session. Plan limits are not read.
 
 ## Gemini
 
@@ -268,7 +270,7 @@ A chat can run any command its CLI can run, on everything the machine reaches.
 - Gemini CLI has no login command. The sign-in opens the interactive `gemini`, where you pick Google or an API key. The choice is kept in Gemini's `settings.json` (`security.auth.selectedType`).
 - An API key login counts only when `GEMINI_API_KEY` is set in the environment the Hive runs in. Vertex AI counts with `GOOGLE_API_KEY` or `GOOGLE_CLOUD_PROJECT`. The app passes its own environment on, so start it from a shell that has these variables.
 - Google refuses personal Google accounts on Gemini CLI. On a personal account, use a Gemini API key or Vertex AI, or run the chat on Antigravity.
-- No effort, no question cards, no `/compact` (Gemini compacts by its own threshold). Plan limits are not read.
+- No effort, no `/compact` (Gemini compacts by its own threshold). Question cards come through `ask_user_question`. Plan limits are not read.
 
 ## Antigravity
 
@@ -276,7 +278,7 @@ A chat can run any command its CLI can run, on everything the machine reaches.
 - Pushing a message into a running turn (`saynow` / Alt+Enter) sends a new `session/prompt` over ACP: in-flight tools finish, the turn picks up the new message before its next step, and token usage from both prompts is accumulated.
 - Sessions pass a short progress-update instruction through ACP `_meta.antigravity.systemPrompt.append` so multi-step turns stream visible status text between tool batches alongside live thinking chunks.
 - The Hive passes `hive`, `hub` and remote servers in `mcpServers` of ACP `session/new` and `session/load`, without shadowing `HOME` or changing `~/.gemini/config/mcp_config.json`.
-- `/context`, `/compact` (when offered by `agy`), `/effort` (`thought_level` when offered), and `/mcp` work over ACP. `/mcp` reads each server's state from the tool lists and the log that `agy` writes (see the mcp topic). Question cards are not exposed over ACP.
+- `/context`, `/compact` (when offered by `agy`), `/effort` (`thought_level` when offered), and `/mcp` work over ACP. `/mcp` reads each server's state from the tool lists and the log that `agy` writes (see the mcp topic). `agy`'s own `ask_question` tool opens the same card: the plain-text copy of the question that `agy` writes is hidden, and the pick goes back as the next message. `ask_user_question` stays as a second way to ask.
 - Sign in by running `agy` in a terminal (the sign-in opens it). One login per machine.
 - Plan limits are shown (5-hour and weekly windows per model group), read from `agy usage --json`, not over ACP.
 
@@ -291,11 +293,22 @@ A chat can run any command its CLI can run, on everything the machine reaches.
 | | Claude | Codex | Kimi | Kiro | Cursor | Gemini | Antigravity | OpenCode |
 |---|---|---|---|---|---|---|---|---|
 | Effort | yes | yes | thinking | yes | no | no | `thought_level` | variants |
-| Question cards | yes | yes | no | no | no | no | no | yes |
+| Question cards | yes | yes | tool | tool | tool | tool | tool | yes |
 | `/compact` | yes | yes | yes | yes | if offered | no | if offered | yes |
 | Plan limits shown | yes | yes | yes | yes | no | no | yes | no |
 | More than one login | yes | yes | yes | not on macOS | not on macOS | yes | no | yes |
 | Failover between logins | yes | yes | yes | yes | yes | yes | yes | yes |
+
+## Question cards on every provider
+
+Claude, Codex and OpenCode ask with their own question tool. Kimi, Kiro, Cursor, Gemini and Antigravity have none, so the `hive` MCP server gives their chats one more direct tool: `ask_user_question`.
+
+- It takes the same shape as Claude's question tool: 1 to 4 questions, each with a short header and 2 to 4 options with a label and a description.
+- The chat shows the same card as a Claude chat, with a button per option and a field for an answer of your own.
+- A message you type while the card is open closes the card and goes to the agent as the answer.
+- Stop, force stop and an agent that exits close the card too.
+- The card closes by itself after 10 minutes (`wait_seconds`, from 30 seconds to 30 minutes), and the agent is told nobody answered.
+- Chats on Claude, Codex and OpenCode never see this tool.
 
 ## Troubleshooting
 

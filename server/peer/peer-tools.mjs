@@ -4,6 +4,9 @@ import { allows, readCeiling } from "./ceilings.mjs";
 import { isDeviceTool, readAgentTools } from "./agent-tools.mjs";
 import { stateDir } from "../engine/paths.mjs";
 import { answerGuide } from "./guide.mjs";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { QUESTION_LIMITS, QUESTION_TOOL_NAME, QUESTION_WAIT, questionWaitMs } from "../engine/tool-questions.mjs";
 import { PAGE_COLUMN_WIDTH, PAGE_LAYOUT_GUIDE, PAGE_MAX_BYTES, PAGE_MAX_FIT_HEIGHT, PAGE_MAX_HEIGHT, PAGE_MAX_TITLE, PAGE_MAX_WIDTH, PAGE_MIN_HEIGHT, PAGE_MIN_WIDTH, PAGE_RULES, PAGE_THEME_GUIDE, keepPage, pageAppearance, pageHeight, pageSource, pageTitle, pageWidth, renderAnswer } from "./html-pages.mjs";
 
 const PR_TARGET = {
@@ -134,6 +137,58 @@ const PR_TOOLS = [
     },
   },
 ];
+
+const CARDLESS_AGENTS = new Set(["antigravity", "gemini", "kimi", "kiro", "cursor"]);
+
+export function seatAgent(env = process.env) {
+  if (!env.HIVE_SEAT) return "";
+  try { return JSON.parse(readFileSync(join(stateDir(env), "sessions", `${env.HIVE_SEAT}.json`), "utf8")).agent || "claude"; }
+  catch { return ""; }
+}
+
+export const seatNeedsQuestionTool = (env = process.env) => CARDLESS_AGENTS.has(seatAgent(env));
+
+export const QUESTION_TOOL = {
+  name: QUESTION_TOOL_NAME,
+  description: `Ask the person you work for one to ${QUESTION_LIMITS.questions} questions with options. Each one opens as a card on their screen with a button per option and room to type an answer of their own. Use it every time you would list options or ask the person to choose: never write the options as plain text in your message. Put the option you recommend first and end its label with "(Recommended)". Blocks until they answer, then returns the answer to each question. If they type a message instead of picking, you get that message: follow it.`,
+  inputSchema: {
+    type: "object",
+    properties: {
+      questions: {
+        type: "array",
+        minItems: 1,
+        maxItems: QUESTION_LIMITS.questions,
+        items: {
+          type: "object",
+          properties: {
+            question: { type: "string", description: "the full question, in the person's language, ending with a question mark; it must stand alone" },
+            header: { type: "string", description: `a short label for the card, at most ${QUESTION_LIMITS.header} characters` },
+            options: {
+              type: "array",
+              minItems: 2,
+              maxItems: QUESTION_LIMITS.options,
+              items: {
+                type: "object",
+                properties: {
+                  label: { type: "string", description: "the choice, 1 to 5 words" },
+                  description: { type: "string", description: "what picking it means or what happens next" },
+                },
+                required: ["label", "description"],
+                additionalProperties: false,
+              },
+            },
+            multiSelect: { type: "boolean", description: "true when more than one option can be picked" },
+          },
+          required: ["question", "header", "options"],
+          additionalProperties: false,
+        },
+      },
+      wait_seconds: { type: "number", description: `how long the card waits for an answer, default ${QUESTION_WAIT.defaultSeconds}, max ${QUESTION_WAIT.maxSeconds}` },
+    },
+    required: ["questions"],
+    additionalProperties: false,
+  },
+};
 
 export const PEER_TOOLS = [
   {
@@ -610,7 +665,7 @@ const OPERATE = "operate";
 const FULL = "full";
 
 export const TOOL_ACCESS = {
-  peers: READ, peek: READ, read_chat: READ, guide: READ, html_preview: READ, html_render: READ, theme_read: READ,
+  peers: READ, peek: READ, read_chat: READ, guide: READ, ask_user_question: READ, html_preview: READ, html_render: READ, theme_read: READ,
   browser_screenshot: READ, browser_snapshot: READ, browser_cookies: READ, browser_console: READ, browser_network: READ,
   device_screenshot: READ, device_tree: READ, device_logs: READ,
   message: OPERATE, ask: OPERATE, reply_on_page: OPERATE, rename: OPERATE, link_pr: OPERATE, unlink_pr: OPERATE, park: OPERATE, task: OPERATE, buzz: OPERATE,
@@ -630,7 +685,13 @@ export const TOOL_ACCESS = {
    read by default and never more than operate — it can look and talk, not open chats. */
 export const EXTERNAL_CEILINGS = [READ, OPERATE];
 
-export const HIVE_INSTRUCTIONS = "These are the Hive's own tools. For anything about the Hive itself (installing or updating it, the hub, skills, extensions, MCP servers, providers, settings and keys, the team, the server, the phone), call guide first: it ships with the version that is running, and the Hive's source may not be on this machine.";
+export const DIRECT_TOOLS = new Set(["peers", "message", "ask", "peek", "read_chat", "guide", "rename", "spawn", "close", "ask_person"]);
+export const DESCRIBE_TOOLS_NAME = "describe_tools";
+export const CALL_TOOL_NAME = "call_tool";
+const MAX_DESCRIBED = 20;
+const DEFERRED_META = { "anthropic/alwaysLoad": false };
+
+export const HIVE_INSTRUCTIONS = "These are the Hive's own tools. For anything about the Hive itself (installing or updating it, the hub, skills, extensions, MCP servers, providers, settings and keys, the team, the server, the phone), call guide first: it ships with the version that is running, and the Hive's source may not be on this machine. Browser, device, pull request, CI, page, theme and workflow tools live behind describe_tools and call_tool.";
 
 export function ceilingOf(env = process.env) {
   if (env.HIVE_SEAT) return readCeiling(stateDir(env), env.HIVE_SEAT);
@@ -642,7 +703,80 @@ const callerOf = (self, env) => self.name || (env.HIVE_CLIENT ? `${String(env.HI
 
 const devicesAllowed = (env) => readAgentTools(stateDir(env)).devices;
 
-export const toolsFor = (ceiling, env = process.env) => PEER_TOOLS.filter((tool) => allows(ceiling, TOOL_ACCESS[tool.name]) && (!isDeviceTool(tool.name) || devicesAllowed(env)));
+export const allowedToolsFor = (ceiling, env = process.env) => PEER_TOOLS.filter((tool) => allows(ceiling, TOOL_ACCESS[tool.name]) && (!isDeviceTool(tool.name) || devicesAllowed(env)));
+
+function describeToolsDefinition() {
+  return {
+    name: DESCRIBE_TOOLS_NAME,
+    description: `Read what Hive tools from ${CALL_TOOL_NAME}'s list do and which arguments they take. Pass full tool names to get their argument schemas, or a group prefix such as "browser_", "device_", "pull_request_", "ci_", "html_" or "theme_" to list that group's tools with a summary of each. Read a tool here before its first call in this conversation.`,
+    inputSchema: {
+      type: "object",
+      properties: {
+        names: {
+          type: "array",
+          items: { type: "string" },
+          minItems: 1,
+          maxItems: MAX_DESCRIBED,
+          description: "Full tool names, or group prefixes ending in _ (such as browser_, device_, pull_request_).",
+        },
+      },
+      required: ["names"],
+      additionalProperties: false,
+    },
+    _meta: DEFERRED_META,
+  };
+}
+
+function callToolDefinition(deferred) {
+  return {
+    name: CALL_TOOL_NAME,
+    description: `Run one of the Hive's deferred tools (browser, device, pull requests, CI, pages, themes, tasks, secrets, Slack and seat workflow). Pass the tool's exact name and its arguments. Read the tool with ${DESCRIBE_TOOLS_NAME} first unless you already know its arguments.`,
+    inputSchema: {
+      type: "object",
+      properties: {
+        name: {
+          type: "string",
+          enum: deferred.map((tool) => tool.name),
+          description: "The Hive tool to run.",
+        },
+        arguments: {
+          type: "object",
+          description: "The tool's arguments, matching its schema.",
+        },
+      },
+      required: ["name"],
+      additionalProperties: false,
+    },
+    _meta: DEFERRED_META,
+  };
+}
+
+export function toolsFor(ceiling, env = process.env) {
+  const allowed = allowedToolsFor(ceiling, env);
+  const direct = allowed.filter((tool) => DIRECT_TOOLS.has(tool.name));
+  if (seatNeedsQuestionTool(env)) direct.push(QUESTION_TOOL);
+  const deferred = allowed.filter((tool) => !DIRECT_TOOLS.has(tool.name));
+  if (!deferred.length) return direct;
+  return [...direct, describeToolsDefinition(), callToolDefinition(deferred)];
+}
+
+function describeRequested(rawName, { allowed, deferred, ceiling, env }) {
+  const query = rawName.trim();
+  if (query.endsWith("_")) {
+    const group = deferred.filter((tool) => tool.name.startsWith(query));
+    if (!group.length) return `${query}: no available tool starts with this prefix.`;
+    return group.map((tool) => `${tool.name}: ${tool.description}`).join("\n");
+  }
+  const exact = allowed.find((tool) => tool.name === query);
+  if (exact) {
+    return `${exact.name}: ${exact.description}\nArguments (JSON schema): ${JSON.stringify(exact.inputSchema)}`;
+  }
+  const group = deferred.filter((tool) => tool.name.startsWith(`${query}_`));
+  if (group.length) return group.map((tool) => `${tool.name}: ${tool.description}`).join("\n");
+  if (isDeviceTool(query) && !devicesAllowed(env)) return `${query}: device tools are turned off for agents in the Hive settings.`;
+  if (Object.hasOwn(TOOL_ACCESS, query) && !allows(ceiling, TOOL_ACCESS[query])) return `${query}: unavailable under this chat's "${ceiling}" ceiling.`;
+  return `${query}: unknown tool. Pick a name from ${CALL_TOOL_NAME}'s list.`;
+}
 
 function text(body) {
   return { content: [{ type: "text", text: String(body) }] };
@@ -689,6 +823,31 @@ export function peerCalls(env = process.env) {
       return call(args);
     };
   }
+  guarded[DESCRIBE_TOOLS_NAME] = async (args) => {
+    const requested = Array.isArray(args?.names) ? args.names : null;
+    if (!requested || !requested.length || requested.length > MAX_DESCRIBED) {
+      return failure(`pass names as a list of 1 to ${MAX_DESCRIBED} tool names or group prefixes.`);
+    }
+    const invalid = requested.some((one) => typeof one !== "string" || !one.trim() || one.trim().length > 120);
+    if (invalid) return failure("each entry in names must be a non-empty string.");
+    const ceiling = ceilingOf(env);
+    const allowed = allowedToolsFor(ceiling, env);
+    const deferred = allowed.filter((tool) => !DIRECT_TOOLS.has(tool.name));
+    return text(requested.map((one) => describeRequested(one, { allowed, deferred, ceiling, env })).join("\n\n"));
+  };
+  guarded[CALL_TOOL_NAME] = async (args) => {
+    const name = typeof args?.name === "string" ? args.name.trim() : "";
+    if (!name || name === CALL_TOOL_NAME || name === DESCRIBE_TOOLS_NAME) {
+      return failure(`pass name as one of ${CALL_TOOL_NAME}'s tools and arguments as an object.`);
+    }
+    if (args?.arguments !== undefined && (typeof args.arguments !== "object" || args.arguments === null || Array.isArray(args.arguments))) {
+      return failure("arguments must be a JSON object.");
+    }
+    if (!Object.hasOwn(guarded, name)) {
+      return failure(`unknown tool ${name}. Pick a name from ${CALL_TOOL_NAME}'s list.`);
+    }
+    return guarded[name](args?.arguments || {});
+  };
   return guarded;
 }
 
@@ -1119,6 +1278,16 @@ function rawCalls(env) {
       if (got.state === "declined") return text("the person declined to give this secret. Carry on without it, or ask them in plain words why it is needed.");
       if (got.state === "timeout") return text("the person did not answer in time; the card was closed. Ask again only if the work cannot go on without it.");
       return text(`the request ended as ${got.state}.`);
+    },
+
+    async [QUESTION_TOOL_NAME](args) {
+      const self = await me(env);
+      if (!self.name || !seatNeedsQuestionTool(env)) return failure("this chat shows its own question cards: ask with your built-in question tool");
+      const waitMs = questionWaitMs(args.wait_seconds);
+      const got = await socketCommand(self.base, self.name, { type: "ask", questions: args.questions, wait_ms: waitMs }, waitMs + 15000);
+      if (!got?.ok) return failure(got?.error || "the card did not open");
+      if (got.expired) return text(`${got.text}. Carry on with the option you would recommend and say which one you took, or ask again only if the work cannot go on without the answer.`);
+      return text(got.text);
     },
 
     async ask_person(args) {

@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { app } from "./dom.mjs";
 
 const { artifactPublish, artifactSaid, artifactFace } = await app("subagents-dock");
+const { unwrapHiveCall } = await app("tool-face");
 
 const ON_THE_SHELF = `on the shelf as "Publicar sem claude.ai" · documento v1 · in-review · pushed to the team's repo
 hive://shelf/publicar-sem-claude-ai?tab=documento&v=1 — this is the link to announce: it opens the page inside the hive, for anyone on the team
@@ -47,4 +48,21 @@ test("a tool that is not publishing opens no row", () => {
   assert.equal(artifactPublish("mcp__hive__publish", { path: "   " }), false);
   assert.equal(artifactPublish("publish", { path: "/tmp/a.html" }), false);
   assert.equal(artifactPublish("Bash", { command: "publish" }), false);
+});
+
+test("unwrapHiveCall unwraps hive call_tool blocks and leaves other tools untouched", () => {
+  const unwrapped = unwrapHiveCall({ id: "t1", name: "mcp__hive__call_tool", input: { name: "publish", arguments: { path: "/tmp/a/rfc.html", label: "draft" } } });
+  assert.equal(unwrapped.name, "mcp__hive__publish");
+  assert.deepEqual(unwrapped.input, { path: "/tmp/a/rfc.html", label: "draft" });
+  assert.equal(artifactPublish(unwrapped.name, unwrapped.input), true);
+
+  const prefixed = unwrapHiveCall({ id: "t2", name: "hive:call_tool", input: { name: "browser_navigate" } });
+  assert.equal(prefixed.name, "mcp__hive__browser_navigate");
+  assert.deepEqual(prefixed.input, {});
+
+  const other = { id: "t3", name: "mcp__other__call_tool", input: { name: "publish", arguments: { path: "/tmp/a.html" } } };
+  assert.equal(unwrapHiveCall(other), other);
+
+  const badName = { id: "t4", name: "mcp__hive__call_tool", input: { name: "Not Valid!", arguments: {} } };
+  assert.equal(unwrapHiveCall(badName), badName);
 });

@@ -3,9 +3,11 @@ import { mkdir, readFile, readdir, writeFile } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
 import { stackOf } from "../manifest/scan.mjs";
 import { repoName } from "../manifest/resolve.mjs";
-import { envWithValue, moveToVault, runOp, vaultSetupOf } from "../lib/hub-vault.mjs";
+import { envWithValue, moveToVault, readVaultValue, runOp, vaultSetupOf } from "../lib/hub-vault.mjs";
 import { oneAtATime } from "../lib/shelf.mjs";
 import { DEFAULT_GATEWAY_PORT, MANAGED_FILES, MANIFEST_FILE, SKILL_TO_WRITE, VAULT_REF, credentialAnswerOf, credentialCheckOf, credentialsOf, envValuesOf, linePlanOf, mcpEntryOf, mcpPlanOf, repoEntryOf, repoPlanOf, skillDescriptionOf, skillEntryOf, skillPlanOf, withRepoLine } from "../lib/hub-workspace.mjs";
+
+const VAULT_CHECK_WAIT_MS = 150 * 1000;
 
 const SYNC_WALK = [
   'for root in "$1" "$1/.worktrees"; do',
@@ -177,8 +179,28 @@ export function createWorkspaceDomain({
     const { credentials } = await readHub(true);
     if (!credentials.items.some((item) => item.key === key)) return { error: `${key || "?"} is not a credential of the hub` };
     const check = credentialCheckOf(key, envValuesOf(await textOf(".env")));
-    const got = check.command ? await shr(check.command, check.args, { timeout: 130000 }) : null;
+    const got = check.ref ? await vaultCheck(check.ref) : check.command ? await shr(check.command, check.args, { timeout: 130000 }) : null;
     return { key, ...credentialAnswerOf(check, got) };
+  }
+
+  async function vaultCheck(ref) {
+    const got = await readVaultValue(ref, { op: opImpl, gateway: readThroughGateway });
+    return { ok: !got.error, error: got.error || "" };
+  }
+
+  async function askGateway(route, payload, waitMs) {
+    const token = ((await textOf(".mcp-servers", ".token")) || process.env.HIVE_MCP_GATEWAY_TOKEN || "").trim();
+    if (!token || typeof fetchImpl !== "function") return null;
+    return fetchImpl(`http://127.0.0.1:${gatewayPort}${route}`, { method: "POST", headers: { authorization: `Bearer ${token}`, "content-type": "application/json" }, body: JSON.stringify(payload), signal: AbortSignal.timeout(waitMs) });
+  }
+
+  async function readThroughGateway(ref) {
+    const res = await askGateway("/vault/read", { refs: [ref], fresh: true }, VAULT_CHECK_WAIT_MS);
+    if (!res) throw new Error("the gateway has no credential here");
+    const body = await res.json().catch(() => ({}));
+    if (!res.ok) throw Object.assign(new Error(body.error || `the gateway answered ${res.status}`), { status: res.status });
+    if (typeof body.values?.[ref] !== "string") throw new Error("the gateway did not answer the reference");
+    return body.values[ref];
   }
 
   function moveCredential(asked) {
@@ -196,7 +218,7 @@ export function createWorkspaceDomain({
     if (!moved.ok) return { key, ok: false, reason: moved.reason || "vault-failed", detail: moved.error };
     await writeFileImpl(join(hub, ".env"), envWithValue(envText, key, moved.ref));
     invalidateSync();
-    const reload = await gatewayReload();
+    const reload = await gatewayReload([moved.ref]);
     return { key, ok: true, moved: true, ref: moved.ref, vault: moved.vault, reloaded: reload.reached };
   }
 
@@ -217,7 +239,8 @@ export function createWorkspaceDomain({
     const envText = await textOf(".env");
     await writeFileImpl(join(hub, ".env"), envWithValue(envText, key, moved ? moved.ref : value), { mode: 0o600 });
     invalidateSync();
-    const reload = await gatewayReload();
+    const rewritten = moved ? [moved.ref] : VAULT_REF.test(value) ? [value] : [];
+    const reload = await gatewayReload(rewritten);
     return { key, ok: true, kept: moved || VAULT_REF.test(value) ? "vault" : "file", reloaded: reload.reached };
   }
 
@@ -343,11 +366,10 @@ export function createWorkspaceDomain({
     }
   }
 
-  async function gatewayReload() {
-    const token = ((await textOf(".mcp-servers", ".token")) || process.env.HIVE_MCP_GATEWAY_TOKEN || "").trim();
-    if (!token || typeof fetchImpl !== "function") return { reached: false };
+  async function gatewayReload(forget = []) {
     try {
-      const res = await fetchImpl(`http://127.0.0.1:${gatewayPort}/reload`, { method: "POST", headers: { authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(4000) });
+      const res = await askGateway("/reload", { forget }, 4000);
+      if (!res) return { reached: false };
       const body = await res.json().catch(() => ({}));
       return { reached: res.ok, servers: body.servidores || null, missing: body.faltando || {} };
     } catch {

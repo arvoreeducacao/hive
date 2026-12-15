@@ -20,6 +20,7 @@ import { clearTooLong, followTooLong, refuseTooLong } from "./composer-length.js
 import { paintPromptLinkButton } from "./prompt-links.js";
 import { canSteer, composerCommands, composerLive, composerPickTaken, composerSendTaken, dispatchMode, followUp, paintComposer, requestStop, sendIntent, stopGuarding } from "./composer-modes.js";
 import { paintQueue } from "./composer-queue.js";
+import { extractTurnContext } from "./steer-context.js";
 import { openQuoteNote } from "./quote-note.js";
 import { clipMarkup, wireClip } from "./composer-bar.js";
 import { blockedSend, fileMarkInk, takeAttachments, wireAttachments } from "./composer-attachments.js";
@@ -812,16 +813,92 @@ function getStructured(s) {
     }
     svLine(e, "sv-meta warn", r?.error || (back ? phrase("the message did not reach this chat — it is still in the box") : phrase("the message did not reach this chat")));
   };
+  const clearItemRoute = (item) => {
+    delete item.dataset.route;
+    delete item.dataset.routeTip;
+    delete item.dataset.routeSeq;
+  };
+  const hasRouteText = (text) => {
+    const plain = String(text || "").replace(/\[Image #\d+\]/g, "").trim();
+    return !!plain && plain !== "(image)";
+  };
+  const routeQueuedItem = (item, checkedText) => {
+    if (!item || !e.queuedEls?.includes(item) || !e.turnOpen || !canSteer(e) || e.editing?.item === item) return;
+    if (!hasRouteText(checkedText)) {
+      clearItemRoute(item);
+      return void paintQueue(e);
+    }
+    const context = extractTurnContext(e);
+    if (!context) {
+      clearItemRoute(item);
+      return void paintQueue(e);
+    }
+    const ticket = String((e.steerRouteSeq = (e.steerRouteSeq || 0) + 1));
+    item.dataset.route = "checking";
+    delete item.dataset.routeTip;
+    item.dataset.routeSeq = ticket;
+    paintQueue(e);
+    const images = JSON.parse(item.dataset.images || "[]").length;
+    fetch("/api/route/steer", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ seat: e.name, text: checkedText, images, context })
+    })
+      .then((res) => (res.ok ? res.json() : null))
+      .catch(() => null)
+      .then((said) => {
+        if (item.dataset.routeSeq !== ticket) return;
+        if (!e.queuedEls?.includes(item) || e.editing?.item === item || item.dataset.text !== checkedText || !e.turnOpen || !canSteer(e)) {
+          clearItemRoute(item);
+          return void paintQueue(e);
+        }
+        if (said?.ok && said.steer) {
+          const cid = item.dataset.cid;
+          const meta = { probability: said.probability, reason: said.reason || "" };
+          svCmd(e, { type: "saynow", target: cid }).then((r) => {
+            if (!r?.ok) {
+              if (!r?.silent) e.steerRefused = true;
+              clearItemRoute(item);
+              paintQueue(e);
+              paintComposer(e);
+              return;
+            }
+            if (e.queuedEls?.includes(item)) dropFromTray(item);
+            if (!item.dataset.gone) userBubble(item.dataset.text, cid, JSON.parse(item.dataset.images || "[]"), item.dataset.uuid);
+            svConvSteer(e, cid, meta);
+            paintActivity(e);
+          });
+          return;
+        }
+        if (said?.ok && said.source === "router") {
+          item.dataset.route = "queued";
+          const pct = Number.isFinite(said.probability) ? `${Math.round(said.probability * 100)}%` : "";
+          item.dataset.routeTip = pct
+            ? phrase("Kept in queue ({pct} fit) — looks like a next step. Click Send now to push it into the active turn.", { pct })
+            : phrase("Kept in queue for the next turn. Click Send now to push it into the active turn.");
+          return void paintQueue(e);
+        }
+        clearItemRoute(item);
+        paintQueue(e);
+      });
+  };
   const rowLanded = (going, r, shownText, waits) => {
     const { row } = going;
     if (!e.queuedEls?.includes(row)) return;
     if (waits) {
       row.dataset.uuid = r.uuid || "";
-      if (shownText === going.text) return;
-      row.dataset.text = shownText;
-      delete row.dataset.sig;
-      return void paintQueue(e);
+      if (shownText !== going.text) {
+        row.dataset.text = shownText;
+        delete row.dataset.sig;
+      }
+      if (going.smart && e.turnOpen && canSteer(e)) routeQueuedItem(row, shownText);
+      else if (row.dataset.route) {
+        clearItemRoute(row);
+        paintQueue(e);
+      } else if (shownText !== going.text) paintQueue(e);
+      return;
     }
+    clearItemRoute(row);
     dropFromTray(row);
     bubbleSent(shownText, going.cid, going.images, r.uuid);
     paintActivity(e);
@@ -867,7 +944,7 @@ function getStructured(s) {
   };
   /* fromDraft says the words came from this seat's textarea. the universal composer sends
      with it false, so what the person is writing down here — and what they attached — survives. */
-  const deliver = (text, sending, fromDraft, steer = false) => {
+  const deliver = (text, sending, fromDraft, steer = false, smart = false) => {
     if (e.providerTransfer && e.providerTransfer.phase !== "waiting") {
       svLine(e, "sv-meta", e.providerTransfer.fresh ? phrase("the chat is starting fresh; your draft is kept here until it finishes") : phrase("the provider is changing; your draft is kept here until it finishes"));
       return;
@@ -906,10 +983,15 @@ function getStructured(s) {
       return;
     }
     const cid = `c${++e.cmdSeq}-${e.tag}`;
-    const going = { cid, text, images: sending, quotes: pinned, steer, fromDraft, row: null };
+    const going = { cid, text, images: sending, quotes: pinned, steer, smart, fromDraft, row: null };
     if (fromDraft) e.atBottom = true;
-    if (!steer && e.turnOpen) going.row = enqueue(text, sending, pinned, cid, "");
-    else {
+    if (!steer && e.turnOpen) {
+      going.row = enqueue(text, sending, pinned, cid, "");
+      if (smart && canSteer(e) && hasRouteText(text)) {
+        going.row.dataset.route = "checking";
+        paintQueue(e);
+      }
+    } else {
       userBubble(text, cid, sending, "", "pending");
       if (steer) svConvSteer(e, cid);
     }
@@ -928,6 +1010,7 @@ function getStructured(s) {
     paintQueue(e);
   };
   const sendNow = (item) => {
+    clearItemRoute(item);
     svCmd(e, { type: "saynow", target: item.dataset.cid }).then((r) => {
       if (!r?.ok) return void svQueueRefused(e, r);
       dropFromTray(item);
@@ -991,10 +1074,16 @@ function getStructured(s) {
       item.dataset.text = out.text;
       item.dataset.images = JSON.stringify(out.images);
       item.dataset.quotes = JSON.stringify(out.quotes);
+      clearItemRoute(item);
       delete item.dataset.sig;
     };
     return svCmd(e, { type: "resay", target: item.dataset.cid, text: out.text, images: out.images }).then((r) => {
-      if (r?.ok) { rewrite(); return r; }
+      if (r?.ok) {
+        rewrite();
+        if (followUp() === "smart" && e.turnOpen && canSteer(e)) routeQueuedItem(item, out.text);
+        else paintQueue(e);
+        return r;
+      }
       if (r?.gone || !/unknown command/.test(r?.error || "")) return r;
       return svCmd(e, { type: "unsay", target: item.dataset.cid }).then((gone) => {
         if (!gone?.ok) return gone;
@@ -1027,8 +1116,8 @@ function getStructured(s) {
        sent, nothing said. the box keeps the words and the reason goes into the conversation. */
     if (out.error) return void svLine(e, "sv-meta warn", out.error);
     if (refuseTooLong(host, out.text)) return;
-    const steer = composerLive(e) && dispatchMode({ running: e.turnOpen, alternate, steerable: canSteer(e), preferred: followUp() }) === "steer";
-    deliver(out.text, out.images, true, steer);
+    const mode = composerLive(e) ? dispatchMode({ running: e.turnOpen, alternate, steerable: canSteer(e), preferred: followUp() }) : "queue";
+    deliver(out.text, out.images, true, mode === "steer", mode === "smart");
   };
   host.querySelector(".sv-composer").addEventListener("submit", (ev) => { ev.preventDefault(); say(); });
   host.querySelector(".sv-send").addEventListener("click", (ev) => {
@@ -1367,6 +1456,7 @@ function mountStructured(s, well) {
     requestAnimationFrame(() => svConvRestore(e));
   }
   if (!e.ws && Date.now() - (e.since || 0) >= RETRY_AFTER) connectStructured(e);
+  else if (e.providerTransfer && e.ws?.readyState === 1) void watchProviderTransfer(e);
 }
 
 function soakDrafts() {

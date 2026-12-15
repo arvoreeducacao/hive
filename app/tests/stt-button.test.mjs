@@ -9,7 +9,7 @@ const HERE = fileURLToPath(new URL("..", import.meta.url));
 
 const st = await state();
 await views();
-const { composerInFocus, pullDictation, putWords, talkSaid, wireTalkButton } = await app("stt");
+const { WAITING_LIMIT, cancelTalking, composerInFocus, pullDictation, putWords, repaintDictation, startTalking, stopTalking, talkSaid, wireTalkButton } = await app("stt");
 
 const answer = (said) => {
   globalThis.fetch = async () => ({ ok: true, json: async () => said, text: async () => JSON.stringify(said) });
@@ -65,7 +65,8 @@ test("what the button says changes with what dictation is doing", () => {
   assert.match(talkSaid({ enabled: true, ready: true, state: "writing" }), /words/);
   assert.match(talkSaid({ enabled: true, ready: false, state: "idle" }), /not set up on this machine/, "the model may well be here — what is missing is the setting up");
   assert.equal(talkSaid({ unsupported: "no build for this machine" }), "no build for this machine");
-  assert.match(talkSaid({ enabled: true, ready: true, state: "hearing" }, false), /another composer/);
+  assert.match(talkSaid({ enabled: true, ready: true, state: "hearing" }, "elsewhere"), /another composer/);
+  assert.match(talkSaid({ enabled: true, ready: true, state: "writing", waiting: [1, 2, 3] }, "full"), /^3 recordings are still turning into text/);
 });
 
 test("only the composer that started dictation lights up", async () => {
@@ -186,3 +187,146 @@ test("a new take keeps its button lit when the last one finishes settling behind
   assert.equal(st.stt.state, "hearing");
   stop();
 });
+
+const READY = { enabled: true, engine: "ready", model: { state: "ready" } };
+
+const engine = () => {
+  const asked = [];
+  const mics = [];
+  globalThis.AudioContext = class {
+    constructor() { this.state = "running"; this.audioWorklet = { addModule: async () => {} }; }
+    createMediaStreamSource() { return { connect() {}, disconnect() {} }; }
+    close() {}
+  };
+  globalThis.AudioWorkletNode = class {
+    constructor() { this.port = { postMessage() {} }; mics.push(this); }
+    disconnect() {}
+  };
+  dom.navigator.mediaDevices = { getUserMedia: async () => ({ getTracks: () => [] }) };
+  globalThis.fetch = (url, options) => {
+    if (!String(url).includes("/api/stt/transcribe")) return Promise.resolve({ ok: true, json: async () => READY, text: async () => JSON.stringify(READY) });
+    return new Promise((done, fail) => {
+      options.signal?.addEventListener("abort", () => fail(new Error("aborted")));
+      asked.push((text) => done({ ok: true, text: async () => JSON.stringify({ text }) }));
+    });
+  };
+  const speak = () => mics.at(-1).port.onmessage({ data: new Float32Array(16000).fill(0.5) });
+  return { asked, speak };
+};
+
+const pause = () => new Promise((done) => setTimeout(done, 60));
+
+const composer = () => {
+  const made = inComposer();
+  const box = made.composer.appendChild(dom.document.createElement("textarea"));
+  wireTalkButton(made.button, () => box);
+  return { ...made, box };
+};
+
+const record = async (one, speak) => {
+  one.button.click();
+  await pause();
+  speak();
+  one.button.click();
+  await pause();
+};
+
+test("while one chat waits for its words another records, and each gets its own", async () => {
+  const { asked, speak } = engine();
+  const first = composer();
+  const second = composer();
+  await pullDictation();
+
+  await record(first, speak);
+  assert.equal(first.button.classList.contains("think"), true);
+  assert.equal(first.button.disabled, true);
+  assert.equal(second.button.disabled, false, "the other chat can talk right away");
+
+  second.button.click();
+  await pause();
+  assert.equal(second.button.classList.contains("hot"), true);
+  assert.equal(first.button.classList.contains("think"), true, "a new recording does not hide the one still being written");
+  speak();
+  second.box.focus();
+
+  asked[0]("words of the first");
+  await pause();
+  assert.equal(first.box.value, "words of the first");
+  assert.equal(second.box.value, "");
+  assert.equal(dom.document.activeElement, second.box, "words landing elsewhere never take the cursor away");
+  assert.equal(st.stt.state, "hearing");
+  assert.equal(first.button.disabled, true, "one microphone: it waits while the other one records");
+
+  second.button.click();
+  await pause();
+  asked[1]("words of the second");
+  await pause();
+  assert.equal(second.box.value, "words of the second");
+  assert.equal(st.stt.state, "idle");
+});
+
+test("three takes waiting is the limit, unless visual is full", async () => {
+  const { asked, speak } = engine();
+  const chats = Array.from({ length: WAITING_LIMIT + 1 }, composer);
+  const last = chats.at(-1);
+  await pullDictation();
+  for (const one of chats.slice(0, WAITING_LIMIT)) await record(one, speak);
+
+  assert.equal(last.button.disabled, true);
+  assert.equal(last.button.classList.contains("dead"), true);
+  assert.match(last.button.title, /3 recordings are still turning into text/);
+  assert.equal(await startTalking({ into: last.box, owner: last.button }), false, "the talk key stops at the same limit");
+
+  st.calmOn = false;
+  repaintDictation();
+  try {
+    assert.equal(last.button.disabled, false, "with visual on full there is no limit");
+    await record(last, speak);
+    assert.equal(st.stt.waiting.length, WAITING_LIMIT + 1);
+  } finally {
+    st.calmOn = true;
+  }
+
+  for (const [at, land] of asked.entries()) land(`take ${at}`);
+  await pause();
+  assert.deepEqual(chats.map((one) => one.box.value), ["take 0", "take 1", "take 2", "take 3"]);
+  assert.equal(last.button.disabled, false);
+});
+
+test("cancelling one chat drops its words and leaves the others coming", async () => {
+  const { asked, speak } = engine();
+  const first = composer();
+  const second = composer();
+  await pullDictation();
+  await record(first, speak);
+  await record(second, speak);
+
+  cancelTalking(first.button);
+  assert.equal(first.button.disabled, false);
+  assert.equal(second.button.classList.contains("think"), true);
+
+  asked[0]("never wanted");
+  asked[1]("still wanted");
+  await pause();
+  assert.equal(first.box.value, "");
+  assert.equal(second.box.value, "still wanted");
+});
+
+for (const [how, stop] of [["a cancel", () => stopTalking({ cancel: true })], ["a second click", (button) => button.click()]]) {
+  test(`${how} while the microphone is still opening records nothing`, async () => {
+    const { asked } = engine();
+    let open = () => {};
+    let stopped = 0;
+    dom.navigator.mediaDevices = { getUserMedia: () => new Promise((done) => { open = () => done({ getTracks: () => [{ stop: () => { stopped += 1; } }] }); }) };
+    const one = composer();
+    await pullDictation();
+    one.button.click();
+    await pause();
+    await stop(one.button);
+    open();
+    await pause();
+    assert.equal(st.stt.state, "idle");
+    assert.equal(stopped, 1, "the microphone that opened late is closed again");
+    assert.equal(asked.length, 0);
+  });
+}

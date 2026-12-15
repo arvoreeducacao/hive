@@ -10,6 +10,8 @@ import { accountDirFromEnv, providerEnv, providerEnvName, providerRanDry } from 
 import { aBirthCarriesAMission, aFullPaneMustNeverWedgeTheSeat, arg, forgetWhatTheNameHeld, missionShots, tailOfFile, makeSessionStore, makeWarnOnce, makeEventsTrouble, createSeatServer, makeDirsTrail, toolDirs } from "./seat-core.mjs";
 import { shellEnvFileFor } from "./shell-env.mjs";
 import { createRpcClient } from "./rpc-stdio.mjs";
+import { createChildRest } from "./child-rest.mjs";
+import { makeToolQuestions } from "./tool-questions.mjs";
 import { autocompactTokens } from "./agents.mjs";
 import { DEFAULT_PORT, ensureGateway, gatewayPaths, hubFor } from "../gateway/mcp-gateway.mjs";
 import { remoteMcpServers } from "./codex-app-server.mjs";
@@ -32,6 +34,7 @@ const base = stateDir();
 const side = sideOf(base);
 const cwd = arg("--cwd", process.cwd());
 const promptFile = arg("--prompt-file");
+const bornAsleep = process.argv.includes("--asleep");
 const autocompactAt = autocompactTokens(arg("--autocompact"));
 let model = arg("--model");
 
@@ -120,6 +123,7 @@ function initEvent(extra = {}) {
 }
 
 const gate = sayGate({ kept: loadedMeta.queue, onChange: queueKeeper(persistSession, (event) => emit(event)) });
+const toolQuestions = makeToolQuestions({ emit });
 const expecting = answerHold({
   deliver: ({ from, text, images, side }) => {
     const item = gate.push({ text: peerSayText(from, text, side), images, cid: null });
@@ -128,6 +132,18 @@ const expecting = answerHold({
 });
 let client = null;
 let opening = null;
+const rest = createChildRest({
+  bornAsleep,
+  anonymous: process.argv.includes("--anon"),
+  occupation: () => ({ leaving, sessionId, busy: gate.busy || !!turning || !!opening, queued: gate.queued, questions: toolQuestions.size, tasks: 0 }),
+  putDown: () => {
+    const rpc = client;
+    client = null;
+    rpc?.close();
+  },
+  emit,
+  persist: (patch) => persistSession(patch),
+});
 let ctx = newSessionContext();
 let turning = null;
 let turnLive = false;
@@ -181,6 +197,7 @@ let interruptAskedAt = 0;
 function endTurn(events) {
   if (!turnLive) return;
   turnLive = false;
+  rest.touch();
   turning = null;
   for (const e of events || []) emit(e);
   ctx = carryOver(ctx);
@@ -209,6 +226,7 @@ function onExit(code, signal, said) {
   const wasOpen = !!client;
   client = null;
   opening = null;
+  toolQuestions.dismiss(`the agent went away (${said}) before this was answered`);
   if (leaving || !wasOpen) return;
   noteTrouble(`cursor-agent acp went away (${said}) — the next message reopens the conversation`);
   if (gate.busy) endTurn(finishTurn(ctx, "", sessionId, said));
@@ -322,6 +340,8 @@ function withPreamble(text) {
 
 function dispatchSay(item) {
   if (!item) return;
+  rest.wake();
+  rest.touch();
   if (!item.providerContext) item = { ...item, text: transferText(item.text, sessionStore), providerContext: true };
   lastSaid = item;
   if (item.cid) {
@@ -395,6 +415,7 @@ async function interruptTurn() {
 }
 
 function forceStop(reply) {
+  toolQuestions.dismiss(FORCE_STOPPED);
   const rpc = client;
   client = null;
   opening = null;
@@ -410,6 +431,7 @@ function forceStop(reply) {
 
 function handleCommand(cmd, reply) {
   if (cmd.type === "forceStop") return forceStop(reply);
+  if (rest.command(cmd, reply, { warm: () => { openAcp().catch(() => {}); } })) return;
   if (cmd.type === "say") {
     const images = Array.isArray(cmd.images) ? cmd.images.filter((p) => typeof p === "string") : [];
     if ((typeof cmd.text !== "string" || !cmd.text.trim()) && !images.length) return reply({ ok: false, error: "say needs text" });
@@ -420,11 +442,14 @@ function handleCommand(cmd, reply) {
       return reply({ ok: true, consumed: true });
     }
     emit(sayEvent(text, images, cmd.cid, from));
-    const item = gate.push({ text: from ? peerSayText(from, text, cmd.side) : text, images, cid: cmd.cid || null });
+    const dropped = from ? [] : toolQuestions.dismiss(text);
+    const goes = !dropped.length || images.length > 0;
+    const item = goes ? gate.push({ text: from ? peerSayText(from, text, cmd.side) : text, images, cid: cmd.cid || null }) : null;
     if (item) dispatchSay(item);
-    const freed = !from && !cmd.steer ? gate.release() : null;
+    const freed = goes && !from && !cmd.steer ? gate.release() : null;
     if (freed) dispatchSay(freed);
-    const answer = { ok: true, dismissed: 0, queued: !item };
+    const answer = { ok: true, dismissed: dropped.length };
+    if (goes) answer.queued = !item;
     return reply(answer);
   }
   if (cmd.type === "expect") {
@@ -464,9 +489,8 @@ function handleCommand(cmd, reply) {
     if (item) dispatchSay(item);
     return reply({ ok: true, started: !!item, queued: gate.queued });
   }
-  if (cmd.type === "answer") {
-    return reply({ ok: false, error: `${LABEL} seats have no question cards to answer` });
-  }
+  if (cmd.type === "ask") return toolQuestions.ask(cmd, reply);
+  if (cmd.type === "answer") return toolQuestions.answer(cmd, reply);
   if (cmd.type === "interrupt") {
     if (staleInterrupt(cmd)) {
       emit({ type: "driver", subtype: "stale_interrupt_dropped", waited_ms: Date.now() - cmd.sent });
@@ -475,6 +499,7 @@ function handleCommand(cmd, reply) {
     if (!gate.busy && !turning) return reply({ ok: false, error: "the seat was idle — there was no turn to stop" });
     gate.hold();
     interruptAskedAt = Date.now();
+    toolQuestions.dismiss("the person stopped the turn before answering");
     interruptTurn()
       .then((sent) => {
         if (sent) return;
@@ -489,7 +514,7 @@ function handleCommand(cmd, reply) {
     return reply({ ok: true });
   }
   if (cmd.type === "state") {
-    return reply({ ok: true, pid: process.pid, name, side, agent: AGENT, model, effort, session_id: sessionId, seq, questions: [], queued: gate.queued, held: gate.held, queue: gate.items(), working: gate.busy, expecting: expecting.waitingOn(), events_write_failed: eventsTrouble.broken });
+    return reply({ ok: true, pid: process.pid, name, side, agent: AGENT, model, effort, session_id: sessionId, seq, questions: toolQuestions.ids(), queued: gate.queued, held: gate.held, queue: gate.items(), working: gate.busy, expecting: expecting.waitingOn(), events_write_failed: eventsTrouble.broken, ...rest.state() });
   }
   if (cmd.type === "control") {
     const ops = {
@@ -546,7 +571,7 @@ function handleCommand(cmd, reply) {
     const op = ops[cmd.op];
     if (!op) return reply({ ok: false, error: `${LABEL} seats do not support /${cmd.op}` });
     Promise.resolve().then(op).then(
-      (data) => reply({ ok: true, data }),
+      (data) => reply({ ok: true, data: rest.remember(cmd.op, data) }),
       (err) => reply({ ok: false, error: String(err?.message || err) })
     );
     return;
@@ -556,10 +581,12 @@ function handleCommand(cmd, reply) {
 
 const server = createSeatServer({ sockFile, shellEnvFile: shellEnvFileFor(base, name), handleCommand, emit, leave, store: sessionStore, flush: () => sessionStore.flush() });
 
-emit({ type: "driver", subtype: "started", name, agent: AGENT, cwd, model: model || null, account: logins.name, base, resumed: sessionId || null, pid: process.pid });
+emit({ type: "driver", subtype: "started", name, agent: AGENT, cwd, model: model || null, account: logins.name, base, resumed: sessionId || null, pid: process.pid, asleep: bornAsleep });
 emit(initEvent({ replayed: true }));
 
-openAcp().catch((e) => emit({ type: "driver", subtype: "error", error: `cursor: ${String(e?.message || e)}` }));
+rest.start();
+persistSession({ asleep: bornAsleep });
+if (!bornAsleep) openAcp().catch((e) => emit({ type: "driver", subtype: "error", error: `cursor: ${String(e?.message || e)}` }));
 const goingHome = setInterval(() => { logins.goHome().catch(() => {}); }, 60000);
 goingHome.unref?.();
 
@@ -576,6 +603,7 @@ if (!arg("--resume-id") && !sessionStore.meta.turns_started && promptFile && exi
 async function leave(reason, code) {
   if (leaving) return;
   leaving = true;
+  rest.stop();
   emit({ type: "driver", subtype: "exit", reason });
   try { await interruptTurn(); } catch {}
   client?.close();

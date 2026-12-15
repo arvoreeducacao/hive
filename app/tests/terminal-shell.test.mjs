@@ -81,7 +81,7 @@ test("the terminal of a chat on a host opens on that chat's host, whatever host 
 
 test("the server reads the choice, says the login shell, and opens and brings back terminals with it", () => {
   assert.ok(server.includes("terminalShell: cleanTerminalShell(raw.terminalShell"), "the config read keeps the choice");
-  assert.match(server, /defaults: \{ font: FONT_DEFAULTS, terminalShell: loginShell\(\) \}/, "the settings can show the login shell");
+  assert.match(server, /defaults: \{ font: FONT_DEFAULTS, terminalShell: loginShell\(\)[, }]/, "the settings can show the login shell");
   const open = server.slice(server.indexOf("async function openShell("), server.indexOf("const inFleet ="));
   assert.match(open, /hiveShellExec\(await terminalShell\(\), HIVE_HOME\)/, "a new terminal opens the chosen shell");
   assert.ok(!/process\.env\.SHELL \|\| "bash", HIVE_HOME/.test(server), "no terminal opens the login shell behind the choice");
