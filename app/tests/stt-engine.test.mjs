@@ -1,9 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { closeSync, ftruncateSync, mkdirSync, mkdtempSync, openSync, rmSync, writeFileSync } from "node:fs";
+import { closeSync, existsSync, ftruncateSync, mkdirSync, mkdtempSync, openSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { STT_ERR_BACKEND, STT_BACKEND_CPU, STT_OK, createSttEngine } from "../lib/stt-engine.mjs";
+import { basename, join } from "node:path";
+import { STT_ERR_BACKEND, STT_BACKEND_AUTO, STT_BACKEND_CPU, STT_OK, childHost, createSttEngine } from "../lib/stt-engine.mjs";
 import { STT_MODEL, sttModel, sttPaths } from "../lib/stt-download.mjs";
 
 const AS = { platform: "linux", arch: "x64" };
@@ -197,4 +197,153 @@ test("switching to a model that is not on the machine says so instead of loading
   engine.choose("parakeet-v3");
   assert.equal(engine.status().model, "none");
   await assert.rejects(engine.load(), (wrong) => wrong.code === "no-model");
+});
+
+const FAKE_ENGINE = new URL("./stt-fake-engine.mjs", import.meta.url).href;
+
+function machineScripted(script = {}) {
+  const home = machineWithEngine();
+  writeFileSync(sttPaths(home, AS).libPath, JSON.stringify(script));
+  return home;
+}
+
+function callsIn(home) {
+  const diary = `${sttPaths(home, AS).libPath}.calls`;
+  if (!existsSync(diary)) return [];
+  return readFileSync(diary, "utf8").trim().split("\n").map((one) => JSON.parse(one));
+}
+
+const alive = (pid) => {
+  try { process.kill(pid, 0); return true; } catch { return false; }
+};
+
+async function until(check, what, ms = 10000) {
+  const deadline = Date.now() + ms;
+  while (!check()) {
+    if (Date.now() > deadline) assert.fail(`${what} did not happen within ${ms}ms`);
+    await new Promise((done) => setTimeout(done, 20));
+  }
+}
+
+function engineApart(home, more = {}) {
+  const said = [];
+  const host = childHost({ module: FAKE_ENGINE, name: "fakeBindings" });
+  const engine = createSttEngine({ home, ...AS, ...noHandy(home), host, idleMs: 0, log: (line) => said.push(line), ...more });
+  return { engine, said };
+}
+
+test("the native library is only ever called synchronously, never from a pool thread", () => {
+  const source = readFileSync(new URL("../lib/stt-engine.mjs", import.meta.url), "utf8");
+  assert.doesNotMatch(source, /\.async\(/, "a koffi async call runs on a libuv pool thread with a 128 KiB stack, and the Vulkan backend overflows it");
+});
+
+test("every call into the native library happens in one process of its own, on its main thread", async () => {
+  const home = machineScripted();
+  const { engine } = engineApart(home);
+  const first = await engine.transcribe(saying(1), { language: "pt" });
+  await engine.transcribe(saying(2));
+  assert.equal(first.text, "words from the other process");
+  assert.equal(first.backend, "Vulkan0");
+  const [{ pid }] = callsIn(home);
+  engine.close();
+  await until(() => !alive(pid), "the engine process leaving after close");
+  const calls = callsIn(home);
+  assert.deepEqual([...new Set(calls.map((one) => one.call))].sort(), ["backendOf", "freeSession", "fullText", "initBackends", "open", "run"]);
+  assert.equal(new Set(calls.map((one) => one.pid)).size, 1, "the library was called from more than one process");
+  assert.notEqual(pid, process.pid, "the library ran inside the server");
+  assert.ok(calls.every((one) => one.thread === 0), "a call into the library left the main thread of the engine process");
+  assert.deepEqual(calls.filter((one) => one.call === "run").map((one) => [one.samples, one.language]), [[16000, "pt"], [32000, ""]]);
+});
+
+test("the server keeps answering while the engine writes the words down", async () => {
+  const home = machineScripted({ busyMs: 600 });
+  const { engine } = engineApart(home);
+  await engine.load();
+  let ticks = 0;
+  const beat = setInterval(() => { ticks += 1; }, 20);
+  const out = await engine.transcribe(saying(1));
+  clearInterval(beat);
+  engine.close();
+  assert.ok(out.ms >= 550, `the run took ${out.ms}ms, so the engine was never really busy`);
+  assert.ok(ticks >= 10, `the server ticked ${ticks} times in ${out.ms}ms, so the run held its event loop`);
+});
+
+test("an engine that dies mid-run on the graphics backend comes back on the processor and still writes the words down", async () => {
+  const home = machineScripted({ diesOnRuns: 1 });
+  const { engine, said } = engineApart(home);
+  const out = await engine.transcribe(saying(1));
+  assert.equal(out.text, "words from the other process");
+  assert.equal(out.backend, "CPU");
+  assert.ok(said.some((line) => /stopped mid-run on Vulkan0 .*falling back to the processor/.test(line)), said.join("\n"));
+  const opens = callsIn(home).filter((one) => one.call === "open");
+  assert.deepEqual(opens.map((one) => one.backend), [STT_BACKEND_AUTO, STT_BACKEND_CPU]);
+  assert.notEqual(opens[0].pid, opens[1].pid);
+  await engine.transcribe(saying(1));
+  assert.equal(callsIn(home).filter((one) => one.call === "open").length, 2, "the engine on the processor was not kept for the next recording");
+  engine.close();
+});
+
+test("an engine that dies on the processor too fails that recording, and the next one gets a fresh engine", async () => {
+  const home = machineScripted({ diesOnRuns: 2 });
+  const { engine } = engineApart(home);
+  await assert.rejects(engine.transcribe(saying(1)), (wrong) => wrong.code === "run" && /stopped/.test(wrong.message));
+  assert.equal(engine.status().loaded, false);
+  const out = await engine.transcribe(saying(1));
+  assert.equal(out.backend, "CPU");
+  assert.equal(new Set(callsIn(home).map((one) => one.pid)).size, 3);
+  engine.close();
+});
+
+test("an engine that dies while nobody talks is noticed, and the next recording opens a new one on the same backend", async () => {
+  const home = machineScripted();
+  const { engine, said } = engineApart(home);
+  await engine.transcribe(saying(1));
+  const [{ pid }] = callsIn(home);
+  process.kill(pid, "SIGKILL");
+  await until(() => !engine.status().loaded, "the engine noticing its process left");
+  assert.ok(said.some((line) => line.includes("the dictation engine stopped")), said.join("\n"));
+  const out = await engine.transcribe(saying(1));
+  assert.equal(out.backend, "Vulkan0", "a process that died between recordings is no reason to leave the graphics card");
+  assert.notEqual(callsIn(home).at(-1).pid, pid);
+  engine.close();
+});
+
+test("a model that sat idle leaves memory together with the process that held it", async () => {
+  const home = machineScripted();
+  const { engine } = engineApart(home, { idleMs: 50 });
+  await engine.transcribe(saying(1));
+  const [{ pid }] = callsIn(home);
+  await until(() => !alive(pid), "the idle engine process leaving");
+  assert.equal(engine.status().loaded, false);
+  assert.ok(callsIn(home).some((one) => one.call === "freeSession" && one.pid === pid), "the session was not freed before the process left");
+  await engine.transcribe(saying(1));
+  assert.notEqual(callsIn(home).at(-1).pid, pid);
+  engine.close();
+});
+
+test("a recording sent while the model is still opening waits for it instead of opening a second one", async () => {
+  const home = machineScripted({ openMs: 200 });
+  const { engine } = engineApart(home);
+  const [loaded, out] = await Promise.all([engine.load(), engine.transcribe(saying(1))]);
+  assert.equal(loaded.backend, "Vulkan0");
+  assert.equal(out.text, "words from the other process");
+  assert.equal(callsIn(home).filter((one) => one.call === "open").length, 1);
+  engine.close();
+});
+
+test("switching the model while the old one is still opening opens the new one instead", async () => {
+  const home = machineScripted({ openMs: 200 });
+  const parakeet = sttPaths(home, { ...AS, model: "parakeet-v3" });
+  modelSized(parakeet.modelPath, sttModel("parakeet-v3").bytes);
+  const { engine } = engineApart(home);
+  const loading = engine.load();
+  await until(() => callsIn(home).some((one) => one.call === "open"), "the first model starting to open");
+  assert.equal(engine.choose("parakeet-v3"), true);
+  await loading;
+  const opens = callsIn(home).filter((one) => one.call === "open");
+  assert.deepEqual(opens.map((one) => one.model), [basename(sttPaths(home, AS).modelPath), basename(parakeet.modelPath)]);
+  assert.equal(engine.status().active, "parakeet-v3");
+  assert.equal(engine.status().loaded, true);
+  await until(() => !alive(opens[0].pid), "the engine process of the old model leaving");
+  engine.close();
 });
