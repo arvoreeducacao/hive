@@ -114,7 +114,7 @@ test("gemini acp: the driver opens without authenticate, turns yolo on when gemi
   assert.match(driver, /throw new Error\(loginTrouble\(e\?\.message \|\| e\)\)/);
   assert.match(driver, /if \(currentMode\(opened\) !== YOLO_MODE\)/);
   assert.match(driver, /"session\/set_model", setModelParams\(sessionId, wanted\)/);
-  assert.match(driver, /spawn\(BINARY, acpArgs\(\)/);
+  assert.match(driver, /spawnProgram\(BINARY, acpArgs\(\)/);
   assert.match(driver, /if \(!canCompact\(\)\) throw new Error\(`\$\{LABEL\} seats do not support \/compact/);
   assert.match(driver, /const sockFile = seatSockPath\(base, name\);/);
   assert.match(driver, /effort: "", session_id: sessionId/);

@@ -90,7 +90,7 @@ test("cursor acp: the driver authenticates right after initialize, never sets a 
   assert.match(driver, /await rpc\.request\("initialize", initializeParams\(\)\);\n\s+await rpc\.request\("authenticate", authenticateParams\(\), \{ timeoutMs: AUTH_TIMEOUT_MS \}\)/, "authenticate never answers on a login that is not signed in, so it must carry a timeout");
   assert.match(driver, /throw new Error\(loginTrouble\(e\?\.message \|\| e\)\)/);
   assert.doesNotMatch(driver, /session\/set_mode/, "cursor's modes are agent, plan and ask — none is a permission mode");
-  assert.match(driver, /spawn\(BINARY, acpArgs\(\)/);
+  assert.match(driver, /spawnProgram\(BINARY, acpArgs\(\)/);
   assert.match(driver, /if \(!canCompact\(ctx\)\) throw new Error\(`\$\{LABEL\} seats do not support \/compact/);
   assert.doesNotMatch(driver, /quietPrompt\("\/usage"\)/, "cursor reports usage on its own; there is no /usage to ask");
   assert.match(driver, /context: async \(\) => contextUsage\(ctx, model\)/);

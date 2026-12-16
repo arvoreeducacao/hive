@@ -273,7 +273,7 @@ test("antigravity acp: mutes replayed updates and filters glog stderr noise", ()
 
 test("antigravity acp: antigravity-driver.mjs handles session/load, set_model, compact, effort and mid-turn steer", () => {
   const driver = readFileSync(join(HERE, "engine/antigravity-driver.mjs"), "utf8");
-  assert.match(driver, /spawn\(BINARY, acpArgs\(\)/);
+  assert.match(driver, /spawnProgram\(BINARY, acpArgs\(\)/);
   assert.match(driver, /"session\/load"/);
   assert.match(driver, /"session\/set_model"/);
   assert.match(driver, /"session\/set_config_option"/);

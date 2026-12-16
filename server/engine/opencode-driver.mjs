@@ -1,5 +1,5 @@
 import { transferText, transferResult, transferEvent } from "./transfer-context.mjs";
-import { spawn } from "node:child_process";
+import { spawnProgram } from "./spawnable.mjs";
 import { appendFile, mkdir, readFile, rm } from "node:fs/promises";
 import { existsSync, readFileSync } from "node:fs";
 import { createServer } from "node:net";
@@ -348,7 +348,7 @@ async function openServer() {
     const port = await freePort();
     const password = newPassword();
     const env = { ...childEnv, ...serveEnv({ seat: name, base, gateway: gatewayLink, remote: remoteLink, password, env: childEnv }) };
-    const child = spawn("opencode", serveArgs({ port }), { cwd, env, stdio: ["ignore", "pipe", "pipe"] });
+    const child = spawnProgram("opencode", serveArgs({ port }), { cwd, env, stdio: ["ignore", "pipe", "pipe"] });
     let seen = "";
     let tail = "";
     const held = makeClient({ child, url: "", password });

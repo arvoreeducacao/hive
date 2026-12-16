@@ -1,4 +1,4 @@
-import { spawn } from "node:child_process";
+import { spawnProgram } from "../engine/spawnable.mjs";
 import { existsSync, readFileSync, realpathSync } from "node:fs";
 import { constants } from "node:os";
 import { join, resolve } from "node:path";
@@ -101,7 +101,7 @@ function exitCodeOf(code, signal) {
 export function runCommand(command, childEnv, secrets) {
   return new Promise((done) => {
     const masked = secrets.length > 0;
-    const child = spawn(command[0], command.slice(1), {
+    const child = spawnProgram(command[0], command.slice(1), {
       env: childEnv,
       stdio: ["inherit", masked ? "pipe" : "inherit", masked ? "pipe" : "inherit"],
     });
