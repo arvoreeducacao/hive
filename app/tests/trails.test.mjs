@@ -4,7 +4,7 @@ import { execFileSync } from "node:child_process";
 import { mkdtemp, rm, writeFile, mkdir } from "node:fs/promises";
 import { realpathSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, win32 } from "node:path";
 
 import { TRAILS_KEPT, repoAt, repoRootOf, seatTrees, trailCwds, treesOfSeat } from "../lib/trails.mjs";
 
@@ -156,4 +156,22 @@ test("the tail of an old transcript still says which folders the chat walked thr
   const raw = ['{"type":"user","cwd":"/a"}', '{"type":"user","cwd":"app"}', '{"type":"user","cwd":"/b"}', '{"type":"user","cwd":"/a"}'].join("\n");
   assert.deepEqual(trailCwds(raw), ["/a", "/b", "/a"]);
   assert.deepEqual(trailCwds(""), []);
+});
+
+test("on windows a folder climbs to its repo through backslashes and never asks the drive itself", () => {
+  const asked = [];
+  const exists = (path) => { asked.push(path); return path === "C:\\Users\\ana\\hub\\.git"; };
+  assert.equal(repoRootOf("C:\\Users\\ana\\hub\\app\\src", win32, exists), "C:\\Users\\ana\\hub");
+  assert.equal(repoRootOf("C:\\Users\\ana\\loose", win32, exists), "");
+  assert.equal(repoRootOf("app\\src", win32, exists), "");
+  assert.ok(!asked.includes("C:\\.git"), "the drive root is no more a repo than / is");
+});
+
+test("on windows a checkout is named after its folder, not after its whole path", () => {
+  assert.equal(repoAt("C:\\Users\\ana\\dev-workspaces", win32).repo, "dev-workspaces");
+});
+
+test("on windows the tail of a transcript keeps the folders that start at a drive", () => {
+  const raw = ['{"type":"user","cwd":"C:\\\\Users\\\\ana\\\\hub"}', '{"type":"user","cwd":"app"}', '{"type":"user","cwd":"D:\\\\wt"}'].join("\n");
+  assert.deepEqual(trailCwds(raw, win32), ["C:\\Users\\ana\\hub", "D:\\wt"]);
 });
