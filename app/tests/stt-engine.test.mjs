@@ -347,3 +347,16 @@ test("switching the model while the old one is still opening opens the new one i
   await until(() => !alive(opens[0].pid), "the engine process of the old model leaving");
   engine.close();
 });
+
+test("closing while the model is still opening leaves no engine process behind", async () => {
+  const home = machineScripted({ openMs: 300 });
+  const { engine } = engineApart(home);
+  const loading = engine.load();
+  await until(() => callsIn(home).some((one) => one.call === "open"), "the model starting to open");
+  const [{ pid }] = callsIn(home);
+  engine.close();
+  await assert.rejects(loading, (wrong) => wrong.code === "closed");
+  await until(() => !alive(pid), "the engine process leaving after close");
+  assert.equal(engine.status().loaded, false);
+  assert.equal(new Set(callsIn(home).map((one) => one.pid)).size, 1, "closing started another engine process");
+});

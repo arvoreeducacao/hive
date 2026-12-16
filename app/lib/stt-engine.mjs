@@ -227,6 +227,7 @@ export function createSttEngine({
   let chosen = STT_DEFAULT_MODEL;
   let opening = null;
   let era = 0;
+  let closedIn = -1;
   let writing = 0;
   const native = host({ log, gone: lost });
 
@@ -294,6 +295,11 @@ export function createSttEngine({
     }
   }
 
+  function reopen() {
+    if (era === closedIn) throw Object.assign(new Error("dictation closed while the model was opening"), { code: "closed" });
+    return load();
+  }
+
   async function openModel() {
     if (engineOnDisk(home, { platform, arch }) !== "ready") {
       throw Object.assign(new Error("the dictation engine is not on this machine yet"), { code: "no-engine" });
@@ -305,14 +311,14 @@ export function createSttEngine({
     const mine = era;
     const startedAt = now();
     let out = await tryOpen(modelPath, asked);
-    if (mine !== era) return load();
+    if (mine !== era) return reopen();
     if ((out.gone || out.status === STT_ERR_BACKEND) && asked !== STT_BACKEND_CPU) {
       log(out.gone
         ? `stt: the engine stopped while the graphics backend opened the model (${out.gone}) — falling back to the processor`
         : "stt: the graphics backend refused the model — falling back to the processor");
       asked = STT_BACKEND_CPU;
       out = await tryOpen(modelPath, asked);
-      if (mine !== era) return load();
+      if (mine !== era) return reopen();
     }
     if (out.gone) {
       throw Object.assign(new Error(`the model did not open: the dictation engine stopped (${out.gone})`), { code: "open" });
@@ -398,6 +404,7 @@ export function createSttEngine({
     unload: () => unload("asked to"),
     close() {
       unload("the hive is closing");
+      closedIn = era;
       native.close();
     }
   };
