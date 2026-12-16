@@ -1,6 +1,7 @@
-import { mkdirSync, renameSync, writeFileSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { memoFile } from "./file-memo.mjs";
+import { renameOverSync } from "../../server/engine/rename-over.mjs";
 
 export const PARK_FILE = "parked.json";
 export const PARK_MIN_MS = 5 * 60 * 1000;
@@ -48,7 +49,7 @@ export function writeParked(home, parks) {
   mkdirSync(home, { recursive: true });
   const file = join(home, PARK_FILE);
   writeFileSync(`${file}.tmp`, JSON.stringify(parks, null, 2));
-  renameSync(`${file}.tmp`, file);
+  renameOverSync(`${file}.tmp`, file);
 }
 
 export function untilOf(raw) {

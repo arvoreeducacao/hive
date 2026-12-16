@@ -1,7 +1,7 @@
 import { createServer, STATUS_CODES } from "node:http";
 import { randomUUID } from "node:crypto";
 import { spawn as spawnProcess } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync, chmodSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync, chmodSync, rmSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { hostname } from "node:os";
@@ -38,6 +38,7 @@ import { fileStore } from "./sync/store.mjs";
 import { rawOfSsh } from "./sync/crypto.mjs";
 import { execFileOf, setUpRex } from "./rex-launcher.mjs";
 import { createScreen, screenPathOf } from "./screen.mjs";
+import { renameOverSync } from "./engine/rename-over.mjs";
 
 const windowAsked = (query) => { const asked = String(query?.get("window") || ""); return asked === "tail" || asked === "turns" ? asked : "all"; };
 
@@ -989,7 +990,7 @@ export function writeDoorFile(file, { port, fingerprint }) {
   const fresh = `${file}.${process.pid}`;
   writeFileSync(fresh, `${port} ${fingerprint}\n`, { mode: 0o600 });
   chmodSync(fresh, 0o600);
-  renameSync(fresh, file);
+  renameOverSync(fresh, file);
   return true;
 }
 

@@ -1,5 +1,6 @@
-import { appendFileSync, chmodSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { appendFileSync, chmodSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { renameOverSync } from "./rename-over.mjs";
 
 export const API_LOGIN_FILE = "api-login.json";
 
@@ -64,7 +65,7 @@ export function writeApiLogin(dir, { key, budgetUsd, renewsOn }) {
   const file = join(dir, API_LOGIN_FILE);
   const scratch = `${file}.${process.pid}.tmp`;
   writeFileSync(scratch, JSON.stringify(kept, null, 2), { mode: 0o600 });
-  renameSync(scratch, file);
+  renameOverSync(scratch, file);
   chmodSync(file, 0o600);
   return kept;
 }

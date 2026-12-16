@@ -1,6 +1,7 @@
-import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
 import { cacheSavingsOf, costOf, priceOf } from "./pricing.mjs";
+import { renameOver } from "../../server/engine/rename-over.mjs";
 
 export const USAGE_HISTORY_FILE = "usage-history.json";
 
@@ -90,7 +91,7 @@ export async function writeHistory(file, history) {
   await mkdir(dirname(file), { recursive: true });
   const draft = `${file}.${process.pid}.tmp`;
   await writeFile(draft, `${JSON.stringify(history)}\n`);
-  await rename(draft, file);
+  await renameOver(draft, file);
 }
 
 function pricedModels(models, unpriced) {

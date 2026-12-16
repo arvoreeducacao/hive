@@ -1,5 +1,6 @@
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { renameOverSync } from "../../server/engine/rename-over.mjs";
 
 export const MARKS_KEPT = 1000;
 export const UNMARKED_KEPT_MS = 7 * 24 * 3600 * 1000;
@@ -54,7 +55,7 @@ function keep(home, kept, now) {
     mkdirSync(dirname(file), { recursive: true });
     const step = `${file}.${process.pid}.tmp`;
     writeFileSync(step, JSON.stringify({ marks: kept }, null, 2));
-    renameSync(step, file);
+    renameOverSync(step, file);
   } catch {}
   return kept;
 }

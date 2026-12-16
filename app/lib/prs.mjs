@@ -1,7 +1,8 @@
-import { readFile, writeFile, mkdir, rename } from "node:fs/promises";
+import { readFile, writeFile, mkdir } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { HUB } from "./env.mjs";
 import { memoFile } from "./file-memo.mjs";
+import { renameOver } from "../../server/engine/rename-over.mjs";
 
 const PRS_FILE = join(HUB, ".hive/prs.json");
 
@@ -160,7 +161,7 @@ async function writePrCache(file, entries, at = Date.now()) {
   await mkdir(dirname(file), { recursive: true });
   const fresh = `${file}.${process.pid}.tmp`;
   await writeFile(fresh, JSON.stringify({ prs }));
-  await rename(fresh, file);
+  await renameOver(fresh, file);
 }
 
 export { prKey, MERGE_SETTINGS, allowedMergeMethod, isCommitSha, headIs, mergeArgs, readPrRegistry, writePrRegistry, readPrNotes, writePrNotes, storeSessionPrs, retirePrs, readPrLinks, writePrLinks, prLinkOf, withLink, withoutLink, ownersWithLinks, readPrCache, writePrCache };

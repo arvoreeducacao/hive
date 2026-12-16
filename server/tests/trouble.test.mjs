@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { mkdtemp, readFile, readdir, rm } from "node:fs/promises";
+import { mkdtemp, open, readFile, readdir, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
@@ -81,6 +81,25 @@ test("a reader never finds the session file empty or half written while it is re
     assert.deepEqual(broken, [], "a reader caught the file between the truncate and the write");
     assert.equal(JSON.parse(await readFile(file, "utf8")).session_id, "s40");
     assert.deepEqual(await readdir(home), ["seat.json"], "no scratch file is left next to the session file");
+  } finally {
+    await rm(home, { recursive: true, force: true });
+  }
+});
+
+test("a session file a reader holds open still takes the save, and nothing warns", async () => {
+  const home = await mkdtemp(join(tmpdir(), "hive-held-"));
+  const file = join(home, "seat.json");
+  try {
+    const said = [];
+    const store = makeSessionStore(file, {}, (e) => said.push(String(e?.message || e)));
+    await store.persist({ session_id: "s1" });
+    const reader = await open(file, "r");
+    const letGo = new Promise((go) => setTimeout(go, 60)).then(() => reader.close());
+    await store.persist({ session_id: "s2" });
+    await letGo;
+    assert.deepEqual(said, []);
+    assert.equal(JSON.parse(await readFile(file, "utf8")).session_id, "s2");
+    assert.deepEqual(await readdir(home), ["seat.json"]);
   } finally {
     await rm(home, { recursive: true, force: true });
   }

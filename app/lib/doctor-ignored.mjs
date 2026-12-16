@@ -1,5 +1,6 @@
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { renameOverSync } from "../../server/engine/rename-over.mjs";
 
 export const FAILURE_IGNORED_FOR = 7 * 24 * 60 * 60 * 1000;
 
@@ -25,7 +26,7 @@ function keep(home, ignored) {
   mkdirSync(dirname(file), { recursive: true });
   const step = `${file}.${process.pid}.tmp`;
   writeFileSync(step, JSON.stringify({ ignored }, null, 2));
-  renameSync(step, file);
+  renameOverSync(step, file);
 }
 
 const stillOn = (until, now) => until === 0 || until > now;

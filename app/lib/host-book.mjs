@@ -1,8 +1,9 @@
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { hostFolderOf } from "./host-folder.mjs";
 import { isRexHostId, rexHostIdOf } from "./rex-host.mjs";
 import { sshTargetOf } from "./ssh-host.mjs";
+import { renameOverSync } from "../../server/engine/rename-over.mjs";
 
 export const HOST_CEILING = 24;
 
@@ -29,7 +30,7 @@ function writeBook(file, hosts, folders) {
   const fresh = `${file}.new`;
   const kept = Object.keys(folders).length ? { hosts, folders } : { hosts };
   writeFileSync(fresh, `${JSON.stringify(kept, null, 2)}\n`, { mode: 0o600 });
-  renameSync(fresh, file);
+  renameOverSync(fresh, file);
 }
 
 export function createHostBook({ file, seeds = [], now = () => Date.now(), ceiling = HOST_CEILING } = {}) {

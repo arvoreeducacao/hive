@@ -1,6 +1,7 @@
-import { open, readFile, rename, writeFile } from "node:fs/promises";
+import { open, readFile, writeFile } from "node:fs/promises";
 import { basename, join } from "node:path";
 import { CHUNK_BYTES, countsAs, parsed, readExactly, seqOf } from "./events-tail.mjs";
+import { renameOver } from "./engine/rename-over.mjs";
 
 export const INDEX_VERSION = 1;
 export const PERSIST_AFTER_MS = 2000;
@@ -118,7 +119,7 @@ export function createDiaryIndex({ dir, chunkBytes = CHUNK_BYTES, persistAfterMs
     const temp = `${target}.${process.pid}.${++writes}.tmp`;
     try {
       await writeFile(temp, JSON.stringify(index));
-      await rename(temp, target);
+      await renameOver(temp, target);
     } catch {}
   }
 
