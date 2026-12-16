@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { mkdtemp, mkdir, rm } from "node:fs/promises";
 import { realpathSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, posix, win32 } from "node:path";
 
 import { DIRS_KEPT, inputDirs, makeDirsTrail, toolDirs, workedIn } from "../engine/seat-core.mjs";
 import { itemDirs } from "../engine/codex-app-server.mjs";
@@ -51,12 +51,12 @@ test("a session file that holds no trail, or a broken one, starts an empty trail
 const toolCall = (name, input) => ({ type: "assistant", message: { content: [{ type: "tool_use", id: "t1", name, input }] } });
 
 test("a file an agent reads or edits puts its folder on the trail, relative paths read from where the seat opened", () => {
-  assert.deepEqual(toolDirs(toolCall("edit", { file_path: "src/a.js" }), "/repo"), ["/repo/src"]);
-  assert.deepEqual(toolDirs(toolCall("read", { filePath: "/wt/app/b.js" }), "/repo"), ["/wt/app"]);
+  assert.deepEqual(toolDirs(toolCall("edit", { file_path: "src/a.js" }), "/repo", posix), ["/repo/src"]);
+  assert.deepEqual(toolDirs(toolCall("read", { filePath: "/wt/app/b.js" }), "/repo", posix), ["/wt/app"]);
 });
 
 test("a tool that names the folder it runs in puts that folder on the trail", () => {
-  assert.deepEqual(toolDirs(toolCall("bash", { command: "npm test", workdir: "/wt" }), "/repo"), ["/wt"]);
+  assert.deepEqual(toolDirs(toolCall("bash", { command: "npm test", workdir: "/wt" }), "/repo", posix), ["/wt"]);
 });
 
 test("a path that is a folder stays that folder instead of its parent", async () => {
@@ -87,11 +87,27 @@ test("several folders from one tool call land in one write", () => {
 });
 
 test("what the claude hook hands over is read the same way as any other agent's tool call", () => {
-  assert.deepEqual(inputDirs({ file_path: "/wt/app/a.mjs" }, "/repo"), ["/wt/app"]);
+  assert.deepEqual(inputDirs({ file_path: "/wt/app/a.mjs" }, "/repo", posix), ["/wt/app"]);
   assert.deepEqual(inputDirs({ command: "ls" }, "/repo"), []);
   assert.deepEqual(inputDirs(undefined, "/repo"), []);
 });
 
 test("a path that ends in a slash is a folder without anyone asking the disk", () => {
-  assert.deepEqual(inputDirs({ path: "/nowhere/at/all/" }, "/repo"), ["/nowhere/at/all"]);
+  assert.deepEqual(inputDirs({ path: "/nowhere/at/all/" }, "/repo", posix), ["/nowhere/at/all"]);
+});
+
+test("on windows a folder that starts at a drive is a place on the trail, and a relative one is not", () => {
+  assert.deepEqual(workedIn([], "C:\\Users\\ana\\wt", DIRS_KEPT, win32), ["C:\\Users\\ana\\wt"]);
+  assert.deepEqual(workedIn(["C:\\a"], "wt", DIRS_KEPT, win32), ["C:\\a"]);
+});
+
+test("on windows a file an agent touches puts its folder on the trail, relative ones read from where the seat opened", () => {
+  assert.deepEqual(toolDirs(toolCall("edit", { file_path: "src\\a.js" }), "C:\\repo", win32), ["C:\\repo\\src"]);
+  assert.deepEqual(toolDirs(toolCall("read", { filePath: "D:\\wt\\app\\b.js" }), "C:\\repo", win32), ["D:\\wt\\app"]);
+  assert.deepEqual(inputDirs({ file_path: "C:/wt/app/a.mjs" }, "", win32), ["C:\\wt\\app"]);
+  assert.deepEqual(inputDirs({ file_path: "src\\a.js" }, "repo", win32), []);
+});
+
+test("on windows a path that ends in a backslash is a folder without anyone asking the disk", () => {
+  assert.deepEqual(inputDirs({ path: "C:\\nowhere\\at\\all\\" }, "C:\\repo", win32), ["C:\\nowhere\\at\\all"]);
 });

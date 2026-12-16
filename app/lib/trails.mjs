@@ -1,16 +1,14 @@
 import { existsSync, readFileSync, statSync } from "node:fs";
-import { dirname, join } from "node:path";
+import * as nodePath from "node:path";
 
 export const TREES_SHOWN = 4;
 
 const HOPS = 24;
 
-const lastName = (path) => String(path).split("/").filter(Boolean).pop() || String(path);
-
-export function repoRootOf(dir) {
+export function repoRootOf(dir, { isAbsolute, dirname, join } = nodePath, exists = existsSync) {
   let at = String(dir || "");
-  for (let hop = 0; at.startsWith("/") && at !== "/" && hop < HOPS; hop++) {
-    if (existsSync(join(at, ".git"))) return at;
+  for (let hop = 0; isAbsolute(at) && dirname(at) !== at && hop < HOPS; hop++) {
+    if (exists(join(at, ".git"))) return at;
     at = dirname(at);
   }
   return "";
@@ -18,7 +16,7 @@ export function repoRootOf(dir) {
 
 /* a worktree keeps a .git file pointing at <main>/.git/worktrees/<name>, and that is the only
    place the repo it belongs to is written down — the folder name says nothing. */
-export function repoAt(root) {
+export function repoAt(root, { basename, join } = nodePath) {
   const dot = join(root, ".git");
   let head = join(dot, "HEAD");
   let main = root;
@@ -34,7 +32,7 @@ export function repoAt(root) {
     const said = readFileSync(head, "utf8").trim();
     branch = said.startsWith("ref:") ? said.replace(/^ref:\s*refs\/heads\//, "") : said.slice(0, 8);
   } catch {}
-  return { repo: lastName(main), branch, path: root, main: root === main };
+  return { repo: basename(main) || main, branch, path: root, main: root === main };
 }
 
 const TRUNK = /^(main|master)$/;
@@ -48,7 +46,7 @@ export function seatTrees({ dirs = [], cwd = "" } = {}, cap = TREES_SHOWN) {
     roots.delete(root);
     roots.add(root);
   }
-  const walked = [...roots].reverse().map(repoAt);
+  const walked = [...roots].reverse().map((root) => repoAt(root));
   const apart = walked.filter((one) => !one.main);
   const shown = apart.length ? apart : walked.map((one) => ({ ...one, branch: TRUNK.test(one.branch) ? one.branch : "" }));
   return shown.slice(0, cap);
@@ -56,12 +54,12 @@ export function seatTrees({ dirs = [], cwd = "" } = {}, cap = TREES_SHOWN) {
 
 const CWD = /"cwd":"((?:[^"\\]|\\.)*)"/g;
 
-export function trailCwds(raw) {
+export function trailCwds(raw, { isAbsolute } = nodePath) {
   const dirs = [];
   for (const found of String(raw || "").matchAll(CWD)) {
     let dir = "";
     try { dir = JSON.parse(`"${found[1]}"`); } catch { continue; }
-    if (dir.startsWith("/")) dirs.push(dir);
+    if (isAbsolute(dir)) dirs.push(dir);
   }
   return dirs;
 }

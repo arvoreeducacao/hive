@@ -3,7 +3,7 @@ import { writeFile, open, stat, rm, rename } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { createServer } from "node:net";
-import { dirname, resolve } from "node:path";
+import * as nodePath from "node:path";
 import { missionImagesFile, parseCommand } from "./protocol.mjs";
 import { makeSecretKeeper } from "./shell-env.mjs";
 
@@ -192,8 +192,8 @@ export async function forgetWhatTheNameHeld({ sessionFile, eventsFile, shotsDir 
 
 export const DIRS_KEPT = 32;
 
-export function workedIn(dirs, dir, kept = DIRS_KEPT) {
-  if (typeof dir !== "string" || !dir.startsWith("/")) return dirs;
+export function workedIn(dirs, dir, kept = DIRS_KEPT, { isAbsolute } = nodePath) {
+  if (typeof dir !== "string" || !isAbsolute(dir)) return dirs;
   if (dirs[dirs.length - 1] === dir) return dirs;
   return [...dirs.filter((one) => one !== dir), dir].slice(-kept);
 }
@@ -215,36 +215,37 @@ const TOOL_DIR_FIELDS = ["cwd", "workdir", "directory"];
 const TOOL_FILE_FIELDS = ["file_path", "filePath", "notebook_path"];
 const TOOL_EITHER_FIELDS = ["path"];
 
-function placeIn(cwd, value) {
+function placeIn(cwd, value, { isAbsolute, resolve }) {
   if (typeof value !== "string" || !value || value.length > 4096 || /[\r\n]/.test(value)) return "";
-  if (!value.startsWith("/") && !cwd?.startsWith("/")) return "";
+  if (!isAbsolute(value) && !(typeof cwd === "string" && isAbsolute(cwd))) return "";
   return resolve(cwd || "/", value);
 }
 
-function folderOf(path, endsWithSlash) {
+function folderOf(path, endsWithSlash, { dirname }) {
   if (endsWithSlash) return path;
   try { return statSync(path).isDirectory() ? path : dirname(path); } catch { return dirname(path); }
 }
 
-export function inputDirs(input, cwd) {
+export function inputDirs(input, cwd, paths = nodePath) {
   if (!input || typeof input !== "object") return [];
   const found = [];
   for (const field of TOOL_DIR_FIELDS) {
-    const at = placeIn(cwd, input[field]);
+    const at = placeIn(cwd, input[field], paths);
     if (at) found.push(at);
   }
   for (const field of TOOL_FILE_FIELDS) {
-    const at = placeIn(cwd, input[field]);
-    if (at) found.push(dirname(at));
+    const at = placeIn(cwd, input[field], paths);
+    if (at) found.push(paths.dirname(at));
   }
   for (const field of TOOL_EITHER_FIELDS) {
-    const at = placeIn(cwd, input[field]);
-    if (at) found.push(folderOf(at, String(input[field]).endsWith("/")));
+    const at = placeIn(cwd, input[field], paths);
+    const said = String(input[field]);
+    if (at) found.push(folderOf(at, said.endsWith("/") || said.endsWith(paths.sep), paths));
   }
   return found;
 }
 
-export function toolDirs(event, cwd) {
+export function toolDirs(event, cwd, paths = nodePath) {
   if (event?.type !== "assistant" || !Array.isArray(event.message?.content)) return [];
-  return event.message.content.flatMap((block) => (block?.type === "tool_use" ? inputDirs(block.input, cwd) : []));
+  return event.message.content.flatMap((block) => (block?.type === "tool_use" ? inputDirs(block.input, cwd, paths) : []));
 }
