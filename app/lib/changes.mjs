@@ -31,14 +31,14 @@ export const CHANGES_SCRIPT = [
   'echo "#hive:base"; echo "$base"',
   `echo "#hive:status"; g status --porcelain=v1 -uall 2>/dev/null | head -${CHANGED_SHOWN}`,
   `echo "#hive:numstat"; g diff HEAD --numstat 2>/dev/null | head -${CHANGED_SHOWN}`,
-  `g ls-files --others --exclude-standard 2>/dev/null | head -${CHANGED_SHOWN} | while IFS= read -r f; do g diff --no-index --numstat -- /dev/null "$f" 2>/dev/null; done`,
+  `g ls-files --others --exclude-standard 2>/dev/null | head -${CHANGED_SHOWN} | while IFS= read -r f; do MSYS2_ARG_CONV_EXCL="$f" g diff --no-index --numstat -- /dev/null "$f" 2>/dev/null; done`,
   `echo "#hive:ahead"; if [ -n "$base" ]; then g log --format='%h%x09%s' "$base..HEAD" -n ${AHEAD_SHOWN} 2>/dev/null; fi`,
   'echo "#hive:end"'
 ].join("\n");
 
 export const DIFF_SCRIPT = [
   ...ENTER,
-  'if g ls-files --error-unmatch -- "$2" >/dev/null 2>&1; then g diff HEAD -- "$2"; else g diff --no-index -- /dev/null "$2"; fi 2>/dev/null | head -c ' + DIFF_BYTES,
+  'if g ls-files --error-unmatch -- "$2" >/dev/null 2>&1; then g diff HEAD -- "$2"; else MSYS2_ARG_CONV_EXCL="$2" g diff --no-index -- /dev/null "$2"; fi 2>/dev/null | head -c ' + DIFF_BYTES,
   'echo; echo "#hive:sizes"',
   'g cat-file -s "HEAD:$2" 2>/dev/null || echo 0',
   'if [ -f "$2" ]; then wc -c < "$2"; else echo 0; fi'
@@ -110,7 +110,7 @@ function readNumstat(lines) {
   for (const line of lines) {
     const [added, removed, ...rest] = line.split("\t");
     if (!rest.length) continue;
-    const name = landedName(unquote(rest.join("\t").replace(/^\/dev\/null => /, "")));
+    const name = landedName(unquote(rest.join("\t").replace(/^(?:\/dev\/null|nul) => /, "")));
     const binary = added === "-" && removed === "-";
     counts.set(name, { added: binary ? 0 : Number(added) || 0, removed: binary ? 0 : Number(removed) || 0, binary });
   }

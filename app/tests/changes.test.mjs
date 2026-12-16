@@ -12,7 +12,7 @@ import { registerChangesRoutes } from "../routes/changes.mjs";
 const git = (cwd, ...args) => execFileSync("git", args, { cwd, stdio: "pipe" }).toString();
 
 const bash = (script, ...args) => {
-  try { return execFileSync("bash", ["-c", script, "seat", ...args], { stdio: "pipe" }).toString(); }
+  try { return execFileSync("bash", ["-c", script, "seat", ...args], { stdio: "pipe", env: { ...process.env, MSYS2_ARG_CONV_EXCL: "*" } }).toString(); }
   catch (e) { return String(e.stdout || ""); }
 };
 
@@ -109,6 +109,20 @@ test("the diff route numbers both sides, reads a new file whole and calls a bina
   await rm(dir, { recursive: true, force: true });
 });
 
+test("a new file whose name MSYS would rewrite keeps its counts and its diff", async () => {
+  const { dir, at } = await repo();
+  await mkdir(join(at, "docs", "a="), { recursive: true });
+  await writeFile(join(at, "docs", "a=", "b.md"), "1\n2\n3\n");
+  await mkdir(join(at, "-x"), { recursive: true });
+  await writeFile(join(at, "-x", "y.ts"), "y\n");
+  const call = routesOn(at);
+  const files = (await call("/api/changes?name=seat")).value.files;
+  assert.deepEqual(Object.fromEntries(files.map((file) => [file.path, file.added])), { "-x/y.ts": 1, "docs/a=/b.md": 3 });
+  const fresh = (await call(`/api/changes/diff?name=seat&path=${encodeURIComponent("docs/a=/b.md")}`)).value;
+  assert.deepEqual(fresh.hunks[0].lines.map((line) => [line.kind, line.text]), [["add", "1"], ["add", "2"], ["add", "3"]]);
+  await rm(dir, { recursive: true, force: true });
+});
+
 test("discarding puts a tracked file back and removes a new one, and nothing else moves", async () => {
   const { dir, at } = await repo();
   await dirty(at);
@@ -149,6 +163,21 @@ test("renames land on the new name and the signature changes when the file chang
   ]);
   assert.notEqual(changeSignature(read.files[1]), changeSignature({ ...read.files[1], added: 3 }));
   assert.equal(readChanges("half an answer").state, "unread");
+});
+
+test("a new file is diffed against git's null device as MSYS hands it over, and its own name is never rewritten", () => {
+  assert.ok(CHANGES_SCRIPT.includes('MSYS2_ARG_CONV_EXCL="$f" g diff --no-index --numstat -- /dev/null "$f"'));
+  assert.ok(DIFF_SCRIPT.includes('MSYS2_ARG_CONV_EXCL="$2" g diff --no-index -- /dev/null "$2"'));
+  for (const script of [CHANGES_SCRIPT, DIFF_SCRIPT]) {
+    assert.equal(script.match(/--no-index/g).length, script.match(/MSYS2_ARG_CONV_EXCL="\$[f2]" g diff --no-index/g).length, "every diff against /dev/null lets MSYS convert it");
+  }
+  const read = readChanges([
+    "#hive:top", "C:/w/api", "#hive:branch", "main", "#hive:head", "abc1234", "#hive:base", "",
+    "#hive:status", "?? src/new file.ts", "?? notes.md",
+    "#hive:numstat", "2\t0\tnul => src/new file.ts", "3\t0\t/dev/null => notes.md",
+    "#hive:ahead", "#hive:end"
+  ].join("\n"));
+  assert.deepEqual(read.files.map((file) => [file.path, file.added]), [["src/new file.ts", 2], ["notes.md", 3]]);
 });
 
 function harness(overrides = {}) {
