@@ -60,7 +60,7 @@ function driverOpening({ sessionId = "old-thread", replayNeeded = true, fail = "
     let model = "", effort = "";
     const cwd = "/repo", name = "revived", side = "local", base = "/tmp/hive";
     const gatewayLink = null, remoteLink = [], autocompactAt = "", childEnv = {};
-    const spawn = () => ({}), appServerArgs = () => [], createRpcClient = () => rpc, stdioServersTheGatewayServes = () => [];
+    const spawnProgram = () => ({}), appServerArgs = () => [], createRpcClient = () => rpc, stdioServersTheGatewayServes = () => [];
     const onNotification = () => {}, onRequest = () => {}, onExit = () => {}, onStderr = () => {};
     const seatPreamble = () => "", emit = (event) => events.push(event);
     const persistSession = (data) => saved.push(data);
