@@ -37,7 +37,7 @@ const cut = (text, ceiling = TEXT_CEILING) => {
   return one.length > ceiling ? `${one.slice(0, ceiling - 1)}…` : one;
 };
 
-const tail = (path) => String(path ?? "").split("/").filter(Boolean).slice(-2).join("/");
+const tail = (path, pieces = 2) => String(path ?? "").split(/[\\/]/).filter(Boolean).slice(-pieces).join("/");
 
 const oneLine = (text) => cut(String(text ?? "").replace(/\s+/g, " ").trim(), NOTICE_CEILING);
 
@@ -267,7 +267,7 @@ export function createRunner({ device, base, seats, say, spawn = null, answer = 
     if (one.type === "shot") {
       const shipped = await shipShot(held.name, one.path);
       if (!shipped) return null;
-      return device.write(held.name, { ...one, path: undefined, blob: shipped.id, mime: shipped.mime, name: one.path.split("/").pop() });
+      return device.write(held.name, { ...one, path: undefined, blob: shipped.id, mime: shipped.mime, name: tail(one.path, 1) });
     }
     if (one.type === "page") {
       const shipped = await shipPage(held.name, one.id);
