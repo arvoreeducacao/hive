@@ -1,11 +1,12 @@
 import { loadTransferContext } from "./transfer-context.mjs";
-import { writeFile, open, stat, rm, rename } from "node:fs/promises";
+import { writeFile, open, stat, rm } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { createServer } from "node:net";
 import * as nodePath from "node:path";
 import { missionImagesFile, parseCommand } from "./protocol.mjs";
 import { makeSecretKeeper } from "./shell-env.mjs";
+import { renameOver } from "./rename-over.mjs";
 
 export function aFullPaneMustNeverWedgeTheSeat() {
   for (const stream of [process.stdout, process.stderr]) {
@@ -61,7 +62,7 @@ export async function replaceFile(file, text, mode = 0o600) {
   const step = `${file}.${randomUUID()}.tmp`;
   try {
     await writeFile(step, text, { mode });
-    await rename(step, file);
+    await renameOver(step, file);
   } catch (e) {
     await rm(step, { force: true }).catch(() => {});
     throw Object.assign(new Error(String(e?.message || e).split(step).join(file)), { code: e?.code });

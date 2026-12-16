@@ -1,5 +1,6 @@
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { renameOverSync } from "../../server/engine/rename-over.mjs";
 
 export const ERASED_KEPT = 5000;
 const ERASED_ID = /^[0-9a-zA-Z][0-9a-zA-Z_-]{7,63}$/;
@@ -32,7 +33,7 @@ export function rememberErased(home, ids) {
     mkdirSync(dirname(erasedFile(home)), { recursive: true });
     const step = `${erasedFile(home)}.${process.pid}.tmp`;
     writeFileSync(step, JSON.stringify({ ids: kept }, null, 2));
-    renameSync(step, erasedFile(home));
+    renameOverSync(step, erasedFile(home));
   } catch {}
   return held.get(erasedFile(home));
 }

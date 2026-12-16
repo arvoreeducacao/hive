@@ -1,9 +1,10 @@
 import { createReadStream } from "node:fs";
-import { mkdir, readFile, writeFile, copyFile, rename, open } from "node:fs/promises";
+import { mkdir, readFile, writeFile, copyFile, open } from "node:fs/promises";
 import { createInterface } from "node:readline";
 import { join } from "node:path";
 import { randomUUID } from "node:crypto";
 import { replaceFile } from "./engine/seat-core.mjs";
+import { renameOver } from "./engine/rename-over.mjs";
 
 const pause = (ms) => new Promise((done) => setTimeout(done, ms));
 const clip = (text, limit) => text.length <= limit ? text : `${text.slice(0, limit)}\n[excerpt; consult the saved history for details]`;
@@ -118,7 +119,7 @@ export function createProviderTransfers({ base, command, start, stop, validate =
     await mkdir(join(base, "transfers", name), { recursive: true, mode: 0o700 });
     const temporary = `${statusFile(name)}.${randomUUID()}.tmp`;
     await writeFile(temporary, JSON.stringify(job), { mode: 0o600 });
-    await rename(temporary, statusFile(name));
+    await renameOver(temporary, statusFile(name));
   };
   const phase = async (name, job, value) => { job.phase = value; await keep(name, job); };
   const metaFile = (name) => join(base, "sessions", `${name}.json`);

@@ -1,5 +1,5 @@
 import { execFile } from "node:child_process";
-import { closeSync, existsSync, mkdirSync, openSync, readFileSync, readSync, readdirSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { closeSync, existsSync, mkdirSync, openSync, readFileSync, readSync, readdirSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -10,6 +10,7 @@ import { prepareWorktree } from "./worktree.mjs";
 import { driverFileFor } from "./sessions.mjs";
 import { comesBackAsleep } from "./sleep.mjs";
 import { inlineImageMarks, missionImagesFile } from "./engine/protocol.mjs";
+import { renameOverSync } from "./engine/rename-over.mjs";
 
 const ENGINE = join(dirname(fileURLToPath(import.meta.url)), "engine");
 
@@ -329,7 +330,7 @@ export function createSeats({
     try {
       mkdirSync(dirname(fleetFile), { recursive: true });
       writeFileSync(scratch, `${JSON.stringify({ seats: kept }, null, 2)}\n`);
-      renameSync(scratch, fleetFile);
+      renameOverSync(scratch, fleetFile);
     } catch {}
   }
 
@@ -625,7 +626,7 @@ export function createSeats({
       try {
         mkdirSync(dirname(fleetFile), { recursive: true });
         writeFileSync(scratch, `${JSON.stringify({ seats }, null, 2)}\n`);
-        renameSync(scratch, fleetFile);
+        renameOverSync(scratch, fleetFile);
       } catch (wrong) {
         return { error: `could not write ${fleetFile}: ${String(wrong?.message || wrong).slice(0, 140)}` };
       }

@@ -1,5 +1,6 @@
-import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { renameOverSync } from "../engine/rename-over.mjs";
 
 export const CEILINGS = ["read", "operate", "full"];
 export const CEILING_DEFAULT = "full";
@@ -40,6 +41,6 @@ export function writeCeiling(base, seat, level) {
   mkdirSync(dirname(file), { recursive: true });
   const temp = `${file}.${process.pid}.tmp`;
   writeFileSync(temp, `${JSON.stringify(all, null, 2)}\n`);
-  renameSync(temp, file);
+  renameOverSync(temp, file);
   return isCeiling(level) ? level : CEILING_DEFAULT;
 }

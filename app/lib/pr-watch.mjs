@@ -1,8 +1,9 @@
-import { mkdirSync, renameSync, writeFileSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { memoFile } from "./file-memo.mjs";
 import { checkStatus, isFailing } from "./pr-checks.mjs";
 import { PR_WAKE_KINDS, readWake, wakeText } from "../assets/pr-wake.mjs";
+import { renameOverSync } from "../../server/engine/rename-over.mjs";
 
 export { PR_WAKE_KINDS, readWake, wakeText };
 
@@ -67,7 +68,7 @@ export function writeWatches(home, watches) {
   mkdirSync(home, { recursive: true });
   const file = join(home, PR_WATCH_FILE);
   writeFileSync(`${file}.tmp`, JSON.stringify(watches, null, 2));
-  renameSync(`${file}.tmp`, file);
+  renameOverSync(`${file}.tmp`, file);
 }
 
 export function withoutGone(watches, alive, known) {

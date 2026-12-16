@@ -1,6 +1,7 @@
-import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { cleanTime, editRoutine, newRoutine, parseCron } from "./routines.mjs";
+import { renameOverSync } from "../../server/engine/rename-over.mjs";
 
 export const HIVE_AGENT_FILE = "hive-agent.json";
 export const HIVE_AGENT_SEAT = "hive-agent";
@@ -61,7 +62,7 @@ export function writeAgent(home, agent) {
   mkdirSync(home, { recursive: true });
   const file = join(home, HIVE_AGENT_FILE);
   writeFileSync(`${file}.tmp`, JSON.stringify(cleanAgent(agent), null, 2));
-  renameSync(`${file}.tmp`, file);
+  renameOverSync(`${file}.tmp`, file);
 }
 
 const levelLines = (agent, level) => [

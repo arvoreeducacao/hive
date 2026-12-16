@@ -23,6 +23,7 @@ import { accountDirOf, seatArgv, seatCommand } from "../server/engine/seat-comma
 import { hubClaudeArgs, hubSettingsFile } from "../server/engine/hub-settings.mjs";
 import { inlineImageMarks, missionImagesFile } from "../server/engine/protocol.mjs";
 import { hiveShellExec, writeHiveShellRc } from "../server/engine/hive-shell.mjs";
+import { renameOver } from "../server/engine/rename-over.mjs";
 import { socketPathFor, isNamedPipe, whoHasTheDoor, sweepStale } from "./lib/doorstep.mjs";
 import { strandedHelpers, strandedServers } from "./lib/helpers.mjs";
 import { loginUrlIn, loginVerdict } from "./lib/mcp-login.mjs";
@@ -577,7 +578,7 @@ async function writeConfig(patch) {
   await mkdir(dirname(CONFIG_FILE), { recursive: true });
   const scratch = `${CONFIG_FILE}.writing`;
   await writeFile(scratch, next.endsWith("\n") ? next : `${next}\n`);
-  await rename(scratch, CONFIG_FILE);
+  await renameOver(scratch, CONFIG_FILE);
 
   let migrated = "";
   if (clean.keys !== undefined && existsSync(LEGACY_KEYS_FILE)) {

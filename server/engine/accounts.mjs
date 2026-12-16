@@ -1,6 +1,7 @@
-import { readdir, readFile, rename, writeFile, mkdir } from "node:fs/promises";
+import { readdir, readFile, writeFile, mkdir } from "node:fs/promises";
 import { basename, join } from "node:path";
 import { apiRoom } from "./api-login.mjs";
+import { renameOver } from "./rename-over.mjs";
 
 export const DEFAULT_ACCOUNT = "default";
 
@@ -178,7 +179,7 @@ async function writeAtomically(file, value) {
   const scratch = `${file}.${process.pid}.${Date.now()}.${Math.random().toString(36).slice(2, 8)}.tmp`;
   await mkdir(join(file, ".."), { recursive: true });
   await writeFile(scratch, JSON.stringify(value, null, 2));
-  await rename(scratch, file);
+  await renameOver(scratch, file);
 }
 
 async function writeLedger(base, provider, ledger) {

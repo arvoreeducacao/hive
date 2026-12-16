@@ -1,7 +1,8 @@
 import { randomBytes } from "node:crypto";
-import { lstat, mkdir, open, readdir, readFile, realpath, rename, stat, unlink, writeFile } from "node:fs/promises";
+import { lstat, mkdir, open, readdir, readFile, realpath, stat, unlink, writeFile } from "node:fs/promises";
 import { join, relative, sep } from "node:path";
 import { MEMORY_INDEX, SCOPES, indexEntryOf, isMemoryFile, readMemory, withScope, withoutIndexLine } from "./memory-files.mjs";
+import { renameOver } from "../../server/engine/rename-over.mjs";
 
 const PROJECT = /^[^./\\][^/\\]*$/;
 const ENTRY_ID = /^[\w-]{1,80}$/;
@@ -26,7 +27,7 @@ async function readOrNull(path) {
 async function writeAtomic(path, text) {
   const temporary = `${path}.${randomBytes(4).toString("hex")}.tmp`;
   await writeFile(temporary, text);
-  await rename(temporary, path);
+  await renameOver(temporary, path);
 }
 
 export function splitMemoryId(id) {

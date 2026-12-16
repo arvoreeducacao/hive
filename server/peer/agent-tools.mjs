@@ -1,5 +1,6 @@
-import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { renameOverSync } from "../engine/rename-over.mjs";
 
 export const agentToolsFile = (base) => join(base, "agent-tools.json");
 
@@ -23,7 +24,7 @@ export function shareAgentTools(base, config) {
     mkdirSync(dirname(file), { recursive: true });
     const temp = `${file}.${process.pid}.tmp`;
     writeFileSync(temp, body);
-    renameSync(temp, file);
+    renameOverSync(temp, file);
     shared = `${base}\n${body}`;
     return true;
   } catch {

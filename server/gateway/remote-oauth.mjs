@@ -1,7 +1,8 @@
 import { createHash, randomBytes } from "node:crypto";
 import { isIPv4, isIPv6 } from "node:net";
-import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { renameOverSync } from "../engine/rename-over.mjs";
 
 export const OAUTH_DIR_NAME = "mcp-oauth";
 export const OAUTH_FRESH_MARGIN_MS = 60_000;
@@ -467,7 +468,7 @@ export function createOAuthGrantStore(baseStateDir) {
     const temp = `${file}.${process.pid}.${randomBytes(6).toString("hex")}.tmp`;
     writeFileSync(temp, JSON.stringify(grant, null, 2) + "\n", { mode: 0o600 });
     try { chmodSync(temp, 0o600); } catch {}
-    renameSync(temp, file);
+    renameOverSync(temp, file);
     try { chmodSync(file, 0o600); } catch {}
     return grant;
   }
