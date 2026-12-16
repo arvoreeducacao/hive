@@ -144,6 +144,14 @@ test("a seat the app has not read yet still says where it was launched", async (
   assert.deepEqual(rows, [{ name: "fresh", cwd: "/hub" }]);
 });
 
+test("the seat a worktree is credited to, and the worktrees a closing seat leaves, are matched as folders, not as strings", () => {
+  const scan = slice(server, "async function scanWorktrees", "async function readWorktrees", "server.mjs");
+  assert.match(scan, /tree\.seat = seats\.find\(\(seat\) => inTree\(seat\.cwd, tree\.path\)\)/,
+    "git lists C:/ paths on Windows while a seat says C:\\, so a string prefix never finds the seat sitting in it");
+  const left = slice(server, "async function seatLeftovers", "async function closeEndedSeat", "server.mjs");
+  assert.match(left, /mine\.some\(\(path\) => sameTree\(path, row\.path\)\)/);
+});
+
 test("a seat sitting in it keeps a worktree alive however old the files are", () => {
   const [row] = srv.worktreeRows([tree({ seat: "shipping", touched: NOW - 40 * HOUR })], { hours: 1, now: NOW });
   assert.equal(row.idle, false);
