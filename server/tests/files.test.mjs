@@ -2,9 +2,10 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, symlinkSync, existsSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, win32 } from "node:path";
 
 import { createFiles, askedPath, allowedToRead, allowedToWrite, rootsOf } from "../files.mjs";
+import { holds } from "../roots.mjs";
 
 function workspace() {
   const base = mkdtempSync(join(tmpdir(), "hive-files-"));
@@ -97,4 +98,11 @@ test("what may be read and what may be written answer separately", () => {
   assert.equal(allowedToRead(join(base, "repos", "a-repo", "not-there.txt"), roots), false, "reading needs the file to be there");
   assert.equal(allowedToWrite(join(base, "repos", "a-repo", "not-there.txt"), roots), true, "writing only needs a home for it");
   assert.equal(allowedToWrite("/etc/passwd", roots), false);
+});
+
+test("a windows workspace holds what sits under it with either slash, and refuses a sibling that shares its name", () => {
+  assert.equal(holds("C:\\w\\repos", "c:/w/repos/a-repo/read-me.txt", win32), true);
+  assert.equal(holds("C:\\w\\repos", "C:\\w\\repos-evil\\read-me.txt", win32), false);
+  assert.equal(holds("C:\\w\\repos", "D:\\w\\repos\\read-me.txt", win32), false);
+  assert.equal(holds("C:\\w\\repos", "C:\\w\\Repos\\read-me.txt", win32), false);
 });

@@ -2,9 +2,9 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync, mkdirSync, writeFileSync, symlinkSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, dirname } from "node:path";
+import { join, dirname, posix, win32 } from "node:path";
 import { fileURLToPath } from "node:url";
-import { withinRoots, grounded } from "../lib/bounds.mjs";
+import { withinRoots, grounded, holds } from "../lib/bounds.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 
@@ -52,6 +52,29 @@ test("a sibling whose name merely starts with the root is refused", () => {
   assert.equal(withinRoots(join(sibling, "secret.png"), [seat]), false);
   rmSync(base, { recursive: true, force: true });
   rmSync(sibling, { recursive: true, force: true });
+});
+
+test("a windows root holds what sits under it, written with either slash and either case of drive letter", () => {
+  assert.equal(holds("C:\\Users\\ana\\seat", "C:\\Users\\ana\\seat\\shot.png", win32), true);
+  assert.equal(holds("C:\\Users\\ana\\seat", "c:\\Users\\ana\\seat\\deep\\shot.png", win32), true);
+  assert.equal(holds("c:/Users/ana/seat/", "C:\\Users\\ana\\seat\\shot.png", win32), true);
+  assert.equal(holds("C:\\Users\\ana\\seat", "C:\\Users\\ana\\seat", win32), true);
+  assert.equal(holds("C:\\", "C:\\shot.png", win32), true);
+});
+
+test("a windows root refuses the folder above it, a sibling that shares its name, another drive and a folder cased apart", () => {
+  assert.equal(holds("C:\\Users\\ana\\seat", "C:\\Users\\ana\\secret.png", win32), false);
+  assert.equal(holds("C:\\Users\\ana\\seat", "C:\\Users\\ana\\seat-evil\\secret.png", win32), false);
+  assert.equal(holds("C:\\Users\\ana\\seat", "D:\\Users\\ana\\seat\\shot.png", win32), false);
+  assert.equal(holds("C:\\Users\\ana\\seat", "C:\\Users\\ana\\Seat\\secret.png", win32), false, "a folder can be case-sensitive on Windows, so Seat may be another folder");
+});
+
+test("a name that only starts with two dots is still inside, on either kind of path", () => {
+  assert.equal(holds("/home/ana/seat", "/home/ana/seat/..shot.png", posix), true);
+  assert.equal(holds("C:\\seat", "C:\\seat\\..shot.png", win32), true);
+  assert.equal(holds("/home/ana/seat", "/home/ana/seat-evil/secret.png", posix), false);
+  assert.equal(holds("/home/ana/seat", "/home/ana/secret.png", posix), false);
+  assert.equal(holds("/", "/home/ana/shot.png", posix), true);
 });
 
 test("empty and missing roots never match", () => {
