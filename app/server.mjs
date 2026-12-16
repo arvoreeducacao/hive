@@ -2033,7 +2033,7 @@ function startMcpLogin(name, mcpServer, where = "local") {
         return;
       }
       if (engine === "antigravity") {
-        await runRemoteMcpOAuthLogin({ serverName: mcpServer, hub: HUB, stateDir: HIVE_HOME, job, openUrl: openInBrowser });
+        await runRemoteMcpOAuthLogin({ serverName: mcpServer, hub: HUB, stateDir: HIVE_HOME, job });
         return;
       }
       if (engine === "codex") await codexKnowsTheServer(mcpServer, cwd);
