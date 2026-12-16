@@ -91,6 +91,7 @@ test("on windows the line runs in Git's bash, a timeout stops its whole tree wit
   const git = "C:\\Program Files\\Git\\bin\\bash.exe";
   const started = [], stopped = [];
   const child = fakeChild(4242);
+  const handle = setInterval(() => {}, 1000);
   const ran = await runShellLine({
     command: "npm run dev",
     cwd: tmpdir(),
@@ -107,7 +108,7 @@ test("on windows the line runs in Git's bash, a timeout stops its whole tree wit
       stopped.push(pid);
       setTimeout(() => child.emit("exit", 1, null), 5);
     }
-  });
+  }).finally(() => clearInterval(handle));
   assert.equal(started[0].file, git);
   assert.deepEqual(started[0].args, ["-lc", "npm run dev"]);
   assert.equal(started[0].options.windowsHide, true);
