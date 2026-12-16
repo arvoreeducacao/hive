@@ -100,8 +100,9 @@ test("what may be read and what may be written answer separately", () => {
   assert.equal(allowedToWrite("/etc/passwd", roots), false);
 });
 
-test("a windows workspace holds what sits under it, in any case, and refuses a sibling that shares its name", () => {
-  assert.equal(holds("C:\\w\\repos", "c:\\W\\repos\\a-repo\\read-me.txt", win32), true);
+test("a windows workspace holds what sits under it with either slash, and refuses a sibling that shares its name", () => {
+  assert.equal(holds("C:\\w\\repos", "c:/w/repos/a-repo/read-me.txt", win32), true);
   assert.equal(holds("C:\\w\\repos", "C:\\w\\repos-evil\\read-me.txt", win32), false);
   assert.equal(holds("C:\\w\\repos", "D:\\w\\repos\\read-me.txt", win32), false);
+  assert.equal(holds("C:\\w\\repos", "C:\\w\\Repos\\read-me.txt", win32), false);
 });

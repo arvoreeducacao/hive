@@ -54,17 +54,19 @@ test("a sibling whose name merely starts with the root is refused", () => {
   rmSync(sibling, { recursive: true, force: true });
 });
 
-test("a windows root holds what sits under it, however the drive and the folders are cased", () => {
+test("a windows root holds what sits under it, written with either slash and either case of drive letter", () => {
   assert.equal(holds("C:\\Users\\ana\\seat", "C:\\Users\\ana\\seat\\shot.png", win32), true);
-  assert.equal(holds("C:\\Users\\ana\\seat", "c:\\users\\ana\\seat\\deep\\shot.png", win32), true);
+  assert.equal(holds("C:\\Users\\ana\\seat", "c:\\Users\\ana\\seat\\deep\\shot.png", win32), true);
+  assert.equal(holds("c:/Users/ana/seat/", "C:\\Users\\ana\\seat\\shot.png", win32), true);
   assert.equal(holds("C:\\Users\\ana\\seat", "C:\\Users\\ana\\seat", win32), true);
   assert.equal(holds("C:\\", "C:\\shot.png", win32), true);
 });
 
-test("a windows root refuses the folder above it, a sibling that shares its name and another drive", () => {
+test("a windows root refuses the folder above it, a sibling that shares its name, another drive and a folder cased apart", () => {
   assert.equal(holds("C:\\Users\\ana\\seat", "C:\\Users\\ana\\secret.png", win32), false);
   assert.equal(holds("C:\\Users\\ana\\seat", "C:\\Users\\ana\\seat-evil\\secret.png", win32), false);
   assert.equal(holds("C:\\Users\\ana\\seat", "D:\\Users\\ana\\seat\\shot.png", win32), false);
+  assert.equal(holds("C:\\Users\\ana\\seat", "C:\\Users\\ana\\Seat\\secret.png", win32), false, "a folder can be case-sensitive on Windows, so Seat may be another folder");
 });
 
 test("a name that only starts with two dots is still inside, on either kind of path", () => {
@@ -72,6 +74,7 @@ test("a name that only starts with two dots is still inside, on either kind of p
   assert.equal(holds("C:\\seat", "C:\\seat\\..shot.png", win32), true);
   assert.equal(holds("/home/ana/seat", "/home/ana/seat-evil/secret.png", posix), false);
   assert.equal(holds("/home/ana/seat", "/home/ana/secret.png", posix), false);
+  assert.equal(holds("/", "/home/ana/shot.png", posix), true);
 });
 
 test("empty and missing roots never match", () => {

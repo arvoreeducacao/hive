@@ -6,9 +6,13 @@ export function grounded(path) {
   try { return realpathSync(path); } catch { return ""; }
 }
 
-export function holds(ground, real, { relative, isAbsolute, sep } = paths) {
-  const between = relative(ground, real);
-  return between === "" || (!isAbsolute(between) && between !== ".." && !between.startsWith(`..${sep}`));
+const driveUp = (path) => path.replace(/^[a-z]:/, (drive) => drive.toUpperCase());
+
+export function holds(ground, real, { normalize, sep } = paths) {
+  let root = driveUp(normalize(ground));
+  while (root.endsWith(sep)) root = root.slice(0, -1);
+  const file = driveUp(normalize(real));
+  return file === root || file.startsWith(`${root}${sep}`);
 }
 
 export function withinRoots(file, roots) {
