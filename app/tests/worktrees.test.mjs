@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { sameTree } from "../lib/tree-paths.mjs";
 
 const HERE = fileURLToPath(new URL("..", import.meta.url));
 const server = readFileSync(join(HERE, "server.mjs"), "utf8");
@@ -48,6 +49,19 @@ const folders = (windows, seats, trails, saved) => new Function(`
   ${slice(server, "async function seatFolders", "async function measureWorktrees", "server.mjs")}
   return seatFolders();
 `)();
+
+const leftovers = (walked, trees) => new Function("sameTree", `
+  const NATIVE = true;
+  const WT_IDLE_HOURS = 1;
+  const fleet = new Map([["local:lote", { id: "abc" }]]);
+  const seatKey = (where, name) => where + ":" + name;
+  const trails = new Map([["abc", { trees: ${JSON.stringify(trees)} }]]);
+  const wtCache = { measured: new Map() };
+  const readWorktrees = async () => ${JSON.stringify(walked)};
+  ${slice(server, "function worktreeKeep", "function worktreeSummary", "server.mjs")}
+  ${slice(server, "const heldBy", "async function closeEndedSeat", "server.mjs")}
+  return seatLeftovers("lote");
+`)(sameTree);
 
 const WALK = [
   "==repo\t/hub/api/.git",
@@ -142,6 +156,29 @@ test("a seat the app has not read yet still says where it was launched", async (
     { "/hive/sessions/fresh.json": { cwd: "/hub" } }
   );
   assert.deepEqual(rows, [{ name: "fresh", cwd: "/hub" }]);
+});
+
+test("the seat a worktree is credited to, and the worktrees a closing seat leaves, are matched as folders, not as strings", () => {
+  const scan = slice(server, "async function scanWorktrees", "async function readWorktrees", "server.mjs");
+  assert.match(scan, /tree\.seat = seats\.find\(\(seat\) => inTree\(seat\.cwd, tree\.path\)\)/,
+    "git lists C:/ paths on Windows while a seat says C:\\, so a string prefix never finds the seat sitting in it");
+  const left = slice(server, "async function seatLeftovers", "async function closeEndedSeat", "server.mjs");
+  assert.match(left, /mine\.some\(\(path\) => sameTree\(path, row\.path\)\)/);
+});
+
+test("a closing seat is offered the worktrees it leaves behind, and never the checkout everyone shares", async () => {
+  const shared = { repo: "api", main: "/hub/api", path: "/hub/api/", branch: "main", head: "", locked: false, gone: false };
+  const walked = [shared, ...srv.readWorktreeWalk(WALK)].map((one) => ({ ...one, loose: one.path === "/hub/wt-hive" ? 2 : 0, ahead: 0, touched: 0 }));
+  const said = await leftovers(walked, [
+    { path: "/hub/api", repo: "api", main: true },
+    { path: "/tmp/scratch/wt-api", repo: "api", main: false },
+    { path: "/hub/wt-hive", repo: "dev-workspaces", main: false }
+  ]);
+  assert.deepEqual(said.processes, []);
+  assert.deepEqual(said.worktrees, [
+    { path: "/tmp/scratch/wt-api", repo: "api", branch: "ViniDev-/-guard", held: "", loose: 0, ahead: 0 },
+    { path: "/hub/wt-hive", repo: "dev-workspaces", branch: "vini-dev/-/mirror", held: "loose", loose: 2, ahead: 0 }
+  ]);
 });
 
 test("a seat sitting in it keeps a worktree alive however old the files are", () => {

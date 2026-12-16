@@ -56,6 +56,7 @@ import { builtinClaudePath, bundledClaudeVersion, chosenClaude, claudeOnPath } f
 import { AUTO_UPDATE_EVERY, AUTO_UPDATE_FIRST, behindOf, createAutoUpdater, createLatestVersions, tailOfUpdate, updatePlanOf } from "./lib/agent-updates.mjs";
 import { readScreen, findThinking, deriveState, modelOnScreen, since } from "./lib/screen.mjs";
 import { TRAILS_KEPT, trailCwds, treesOfSeat } from "./lib/trails.mjs";
+import { inTree, sameTree } from "./lib/tree-paths.mjs";
 import { CHANGES_SCRIPT, DIFF_SCRIPT, DISCARD_SCRIPT, createFolderChanges, readDiff } from "./lib/changes.mjs";
 import { patternProblem, readSearchProblem, searchFlags, searchOptions } from "./assets/code-search.mjs";
 import { createProjectFiles } from "./lib/project-files.mjs";
@@ -5403,9 +5404,9 @@ async function seatLeftovers(name) {
     .filter((row) => !row.machinery)
     .map(({ pid, etime, cpu, command }) => ({ pid, etime, cpu, command }));
   const seat = fleet.get(seatKey("local", name));
-  const mine = new Set((trails.get(seat?.id)?.trees || []).map((tree) => tree.path).filter(Boolean));
-  const worktrees = !mine.size ? [] : worktreeRows(await readWorktrees(true), { measured: wtCache.measured })
-    .filter((row) => mine.has(row.path) && !row.main && !row.gone)
+  const mine = (trails.get(seat?.id)?.trees || []).map((tree) => tree.path).filter(Boolean);
+  const worktrees = !mine.length ? [] : worktreeRows(await readWorktrees(true), { measured: wtCache.measured })
+    .filter((row) => mine.some((path) => sameTree(path, row.path)) && !sameTree(row.main, row.path) && !row.gone)
     .map((row) => ({ path: row.path, repo: row.repo, branch: row.branch, held: heldBy(row), loose: row.loose || 0, ahead: row.ahead || 0 }));
   return { processes, worktrees };
 }
@@ -7045,7 +7046,7 @@ async function scanWorktrees() {
     tree.loose = stat.loose;
     tree.ahead = stat.ahead;
     tree.touched = tree.gone ? 0 : worktreeTouched(tree.path);
-    tree.seat = seats.find((seat) => seat.cwd === tree.path || seat.cwd.startsWith(`${tree.path}/`))?.name || "";
+    tree.seat = seats.find((seat) => inTree(seat.cwd, tree.path))?.name || "";
   }
   return trees;
 }
