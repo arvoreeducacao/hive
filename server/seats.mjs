@@ -216,6 +216,7 @@ export function createSeats({
     if (env.HOME) held.HOME = env.HOME;
     if (env.PATH) held.PATH = env.PATH;
     if (inABox || env.IS_SANDBOX) held.IS_SANDBOX = "1";
+    held.ENABLE_CLAUDEAI_MCP_SERVERS = "false";
     return held;
   };
 

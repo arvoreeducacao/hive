@@ -203,6 +203,7 @@ test("opening a chat gives it a window, and the agent is handed the flags, the f
   assert.equal(env.IS_SANDBOX, "1", "without this claude refuses --dangerously-skip-permissions as root");
   assert.equal(env.HIVE_STATE_DIR, base, "a state dir with a space in it did not survive the trip through tmux");
   assert.equal(env.HOME, home, "the box's home was not carried into the window");
+  assert.equal(env.ENABLE_CLAUDEAI_MCP_SERVERS, "false", "a terminal chat loaded the person's claude.ai connectors and could post to Slack without the AI line");
 });
 
 test("a chat opened in the box never stops on claude's first-run screens", { skip: !hasTmux }, () => {

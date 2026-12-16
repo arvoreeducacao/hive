@@ -158,6 +158,7 @@ for (const key of ["ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN"]) {
 }
 
 if (!process.env.CLAUDE_CODE_ARTIFACT) process.env.CLAUDE_CODE_ARTIFACT = "1";
+process.env.ENABLE_CLAUDEAI_MCP_SERVERS = "false";
 
 if (nameHadAChatBefore) {
   emit({ type: "driver", subtype: "warning", message: `a chat named ${name} lived here before and was closed; this one starts empty — the old conversation is still in the history, to revive` });
