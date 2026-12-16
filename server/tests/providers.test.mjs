@@ -1,6 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { PROVIDERS, PROVIDER_IDS, ACCOUNT_IN_COMMAND, accountDirFromEnv, accountNameInCommand, oneLoginOnly, providerEnv, providerEnvDir, providerHome, providerOwn, providerRanDry, providerSelfDir } from "../engine/providers.mjs";
+import { appendFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { PROVIDERS, PROVIDER_IDS, ACCOUNT_IN_COMMAND, accountDirFromEnv, accountNameInCommand, linkInto, mirrorHome, oneLoginOnly, providerEnv, providerEnvDir, providerHome, providerOwn, providerRanDry, providerSelfDir } from "../engine/providers.mjs";
 
 test("every agent the hive seats is a provider, and each says how a login is kept apart", () => {
   assert.deepEqual(PROVIDER_IDS, ["claude", "codex", "kimi", "kiro", "cursor", "gemini", "antigravity", "opencode"]);
@@ -101,4 +104,84 @@ test("a refusal is read as a spent login, a lost login, or neither — per agent
   assert.equal(providerRanDry("codex", "server error while billing enabled on line 402"), null);
   assert.equal(providerRanDry("aider", "rate limit"), null);
   assert.equal(providerRanDry("aider", "billing is not enabled"), null);
+});
+
+const withoutDeveloperMode = (source, target, type) => {
+  if (type !== "junction") throw Object.assign(new Error(`EPERM: operation not permitted, symlink '${source}' -> '${target}'`), { code: "EPERM" });
+  symlinkSync(source, target, type);
+};
+
+const sameFile = (a, b) => {
+  const one = statSync(a, { bigint: true });
+  const two = statSync(b, { bigint: true });
+  return one.dev === two.dev && one.ino === two.ino;
+};
+
+function personHome() {
+  const root = mkdtempSync(join(tmpdir(), "hive-mirror-"));
+  const home = join(root, "person");
+  mkdirSync(join(home, "skills", "review"), { recursive: true });
+  writeFileSync(join(home, "skills", "review", "SKILL.md"), "how I review");
+  writeFileSync(join(home, "config.toml"), "model = \"gpt\"\n");
+  writeFileSync(join(home, "auth.json"), "the person's token");
+  mkdirSync(join(home, "state"), { recursive: true });
+  writeFileSync(join(home, "state", "token.json"), "the person's state");
+  writeFileSync(join(home, "state", "feed.json"), "{}");
+  return { root, home };
+}
+
+test("on windows without developer mode a folder is linked as a junction and a file as a hard link, so a login still shares the person's files", () => {
+  const { root, home } = personHome();
+  try {
+    const to = join(root, "login");
+    mirrorHome(home, to, ["auth.json", "state/token.json"], { platform: "win32", symlink: withoutDeveloperMode });
+    assert.ok(lstatSync(join(to, "skills")).isSymbolicLink(), "the folder is a junction, which reads as a link");
+    assert.equal(realpathSync(join(to, "skills")), realpathSync(join(home, "skills")));
+    assert.equal(readFileSync(join(to, "skills", "review", "SKILL.md"), "utf8"), "how I review");
+    assert.equal(lstatSync(join(to, "config.toml")).isSymbolicLink(), false);
+    assert.ok(sameFile(join(to, "config.toml"), join(home, "config.toml")), "the file is the person's own, under a second name");
+    appendFileSync(join(to, "config.toml"), "effort = \"high\"\n");
+    assert.equal(readFileSync(join(home, "config.toml"), "utf8"), "model = \"gpt\"\neffort = \"high\"\n", "a setting changed on the login is the person's setting");
+    assert.equal(existsSync(join(to, "auth.json")), false, "the login starts signed out");
+    assert.equal(lstatSync(join(to, "state")).isSymbolicLink(), false, "a folder holding a login's own file stays real");
+    assert.ok(sameFile(join(to, "state", "feed.json"), join(home, "state", "feed.json")));
+    assert.equal(existsSync(join(to, "state", "token.json")), false);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("a sqlite database is never hard linked: it keeps its journal beside the name it was opened by, so two logins would write two journals into one file", () => {
+  const { root, home } = personHome();
+  try {
+    writeFileSync(join(home, "opencode.db"), Buffer.concat([Buffer.from("SQLite format 3\0", "latin1"), Buffer.alloc(84)]));
+    writeFileSync(join(home, "opencode.db-wal"), "wal");
+    writeFileSync(join(home, "opencode.db-shm"), "shm");
+    writeFileSync(join(home, "history.db-journal"), "journal");
+    writeFileSync(join(home, "notes.db"), "not a database, only named like one");
+    const to = join(root, "login");
+    mirrorHome(home, to, [], { platform: "win32", symlink: withoutDeveloperMode });
+    for (const kept of ["opencode.db", "opencode.db-wal", "opencode.db-shm", "history.db-journal"]) assert.equal(existsSync(join(to, kept)), false, `${kept} would be shared without its journal`);
+    assert.ok(sameFile(join(to, "notes.db"), join(home, "notes.db")), "the name alone keeps nothing out");
+    assert.ok(sameFile(join(to, "config.toml"), join(home, "config.toml")));
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("a symlink that is allowed is still the link, on windows too, and off windows a refused one stays refused as before", () => {
+  const made = [];
+  linkInto("/person/config.toml", "/login/config.toml", { platform: "win32", symlink: (source, target, type) => { made.push([source, target, type]); } });
+  assert.deepEqual(made, [["/person/config.toml", "/login/config.toml", undefined]], "with developer mode on, windows links the way it did");
+  const { root, home } = personHome();
+  try {
+    for (const platform of ["linux", "darwin"]) {
+      const to = join(root, platform);
+      mirrorHome(home, to, ["auth.json"], { platform, symlink: withoutDeveloperMode });
+      assert.equal(existsSync(join(to, "skills")), false, `${platform} gained a junction`);
+      assert.equal(existsSync(join(to, "config.toml")), false, `${platform} gained a hard link`);
+    }
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
 });

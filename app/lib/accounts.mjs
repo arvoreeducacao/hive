@@ -1,7 +1,8 @@
-import { existsSync, mkdirSync, readFileSync, readdirSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { HELD_BY_EVERY_ACCOUNT } from "../../server/engine/seat-command.mjs";
 import { planName } from "../../server/engine/accounts.mjs";
+import { linkInto } from "../../server/engine/providers.mjs";
 import { apiRoom } from "../../server/engine/api-login.mjs";
 
 export const DEFAULT_ACCOUNT = "default";
@@ -21,13 +22,13 @@ export function accountNames(home) {
   }
 }
 
-export function shapeAccount(home, dir) {
+export function shapeAccount(home, dir, links = {}) {
   mkdirSync(dir, { recursive: true });
   for (const item of HELD_BY_EVERY_ACCOUNT) {
     const from = join(home, ".claude", item);
     const to = join(dir, item);
     if (!existsSync(from) || existsSync(to)) continue;
-    try { symlinkSync(from, to); } catch {}
+    linkInto(from, to, links);
   }
   const own = join(dir, ".claude.json");
   if (existsSync(own)) return dir;

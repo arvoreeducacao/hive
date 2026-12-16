@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { lstatSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { accountsDir, readAccounts, shapeAccount } from "../lib/accounts.mjs";
@@ -13,14 +13,40 @@ function machine() {
   return home;
 }
 
+const isLink = (path) => {
+  const held = lstatSync(path);
+  return held.isSymbolicLink() || (held.isFile() && held.nlink > 1);
+};
+
+const withoutDeveloperMode = (source, target, type) => {
+  if (type !== "junction") throw Object.assign(new Error(`EPERM: operation not permitted, symlink '${source}' -> '${target}'`), { code: "EPERM" });
+  symlinkSync(source, target, type);
+};
+
 test("a new account borrows the skills and the settings, and never the login", () => {
   const home = machine();
   const dir = shapeAccount(home, join(accountsDir(home), "second"));
-  assert.ok(lstatSync(join(dir, "CLAUDE.md")).isSymbolicLink(), "the account keeps its own copy of what should be shared");
-  assert.ok(lstatSync(join(dir, "skills")).isSymbolicLink());
+  assert.ok(isLink(join(dir, "CLAUDE.md")), "the account keeps its own copy of what should be shared");
+  assert.ok(isLink(join(dir, "skills")));
   const own = JSON.parse(readFileSync(join(dir, ".claude.json"), "utf8"));
   assert.equal(own.theme, "dark", "the account lost the settings it should have inherited");
   assert.ok(!("oauthAccount" in own) && !("userID" in own), "the second account starts logged in as the first");
+});
+
+test("on windows without developer mode an account still borrows the skills and the settings, and removing it leaves them where they were", () => {
+  const home = machine();
+  writeFileSync(join(home, ".claude", "skills", "SKILL.md"), "how I review");
+  assert.match(readFileSync(new URL("../server.mjs", import.meta.url), "utf8"), /const dir = accountDirOf\(accountsDir\(HOME\), name\);[\s\S]{0,400}?try \{ rmSync\(dir, \{ recursive: true, force: true \}\); \}/, "the accounts screen removes an account some other way now: check that the new way does not follow a link into ~/.claude");
+  const dir = shapeAccount(home, join(accountsDir(home), "second"), { platform: "win32", symlink: withoutDeveloperMode });
+  assert.ok(lstatSync(join(dir, "skills")).isSymbolicLink(), "the folder is a junction");
+  assert.equal(readFileSync(join(dir, "skills", "SKILL.md"), "utf8"), "how I review");
+  assert.equal(statSync(join(dir, "CLAUDE.md"), { bigint: true }).ino, statSync(join(home, ".claude", "CLAUDE.md"), { bigint: true }).ino, "the file is a hard link");
+  rmSync(dir, { recursive: true, force: true });
+  assert.equal(existsSync(dir), false);
+  assert.equal(readFileSync(join(home, ".claude", "skills", "SKILL.md"), "utf8"), "how I review");
+  assert.equal(readFileSync(join(home, ".claude", "CLAUDE.md"), "utf8"), "how I like it");
+  assert.equal(statSync(join(home, ".claude", "CLAUDE.md")).nlink, 1);
+  rmSync(home, { recursive: true, force: true });
 });
 
 test("shaping an account twice keeps what is already there", () => {
