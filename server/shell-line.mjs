@@ -1,11 +1,15 @@
-import { spawn } from "node:child_process";
+import { execFile, spawn } from "node:child_process";
 import { existsSync } from "node:fs";
 import { homedir } from "node:os";
+import { win32 } from "node:path";
+
+import { bashOnWindows } from "./git-bash.mjs";
 
 export const SHELL_LINE_MAX = 4000;
 export const SHELL_TIMEOUT = 120000;
 export const SHELL_OUTPUT_CEILING = 64 * 1024;
 export const SHELL_GRACE = 1500;
+export const SHELL_DRAIN = 250;
 
 const ANSI = /\x1b\[[0-9;?]*[ -/]*[@-~]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\x1b[@-Z\\-_]/g;
 
@@ -28,8 +32,11 @@ export function clipOutput(text, ceiling = SHELL_OUTPUT_CEILING) {
   return { output: `${head}\n…\n${tail}`, truncated: true };
 }
 
-export function shellProgram({ platform = process.platform, env = process.env } = {}) {
-  if (platform === "win32") return { shell: true, program: "", args: [] };
+export function shellProgram({ platform = process.platform, env = process.env, exists = existsSync } = {}) {
+  if (platform === "win32") {
+    const bash = bashOnWindows(env, exists);
+    return bash ? { shell: false, program: bash, args: ["-lc"] } : { shell: true, program: "", args: [] };
+  }
   const shell = env.SHELL && existsSync(env.SHELL) ? env.SHELL : "/bin/sh";
   return { shell: false, program: shell, args: ["-lc"] };
 }
@@ -38,19 +45,25 @@ export function placeToRun(cwd, fallback = homedir()) {
   return cwd && existsSync(cwd) ? cwd : fallback;
 }
 
-export function runShellLine({ command, cwd, env = process.env, timeoutMs = SHELL_TIMEOUT, ceiling = SHELL_OUTPUT_CEILING, now = () => Date.now(), start = spawn, platform = process.platform } = {}) {
+export function taskkillTree(pid, { env = process.env, run = execFile } = {}) {
+  const root = env.SystemRoot || env.windir || "C:\\Windows";
+  run(win32.join(root, "System32", "taskkill.exe"), ["/T", "/F", "/PID", String(pid)], { windowsHide: true }, () => {});
+}
+
+export function runShellLine({ command, cwd, env = process.env, timeoutMs = SHELL_TIMEOUT, ceiling = SHELL_OUTPUT_CEILING, now = () => Date.now(), start = spawn, platform = process.platform, exists = existsSync, stopTree = (pid) => taskkillTree(pid, { env }) } = {}) {
   const line = String(command || "").trim();
   if (!line) return Promise.resolve({ ok: false, error: "nothing to run after the !" });
   if (line.length > SHELL_LINE_MAX) return Promise.resolve({ ok: false, error: "that line is too long to run" });
   const where = placeToRun(cwd);
-  const program = shellProgram({ platform, env });
+  const program = shellProgram({ platform, env, exists });
+  const windows = platform === "win32";
   const began = now();
   return new Promise((done) => {
     let child;
     try {
       child = program.shell
         ? start(line, [], { cwd: where, env: { ...env, TERM: "dumb", NO_COLOR: "1" }, shell: true, stdio: ["ignore", "pipe", "pipe"], windowsHide: true })
-        : start(program.program, [...program.args, line], { cwd: where, env: { ...env, TERM: "dumb", NO_COLOR: "1" }, stdio: ["ignore", "pipe", "pipe"], detached: true });
+        : start(program.program, [...program.args, line], { cwd: where, env: { ...env, TERM: "dumb", NO_COLOR: "1" }, stdio: ["ignore", "pipe", "pipe"], ...(windows ? { windowsHide: true } : { detached: true }) });
     } catch (wrong) {
       return done({ ok: false, error: `could not start the shell: ${wrong.message}` });
     }
@@ -66,6 +79,9 @@ export function runShellLine({ command, cwd, env = process.env, timeoutMs = SHEL
     let timedOut = false;
     let finished = false;
     const signalTree = (signal) => {
+      if (windows && child.pid) {
+        try { stopTree(child.pid); return; } catch {}
+      }
       try { if (program.shell || !child.pid) child.kill(signal); else process.kill(-child.pid, signal); } catch { try { child.kill(signal); } catch {} }
     };
     const timer = setTimeout(() => {
@@ -94,5 +110,6 @@ export function runShellLine({ command, cwd, env = process.env, timeoutMs = SHEL
     };
     child.on("error", (wrong) => settle(null, "", `could not start the shell: ${wrong.message}`));
     child.on("close", (code, signal) => settle(code, signal));
+    if (windows) child.on("exit", (code, signal) => { setTimeout(() => settle(code, signal), SHELL_DRAIN); });
   });
 }

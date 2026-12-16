@@ -135,7 +135,9 @@ test("a ! line runs in the chat's folder and is recorded through the seat, never
   await seat.up();
   const sessions = createSessions({ base, driver: "/nao/vou/rodar" });
   try {
-    const said = await sessions.command("shell-aqui", { type: "shell", command: "pwd; echo done", cid: "s1-x" });
+    const windows = process.platform === "win32";
+    const line = windows ? "pwd -W; echo done" : "pwd; echo done";
+    const said = await sessions.command("shell-aqui", { type: "shell", command: line, cid: "s1-x" });
     assert.equal(said.ok, true);
     assert.equal(said.cid, "s1-x");
     await until(() => seat.heard.some((c) => c.type === "record"));
@@ -143,9 +145,9 @@ test("a ! line runs in the chat's folder and is recorded through the seat, never
     assert.equal(record.event.type, "driver");
     assert.equal(record.event.subtype, "shell");
     assert.equal(record.event.cid, "s1-x");
-    assert.equal(record.event.command, "pwd; echo done");
+    assert.equal(record.event.command, line);
     assert.equal(record.event.code, 0);
-    assert.ok(record.event.output.includes(base), record.event.output);
+    assert.ok(record.event.output.includes(windows ? base.replace(/\\/g, "/") : base), record.event.output);
     assert.ok(record.event.output.includes("done"), record.event.output);
     assert.ok(!seat.heard.some((c) => c.type === "say"), "the line never became a message to the model");
     assert.equal((await sessions.command("shell-aqui", { type: "shell", command: "   " })).ok, false);
