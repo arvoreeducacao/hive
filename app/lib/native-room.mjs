@@ -3,10 +3,10 @@ import { existsSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { win32 } from "node:path";
 
-const { basename, dirname, join } = win32;
+const { basename, join } = win32;
 
 import { SHELL_PROGRAM } from "../../server/engine/seat-command.mjs";
-import { throughCmd } from "../../server/engine/spawnable.mjs";
+import { shimRun, throughCmd } from "../../server/engine/spawnable.mjs";
 
 export { throughCmd };
 
@@ -34,13 +34,6 @@ export const KEY_BYTES = {
 
 const RUNNABLE = /\.exe$/i;
 const SCRIPT_SHIM = /\.(?:cmd|bat)$/i;
-const SHIM_TARGET = /%~dp0[\\/]?["']?([^"'\s%]+\.[cm]?js)/i;
-
-export function shimTarget(text) {
-  const found = SHIM_TARGET.exec(String(text || ""));
-  return found ? found[1].replace(/^[\\/]+/, "") : "";
-}
-
 export function pickWhere(lines) {
   const found = (Array.isArray(lines) ? lines : String(lines || "").split(/\r?\n/)).map((one) => String(one).trim()).filter(Boolean);
   return found.find((one) => RUNNABLE.test(one)) || found.find((one) => SCRIPT_SHIM.test(one)) || "";
@@ -79,13 +72,12 @@ export async function programOnWindows(program, { where, env = process.env, exis
   const found = pickWhere(await where(program));
   if (!found) return null;
   if (RUNNABLE.test(found)) return { file: found, args: [] };
-  let shim = "";
-  try { shim = shimTarget(read(found, "utf8")); } catch { shim = ""; }
-  if (shim) {
-    const script = join(dirname(found), shim);
-    if (exists(script)) return { file: node, args: [script] };
-  }
-  return { file: join(systemRoot(env), "System32", "cmd.exe"), args: ["/d", "/s", "/c", found] };
+  return shimRun(found, { read, exists, node }) || { file: found, args: [] };
+}
+
+export function ptyCommand(found, args = [], env = process.env) {
+  const run = throughCmd(found.file, [...found.args, ...args], env);
+  return { file: run.file, args: run.verbatim ? run.args.join(" ") : run.args };
 }
 
 export function headlessScreen({ cols = ROOM_COLS, rows = ROOM_ROWS, scrollback = ROOM_SCROLLBACK } = {}) {
@@ -172,9 +164,10 @@ export function createNativeRoom({
       if (!found) return { error: `${wanted} is not installed on this machine` };
       const dir = cwd && exists(cwd) ? cwd : fallback;
       const screen = screenOf({ cols, rows, scrollback });
+      const run = ptyCommand(found, args, env);
       let child;
       try {
-        child = spawn(found.file, [...found.args, ...args], {
+        child = spawn(run.file, run.args, {
           name: "xterm-256color",
           cols,
           rows,

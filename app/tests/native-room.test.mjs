@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import {
-  KEY_BYTES, createNativeRoom, headlessScreen, pickWhere, programOnWindows, shellArgsFor, shellOnWindows, shimTarget, throughCmd
+  KEY_BYTES, createNativeRoom, headlessScreen, pickWhere, programOnWindows, ptyCommand, shellArgsFor, shellOnWindows, throughCmd, whereExe
 } from "../lib/native-room.mjs";
 
 function fakePty() {
@@ -57,29 +57,35 @@ test("where.exe answers are read for a real executable first, then a script shim
   assert.equal(pickWhere([]), "");
 });
 
-test("an npm shim names the script it wraps, and that script runs under node instead of cmd", async () => {
-  const cmd = '@ECHO off\r\nSETLOCAL\r\n"%_prog%"  "%dp0%\\node_modules\\@anthropic-ai\\claude-code\\cli.js" %*\r\n';
-  assert.equal(shimTarget(cmd), "");
-  const older = '@"%~dp0\\node.exe"  "%~dp0\\node_modules\\@anthropic-ai\\claude-code\\cli.js" %*\r\n';
-  assert.equal(shimTarget(older), "node_modules\\@anthropic-ai\\claude-code\\cli.js");
-  const found = await programOnWindows("claude", {
-    where: async () => ["C:\\npm\\claude", "C:\\npm\\claude.cmd"],
-    read: () => older,
-    exists: (path) => path === "C:\\npm\\node_modules\\@anthropic-ai\\claude-code\\cli.js",
+const MODERN_SHIM = (target) => `@ECHO off\r\nGOTO start\r\n:find_dp0\r\nSET dp0=%~dp0\r\nEXIT /b\r\n:start\r\nSETLOCAL\r\nCALL :find_dp0\r\n\r\nIF EXIST "%dp0%\\node.exe" (\r\n  SET "_prog=%dp0%\\node.exe"\r\n) ELSE (\r\n  SET "_prog=node"\r\n  SET PATHEXT=%PATHEXT:;.JS;=;%\r\n)\r\n\r\nendLocal & goto #_undefined_# 2>NUL || title %COMSPEC% & "%_prog%"  "%dp0%\\${target}" %*\r\n`;
+
+test("an npm shim of either form names the script it wraps, and that script runs under node instead of cmd", async () => {
+  const script = "C:\\npm\\node_modules\\@openai\\codex\\bin\\codex.js";
+  const asked = (text) => programOnWindows("codex", {
+    where: async () => ["C:\\npm\\codex", "C:\\npm\\codex.cmd"],
+    read: () => text,
+    exists: (path) => path === script,
     node: "C:\\node\\node.exe",
     env: {}
   });
-  assert.deepEqual(found, { file: "C:\\node\\node.exe", args: ["C:\\npm\\node_modules\\@anthropic-ai\\claude-code\\cli.js"] });
+  assert.deepEqual(await asked(MODERN_SHIM("node_modules\\@openai\\codex\\bin\\codex.js")), { file: "C:\\node\\node.exe", args: [script] });
+  const older = '@"%~dp0\\node.exe"  "%~dp0\\node_modules\\@openai\\codex\\bin\\codex.js" %*\r\n';
+  assert.deepEqual(await asked(older), { file: "C:\\node\\node.exe", args: [script] });
 });
 
-test("a shim nobody can read through still runs, through cmd, and a missing program is nobody", async () => {
+test("a shim nobody can read through is the shim itself, handed to cmd as one escaped line, and a missing program is nobody", async () => {
   const found = await programOnWindows("codex", {
-    where: async () => ["C:\\npm\\codex.cmd"],
+    where: async () => ["C:\\Users\\Jo Doe\\npm\\codex.cmd"],
     read: () => "@echo off\r\nnode %*",
     exists: () => false,
     env: { SystemRoot: "D:\\Win" }
   });
-  assert.deepEqual(found, { file: "D:\\Win\\System32\\cmd.exe", args: ["/d", "/s", "/c", "C:\\npm\\codex.cmd"] });
+  assert.deepEqual(found, { file: "C:\\Users\\Jo Doe\\npm\\codex.cmd", args: [] });
+  assert.deepEqual(ptyCommand(found, ["say \"hi\" & more"], { SystemRoot: "D:\\Win" }), {
+    file: "D:\\Win\\System32\\cmd.exe",
+    args: '/d /s /c "C:\\Users\\Jo^ Doe\\npm\\codex.cmd ^^^"say^^^ \\^^^"hi\\^^^"^^^ ^^^&^^^ more^^^""'
+  });
+  assert.deepEqual(ptyCommand({ file: "C:\\node\\node.exe", args: ["C:\\npm\\cli.js"] }, ["a b"]), { file: "C:\\node\\node.exe", args: ["C:\\npm\\cli.js", "a b"] });
   assert.equal(await programOnWindows("nothing", { where: async () => [], env: {} }), null);
   assert.deepEqual(await programOnWindows("node", { where: async () => [], node: "C:\\n.exe", env: {} }), { file: "C:\\n.exe", args: [] });
 });
@@ -131,7 +137,7 @@ test("a probe the system refuses to spawn answers not ok instead of rejecting, s
   const server = readFileSync(new URL("../server.mjs", import.meta.url), "utf8");
   const from = server.indexOf("function shr(cmd, args, opts = {}) {");
   const probe = server.slice(from, server.indexOf("async function sh(", from));
-  assert.match(probe, /const run = IS_WINDOWS \? throughCmd\(cmd, argv\) : \{ file: cmd, args: argv, verbatim: false \};/);
+  assert.match(probe, /const run = IS_WINDOWS \? spawnable\(cmd, argv, \{ env \}\) : \{ file: cmd, args: argv, verbatim: false \};/);
   assert.match(probe, /try \{\s+const child = execFile\(run\.file, run\.args, \{[^\n]*windowsVerbatimArguments: run\.verbatim/);
   assert.match(probe, /\} catch \(wrong\) \{\s+resolve\(\{ ok: false, out: "", error: String\(wrong\?\.message \|\| wrong\) \}\);/);
 });
@@ -187,6 +193,49 @@ test("a folder that is gone falls back to the hub, and a program nobody has is r
   const refused = await room.open({ name: "x", program: "nothing" });
   assert.match(refused.error, /nothing is not installed/);
   assert.equal(spawned.length, 1);
+});
+
+test("a seat on a shim nobody can read through gets cmd with one escaped line, so the pty never splits or runs its arguments", async () => {
+  const { room, spawned } = roomWith({ codex: { file: "C:\\npm\\codex.cmd", args: [] } });
+  await room.open({ name: "lua", program: "codex", args: ["fix it & run\ntests"], cwd: "C:\\work" });
+  assert.match(spawned[0].file, /System32\\cmd\.exe$/);
+  assert.equal(typeof spawned[0].args, "string");
+  assert.equal(spawned[0].args, throughCmd("C:\\npm\\codex.cmd", ["fix it & run\ntests"], {}).args.join(" "));
+});
+
+test("on Windows a seat on an npm shim gets every argument whole through the real pty, and one cmd has to read runs none of them", { skip: process.platform !== "win32" }, async () => {
+  const root = mkdtempSync(join(tmpdir(), "hive-room-shim-"));
+  const prefix = join(root, "Jo Doe", "npm");
+  const said = join(root, "said.json");
+  const ran = join(root, "ran.txt");
+  mkdirSync(join(prefix, "node_modules", "fake", "bin"), { recursive: true });
+  writeFileSync(join(prefix, "node_modules", "fake", "bin", "agent.js"), `require("node:fs").writeFileSync(${JSON.stringify(said)}, JSON.stringify(process.argv.slice(2)));\n`);
+  writeFileSync(join(prefix, "fakeagent.cmd"), MODERN_SHIM("node_modules\\fake\\bin\\agent.js"));
+  writeFileSync(join(prefix, "oddagent.cmd"), '@echo off\r\nfor %%i in ("%~dp0node_modules\\fake\\bin\\agent.js") do node "%%~i" %*\r\n');
+  const pathKey = Object.keys(process.env).find((key) => key.toUpperCase() === "PATH") || "PATH";
+  const env = { ...process.env, [pathKey]: `${prefix};${process.env[pathKey] || ""}` };
+  const room = createNativeRoom({ env, hub: root, graceMs: 20 });
+  const heard = async () => {
+    for (let waited = 0; waited < 20000 && !existsSync(said); waited += 50) await new Promise((done) => setTimeout(done, 50));
+    const text = readFileSync(said, "utf8");
+    rmSync(said, { force: true });
+    return JSON.parse(text);
+  };
+  try {
+    assert.deepEqual(await room.program("fakeagent"), { file: process.execPath, args: [join(prefix, "node_modules", "fake", "bin", "agent.js")] });
+    const prompt = ["--yolo", "Fix the login bug.\nThen run the tests.", "Use 100%PATH% coverage", `Rename the "Save button & echo x>"${ran}"`, "a^b"];
+    assert.deepEqual(await room.open({ name: "seat-one", program: "fakeagent", args: prompt, cwd: root }), { ok: true, cwd: root });
+    assert.deepEqual(await heard(), prompt);
+    const flags = ["--version", "x&echo x>ran.txt", "50%PATH%", "(paren)"];
+    assert.deepEqual(await room.open({ name: "seat-two", program: "oddagent", args: flags, cwd: root }), { ok: true, cwd: root });
+    assert.deepEqual(await heard(), flags);
+    assert.equal(existsSync(ran), false, "an argument was run as a command");
+    assert.equal(existsSync(join(root, "ran.txt")), false, "an argument was run as a command");
+  } finally {
+    for (let waited = 0; waited < 10000 && room.list().length; waited += 50) await new Promise((done) => setTimeout(done, 50));
+    room.closeAll();
+    rmSync(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+  }
 });
 
 test("a shell seat runs the shell the machine has, not a program called shell", async () => {
