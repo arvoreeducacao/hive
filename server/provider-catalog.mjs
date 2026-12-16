@@ -1,6 +1,7 @@
-import { execFile, spawn } from "node:child_process";
+import { execFile } from "node:child_process";
 import { agents, normalizeClaudeModels } from "./engine/agents.mjs";
 import { builtinClaudePath, chosenClaudeAsync } from "./engine/claude-binary.mjs";
+import { spawnProgram, spawnable } from "./engine/spawnable.mjs";
 
 export async function seatClaudeOptions({ builtin = builtinClaudePath(), choose = chosenClaudeAsync } = {}) {
   const chosen = await choose({ builtin });
@@ -22,7 +23,8 @@ export async function providerCatalog(agent, cwd) {
 
 export function catalogRun(bin, args, cwd) {
   return new Promise((resolve, reject) => {
-    execFile(bin, args, { cwd, maxBuffer: 8 * 1024 * 1024, timeout: 60000 }, (wrong, out, err) => {
+    const run = spawnable(bin, args);
+    execFile(run.file, run.args, { cwd, maxBuffer: 8 * 1024 * 1024, timeout: 60000, windowsVerbatimArguments: run.verbatim }, (wrong, out, err) => {
       if (wrong) return reject(new Error(String(err || wrong.message || wrong).trim().split("\n").pop()));
       resolve(out);
     });
@@ -31,7 +33,7 @@ export function catalogRun(bin, args, cwd) {
 
 export function catalogRpc(bin, args, use, env = null, cwd) {
   return new Promise((resolve, reject) => {
-    const child = spawn(bin, args, { cwd, stdio: ["pipe", "pipe", "pipe"], ...(env ? { env: { ...process.env, ...env } } : {}) });
+    const child = spawnProgram(bin, args, { cwd, stdio: ["pipe", "pipe", "pipe"], ...(env ? { env: { ...process.env, ...env } } : {}) });
     const waiting = new Map();
     let nextId = 0, out = "", err = "";
     const call = (method, params) => new Promise((ok, no) => {

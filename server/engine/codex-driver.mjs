@@ -1,5 +1,5 @@
 import { transferText, transferResult, transferEvent } from "./transfer-context.mjs";
-import { spawn } from "node:child_process";
+import { spawnProgram } from "./spawnable.mjs";
 import { appendFile, mkdir, readFile, rm } from "node:fs/promises";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -284,7 +284,7 @@ async function openAppServer() {
   if (client?.alive) return client;
   if (opening) return opening;
   opening = (async () => {
-    const child = spawn("codex", appServerArgs({ seat: name, base, gateway: gatewayLink, remote: remoteLink, disabled: stdioServersTheGatewayServes(), autocompact: autocompactAt }), { cwd, env: childEnv, stdio: ["pipe", "pipe", "pipe"] });
+    const child = spawnProgram("codex", appServerArgs({ seat: name, base, gateway: gatewayLink, remote: remoteLink, disabled: stdioServersTheGatewayServes(), autocompact: autocompactAt }), { cwd, env: childEnv, stdio: ["pipe", "pipe", "pipe"] });
     const rpc = createRpcClient({ child, onNotification, onRequest, onExit, onStderr });
     try {
       await rpc.request("initialize", initializeParams());
@@ -350,7 +350,7 @@ function dispatchSay(item) {
 
 function runCapture(bin, args) {
   return new Promise((resolve, reject) => {
-    const child = spawn(bin, args, { cwd, env: childEnv });
+    const child = spawnProgram(bin, args, { cwd, env: childEnv });
     let out = "", err = "";
     child.stdout.on("data", (d) => { out += d; });
     child.stderr.on("data", (d) => { err += d; });

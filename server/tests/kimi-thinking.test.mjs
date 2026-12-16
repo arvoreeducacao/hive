@@ -74,7 +74,7 @@ function driverOpening({ effort = "max", sessionId = "", failEffort = false } = 
     let client = null, opening = null, openEpoch = 0, sessionId = initial.sessionId;
     let model = "${K3}", effort = initial.effort, configOptions = [], catalog = [];
     const cwd = "/tmp", childEnv = {}, mcpServers = [], freshEventsFile = true, ctx = {};
-    const spawn = () => ({}), createRpcClient = () => rpc;
+    const spawnProgram = () => ({}), createRpcClient = () => rpc;
     const onNotification = () => {}, onRequest = () => {}, onExit = () => {}, onStderr = () => {};
     const emit = (event) => events.push(event), persistSession = (patch) => saved.push(patch);
     const noteTrouble = (message) => events.push({ message });

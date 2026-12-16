@@ -1,5 +1,5 @@
 import { transferText, transferResult, transferEvent } from "./transfer-context.mjs";
-import { spawn } from "node:child_process";
+import { spawnProgram } from "./spawnable.mjs";
 import { appendFile, mkdir, readFile, rm } from "node:fs/promises";
 import { existsSync, readFileSync } from "node:fs";
 import { extname, join } from "node:path";
@@ -279,7 +279,7 @@ async function openAcp() {
   if (opening) return opening;
   opening = (async () => {
     const epoch = openEpoch;
-    const child = spawn(BINARY, acpArgs({ model, effort }), { cwd, env: childEnv, stdio: ["pipe", "pipe", "pipe"] });
+    const child = spawnProgram(BINARY, acpArgs({ model, effort }), { cwd, env: childEnv, stdio: ["pipe", "pipe", "pipe"] });
     const rpc = createRpcClient({ child, onNotification, onRequest, onExit, onStderr });
     try {
       await rpc.request("initialize", initializeParams());

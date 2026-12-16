@@ -39,6 +39,7 @@ The Hive finds each CLI by its program name on the PATH it took from your login 
 - Kiro, Cursor, Antigravity and Kimi come from their vendors' own installers. The Hive recognizes these native installs: `~/.local/bin/kiro-cli`, `~/.local/share/cursor-agent/`, `~/.local/bin/agy`, `~/.kimi-code/bin/`.
 - The welcome's machine check passes with Claude signed in, or with any other of these CLIs installed.
 - The "Configuration" tab's "binary path" tells the providers screen where the CLI is (for "installed", the version and updates). Chats still start the CLI by its program name from the PATH.
+- On Windows a CLI installed with npm is a `.cmd` file on the PATH. A chat runs the script that file names with node, or the `.exe` its package ships, with no `cmd.exe` in between, so a prompt reaches the CLI as it was typed. Only a `.cmd` the Hive cannot read goes through `cmd.exe`, with every argument escaped.
 
 ## Signing in
 
@@ -329,6 +330,7 @@ Claude, Codex and OpenCode ask with their own question tool. Kimi, Kiro, Cursor,
 - `server/engine/accounts.mjs`
 - `server/engine/failover.mjs`
 - `server/engine/claude-binary.mjs`
+- `server/engine/spawnable.mjs`
 - `server/engine/driver.mjs`
 - `server/engine/codex-driver.mjs`
 - `server/engine/codex-app-server.mjs`
