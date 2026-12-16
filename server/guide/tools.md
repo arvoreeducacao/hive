@@ -148,7 +148,7 @@ A chat calls `park` when its work has to wait for time to pass: logs to pile up,
 
 - **Arguments:** `until` (an ISO 8601 date and time with its offset, at least 5 minutes and at most 30 days away), `task` (what the chat does when it wakes, up to 600 characters), `why` (optional, one line for the person, up to 300) and `check` (optional, a shell line up to 600 characters).
 - **While parked:** the chat leaves the grid and sits under "off screen" on the rail as "parked till <when>". It sleeps like any idle chat, comes back after a restart, and the quiet sweep never closes it.
-- **Waking:** every 30 seconds the app looks at `~/.hive/parked.json`. At `until`, it sends the chat a message with its task and the reason it waited. If the app was closed at that time, the chat wakes when the app opens. A `check` runs every hour in the hub folder, with a 60-second limit; exit 0 wakes the chat early.
+- **Waking:** every 30 seconds the app looks at `~/.hive/parked.json`. At `until`, it sends the chat a message with its task and the reason it waited. If the app was closed at that time, the chat wakes when the app opens. A `check` runs every hour in a login bash (Git Bash on Windows) in the hub folder, with a 60-second limit; exit 0 wakes the chat early. On Windows with no Git Bash the check never runs, and the chat waits for `until`.
 - **After waking:** the chat works off screen and comes back to the grid when its turn ends, like "hide until it finishes".
 - **The person:** the seat menu of a parked chat has "wake it now" and "cancel parking". Opening the chat from the rail brings it to the grid; it stays parked until its date.
 - A second `park` call moves the date. A chat that is closed for good loses its parking.
@@ -177,7 +177,7 @@ A routine is a chat that opens itself on a schedule, with the same mission every
 - "where it runs": "local · your machine" or "remote · server"; a remote routine takes "repo (remote)", the repo the remote chat clones.
 - "agent": any agent the person has ready (claude, codex, kimi, kiro, cursor, gemini, antigravity, opencode).
 - "the mission, the same every time": up to 8000 characters.
-- "precheck": a shell line of up to 600 characters. It runs first, in a login bash in the hub folder, for up to 60 seconds. A non-zero exit skips the round, and no chat opens.
+- "precheck": a shell line of up to 600 characters. It runs first, in a login bash (Git Bash on Windows) in the hub folder, for up to 60 seconds. A non-zero exit skips the round, and no chat opens. On Windows with no Git Bash every round is skipped, with "no Git Bash" as the reason.
 - Each routine keeps its last 20 rounds: "opened" (with a link to the chat), "skipped" (the precheck's last line), "missed" or "failed".
 - Actions: "Run now" (it still runs the precheck when there is one), "Turn off" / "Turn on", "Edit", "Remove". Removing stops the routine; the chats it opened stay.
 - Routines are stored in `~/.hive/routines.json`.

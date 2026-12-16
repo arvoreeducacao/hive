@@ -262,6 +262,11 @@ function inBash(script) {
   return [BASH || "bash", ["-c", IS_WINDOWS ? 'PATH="/usr/bin:/bin:$PATH"; ' + script : script]];
 }
 
+function loginBashCheck(line, timeout) {
+  if (!BASH) return Promise.resolve({ ok: false, out: "", error: "this check is a bash line and this machine has no Git Bash — install Git for Windows" });
+  return shr(BASH, ["-lc", line], { timeout, cwd: HUB });
+}
+
 function clusterSaid(error, action) {
   const raw = String(error || "");
   if (/forbidden|cannot (get|update|patch|create)/i.test(raw)) {
@@ -958,7 +963,7 @@ async function localSessionInRex() {
 }
 
 async function shellWordAsTmuxSees(word) {
-  const said = await shr("bash", ["-c", `printf '%s' ${word}`], { timeout: 5000, cwd: HOME });
+  const said = await shr(...inBash(`printf '%s' ${word}`), { timeout: 5000, cwd: HOME });
   if (!said.ok) throw new Error(said.error.slice(0, 200) || "the terminal command did not build");
   return said.out;
 }
@@ -2084,7 +2089,7 @@ async function seatFiles(name, where) {
     let cwd = "";
     try { cwd = JSON.parse(await readFile(join(HIVE_HOME, "sessions", `${name}.json`), "utf8")).cwd || ""; } catch {}
     if (!cwd || !existsSync(cwd)) cwd = HUB;
-    out = await sh("bash", ["-c", `cd ${JSON.stringify(cwd)} && ${FIND_FILES}`], { timeout: 15000 });
+    out = await sh(...inBash(FIND_FILES), { timeout: 15000, cwd });
   }
   const files = out.split("\n").map((l) => l.replace(/^\.\//, "").trim()).filter(Boolean);
   fileLists.set(key, { at: Date.now(), files });
@@ -7485,7 +7490,7 @@ async function which(cmd) {
        app already carries a real Windows executable finder for seats; reuse it. */
     return pickWhere(await whereExe(process.env)(cmd));
   }
-  const r = await shr("bash", ["-c", `command -v ${cmd}`], { timeout: 6000 });
+  const r = await shr(...inBash(`command -v ${cmd}`), { timeout: 6000 });
   const line = r.out.trim().split("\n").pop() || "";
   return line.startsWith("/") ? line : "";
 }
@@ -8021,7 +8026,7 @@ const routines = registerRoutineRoutes(on, {
   openJob,
   runJob,
   appOpen: () => eventsWss.clients.size > 0,
-  precheckRun: (line, timeout) => shr("bash", ["-lc", line], { timeout, cwd: HUB }),
+  precheckRun: loginBashCheck,
   seatAlive: async (name) => (await collect()).sessions.find((seat) => seat.name === name && seat.where === "local") || null,
   sayTo: (name, text) => deliverSay(name, "", "", text),
   freshSession: (name) => startFreshSession(name, { command: (seat, cmd) => seats.command(seat, cmd) }),
@@ -8029,7 +8034,7 @@ const routines = registerRoutineRoutes(on, {
   log: console.log
 });
 registerBackgroundServiceRoutes(on, { bodyOf: body, home: homedir(), hiveHome: HIVE_HOME, appDir: SHIPPED, envOf: () => ({ ...process.env, HIVE_HOME, HIVE_SOCK: SOCK }), log: console.log });
-const parking = registerParkRoutes(on, { bodyOf: body, home: HIVE_HOME, deliverSay, liveSessions: async () => (await collect()).sessions, knownSeats: () => fleetSeats("local").map((seat) => seat.name), checkRun: (line, timeout) => shr("bash", ["-lc", line], { timeout, cwd: HUB }), invalidate: invalidateFleetCache, log: console.log });
+const parking = registerParkRoutes(on, { bodyOf: body, home: HIVE_HOME, deliverSay, liveSessions: async () => (await collect()).sessions, knownSeats: () => fleetSeats("local").map((seat) => seat.name), checkRun: loginBashCheck, invalidate: invalidateFleetCache, log: console.log });
 let hiveAgent = null;
 const prWatch = registerPrWatchRoutes(on, { bodyOf: body, home: HIVE_HOME, deliverSay, prsOf: async (name) => (await hiveAgent?.prsOf(name, { collectPrs: () => prDomain.collectPrs(), me: () => prDomain.whoAmI() })) ?? chatPrsFromRegistry(name), readPr: (key) => prDomain.readForWatch(key), me: () => prDomain.whoAmI(), githubPausedUntil: () => prDomain.paused(), liveSessions: async () => (await collect()).sessions, knownSeats: () => fleetSeats("local").map((seat) => seat.name), invalidate: invalidateFleetCache, log: console.log });
 hiveAgent = registerHiveAgentRoutes(on, { bodyOf: body, home: HIVE_HOME, routines, prWatch, liveSessions: async () => (await collect()).sessions, serverFor, renameSeat: async (name, title) => renameSeat(name, "local", title), invalidate: invalidateFleetCache, log: console.log });
@@ -8719,7 +8724,7 @@ async function claimDoor() {
 if (!PACKAGED) await rebuildWhenStale(HERE);
 await claimDoor();
 
-if (!NATIVE) await sh("bash", ["-c", `chmod +x ${JSON.stringify(join(HERE, "node_modules/node-pty/prebuilds"))}/*/spawn-helper 2>/dev/null; true`], { timeout: 5000 });
+if (!NATIVE) await sh(...inBash(`chmod +x ${JSON.stringify(join(HERE, "node_modules/node-pty/prebuilds"))}/*/spawn-helper 2>/dev/null; true`), { timeout: 5000 });
 await sh("tmux", ["set-window-option", "-g", "aggressive-resize", "on"], { timeout: 3000 });
 
 if (!process.env.HIVE_NO_SWEEP && OWNS_FLEET) sweepStrandedMirrors().catch(() => {});
