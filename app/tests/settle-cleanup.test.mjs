@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { runInTree, seatSettled, settleCommandsFor, whenSeatSettles } from "../lib/settle-cleanup.mjs";
+import { NO_SETTLE_SHELL, runInTree, seatSettled, settleCommandsFor, settleShell, whenSeatSettles } from "../lib/settle-cleanup.mjs";
 import { forgetErasedCache, readErased, rememberErased } from "../lib/erased.mjs";
 
 const trees = [
@@ -49,6 +49,18 @@ test("a command runs in its folder and says how it ended", async () => {
   const bad = await runInTree({ dir, command: "exit 7" });
   assert.deepEqual([bad.ok, bad.code], [false, 7]);
   rmSync(dir, { recursive: true, force: true });
+});
+
+test("the command runs in the person's login shell, and on windows in Git Bash, since a window opened from the start menu has no SHELL and no /bin/sh", () => {
+  const gitBash = "C:\\Program Files\\Git\\bin\\bash.exe";
+  assert.equal(settleShell({ platform: "linux", env: { SHELL: "/bin/zsh" } }), "/bin/zsh");
+  assert.equal(settleShell({ platform: "darwin", env: {} }), "/bin/sh");
+  assert.equal(settleShell({ platform: "win32", env: {}, windowsBash: () => gitBash }), gitBash);
+  assert.equal(settleShell({ platform: "win32", env: { SHELL: "/usr/bin/bash" }, windowsBash: () => gitBash }), gitBash, "a SHELL Git Bash exported is a path only Git Bash can read");
+});
+
+test("with no shell to run it in, the command says so instead of failing on a spawn", async () => {
+  assert.deepEqual(await runInTree({ dir: tmpdir(), command: "pwd" }, { shell: "" }), { ok: false, code: -1, out: NO_SETTLE_SHELL });
 });
 
 test("a conversation deleted for good is remembered, so a copy that comes back never shows again", () => {

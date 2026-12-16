@@ -1,6 +1,7 @@
 import { spawn } from "node:child_process";
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import { bashOnWindows } from "../doctor/fix-shell.mjs";
 
 export const SETTLE_COMMAND_TIMEOUT_MS = 10 * 60 * 1000;
 const OUTPUT_KEPT = 20000;
@@ -19,10 +20,18 @@ export function settleCommandsFor(seat, commands = {}) {
     .map((tree) => ({ dir: tree.path, repo: tree.repo, command: commands[tree.repo] }));
 }
 
-export function runInTree({ dir, command }, { timeout = SETTLE_COMMAND_TIMEOUT_MS } = {}) {
+export const NO_SETTLE_SHELL = "this machine has no Git Bash to run the command in — install Git for Windows";
+
+export function settleShell({ platform = process.platform, env = process.env, windowsBash = bashOnWindows } = {}) {
+  if (platform === "win32") return windowsBash(env);
+  return env.SHELL || "/bin/sh";
+}
+
+export function runInTree({ dir, command }, { timeout = SETTLE_COMMAND_TIMEOUT_MS, shell = settleShell() } = {}) {
   return new Promise((done) => {
+    if (!shell) return done({ ok: false, code: -1, out: NO_SETTLE_SHELL });
     let out = "";
-    const child = spawn(process.env.SHELL || "/bin/sh", ["-lc", command], { cwd: dir, stdio: ["ignore", "pipe", "pipe"] });
+    const child = spawn(shell, ["-lc", command], { cwd: dir, stdio: ["ignore", "pipe", "pipe"] });
     const keep = (chunk) => { out = (out + chunk).slice(-OUTPUT_KEPT); };
     child.stdout.on("data", keep);
     child.stderr.on("data", keep);
