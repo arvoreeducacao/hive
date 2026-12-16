@@ -65,6 +65,8 @@ test("what the driver writes becomes slim events: text, tools, questions, pictur
   assert.equal(slim({ seq: 11, type: "driver", subtype: "interrupted", ms: 3 })[0].type, "note");
   assert.equal(slim({ seq: 12, type: "result", total_cost_usd: 0.5, num_turns: 3 })[0].cost, 0.5);
   assert.equal(targetOf("Read", { file_path: "/a/b/c/d.mjs" }), "c/d.mjs");
+  assert.equal(targetOf("Edit", { file_path: "C:\\Users\\ana\\c\\d.mjs" }), "c/d.mjs", "the phone shows a windows path as its folder and file, not the whole of it");
+  assert.equal(targetOf("Write", { file_path: "C:/Users/ana/c/d.mjs" }), "c/d.mjs");
 });
 
 test("the first window opens on a turn the person started, reads only the tail of a long file, and caps how much goes up", () => {
@@ -132,6 +134,7 @@ test("the runner mirrors a chat from its tail, keeps following it, hands what th
   await waitFor(() => kept.events.some((one) => one.value?.type === "shot"));
   const shot = kept.events.find((one) => one.value?.type === "shot");
   assert.equal(shot.value.mime, "image/png");
+  assert.equal(shot.value.name, "grande.png", "the phone gets the picture's name, never the folder it sits in");
   assert.equal(textOf(await phone.getBlob("cadencia", shot.value.blob)), "PNGDATA");
   assert.equal(kept.events.find((one) => one.value?.text === "**markdown** chegou").seq, shot.seq - 1);
 
