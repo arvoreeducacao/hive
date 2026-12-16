@@ -70,11 +70,11 @@ test("the server asks for bash the same way the doctor does, with no list of fol
 test("no command of the server names a bare bash, which on Windows is the WSL launcher or nothing at all", () => {
   const server = readFileSync(new URL("../server.mjs", import.meta.url), "utf8");
   assert.doesNotMatch(server, /\bshr?\("bash"/);
-  assert.match(server, /precheckRun: \(line, timeout\) => shr\(\.\.\.inLoginBash\(line\), \{ timeout, cwd: HUB \}\)/);
-  assert.match(server, /checkRun: \(line, timeout\) => shr\(\.\.\.inLoginBash\(line\), \{ timeout, cwd: HUB \}\)/);
+  assert.match(server, /precheckRun: loginBashCheck,/);
+  assert.match(server, /checkRun: loginBashCheck,/);
 });
 
-test("on Windows a chat's file list runs the bash the server found, in the chat's folder, with GNU find ahead of the system's", async () => {
+test("on Windows a chat's file list, a precheck and a park check run the bash the server found, and with none a check says so instead of reaching the WSL launcher", async () => {
   const server = readFileSync(new URL("../server.mjs", import.meta.url), "utf8");
   const cut = (from, to) => {
     const at = server.indexOf(from);
@@ -82,27 +82,34 @@ test("on Windows a chat's file list runs the bash the server found, in the chat'
     return server.slice(at, server.indexOf(to, at));
   };
   const calls = [];
-  const made = (windows) => new Function("calls", `
-    const IS_WINDOWS = ${windows}, BASH = ${windows ? '"C:/Git/bin/bash.exe"' : '"bash"'}, HUB = "C:/hub", HIVE_HOME = "C:/hive";
+  const made = (windows, bash = windows ? "C:/Git/bin/bash.exe" : "bash") => new Function("calls", `
+    const IS_WINDOWS = ${windows}, BASH = ${JSON.stringify(bash)}, HUB = "C:/hub", HIVE_HOME = "C:/hive";
     const join = (...parts) => parts.join("/"), existsSync = () => true;
     const readFile = async () => JSON.stringify({ cwd: "C:/work" });
     const onTheServer = async () => ({ out: "" });
     const sh = async (cmd, args, opts) => { calls.push({ cmd, args, opts }); return "./a.js\\n./src/b.md\\n"; };
+    const shr = async (cmd, args, opts) => { calls.push({ cmd, args, opts }); return { ok: true, out: "", error: "" }; };
     ${cut("function inBash(script) {", "function clusterSaid(")}
     ${cut("const FIND_FILES =", "const cloudSeatCwd")}
-    return { seatFiles, inLoginBash };
+    return { seatFiles, loginBashCheck };
   `)(calls);
   const windows = made(true);
   assert.deepEqual(await windows.seatFiles("orca", "local"), ["a.js", "src/b.md"]);
   assert.equal(calls[0].cmd, "C:/Git/bin/bash.exe");
   assert.equal(calls[0].opts.cwd, "C:/work");
   assert.match(calls[0].args[1], /^PATH="\/usr\/bin:\/bin:\$PATH"; find \. -type d /);
-  assert.deepEqual(windows.inLoginBash("gh pr list"), ["C:/Git/bin/bash.exe", ["-lc", "gh pr list"]]);
+  assert.deepEqual(await windows.loginBashCheck("gh pr list", 60000), { ok: true, out: "", error: "" });
+  assert.deepEqual(calls[1], { cmd: "C:/Git/bin/bash.exe", args: ["-lc", "gh pr list"], opts: { timeout: 60000, cwd: "C:/hub" } });
   const unix = made(false);
   await unix.seatFiles("orca", "local");
-  assert.equal(calls[1].cmd, "bash");
-  assert.match(calls[1].args[1], /^find \. -type d /);
-  assert.deepEqual(unix.inLoginBash("gh pr list"), ["bash", ["-lc", "gh pr list"]]);
+  assert.equal(calls[2].cmd, "bash");
+  assert.match(calls[2].args[1], /^find \. -type d /);
+  await unix.loginBashCheck("gh pr list", 60000);
+  assert.deepEqual(calls[3], { cmd: "bash", args: ["-lc", "gh pr list"], opts: { timeout: 60000, cwd: "C:/hub" } });
+  const said = await made(true, "").loginBashCheck("gh pr list", 60000);
+  assert.equal(calls.length, 4, "with no Git Bash nothing is started, not even the WSL launcher");
+  assert.equal(said.ok, false);
+  assert.match(said.error, /no Git Bash/);
 });
 
 test("a machine with no Git Bash is told so instead of failing at a command nobody can read", () => {

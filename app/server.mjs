@@ -260,8 +260,9 @@ function inBash(script) {
   return [BASH || "bash", ["-c", IS_WINDOWS ? 'PATH="/usr/bin:/bin:$PATH"; ' + script : script]];
 }
 
-function inLoginBash(line) {
-  return [BASH || "bash", ["-lc", line]];
+function loginBashCheck(line, timeout) {
+  if (!BASH) return Promise.resolve({ ok: false, out: "", error: "this check is a bash line and this machine has no Git Bash — install Git for Windows" });
+  return shr(BASH, ["-lc", line], { timeout, cwd: HUB });
 }
 
 function clusterSaid(error, action) {
@@ -8023,7 +8024,7 @@ const routines = registerRoutineRoutes(on, {
   openJob,
   runJob,
   appOpen: () => eventsWss.clients.size > 0,
-  precheckRun: (line, timeout) => shr(...inLoginBash(line), { timeout, cwd: HUB }),
+  precheckRun: loginBashCheck,
   seatAlive: async (name) => (await collect()).sessions.find((seat) => seat.name === name && seat.where === "local") || null,
   sayTo: (name, text) => deliverSay(name, "", "", text),
   freshSession: (name) => startFreshSession(name, { command: (seat, cmd) => seats.command(seat, cmd) }),
@@ -8031,7 +8032,7 @@ const routines = registerRoutineRoutes(on, {
   log: console.log
 });
 registerBackgroundServiceRoutes(on, { bodyOf: body, home: homedir(), hiveHome: HIVE_HOME, appDir: SHIPPED, envOf: () => ({ ...process.env, HIVE_HOME, HIVE_SOCK: SOCK }), log: console.log });
-const parking = registerParkRoutes(on, { bodyOf: body, home: HIVE_HOME, deliverSay, liveSessions: async () => (await collect()).sessions, knownSeats: () => fleetSeats("local").map((seat) => seat.name), checkRun: (line, timeout) => shr(...inLoginBash(line), { timeout, cwd: HUB }), invalidate: invalidateFleetCache, log: console.log });
+const parking = registerParkRoutes(on, { bodyOf: body, home: HIVE_HOME, deliverSay, liveSessions: async () => (await collect()).sessions, knownSeats: () => fleetSeats("local").map((seat) => seat.name), checkRun: loginBashCheck, invalidate: invalidateFleetCache, log: console.log });
 let hiveAgent = null;
 const prWatch = registerPrWatchRoutes(on, { bodyOf: body, home: HIVE_HOME, deliverSay, prsOf: async (name) => (await hiveAgent?.prsOf(name, { collectPrs: () => prDomain.collectPrs(), me: () => prDomain.whoAmI() })) ?? chatPrsFromRegistry(name), readPr: (key) => prDomain.readForWatch(key), me: () => prDomain.whoAmI(), githubPausedUntil: () => prDomain.paused(), liveSessions: async () => (await collect()).sessions, knownSeats: () => fleetSeats("local").map((seat) => seat.name), invalidate: invalidateFleetCache, log: console.log });
 hiveAgent = registerHiveAgentRoutes(on, { bodyOf: body, home: HIVE_HOME, routines, prWatch, liveSessions: async () => (await collect()).sessions, serverFor, renameSeat: async (name, title) => renameSeat(name, "local", title), invalidate: invalidateFleetCache, log: console.log });
