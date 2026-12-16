@@ -1,6 +1,7 @@
 import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, isAbsolute, join, resolve, sep } from "node:path";
+import { claudeProjectSlug } from "./claude-projects.mjs";
 
 const DEFAULT_MAX_LINES = 200;
 const DEFAULT_MAX_BYTES = 25_000;
@@ -19,7 +20,7 @@ export function safeRealpath(targetPath) {
 export function encodeProjectSlug(dirPath) {
   const resolved = resolve(String(dirPath || ""));
   const normalized = resolved.length > 1 ? resolved.replace(/[\\/]+$/, "") || resolved : resolved;
-  return normalized.replace(/[^A-Za-z0-9-]/g, "-");
+  return claudeProjectSlug(normalized);
 }
 
 export function resolveWorktreeMainRoot(startDir) {

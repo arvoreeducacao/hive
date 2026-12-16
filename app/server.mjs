@@ -54,6 +54,7 @@ import { cleanDiaryDays, diariesToPrune, pruneDiary, readDiaries, readSeatMeta, 
 import { autocompactFromConfig } from "../server/engine/agents.mjs";
 import { leftoversOf, readTable, reap } from "../server/engine/leftovers.mjs";
 import { builtinClaudePath, bundledClaudeVersion, chosenClaude, claudeOnPath } from "../server/engine/claude-binary.mjs";
+import { claudeProjectSlug as projectSlug } from "../server/engine/claude-projects.mjs";
 import { AUTO_UPDATE_EVERY, AUTO_UPDATE_FIRST, behindOf, createAutoUpdater, createLatestVersions, tailOfUpdate, updatePlanOf } from "./lib/agent-updates.mjs";
 import { readScreen, findThinking, deriveState, modelOnScreen, since } from "./lib/screen.mjs";
 import { TRAILS_KEPT, trailCwds, treesOfSeat } from "./lib/trails.mjs";
@@ -4870,7 +4871,6 @@ async function sweepOrphanShells() {
 const trails = new Map();
 const CLAUDE_PROJECTS = join(HOME, ".claude/projects");
 const POD_PROJECTS = "/workspace/home/.claude/projects";
-const projectSlug = (path) => String(path).replace(/[/.]/g, "-");
 
 function localTwin(podCwd) {
   const p = String(podCwd || "");

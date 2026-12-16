@@ -2,6 +2,7 @@ import { randomBytes } from "node:crypto";
 import { lstat, mkdir, open, readdir, readFile, realpath, stat, unlink, writeFile } from "node:fs/promises";
 import { join, relative, sep } from "node:path";
 import { MEMORY_INDEX, SCOPES, indexEntryOf, isMemoryFile, readMemory, withScope, withoutIndexLine } from "./memory-files.mjs";
+import { claudeProjectSlug } from "../../server/engine/claude-projects.mjs";
 import { renameOver } from "../../server/engine/rename-over.mjs";
 
 const PROJECT = /^[^./\\][^/\\]*$/;
@@ -64,7 +65,7 @@ async function cwdOfProject(projectDir) {
 
 export function projectLabel(project, cwd, home) {
   if (cwd) return home && (cwd === home || cwd.startsWith(`${home}/`)) ? `~${cwd.slice(home.length)}` : cwd;
-  const homeSlug = home ? `${home.replace(/[^A-Za-z0-9]/g, "-")}-` : "";
+  const homeSlug = home ? `${claudeProjectSlug(home)}-` : "";
   return homeSlug && project.startsWith(homeSlug) ? `~/${project.slice(homeSlug.length)}` : project;
 }
 
