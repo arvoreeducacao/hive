@@ -67,6 +67,44 @@ test("the server asks for bash the same way the doctor does, with no list of fol
   assert.doesNotMatch(server, /function bashOfTheSystem|msys64/, "a second list of places to look for bash is how a machine ends up found by one half of the app and not the other");
 });
 
+test("no command of the server names a bare bash, which on Windows is the WSL launcher or nothing at all", () => {
+  const server = readFileSync(new URL("../server.mjs", import.meta.url), "utf8");
+  assert.doesNotMatch(server, /\bshr?\("bash"/);
+  assert.match(server, /precheckRun: \(line, timeout\) => shr\(\.\.\.inLoginBash\(line\), \{ timeout, cwd: HUB \}\)/);
+  assert.match(server, /checkRun: \(line, timeout\) => shr\(\.\.\.inLoginBash\(line\), \{ timeout, cwd: HUB \}\)/);
+});
+
+test("on Windows a chat's file list runs the bash the server found, in the chat's folder, with GNU find ahead of the system's", async () => {
+  const server = readFileSync(new URL("../server.mjs", import.meta.url), "utf8");
+  const cut = (from, to) => {
+    const at = server.indexOf(from);
+    assert.ok(at >= 0 && server.indexOf(to, at) > at, `could not cut ${from} out of server.mjs`);
+    return server.slice(at, server.indexOf(to, at));
+  };
+  const calls = [];
+  const made = (windows) => new Function("calls", `
+    const IS_WINDOWS = ${windows}, BASH = ${windows ? '"C:/Git/bin/bash.exe"' : '"bash"'}, HUB = "C:/hub", HIVE_HOME = "C:/hive";
+    const join = (...parts) => parts.join("/"), existsSync = () => true;
+    const readFile = async () => JSON.stringify({ cwd: "C:/work" });
+    const onTheServer = async () => ({ out: "" });
+    const sh = async (cmd, args, opts) => { calls.push({ cmd, args, opts }); return "./a.js\\n./src/b.md\\n"; };
+    ${cut("function inBash(script) {", "function clusterSaid(")}
+    ${cut("const FIND_FILES =", "const cloudSeatCwd")}
+    return { seatFiles, inLoginBash };
+  `)(calls);
+  const windows = made(true);
+  assert.deepEqual(await windows.seatFiles("orca", "local"), ["a.js", "src/b.md"]);
+  assert.equal(calls[0].cmd, "C:/Git/bin/bash.exe");
+  assert.equal(calls[0].opts.cwd, "C:/work");
+  assert.match(calls[0].args[1], /^PATH="\/usr\/bin:\/bin:\$PATH"; find \. -type d /);
+  assert.deepEqual(windows.inLoginBash("gh pr list"), ["C:/Git/bin/bash.exe", ["-lc", "gh pr list"]]);
+  const unix = made(false);
+  await unix.seatFiles("orca", "local");
+  assert.equal(calls[1].cmd, "bash");
+  assert.match(calls[1].args[1], /^find \. -type d /);
+  assert.deepEqual(unix.inLoginBash("gh pr list"), ["bash", ["-lc", "gh pr list"]]);
+});
+
 test("a machine with no Git Bash is told so instead of failing at a command nobody can read", () => {
   const how = fixArgv({ command: "setup.sh ada" }, { platform: "win32", env: WINDOWS_ENV, exists: () => false });
   assert.equal(how.error, NO_BASH);
