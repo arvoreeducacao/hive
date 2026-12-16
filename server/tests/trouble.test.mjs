@@ -39,7 +39,7 @@ test("events trouble speaks once per failure, flags the seat as broken and names
 test("a session file that cannot be written warns once, and persist keeps the meta in memory", async () => {
   const said = [];
   const warn = makeWarnOnce((message) => said.push(message));
-  const store = makeSessionStore("/dev/null/never/session.json", { births: 3 }, (e) => warn(`the session file stopped taking writes: ${String(e?.message || e)}`));
+  const store = makeSessionStore(join(fileURLToPath(import.meta.url), "never", "session.json"), { births: 3 }, (e) => warn(`the session file stopped taking writes: ${String(e?.message || e)}`));
   await store.persist({ session_id: "s1" });
   await store.persist({ session_id: "s2" });
   assert.equal(said.length, 1);

@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { existsSync, mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { createTraces, stallKind } from "../lib/traces.mjs";
 
 test("a span is written to the local file and the summary ranks routes by their slow tail", () => {
@@ -84,7 +85,7 @@ test("the clock sends what waits without anyone asking", async () => {
 });
 
 test("a folder that cannot be written loses the spans and keeps the server going", async () => {
-  const traces = createTraces({ dir: "/dev/null/never", flushAt: 1 });
+  const traces = createTraces({ dir: join(fileURLToPath(import.meta.url), "never"), flushAt: 1 });
   traces.write({ name: "a", start: 1, ms: 1 });
   await traces.settle();
   assert.deepEqual(traces.read(), []);
