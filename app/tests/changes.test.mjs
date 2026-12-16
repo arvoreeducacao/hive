@@ -23,6 +23,7 @@ async function repo() {
   git(at, "init", "-q", "-b", "main");
   git(at, "config", "user.email", "t@t.t");
   git(at, "config", "user.name", "t");
+  git(at, "config", "core.autocrlf", "false");
   await writeFile(join(at, "src", "sum.ts"), "const a = 1;\nconst b = 2;\nexport { a, b };\n");
   await writeFile(join(at, "src", "gone.ts"), "bye\n");
   await writeFile(join(at, "cover.png"), Buffer.from([0x89, 0x50, 0x4e, 0x47, 0, 1, 2]));
