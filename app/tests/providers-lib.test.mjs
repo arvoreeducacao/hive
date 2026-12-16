@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -67,7 +67,10 @@ test("a cursor login mirrors ~/.config into config/ (so gh and git keep their fi
   assert.equal(existsSync(join(dir, "config", "cursor", "auth.json")), false, "the login starts signed out");
 });
 
-const isLink = (path) => lstatSync(path).isSymbolicLink();
+const isLink = (path) => {
+  const held = lstatSync(path);
+  return held.isSymbolicLink() || (held.isFile() && held.nlink > 1);
+};
 
 test("a codex login mirrors the whole home with links and keeps only auth.json to itself", () => {
   const home = machine();
@@ -101,6 +104,34 @@ test("shaping a login again only adds what is new and touches nothing the login 
   shapeProviderAccount(home, "codex", dir);
   assert.equal(readFileSync(join(dir, "auth.json"), "utf8"), "mine");
   assert.ok(isLink(join(dir, "hooks.json")), "a file that appeared later is linked on the next shape");
+});
+
+const withoutDeveloperMode = (source, target, type) => {
+  if (type !== "junction") throw Object.assign(new Error(`EPERM: operation not permitted, symlink '${source}' -> '${target}'`), { code: "EPERM" });
+  symlinkSync(source, target, type);
+};
+
+const server = readFileSync(new URL("../server.mjs", import.meta.url), "utf8");
+
+test("removing a login deletes its folder and the links in it, never the person's files behind a junction or a hard link", () => {
+  const home = machine();
+  mkdirSync(join(home, ".codex", "sessions", "2026"), { recursive: true });
+  writeFileSync(join(home, ".codex", "sessions", "2026", "rollout.jsonl"), "the person's conversation");
+  assert.match(server, /const dir = accountDir\(HIVE_HOME, id, name\);[\s\S]{0,400}?try \{ rmSync\(dir, \{ recursive: true, force: true \}\); \}/, "the providers screen removes a login some other way now: check that the new way does not follow a link into the person's home");
+  const accounts = join(home, ".hive", "providers", "codex", "accounts");
+  const linked = mirrorHome(join(home, ".codex"), join(accounts, "linked"), ["auth.json"], { platform: "win32", symlink: withoutDeveloperMode });
+  const shaped = shapeProviderAccount(home, "codex", join(accounts, "shaped"));
+  for (const dir of [linked, shaped]) {
+    assert.equal(readFileSync(join(dir, "sessions", "2026", "rollout.jsonl"), "utf8"), "the person's conversation", "the login reads the person's sessions");
+    assert.ok(isLink(join(dir, "config.toml")));
+    rmSync(dir, { recursive: true, force: true });
+    assert.equal(existsSync(dir), false);
+  }
+  assert.equal(readFileSync(join(home, ".codex", "sessions", "2026", "rollout.jsonl"), "utf8"), "the person's conversation", "the delete went through the junction");
+  assert.equal(readFileSync(join(home, ".codex", "config.toml"), "utf8"), "model = \"gpt\"");
+  assert.equal(statSync(join(home, ".codex", "config.toml")).nlink, 1, "the second name left with the login, the file stayed");
+  assert.ok(existsSync(join(home, ".codex", "auth.json")));
+  rmSync(home, { recursive: true, force: true });
 });
 
 test("mirroring a home that does not exist yet makes the login folder and stops", () => {

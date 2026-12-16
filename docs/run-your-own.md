@@ -92,7 +92,9 @@ A second login of any agent is signed in from that screen. Claude's logins live 
 `accounts/` in the state directory, as before; every other agent's under
 `providers/<agent>/accounts/`. A login is the CLI's own home mirrored with links — skills,
 settings, sessions and history are the same files — except what holds the sign-in, which is the
-login's own. The CLI is pointed at that folder by its own variable (`CLAUDE_CONFIG_DIR`,
+login's own. On Windows, where a symlink needs Developer Mode, a folder is linked as a junction and a
+file as a hard link; a SQLite database is left out, because its journal would sit beside the hard link
+and not beside the file. The CLI is pointed at that folder by its own variable (`CLAUDE_CONFIG_DIR`,
 `CODEX_HOME`, `KIMI_CODE_HOME`, `XDG_DATA_HOME` for Kiro and OpenCode, `XDG_CONFIG_HOME` for Cursor,
 whose login mirrors `~/.config` too so `gh` and `git` keep their files, `GEMINI_CLI_HOME` for Gemini,
 which names a whole home and keeps the login in the `.gemini` folder inside it), so a chat reads the same

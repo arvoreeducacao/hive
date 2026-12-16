@@ -1,4 +1,4 @@
-import { existsSync, lstatSync, mkdirSync, readdirSync, symlinkSync } from "node:fs";
+import { closeSync, existsSync, linkSync, lstatSync, mkdirSync, openSync, readSync, readdirSync, statSync, symlinkSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { CLAUDE } from "./accounts.mjs";
 import { NO_BILLING, OUT_OF_ROOM, resetsAtFrom } from "./protocol.mjs";
@@ -130,7 +130,7 @@ export const PROVIDER_IDS = Object.keys(PROVIDERS);
 /* an account is the CLI's home mirrored with links, except what is the login's
    own — those paths start as nothing and the CLI writes them at sign-in. A path
    with a slash in it makes its parent a real folder, mirrored the same way. */
-export function mirrorHome(from, to, own = []) {
+export function mirrorHome(from, to, own = [], links = {}) {
   mkdirSync(to, { recursive: true });
   let entries = [];
   try { entries = readdirSync(from, { withFileTypes: true }); } catch { return to; }
@@ -140,13 +140,43 @@ export function mirrorHome(from, to, own = []) {
     const source = join(from, entry.name);
     const target = join(to, entry.name);
     if (inner.length) {
-      mirrorHome(source, target, inner.map((path) => path.slice(entry.name.length + 1)));
+      mirrorHome(source, target, inner.map((path) => path.slice(entry.name.length + 1)), links);
       continue;
     }
     if (existsSync(target) || isLink(target)) continue;
-    try { symlinkSync(source, target); } catch {}
+    linkInto(source, target, links);
   }
   return to;
+}
+
+export function linkInto(source, target, { platform = process.platform, symlink = symlinkSync } = {}) {
+  try {
+    symlink(source, target);
+    return;
+  } catch {}
+  if (platform !== "win32") return;
+  try {
+    if (statSync(source).isDirectory()) symlink(source, target, "junction");
+    else if (!isSqlite(source)) linkSync(source, target);
+  } catch {}
+}
+
+const SQLITE_HEADER = Buffer.from("SQLite format 3\0", "latin1");
+const SQLITE_BESIDE = /-(?:wal|shm|journal)$/;
+
+function isSqlite(path) {
+  if (SQLITE_BESIDE.test(path)) return true;
+  const head = Buffer.alloc(SQLITE_HEADER.length);
+  let fd;
+  try {
+    fd = openSync(path, "r");
+    readSync(fd, head, 0, head.length, 0);
+  } catch {
+    return false;
+  } finally {
+    if (fd !== undefined) closeSync(fd);
+  }
+  return head.equals(SQLITE_HEADER);
 }
 
 function isLink(path) {
