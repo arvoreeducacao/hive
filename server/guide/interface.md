@@ -190,6 +190,8 @@ To talk, press the microphone button in a composer, or hold the `talk` key (⌘D
 
 One microphone records at a time. As soon as a recording stops and its words are being written, you can talk into another composer. Each recording writes into the composer where it started, and the cursor stays where you moved it. The button of a composer that is waiting for its words shows the writing state. Up to 3 recordings can wait at once; above that the buttons are disabled and say why. With Settings, "Performance", "how the screen is drawn" (`visual`) set to `full`, there is no limit. In a waiting chat, Esc or the x next to "Transcribing…" drops the words that chat was waiting for; the others still arrive. The model stays loaded once, and writes the recordings one after another.
 
+The model runs in a process of its own next to the Hive's server, on the graphics card when the engine can use one. If the engine crashes there, the Hive keeps running: dictation opens the model again on the processor, finishes the recording, and stays on the processor until the Hive restarts or the model changes. After 10 minutes without a recording, the model leaves memory with its process.
+
 Files live in `~/.hive/stt/`. Dictation runs on macOS (Apple silicon and Intel), Linux (x64, arm64) and Windows (x64). When the Hive app server itself runs on the cloud server, dictation is not available there; turn it on in the Hive on your machine.
 
 ## Themes
