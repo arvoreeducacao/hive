@@ -8,6 +8,7 @@ import { randomUUID } from "node:crypto";
 import { seatArgv, seatCommand } from "../../server/engine/seat-command.mjs";
 import { listSeats } from "../../server/peer/peer.mjs";
 import { slug } from "../lib/naming.mjs";
+import { claudeProjectSlug } from "../../server/engine/claude-projects.mjs";
 
 const HERE = fileURLToPath(new URL("..", import.meta.url));
 const draftSeat = readFileSync(join(HERE, "src", "app", "draft-seat.js"), "utf8");
@@ -139,17 +140,24 @@ test("the server keeps anonymous seats out of the fleet file, the team, the phon
   assert.equal(server.match(/const asked = \{ \.\.\.mission, structured: true \};\n\s+delete asked\.anon;/g)?.length, 2);
 });
 
+test("the server finds claude's folder of a chat by the rule claude names it with", () => {
+  assert.match(server, /import \{ claudeProjectSlug as projectSlug \} from "\.\.\/server\/engine\/claude-projects\.mjs";/);
+  assert.doesNotMatch(server, /const projectSlug = /, "a second copy of the rule drifts from the one claude uses");
+  for (const use of ["join(CLAUDE_PROJECTS, projectSlug(twin.cwd))", "join(CLAUDE_PROJECTS, projectSlug(dir))", "projectSlug(cwd)", "join(CLAUDE_PROJECTS, projectSlug(seat.cwd || HUB)"]) {
+    assert.ok(server.includes(use), `${use} moved and this test lost its subject`);
+  }
+});
+
 test("closing an anonymous seat erases its folder, its diary and whatever claude kept of it", async () => {
   const { rm } = await import("node:fs/promises");
   const { existsSync, realpathSync } = await import("node:fs");
   const { basename, dirname } = await import("node:path");
-  const root = realpathSync(mkdtempSync(join(tmpdir(), "anon-root-")));
+  const root = realpathSync(mkdtempSync(join(tmpdir(), "anon root_")));
   const home = join(root, "hive-home");
   const hub = join(root, "hub");
   const projects = join(root, "projects");
   const name = "anon-ab12cd";
   const dir = join(root, "hive-anon-q1w2e3");
-  const projectSlug = (path) => String(path).replace(/[/.]/g, "-");
   const kept = [
     join(home, "events", `${name}.ndjson`),
     join(home, "events-index", `${name}.json`),
@@ -157,7 +165,7 @@ test("closing an anonymous seat erases its folder, its diary and whatever claude
     join(home, "shell-env", `${name}.sh`),
     join(hub, ".hive/prompts", `${name}.md`),
     join(dir, "notes.txt"),
-    join(projects, projectSlug(dir), "x.jsonl")
+    join(projects, dir.replace(/[^A-Za-z0-9]/g, "-"), "x.jsonl")
   ];
   const untouched = join(home, "sessions", "crm-funil.json");
   for (const file of [...kept, untouched]) {
@@ -174,7 +182,7 @@ test("closing an anonymous seat erases its folder, its diary and whatever claude
     ${slice(server, "const anonymousSeat = ", "function readdirSafe(dir) {")}
     return { eraseAnonymousSeat };
   `);
-  const { eraseAnonymousSeat } = made(rm, join, dirname, basename, realpathSync, () => root, home, hub, projects, projectSlug);
+  const { eraseAnonymousSeat } = made(rm, join, dirname, basename, realpathSync, () => root, home, hub, projects, claudeProjectSlug);
   await eraseAnonymousSeat({ name, anon: true, cwd: dir });
   for (const file of kept) assert.equal(existsSync(file), false, `${file} should be gone`);
   assert.equal(existsSync(dir), false);
