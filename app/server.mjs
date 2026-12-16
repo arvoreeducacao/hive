@@ -196,7 +196,8 @@ import { basename, delimiter, dirname, isAbsolute, join, posix } from "node:path
 import { homedir, hostname, tmpdir, userInfo } from "node:os";
 import { WebSocket, WebSocketServer } from "ws";
 import pty from "node-pty";
-import { KEY_BYTES, createNativeRoom, whereExe, pickWhere, throughCmd } from "./lib/native-room.mjs";
+import { KEY_BYTES, createNativeRoom, whereExe, pickWhere, ptyCommand } from "./lib/native-room.mjs";
+import { spawnable } from "../server/engine/spawnable.mjs";
 import { chooseMultiplexer, cleanMultiplexer, findOnPath, multiplexerSetting, rexSeatsHeld } from "./lib/multiplexer.mjs";
 import { rexCliEnv } from "../server/rex-tmux.mjs";
 import { watchBlock } from "../server/rex-tmux-main.mjs";
@@ -341,7 +342,8 @@ function nativeRoom() {
 async function nativeProgram(exe, args) {
   const found = await nativeRoom().program(exe === theClaude() ? "claude" : exe);
   if (!found) throw new Error(`${exe} is not installed on this machine`);
-  return [found.file, [...found.args, ...args]];
+  const run = ptyCommand(found, args);
+  return [run.file, run.args];
 }
 const OWNS_FLEET = ownsFleet({ owns: process.env.HIVE_OWNS_FLEET, sandbox: SANDBOX });
 const SERVER_ASKED = serverIsWanted(process.env, readHiveEnvConfig());
@@ -656,10 +658,11 @@ function shr(cmd, args, opts = {}) {
   if (rexMux && (cmd === TMUX || cmd === "tmux")) return viaRex(args);
   const argv = args;
   if (opts.own) return shOwned(cmd, argv, opts);
-  const run = IS_WINDOWS ? throughCmd(cmd, argv) : { file: cmd, args: argv, verbatim: false };
+  const env = { ...process.env, AWS_PROFILE, ...(opts.env || {}) };
+  const run = IS_WINDOWS ? spawnable(cmd, argv, { env }) : { file: cmd, args: argv, verbatim: false };
   return new Promise((resolve) => {
     try {
-      const child = execFile(run.file, run.args, { timeout: opts.timeout || 8000, maxBuffer: opts.maxBuffer || 4 << 20, cwd: opts.cwd, windowsVerbatimArguments: run.verbatim, env: { ...process.env, AWS_PROFILE, ...(opts.env || {}) } },
+      const child = execFile(run.file, run.args, { timeout: opts.timeout || 8000, maxBuffer: opts.maxBuffer || 4 << 20, cwd: opts.cwd, windowsVerbatimArguments: run.verbatim, env },
         (err, stdout, stderr) => resolve({
           ok: !err,
           out: stdout || "",
