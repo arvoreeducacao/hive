@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { mkdir, readFile, rename, stat, writeFile } from "node:fs/promises";
-import { extname, isAbsolute, join } from "node:path";
+import * as nodePath from "node:path";
+import { isAbsolute, join } from "node:path";
 
 export const PAGE_COLUMN_WIDTH = 728;
 export const PAGE_MIN_WIDTH = 240;
@@ -17,7 +18,7 @@ const IMAGE_MAX_BYTES = 5 << 20;
 const PAGE_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const SEAT_NAME = /^[\w.-]{1,120}$/;
 const IMAGE_TYPES = { ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".gif": "image/gif", ".webp": "image/webp", ".svg": "image/svg+xml", ".avif": "image/avif" };
-const LOCAL_IMAGE_SRC = /(\ssrc\s*=\s*)(["'])(\/[^"'<>]+?)\2/gi;
+const LOCAL_IMAGE_SRC = /(\ssrc\s*=\s*)(["'])((?:\/|[a-z]:[\/\\])[^"'<>]+?)\2/gi;
 const VIEWPORT_HEIGHT = /\d(?:\.\d+)?[sdl]?vh\b/i;
 const FULL_ROOT_HEIGHT = /(?:^|[\s,}>])(?:html|body)(?:\s*,\s*(?:html|body))*\s*\{(?:[^}]*?[;\s])?\s*(?:min-)?height\s*:\s*100%/i;
 const FULL_ROOT_STYLE = /<(?:html|body)\b[^>]*\sstyle\s*=\s*(["'])(?:(?:(?!\1)[^>])*?[;\s])?\s*(?:min-)?height\s*:\s*100%/i;
@@ -61,13 +62,20 @@ async function readPageFile(path) {
   return { html: await readFile(path, "utf8") };
 }
 
+export function localImages(html, { isAbsolute, extname } = nodePath) {
+  const images = new Map();
+  for (const hit of String(html).matchAll(LOCAL_IMAGE_SRC)) {
+    const path = hit[3];
+    const type = isAbsolute(path) ? IMAGE_TYPES[extname(path).toLowerCase()] : "";
+    if (type && !images.has(path)) images.set(path, type);
+  }
+  return images;
+}
+
 async function inlineImages(html) {
   const missing = [];
   const found = new Map();
-  for (const hit of html.matchAll(LOCAL_IMAGE_SRC)) {
-    const path = hit[3];
-    const type = IMAGE_TYPES[extname(path).toLowerCase()];
-    if (!type || found.has(path)) continue;
+  for (const [path, type] of localImages(html)) {
     try {
       const info = await stat(path);
       if (!info.isFile() || info.size > IMAGE_MAX_BYTES) throw new Error("not inlined");

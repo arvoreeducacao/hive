@@ -3,8 +3,8 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { PAGE_DEFAULT_HEIGHT, PAGE_MAX_BYTES, isPageId, keepPage, pageAppearance, pageHeight, pageSource, pagePathOf, pageTitle, pageWidth, readRenderAnswer, renderAnswer } from "../peer/html-pages.mjs";
+import { join, posix, win32 } from "node:path";
+import { PAGE_DEFAULT_HEIGHT, PAGE_MAX_BYTES, isPageId, keepPage, localImages, pageAppearance, pageHeight, pageSource, pagePathOf, pageTitle, pageWidth, readRenderAnswer, renderAnswer } from "../peer/html-pages.mjs";
 import { pagePreview } from "../peer/peer.mjs";
 import { PEER_TOOLS, peerCalls } from "../peer/peer-tools.mjs";
 import { socketPathFor } from "../door.mjs";
@@ -84,6 +84,16 @@ test("local images given as absolute paths are inlined, and the ones that are no
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
+});
+
+test("on windows an image given from its drive is a local image, with either slash", () => {
+  const html = `<img src="C:\\Users\\ana\\dot.png"><img src='d:/shots/b.JPG'><img src="/srv/c.png"><img src="https://example.com/a.png"><img src="dot.png"><img src="C:\\Users\\ana\\dot.png">`;
+  assert.deepEqual([...localImages(html, win32)], [["C:\\Users\\ana\\dot.png", "image/png"], ["d:/shots/b.JPG", "image/jpeg"], ["/srv/c.png", "image/png"]]);
+});
+
+test("on macOS and Linux only a path from the root is a local image, and a drive letter is a relative name", () => {
+  const html = `<img src="/home/ana/dot.png"><img src="C:/Users/ana/dot.png"><img src="dot.png"><img src="/home/ana/notes.txt">`;
+  assert.deepEqual([...localImages(html, posix).keys()], ["/home/ana/dot.png"]);
 });
 
 test("title, height, width and appearance are held to their ranges", () => {
