@@ -33,6 +33,8 @@
 .sv-place-menu .list .sep { height: 1px; margin: 4px 6px; background: var(--line); }
 .sv-place-menu .list .none { padding: 10px; font-size: 12px; color: var(--txt-3); }
 :where(body.experience-raycast) .rail-head:has(.rail-new) { flex-wrap: wrap; row-gap: 6px; }
+:where(body.experience-raycast) .rail-head:not(:has(.rail-seg)) { flex-wrap: nowrap; }
+:where(body.experience-raycast) #shell:not(.rail-min) .rail-head:not(:has(.rail-seg)) .rail-new { flex: 1 1 auto; min-width: 0; margin-right: 0; }
 :where(body.experience-raycast) .rail-new { order: 3; flex: 1 0 100%; box-sizing: border-box; display: flex; align-items: center; gap: 8px; height: 30px; margin-right: calc(-1 * var(--rail-toggle-room, 0px)); padding: 0 10px; border: 1px solid var(--line); border-radius: var(--r2); background: none; font-size: 12.5px; color: var(--txt-2); cursor: pointer; }
 :where(body.experience-raycast) .rail-new:hover { background: var(--rail-hover); color: var(--txt); }
 :where(body.experience-raycast) .rail-new:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }

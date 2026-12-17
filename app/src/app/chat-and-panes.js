@@ -30,7 +30,7 @@ import { paintActivity, refreshContext, refreshDriverState, structPool, svActivi
 import { keepAgentTasks } from "./agent-tasks.js";
 import { noteSubagentEvent, stopRunsOfAnEndedProcess } from "./subagent-runs.js";
 import { ART_WEBVIEW, artClock, artifactIndexAt, shelfPageOf, svSubCall, svSubEcho, svSubLanded, svSubTask, svSubUnpin, svSubsOfAnEndedProcess, svToolCard, svToolResult, tookLabel } from "./subagents-dock.js";
-import { keyFromPage, registerSurface, sidePanelWebHost } from "./side-panel.js";
+import { keyFromPage, registerSurface, sidePanelDeviceHost, sidePanelDevicePane, sidePanelWebHost } from "./side-panel.js";
 import { dressWebPane, paintWebExtras, tabIconHtml, watchFrame, webChord } from "./web-pane-extras.js";
 import { toClipboard } from "./terminal-history.js";
 import { closePrs, closeThreadPanel, exitReview, openThreadOf, prsOnScreen, pullPrs } from "./thread.js";
@@ -298,8 +298,10 @@ async function startDevice(name) {
   askWhichPhone(name, found.ways);
 }
 
+const devicePaneOfName = (name) => (typeof sidePanelDeviceHost === "function" && sidePanelDeviceHost(name)?.querySelector(".art.device")) || document.querySelector(`.tile[data-name="${name}"] .art.device`);
+
 function askWhichPhone(name, ways) {
-  const pane = document.querySelector(`.tile[data-name="${name}"] .art.device`);
+  const pane = devicePaneOfName(name);
   if (!pane) return;
   st.deviceSaying = name;
   pane.querySelector(".device-screen").hidden = true;
@@ -337,7 +339,7 @@ async function bootDevice(name, platform) {
 }
 
 function sayOnDevice(name, said) {
-  const pane = document.querySelector(`.tile[data-name="${name}"] .art.device`);
+  const pane = devicePaneOfName(name);
   if (!pane) return;
   st.deviceSaying = name;
   pane.querySelector(".device-screen").hidden = true;
@@ -393,7 +395,7 @@ function stopDeviceVideo() {
   try { if (tape.decoder && tape.decoder.state !== "closed") tape.decoder.close(); } catch {}
 }
 
-const deviceCanvasOf = (name) => document.querySelector(`.tile[data-name="${name}"] .art.device .device-live`);
+const deviceCanvasOf = (name) => devicePaneOfName(name)?.querySelector(".device-live") || null;
 
 function startDeviceVideo(name) {
   if (!canWatchVideo()) return false;
@@ -470,14 +472,14 @@ async function watchDevice(name, canvas, tape, control) {
 
 function deviceVideoLanded(name) {
   stopFrameLoop();
-  const pane = document.querySelector(`.tile[data-name="${name}"] .art.device`);
+  const pane = devicePaneOfName(name);
   if (!pane) return;
   pane.querySelector(".device-screen").hidden = true;
   pane.querySelector(".device-live").hidden = false;
   pane.querySelector(".art-gone").hidden = true;
 }
 
-const deviceScreenOf = (name) => document.querySelector(`.tile[data-name="${name}"] .art.device .device-screen`);
+const deviceScreenOf = (name) => devicePaneOfName(name)?.querySelector(".device-screen") || null;
 
 function askDeviceFrame(name, now = false) {
   clearTimeout(deviceClock);
@@ -496,7 +498,7 @@ function askDeviceFrame(name, now = false) {
 
 function deviceFrameLanded(name, ok) {
   st.deviceLoading = false;
-  const pane = document.querySelector(`.tile[data-name="${name}"] .art.device`);
+  const pane = devicePaneOfName(name);
   if (!pane) return;
   const img = pane.querySelector(".device-screen");
   const gone = pane.querySelector(".art-gone");
@@ -618,12 +620,18 @@ function paintDeviceChipOfChat(el, s) {
 
 function paintDeviceOfChat(el, s) {
   const on = st.deviceChat === s.name && paneShownFor(s.name);
-  el.classList.toggle("deviced", on);
-  if (on) el.classList.add("arting");
-  if (on && s.device?.width && s.device?.height) el.style.setProperty("--dev-ar", (s.device.width / s.device.height).toFixed(4));
-  const had = el.querySelector(".art.device");
-  if (!on) { if (had) { had.remove(); stopDeviceFrames(); } return; }
-  const pane = had || devicePaneOf(el, s);
+  const host = on && typeof sidePanelDeviceHost === "function" ? sidePanelDeviceHost(s.name) : null;
+  el.classList.toggle("deviced", on && !host);
+  if (on && !host) el.classList.add("arting");
+  if (on && !host && s.device?.width && s.device?.height) el.style.setProperty("--dev-ar", (s.device.width / s.device.height).toFixed(4));
+  if (host) el.querySelector(":scope > .art.device")?.remove();
+  const had = (host || el).querySelector(".art.device");
+  if (!on) {
+    const stale = had || (typeof sidePanelDevicePane === "function" ? sidePanelDevicePane(s.name) : null);
+    if (stale) { stale.remove(); stopDeviceFrames(); }
+    return;
+  }
+  const pane = had || devicePaneOf(host || el, s);
   const d = s.device;
   pane.querySelector(".art-id span").textContent = `${s.name}${d ? ` · ${deviceSaid(d)}` : ""}`;
   const gone = pane.querySelector(".art-gone");
@@ -1995,10 +2003,13 @@ const webExtrasOf = (name) => ({
 registerSurface({
   id: "browser",
   tabLabel: (s) => {
+    const busy = s ? drivingNow(s.name) : false;
+    const live = !!(s && drivenTab.get(s.name) && tabOfSeatDriving(s.name)?.url);
+    const status = busy ? "busy" : live ? "live" : "";
     const tab = s ? webTabNow(s.name) : null;
-    if (!tab?.url || tab.kind === "artifact") return null;
+    if (!tab?.url || tab.kind === "artifact") return status ? { status } : null;
     const label = tab.title || tab.url.replace(/^https?:\/\//, "");
-    return { label, title: tab.url, face: tab.icon ? `<span class="sp-ti">${tabIconHtml(tab)}</span>` : "" };
+    return { label, title: tab.url, face: tab.icon ? `<span class="sp-ti">${tabIconHtml(tab)}</span>` : "", status };
   }
 });
 

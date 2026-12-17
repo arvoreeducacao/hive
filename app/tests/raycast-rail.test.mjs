@@ -107,10 +107,12 @@ test("everything that does not run on this machine sits under one Remote filter,
   assert.deepEqual(rows(remote), ["c", "r"], "the remote filter lost a chat that runs somewhere else");
 });
 
-test("the Remote filter waits for a chat that runs somewhere else", () => {
+test("the filter waits for a chat that runs somewhere else: with every chat on this machine there is nothing to pick", () => {
   flag(true);
   const none = world({ data: { pod: { up: false, name: "" }, sessions: [seat("a")], archived: [] }, blocks: [{ id: "b1", keys: ["a"] }] });
-  assert.deepEqual(none.shows.map((one) => one.label), ["All", "Local"]);
+  assert.deepEqual(none.shows, []);
+  const stale = world({ data: { pod: { up: false, name: "" }, sessions: [seat("a")], archived: [] }, blocks: [{ id: "b1", keys: ["a"] }], shows: "cloud" });
+  assert.deepEqual(rows(stale), ["a"], "a saved Remote filter with nothing remote left hid every chat");
   const one = world({ data: { pod: { up: false, name: "" }, sessions: [seat("a"), seat("r", { where: "cloud", host: "ada@devbox" })], archived: [] }, blocks: [{ id: "b1", keys: ["a", "r"] }] });
   assert.deepEqual(one.shows.map((it) => it.label), ["All", "Local", "Remote"]);
 });
@@ -200,9 +202,9 @@ test("the search keeps the blocks, marks what matched, and puts the cursor on th
 
 test("an empty rail is one line with the key that fills it, and a rail still loading is not empty", () => {
   flag(true);
-  const model = world({ data: { pod: { up: true, name: "pod-1" }, sessions: [seat("a")], archived: [] }, shows: "cloud" });
+  const model = world({ data: { pod: { up: true, name: "pod-1" }, sessions: [seat("c", { where: "cloud" })], archived: [] }, shows: "local" });
   assert.deepEqual(model.groups, []);
-  assert.deepEqual([model.empty.icon, model.empty.said, model.empty.key], ["i-cloud", "no remote sessions", keyLabel(st.keys.new)]);
+  assert.deepEqual([model.empty.icon, model.empty.said, model.empty.key], ["i-local", "no sessions here", keyLabel(st.keys.new)]);
   st.seatsKnown = false;
   st.data = { pod: { up: false, name: "" }, sessions: [], archived: [], spawning: [] };
   const loading = mirror.railViewModel();
@@ -303,14 +305,13 @@ test("/ opens the rail search only with the flag", async () => {
   input.dispatchEvent(new window.KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
   assert.equal(st.railQuery, "");
   assert.equal(st.railSearching, false, "esc clears the search and gives the filter back");
-  assert.deepEqual([...host.querySelectorAll(".rail-seg [data-show]")].map((b) => b.dataset.show), ["all", "local"], "the cloud filter waits for a chat in the cloud");
-  assert.equal(host.querySelector(".rail-seg b"), null, "the count went to the tip");
-  assert.equal(host.querySelector("[data-show='local']").title, "1 chat");
+  assert.equal(host.querySelector(".rail-seg"), null, "the filter waits for a chat in the cloud");
+  assert.ok(host.querySelector(".rail-head [data-rail-search] + .rail-new"), "the search sits beside New chat");
   mirror.showOnRail("cloud");
   assert.equal(st.railShows, "cloud");
-  assert.ok(host.querySelector("[data-show='cloud'][aria-pressed='true']"), "the filter in use stays even with nothing in it");
-  assert.ok(host.querySelector(".rail-empty"), "the empty cloud says so in one line");
-  host.querySelector("[data-show='all']").click();
+  assert.equal(host.querySelector(".rail-seg"), null);
+  assert.equal(host.querySelector(".rail-empty"), null, "a saved Remote filter with nothing remote hid every chat");
+  mirror.showOnRail("all");
   flag(false);
   assert.equal(host.querySelector(".rail-head"), null, "turning the flag off brings the current rail back");
   assert.equal(host.querySelector(".group-title span").textContent, "local · your machine");
@@ -412,6 +413,12 @@ test("a settled subchat folds into its opener as a count, not into the settled s
   const unfolded = model.groups.find((g) => g.key === "b1").items[0].kids.settled;
   assert.deepEqual(unfolded.items.map((it) => it.key), ["review"]);
   assert.equal(unfolded.items[0].act.act, "unsettle", "a settled subchat can be reopened from its opener");
+  assert.equal(unfolded.items[0].close.say, "Close chat", "a settled subchat can be closed from its opener");
+  assert.equal(shelf.items[0].close.say, "Close chat", "a settled chat can be closed from the shelf");
+  const shut = $("rail-sessions").querySelector('[data-shelf-close="review"]');
+  assert.ok(shut, "the settled row paints a close button beside reopen");
+  assert.equal(shut.getAttribute("aria-label"), "Close chat");
+  assert.equal(shut.previousElementSibling?.dataset.shelfAct, "unsettle", "close sits right after reopen");
   st.subchatsDoneOpen.clear();
 });
 

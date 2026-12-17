@@ -43,7 +43,7 @@ import { closeUsage, usageOnScreen } from "./usage.js";
 import { closeRoutines, routinesOnScreen } from "./routines.js";
 import { closeMeetings, meetingsOnScreen } from "./meetings.js";
 import { closeMemories, inMemoryEditor, memoriesOnScreen, memoryEscape, stepMemory } from "./memories.js";
-import { sidePanelHoldsWeb } from "./side-panel.js";
+import { sidePanelHoldsDevice, sidePanelHoldsWeb } from "./side-panel.js";
 import { welcomeOn } from "./welcome.js";
 import { closeWorktrees, worktreesOnScreen } from "./worktrees.js";
 
@@ -173,6 +173,8 @@ document.addEventListener("keyup", trackHold, true);
 
 let talkHeldSince = 0;
 
+let talkKeyDown = false;
+
 const talkKeyLetGo = (e, bound) => {
   const modifierLetGo = (bound.ctrl && !e.ctrlKey) || (bound.shift && !e.shiftKey)
     || (bound.alt && !e.altKey) || (bound.meta && !e.metaKey);
@@ -181,16 +183,23 @@ const talkKeyLetGo = (e, bound) => {
 };
 
 document.addEventListener("keyup", (e) => {
-  if (!talking()) return;
+  if (!talkKeyDown) return;
   const bound = st.keys.talk;
   if (!bound || !talkKeyLetGo(e, bound)) return;
-  if (Date.now() - talkHeldSince < TALK_TAP_MS) return;
+  talkKeyDown = false;
+  if (!talking() || Date.now() - talkHeldSince < TALK_TAP_MS) return;
   stopTalking();
 }, true);
 
-window.addEventListener("blur", () => { if (talking()) stopTalking({ cancel: true }); });
+function talkKeyLost() {
+  if (!talkKeyDown) return;
+  talkKeyDown = false;
+  stopTalking({ cancel: !talking() });
+}
 
-document.addEventListener("visibilitychange", () => { if (document.hidden && talking()) stopTalking({ cancel: true }); });
+window.addEventListener("blur", talkKeyLost);
+
+document.addEventListener("visibilitychange", () => { if (document.hidden) talkKeyLost(); });
 
 window.addEventListener("blur", dropHold);
 
@@ -217,6 +226,7 @@ document.addEventListener("keydown", (e) => {
     if (e.repeat) return;
     if (talking()) return void stopTalking();
     talkHeldSince = Date.now();
+    talkKeyDown = true;
     startTalking();
     return;
   }
@@ -410,7 +420,7 @@ document.addEventListener("keydown", (e) => {
   }
 
   if (st.deviceChat && !inField) {
-    if (e.key === "Escape") { e.preventDefault(); return closeDevice(); }
+    if (e.key === "Escape" && !sidePanelHoldsDevice(st.deviceChat)) { e.preventDefault(); return closeDevice(); }
   }
 
   if (st.reviewChat && !prsOnScreen()) {
