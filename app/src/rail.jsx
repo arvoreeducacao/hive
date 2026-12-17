@@ -144,6 +144,11 @@ function RaycastSeat(props) {
           <svg aria-hidden="true"><use href={`#${act().icon}`} /></svg>
         </button>
       )}</Show>
+      <Show when={props.seat.close}>{(close) => (
+        <button type="button" class="ract" data-shelf-close={props.seat.name} title={close().say} aria-label={close().say}>
+          <svg aria-hidden="true"><use href="#i-x" /></svg>
+        </button>
+      )}</Show>
       <Show when={props.seat.kids}>{(kids) => (
         <>
           <Show when={kids().dots.length}>
@@ -226,11 +231,13 @@ function RaycastHead(props) {
         when={props.rail.searching}
         fallback={
           <>
-            <div class="rail-seg" role="group" aria-label={props.rail.showsSaid}>
-              <For each={props.rail.shows}>{(one) => (
-                <button type="button" data-show={one.key} aria-pressed={one.on ? "true" : "false"} title={one.hint}>{one.label}</button>
-              )}</For>
-            </div>
+            <Show when={props.rail.shows.length}>
+              <div class="rail-seg" role="group" aria-label={props.rail.showsSaid}>
+                <For each={props.rail.shows}>{(one) => (
+                  <button type="button" data-show={one.key} aria-pressed={one.on ? "true" : "false"} title={one.hint}>{one.label}</button>
+                )}</For>
+              </div>
+            </Show>
             <button type="button" class="rail-ico" data-rail-search title={props.rail.searchHint} aria-label={props.rail.searchHint}><svg aria-hidden="true"><use href="#i-mag" /></svg></button>
             <button type="button" class="rail-new" data-rail-new title={props.rail.newHint} aria-label={props.rail.newSaid}><svg aria-hidden="true"><use href="#i-pen" /></svg><span class="lb">{props.rail.newSaid}</span><kbd>{props.rail.newKey}</kbd></button>
           </>

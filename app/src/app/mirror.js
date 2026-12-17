@@ -23,6 +23,7 @@ import { openPrLink } from "./chat-and-panes.js";
 import { forgetStruct, structPool, svLine } from "./structured-seats.js";
 import { avatar, goToTeam, leaveMirror, mirrorRow, paintKnocks, paintNudge, pullTeam } from "./team.js";
 import { paintWorktreeRail } from "./worktrees.js";
+import { closeSeat } from "./tiles.js";
 import { clockOptions } from "./clock-format.js";
 import { railSnapshotStore } from "./rail-snapshot.js";
 
@@ -457,7 +458,8 @@ function shelfGroup(id, rows, picked, q) {
       return {
         ...row, sel: row.key === picked, quiet: true, picked: isPicked(row.key),
         why: snoozed ? backSaid(mark.snoozeUntil) : phrase("settled {when}", { when: ago(new Date(mark.settledAt || Date.now()).toISOString()) }),
-        act: snoozed ? { act: "wake", say: phrase("Wake"), icon: "i-sun" } : { act: "unsettle", say: phrase("Reopen"), icon: "i-reply" }
+        act: snoozed ? { act: "wake", say: phrase("Wake"), icon: "i-sun" } : { act: "unsettle", say: phrase("Reopen"), icon: "i-reply" },
+        close: snoozed ? null : { say: phrase("Close chat") }
       };
     }),
     more: open && shown.length < all.length ? phrase("Show {n} more", { n: all.length - shown.length }) : ""
@@ -550,7 +552,8 @@ function settledSubchatRow(row, picked) {
   return {
     ...row, sel: row.key === picked, quiet: true, picked: isPicked(row.key),
     why: phrase("settled {when}", { when: ago(new Date(mark.settledAt || Date.now()).toISOString()) }),
-    act: { act: "unsettle", say: phrase("Reopen"), icon: "i-reply" }
+    act: { act: "unsettle", say: phrase("Reopen"), icon: "i-reply" },
+    close: { say: phrase("Close chat") }
   };
 }
 
@@ -694,9 +697,9 @@ function railGroups(rows, picked) {
   return [...pinnedGroup(pinned, picked), ...middle, ...workingGroup(working, picked), ...shelves];
 }
 
-function railEmpty(q) {
+function railEmpty(q, showing) {
   if (q) return { icon: "i-mag", said: phrase("nothing with “{q}”", { q: st.railQuery.trim() }), act: phrase("palette"), key: keyLabel(st.keys.palette) };
-  const cloud = st.railShows === "cloud";
+  const cloud = showing === "cloud";
   return { icon: cloud ? "i-cloud" : "i-local", said: phrase(cloud ? "no remote sessions" : "no sessions here"), act: "", key: keyLabel(st.keys.new) };
 }
 
@@ -741,7 +744,9 @@ function raycastRailViewModel() {
   const q = railNeedle(st.railQuery);
   const all = [...raycastDraftItems(), ...st.data.sessions.filter((s) => !s.of).map((s) => seatRailItem(s, now))];
   const tally = (where) => all.filter((row) => where === "all" || row.where === where).length;
-  const shown = all.filter((row) => st.railShows === "all" || row.where === st.railShows);
+  const split = all.some((row) => row.where === "cloud");
+  const showing = split ? st.railShows : "all";
+  const shown = all.filter((row) => showing === "all" || row.where === showing);
   if (q) findInChats(st.railQuery);
   const found = shown.flatMap((row) => {
     const parts = hitOf(row.title, q);
@@ -763,9 +768,8 @@ function raycastRailViewModel() {
   const loading = !st.seatsKnown && !all.length;
   return {
     raycast: true,
-    shows: Object.entries(RAIL_SHOWS)
-      .map(([key, label]) => ({ key, label: phrase(label), count: tally(key), on: st.railShows === key }))
-      .filter((one) => one.key !== "cloud" || one.count || one.on)
+    shows: !split ? [] : Object.entries(RAIL_SHOWS)
+      .map(([key, label]) => ({ key, label: phrase(label), count: tally(key), on: showing === key }))
       .map((one) => ({ ...one, hint: phrase(one.count === 1 ? "{n} chat" : "{n} chats", { n: one.count }) })),
     showsSaid: phrase("which machine"),
     searching: st.railSearching || !!q, query: st.railQuery,
@@ -774,7 +778,7 @@ function raycastRailViewModel() {
     loading: loading ? `${phrase("block {n}", { n: 1 })} · ${phrase("loading…")}` : "",
     ghosts: loading ? railSnapshot.ghosts() : [],
     groups,
-    empty: !loading && !found.length && !(q && (parked || teamFound(q))) ? railEmpty(q) : null,
+    empty: !loading && !found.length && !(q && (parked || teamFound(q))) ? railEmpty(q, showing) : null,
     snoozed: null, parked, note: st.archNote || "", selection: selectionModel()
   };
 }
@@ -980,6 +984,11 @@ $("rail-sessions").addEventListener("click", (e) => {
   }
   const shelfAct = e.target.closest("[data-shelf-act]");
   if (shelfAct) return shelfAct.dataset.shelfAct === "wake" ? wakeSeats([shelfAct.dataset.of]) : unsettleSeats([shelfAct.dataset.of]);
+  const shelfClose = e.target.closest("[data-shelf-close]");
+  if (shelfClose) {
+    const seat = st.data.sessions.find((one) => one.name === shelfClose.dataset.shelfClose);
+    return seat ? void closeSeat(seat, shelfClose.getBoundingClientRect()) : undefined;
+  }
   const unpin = e.target.closest("[data-unpin]");
   if (unpin) return togglePinSeat(unpin.dataset.unpin);
   const pr = e.target.closest("[data-pr-url]");

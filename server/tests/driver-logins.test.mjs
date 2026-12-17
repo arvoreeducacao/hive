@@ -65,3 +65,7 @@ test("driver.mjs: what the first mission reads about the API key is declared bef
   assert.ok(declared > 0, "spendUnwritten is gone");
   assert.ok(declared < delivered, "a chat born on an API key with a mission dies on spendUnwritten before it is initialized");
 });
+
+test("driver.mjs: a Claude chat never loads the person's claude.ai connectors, so Slack is only reached through the hub", () => {
+  assert.match(read("driver.mjs"), /^process\.env\.ENABLE_CLAUDEAI_MCP_SERVERS = "false";$/m);
+});

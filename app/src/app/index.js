@@ -29,6 +29,7 @@ import "./chat-relationships.js";
 import "./chat-bar.js";
 import "./chat-details.js";
 import "./browser-suggestions.js";
+import "./agent-surfaces.js";
 import "./turn-files.js";
 import "./chat-terminal.js";
 import "./team.js";

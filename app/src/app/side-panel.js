@@ -22,6 +22,7 @@ const NAMES_KEPT = 200;
 const CLOSED_KEPT = 10;
 const DIFF_ID = "diff";
 const WEB_ID = "browser";
+const DEVICE_ID = "device";
 const PR_PREFIX = "pr:";
 const PR_ICONS = { open: "prArrow", merged: "merge", closed: "prClosed", draft: "prDraft" };
 const DRAG_FROM = 6;
@@ -73,6 +74,8 @@ const panel = {
   width: Number(readJson(WIDTH_KEY, 0)) || 0,
   lastWeb: "",
   closingWeb: "",
+  lastDevice: "",
+  closingDevice: "",
   menu: null,
   pick: null,
   nodes: new Map()
@@ -118,7 +121,7 @@ const surfaceReady = (id, s) => {
   return !!def && !!s && (typeof def.ready !== "function" || def.ready(s));
 };
 
-const otherPaneOn = (name) => st.cockChat === name || st.deviceChat === name || st.threadChat === name || st.reviewChat === name || st.diffChat === name;
+const otherPaneOn = (name) => st.cockChat === name || st.threadChat === name || st.reviewChat === name || st.diffChat === name;
 
 const TILE_ROOM = 680;
 
@@ -141,6 +144,11 @@ const webWanted = (name) => {
   return !!s?.open && s.active === WEB_ID && paneShownFor(name) && !otherPaneOn(name);
 };
 
+const deviceWanted = (name) => {
+  const s = stateOf(name);
+  return !!s?.open && s.active === DEVICE_ID && paneShownFor(name) && !otherPaneOn(name);
+};
+
 function addTab(s, id) {
   if (!s.tabs.includes(id)) s.tabs.push(id);
   s.active = id;
@@ -161,7 +169,7 @@ function syncWeb(name) {
   const was = panel.lastWeb;
   panel.lastWeb = now;
   if (was === name && now !== name) {
-    const ours = panel.closingWeb === name;
+    const ours = panel.closingWeb === name || st.deviceChat === name;
     panel.closingWeb = "";
     if (!ours && s?.tabs.includes(WEB_ID) && st.open === name) {
       dropTab(s, WEB_ID);
@@ -188,10 +196,51 @@ function releaseWeb(name) {
   st.webChat = null;
 }
 
+function syncDevice(name) {
+  const s = stateOf(name);
+  const now = st.deviceChat || "";
+  const was = panel.lastDevice;
+  panel.lastDevice = now;
+  if (was === name && now !== name) {
+    const ours = panel.closingDevice === name || st.webChat === name;
+    panel.closingDevice = "";
+    if (!ours && s?.tabs.includes(DEVICE_ID) && st.open === name) {
+      dropTab(s, DEVICE_ID);
+      save();
+    }
+  }
+  if (now === name && was !== name && !deviceWanted(name)) {
+    const mine = stateOf(name, true);
+    addTab(mine, DEVICE_ID);
+    mine.open = true;
+    save();
+    return;
+  }
+  if (deviceWanted(name) && now !== name) {
+    st.deviceChat = name;
+    panel.lastDevice = name;
+    queueMicrotask(render);
+  }
+}
+
+function releaseDevice(name) {
+  if (st.deviceChat !== name) return;
+  panel.closingDevice = name;
+  st.deviceChat = null;
+  surfaces.get(DEVICE_ID)?.onRelease?.(name);
+}
+
 const sidePanelWebHost = (name) => {
   if (!webWanted(name)) return null;
   return panel.nodes.get(name)?.querySelector('.sp-pane[data-surface="browser"]') || null;
 };
+
+const sidePanelDeviceHost = (name) => {
+  if (!deviceWanted(name)) return null;
+  return panel.nodes.get(name)?.querySelector('.sp-pane[data-surface="device"]') || null;
+};
+
+const sidePanelDevicePane = (name) => panel.nodes.get(name)?.querySelector('.sp-pane[data-surface="device"] > .art.device') || null;
 
 function tabHtml(id, active, reachable, picked) {
   const key = prKeyOfTab(id);
@@ -199,6 +248,7 @@ function tabHtml(id, active, reachable, picked) {
   let label = "";
   let face = "";
   let title = "";
+  let status = "";
   if (key) {
     const p = prOfKey(key);
     const state = p?.state && PR_ICONS[p.state] ? p.state : "open";
@@ -216,8 +266,11 @@ function tabHtml(id, active, reachable, picked) {
     label = said?.label || phrase(def.label);
     title = said?.title || label;
     face = said?.face || `<span class="sp-ti">${lucide(def.icon)}</span>`;
+    status = said?.status || "";
   }
-  return `<div class="sp-tab${on ? " on" : ""}${picked ? " picked" : ""}" data-tab="${esc(id)}"><button type="button" role="tab" class="sp-tb" data-act="sp-tab" data-tab="${esc(id)}" aria-selected="${on}" tabindex="${reachable ? 0 : -1}" title="${esc(title)}">${face}<span class="sp-tl">${esc(label)}</span></button><button type="button" class="sp-tx" data-act="sp-close" data-tab="${esc(id)}" tabindex="-1" aria-label="${esc(phrase("Close tab"))}" title="${esc(phrase("Close tab"))}">${lucide("x")}</button></div>`;
+  const dot = status === "busy" || status === "live" ? '<i class="sp-dot" aria-hidden="true"></i>' : "";
+  const statusCls = status === "busy" ? " sp-live sp-busy" : status === "live" ? " sp-live" : "";
+  return `<div class="sp-tab${on ? " on" : ""}${picked ? " picked" : ""}${statusCls}" data-tab="${esc(id)}"><button type="button" role="tab" class="sp-tb" data-act="sp-tab" data-tab="${esc(id)}" aria-selected="${on}" tabindex="${reachable ? 0 : -1}" title="${esc(title)}">${face}<span class="sp-tl">${esc(label)}</span>${dot}</button><button type="button" class="sp-tx" data-act="sp-close" data-tab="${esc(id)}" tabindex="-1" aria-label="${esc(phrase("Close tab"))}" title="${esc(phrase("Close tab"))}">${lucide("x")}</button></div>`;
 }
 
 function launcherHtml(s) {
@@ -225,8 +278,13 @@ function launcherHtml(s) {
     const ready = surfaceReady(def.id, s);
     const letter = def.letter ? `<kbd>${esc(def.letter.toUpperCase())}</kbd>` : "";
     const why = !ready && typeof def.whyNot === "function" ? def.whyNot(s) : "";
+    const meta = ready && typeof def.launcherMeta === "function" ? def.launcherMeta(s) : null;
+    const badge = meta?.text
+      ? `<span class="sp-meta${meta.status ? ` ${esc(meta.status)}` : ""}">${meta.status ? '<i class="sp-dot" aria-hidden="true"></i>' : ""}<span class="sp-meta-t">${esc(meta.text)}</span></span>`
+      : "";
+    const using = meta?.status === "busy" || meta?.status === "live" ? " using" : "";
     return ready
-      ? `<button type="button" class="sp-li" data-act="sp-open" data-surface="${esc(def.id)}" data-letter="${esc(def.letter)}">${lucide(def.icon)}<span>${esc(phrase(def.label))}</span>${letter}</button>`
+      ? `<button type="button" class="sp-li${using}" data-act="sp-open" data-surface="${esc(def.id)}" data-letter="${esc(def.letter)}">${lucide(def.icon)}<span>${esc(phrase(def.label))}</span>${badge}${letter}</button>`
       : `<div class="sp-li off" data-letter="${esc(def.letter)}" aria-disabled="true" title="${esc(why)}">${lucide(def.icon)}<span>${esc(phrase(def.label))}</span>${letter}</div>`;
   });
   const pr = prsOfSeat(s)[0];
@@ -342,6 +400,7 @@ function paintMaxButton(node) {
 function paintSidePanelOfChat(el, s) {
   const name = s.name;
   syncWeb(name);
+  syncDevice(name);
   const shown = panelShown(name);
   const sheet = shown && sheetWanted(el);
   const node = shown ? mount(el, name, sheet) : panel.nodes.get(name);
@@ -386,8 +445,9 @@ function paintSidePanelOfChat(el, s) {
   for (const pane of node.querySelectorAll(":scope > .sp-body > .sp-pane")) pane.hidden = pane.dataset.surface !== kind;
   if (kind === "pr") paintPrPane(paneOf(node, "pr"), prKeyOfTab(state.active), name);
   else if (tabKindOf(state.active)) tabKindOf(state.active).paint(paneOf(node, kind), s, keyOfKindedTab(state.active), () => render());
-  else if (kind && kind !== WEB_ID) surfaces.get(kind).paint?.(paneOf(node, kind), s, state.extra, () => render());
+  else if (kind && kind !== WEB_ID && kind !== DEVICE_ID) surfaces.get(kind).paint?.(paneOf(node, kind), s, state.extra, () => render());
   else if (kind === WEB_ID) paneOf(node, WEB_ID);
+  else if (kind === DEVICE_ID) paneOf(node, DEVICE_ID);
   panel.painting = "";
 }
 
@@ -593,9 +653,8 @@ function bringUp(name) {
 }
 
 function closeOtherPanes(name) {
-  if (st.cockChat === name || st.deviceChat === name || st.threadChat === name || st.reviewChat === name || st.diffChat === name) {
+  if (st.cockChat === name || st.threadChat === name || st.reviewChat === name || st.diffChat === name) {
     st.cockChat = st.cockChat === name ? null : st.cockChat;
-    st.deviceChat = st.deviceChat === name ? null : st.deviceChat;
     st.threadChat = st.threadChat === name ? null : st.threadChat;
     st.reviewChat = st.reviewChat === name ? null : st.reviewChat;
     st.diffChat = st.diffChat === name ? null : st.diffChat;
@@ -610,7 +669,7 @@ function toggleSidePanel(name = targetName()) {
   const node = panel.nodes.get(name);
   const leaving = s.open && !!node?.contains(document.activeElement);
   s.open = !(s.open && panelShown(name));
-  if (!s.open) releaseWeb(name);
+  if (!s.open) { releaseWeb(name); releaseDevice(name); }
   if (s.open) {
     closeOtherPanes(name);
     bringUp(name);
@@ -628,6 +687,7 @@ function activate(name, id, { focus = true } = {}) {
   const node = panel.nodes.get(name);
   const held = !!node && [...node.querySelectorAll(".sp-bar, .sp-launch")].some((part) => part.contains(document.activeElement));
   if (id !== WEB_ID) releaseWeb(name);
+  if (id !== DEVICE_ID) releaseDevice(name);
   addTab(s, id);
   s.open = true;
   closeOtherPanes(name);
@@ -682,6 +742,7 @@ function closeTab(name, id) {
   if (!s) return;
   dropTab(s, id);
   if (s.active !== WEB_ID) releaseWeb(name);
+  if (s.active !== DEVICE_ID) releaseDevice(name);
   save();
   render();
   requestAnimationFrame(() => (s.active ? focusActiveTab(name) : focusLauncher(name)));
@@ -699,6 +760,7 @@ function closeTabs(name, which, id) {
   for (const one of doomed) dropTab(s, one);
   if (which !== "all" && s.tabs.includes(id)) s.active = id;
   if (s.active !== WEB_ID) releaseWeb(name);
+  if (s.active !== DEVICE_ID) releaseDevice(name);
   save();
   render();
   requestAnimationFrame(() => (s.active ? focusActiveTab(name) : focusLauncher(name)));
@@ -717,6 +779,7 @@ function newTab(name) {
   s.active = null;
   s.open = true;
   releaseWeb(name);
+  releaseDevice(name);
   closeOtherPanes(name);
   bringUp(name);
   save();
@@ -812,7 +875,11 @@ function clicked(event, name) {
   if (act === "sp-new") return newTab(name);
   if (act === "sp-max") return toggleMax(name);
   if (act === "sp-hide") return toggleSidePanel(name);
-  if (act === "sp-open") return activate(name, hit.dataset.surface);
+  if (act === "sp-open") {
+    const id = hit.dataset.surface;
+    if (surfaces.get(id)?.onOpen?.(seatOf(name)) === true) return;
+    return activate(name, id);
+  }
   if (act === "sp-open-pr") return openPrTab(name, hit.dataset.pr);
   if (act.startsWith("pr-")) {
     if (act === "pr-close") return closeTab(name, stateOf(name)?.active);
@@ -1005,6 +1072,8 @@ function keyFromPage(said, name) {
 
 const sidePanelHoldsWeb = (name) => !!name && webWanted(name);
 
+const sidePanelHoldsDevice = (name) => !!name && deviceWanted(name);
+
 function sidePanelToggleHtml(name) {
   const on = panelShown(name);
   const said = withKey(phrase("Toggle right panel"), "sidePanel");
@@ -1021,4 +1090,14 @@ registerSurface({
   whyNot: () => phrase("The browser only opens in the Hive app")
 });
 
-export { DIFF_ID, WEB_ID, panelShown as sidePanelShown, closeTab, closeTabs, kindedTabOn, openKindedTab, registerTabKind, sidePanelMaxed, keyFromPage, sidePanelHoldsWeb, openPrTab, openSurface, paintSidePanelOfChat, registerSurface, reopenTab, sidePanelKeys, sidePanelOpenFor, sidePanelToggleHtml, sidePanelWebHost, toggleMax, toggleSidePanel, toggleSurface };
+registerSurface({
+  id: DEVICE_ID,
+  icon: "smartphone",
+  label: "Device",
+  letter: "e",
+  order: 25,
+  ready: (s) => !!s && !s.anon,
+  whyNot: () => phrase("Anonymous chats have no device")
+});
+
+export { DEVICE_ID, DIFF_ID, WEB_ID, panelShown as sidePanelShown, closeTab, closeTabs, kindedTabOn, openKindedTab, registerTabKind, sidePanelMaxed, keyFromPage, sidePanelDeviceHost, sidePanelDevicePane, sidePanelHoldsDevice, sidePanelHoldsWeb, openPrTab, openSurface, paintSidePanelOfChat, registerSurface, reopenTab, sidePanelKeys, sidePanelOpenFor, sidePanelToggleHtml, sidePanelWebHost, toggleMax, toggleSidePanel, toggleSurface };
