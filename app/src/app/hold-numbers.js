@@ -43,7 +43,7 @@ import { closeUsage, usageOnScreen } from "./usage.js";
 import { closeRoutines, routinesOnScreen } from "./routines.js";
 import { closeMeetings, meetingsOnScreen } from "./meetings.js";
 import { closeMemories, inMemoryEditor, memoriesOnScreen, memoryEscape, stepMemory } from "./memories.js";
-import { sidePanelHoldsWeb } from "./side-panel.js";
+import { sidePanelHoldsDevice, sidePanelHoldsWeb } from "./side-panel.js";
 import { welcomeOn } from "./welcome.js";
 import { closeWorktrees, worktreesOnScreen } from "./worktrees.js";
 
@@ -420,7 +420,7 @@ document.addEventListener("keydown", (e) => {
   }
 
   if (st.deviceChat && !inField) {
-    if (e.key === "Escape") { e.preventDefault(); return closeDevice(); }
+    if (e.key === "Escape" && !sidePanelHoldsDevice(st.deviceChat)) { e.preventDefault(); return closeDevice(); }
   }
 
   if (st.reviewChat && !prsOnScreen()) {
