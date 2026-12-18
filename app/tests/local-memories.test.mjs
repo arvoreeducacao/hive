@@ -31,12 +31,15 @@ test("every memory folder is listed once, a worktree's symlink to the hub folder
   assert.deepEqual(memories.map((one) => [one.id, one.title, one.hook, one.scope]), [["-Users-ana-hub/a.md", "A", "gancho de a", ""], ["-Users-ana-hub/b.md", "B", "gancho de b", ""]]);
 });
 
-test("the status of a memory carries its scope and its index title, and a missing one is gone", async () => {
+test("the status of a memory carries its scope, its index title and its pull request, and a missing one is gone", async () => {
   const { local } = place();
   assert.deepEqual(await local.statuses(["-Users-ana-hub/a.md", "-Users-ana-hub/nope.md"]), {
-    "-Users-ana-hub/a.md": { gone: false, scope: "", title: "A" },
+    "-Users-ana-hub/a.md": { gone: false, scope: "", title: "A", proposed: null },
     "-Users-ana-hub/nope.md": { gone: true }
   });
+  await local.markProposed(["-Users-ana-hub/a.md"], { number: 9, url: "https://github.com/o/r/pull/9", repo: "o/r" });
+  const after = await local.statuses(["-Users-ana-hub/a.md"]);
+  assert.deepEqual(after["-Users-ana-hub/a.md"].proposed, { number: 9, url: "https://github.com/o/r/pull/9" });
 });
 
 test("changing the scope writes the frontmatter, and undo puts the file back as it was", async () => {
@@ -113,4 +116,15 @@ test("the project reads as the folder the sessions ran in, or as the slug withou
   assert.equal(projectLabel("-Users-ana-Developer-hub", "/Users/ana/Developer/hub", "/Users/ana"), "~/Developer/hub");
   assert.equal(projectLabel("-Users-ana-Developer-hub", "", "/Users/ana"), "~/Developer-hub");
   assert.equal(projectLabel("-workspace-repos-hub", "", "/Users/ana"), "-workspace-repos-hub");
+});
+
+test("a proposal mark says whether its pull request carries other memories, and unmarking forgets it", async () => {
+  const { local } = place();
+  await local.markProposed(["-Users-ana-hub/a.md"], { number: 3, url: "u", repo: "acme/hub" });
+  assert.equal((await local.markOf("-Users-ana-hub/a.md")).shared, false);
+  await local.markProposed(["-Users-ana-hub/b.md"], { number: 3, url: "u", repo: "acme/hub" });
+  assert.equal((await local.markOf("-Users-ana-hub/a.md")).shared, true);
+  await local.unmark("-Users-ana-hub/a.md");
+  assert.equal(await local.markOf("-Users-ana-hub/a.md"), null);
+  assert.equal((await local.markOf("-Users-ana-hub/b.md")).number, 3);
 });
