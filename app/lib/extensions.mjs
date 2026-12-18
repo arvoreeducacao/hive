@@ -3,7 +3,7 @@ import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, st
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 
-export const HOOKS = ["seat.title", "seat.opening", "routes", "tasks.read", "tasks.changed"];
+export const HOOKS = ["seat.title", "seat.opening", "routes", "tasks.read", "tasks.changed", "dictation.listening"];
 export const ROUTE_PREFIX = "/api/ext/";
 export const ROUTE_METHODS = ["GET", "POST"];
 const ROUTE_PATH = /^\/api\/ext\/[a-z0-9-]+\/[A-Za-z0-9._/-]{1,120}$/;
@@ -498,6 +498,14 @@ export function createRegistry({ roots = [], config = {}, log = () => {}, import
     }
   }
 
+  async function dictationListening({ listening } = {}) {
+    for (const row of active("dictation.listening")) {
+      try {
+        await loaded.get(row.name).handlers["dictation.listening"]({ listening: listening === true, settings: settingsOf(row).settings });
+      } catch (wrong) { skip(row, "dictation.listening", wrong); }
+    }
+  }
+
   function routeOf(name, method, path) {
     return (routesByName.get(name) || []).find((one) => one.path === path && (one.method === null || one.method === method)) || null;
   }
@@ -647,6 +655,7 @@ export function createRegistry({ roots = [], config = {}, log = () => {}, import
     opening,
     tasksRead,
     tasksChanged,
+    dictationListening,
     reconfigure,
     rediscover,
     forget,

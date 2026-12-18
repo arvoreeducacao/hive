@@ -68,6 +68,7 @@ export function registerSttRoutes(on, context) {
     bodyOf = async () => ({}),
     env = process.env,
     userHome,
+    listening = async () => {},
     log = () => {}
   } = context;
 
@@ -164,6 +165,13 @@ export function registerSttRoutes(on, context) {
     const gone = remove(home, model);
     log(`stt: ${model} was removed from ${gone.removed}`);
     return json({ ...gone, model: modelOnDisk(home, { ...where, model }) });
+  });
+
+  on("POST", "/api/stt/listening", async (req, res, url, json) => {
+    const body = await bodyOf(req).catch(() => ({}));
+    if (typeof body?.listening !== "boolean") return json({ error: "say listening: true or false" }, 400);
+    Promise.resolve().then(() => listening(body.listening)).catch((wrong) => log(`stt: the listening hooks failed — ${wrong?.message || wrong}`));
+    return json({ ok: true });
   });
 
   on("POST", "/api/stt/transcribe", async (req, res, url, json) => {

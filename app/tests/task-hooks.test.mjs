@@ -139,3 +139,33 @@ test("a tasks.read past its budget lets the list go out without it", async () =>
   assert.ok(Date.now() - started < 150);
   assert.match(registry.list()[0].problems.join(" "), /tasks\.read took longer/);
 });
+
+test("dictation.listening hears the microphone open and close, and one that throws is skipped", async () => {
+  const files = {
+    "/b/call/extension.json": JSON.stringify({ name: "call", version: "1.0.0", hooks: ["dictation.listening"], settings: { room: { type: "string", default: "voice" } } }),
+    "/b/call/index.mjs": "x"
+  };
+  const fs = {
+    exists: (path) => path === "/b" || path === "/b/call" || path in files,
+    list: (dir) => (dir === "/b" ? ["call"] : []),
+    isDir: (path) => path === "/b/call",
+    read: (path) => files[path]
+  };
+  const heard = [];
+  const registry = await createRegistry({
+    roots: [{ origin: "built-in", dir: "/b" }],
+    fs,
+    importModule: async () => ({ default: (hive) => {
+      hive.on("dictation.listening", async ({ listening, settings }) => {
+        heard.push([listening, settings.room]);
+        if (heard.length === 3) throw new Error("the call went away");
+      });
+    } })
+  }).load();
+  await registry.dictationListening({ listening: true });
+  await registry.dictationListening({ listening: false });
+  await registry.dictationListening({ listening: "yes" });
+  await registry.dictationListening({ listening: true });
+  assert.deepEqual(heard, [[true, "voice"], [false, "voice"], [false, "voice"]]);
+  assert.deepEqual(registry.list()[0].skipped, ["dictation.listening"]);
+});
