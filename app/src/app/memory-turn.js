@@ -1,5 +1,6 @@
 import { phrase } from "./core.js";
 import { svConvKey, svConvPush, svConvShow } from "./conversation-model.js";
+import { sendProposal } from "./memories.js";
 
 const MEMORY_PATH = /[\\/]\.claude[\\/]projects[\\/]([^\\/]+)[\\/]memory[\\/]([^\\/]+\.md)$/;
 const WRITE_TOOL = /^(?:write|write_file|write_to_file)$/i;
@@ -103,7 +104,7 @@ const readable = (name) => {
 const shownName = (memory) => memory.title || readable(memory.name);
 
 function itemModel(memory) {
-  return { key: memory.id, ...memory, shown: shownName(memory), gone: false, busy: false, entry: "", error: "" };
+  return { key: memory.id, ...memory, shown: shownName(memory), gone: false, busy: false, sorting: false, proposing: false, proposed: null, reason: "", entry: "", error: "" };
 }
 
 function memoryTurnBlock(e, memories) {
@@ -111,10 +112,12 @@ function memoryTurnBlock(e, memories) {
     key: svConvKey(e),
     kind: "memturn",
     head: memories.length === 1 ? phrase("1 new memory") : phrase("{n} new memories", { n: memories.length }),
-    foot: phrase("Personal stays on this machine. Team reaches everyone after you propose it and a teammate approves."),
+    foot: phrase("The AI sorts each memory. Personal stays on this machine. Team goes to a pull request and reaches everyone when a teammate approves. Switch the scope to change its mind."),
     scopeSay: phrase("who reads this memory"),
     scopes: [{ scope: "personal", say: phrase("Personal") }, { scope: "team", say: phrase("Team") }],
-    proposeSay: phrase("propose to the team…"),
+    proposeSay: phrase("propose to the team"),
+    proposingSay: phrase("proposing…"),
+    sortingSay: phrase("the AI is deciding whether this is for the team…"),
     dropSay: phrase("Delete"),
     undoSay: phrase("Undo"),
     goneSay: phrase("deleted"),
@@ -150,6 +153,7 @@ async function refreshTurnBlock(e, block) {
     const seen = said.body.memories[one.id];
     if (seen && typeof seen.scope === "string") one.scope = seen.scope;
     if (seen && typeof seen.title === "string" && seen.title) { one.title = seen.title; one.shown = seen.title; }
+    if (seen?.proposed?.number) markProposed(one, seen.proposed);
   }
   if (!block.items.length) {
     const at = e.conv.blocks.indexOf(block);
@@ -162,7 +166,10 @@ function memoryTurnEnded(e) {
   const created = endTurn(e.memTurn ||= freshTurn());
   if (!created.length || !e.conv || (e.where && e.where !== "local")) return null;
   const block = svConvPush(e, memoryTurnBlock(e, created));
-  setTimeout(() => { if (e.conv.blocks.includes(block)) void refreshTurnBlock(e, block); }, 0);
+  setTimeout(() => {
+    if (!e.conv.blocks.includes(block)) return;
+    void refreshTurnBlock(e, block).then(() => memoryTurnSort(e, block));
+  }, 0);
   return block;
 }
 
@@ -180,11 +187,52 @@ async function memoryTurnScope(e, shown, item, wanted) {
   if (scope === one.scope) return;
   one.busy = true;
   one.error = "";
+  one.reason = "";
   svConvShow(e);
+  if (one.proposed) {
+    const said = await post("/api/memories/mine/withdraw", { id: one.id });
+    one.busy = false;
+    if (said.ok) { one.scope = scope; one.proposed = null; one.proposedSay = ""; } else one.error = withdrawFailedSay(said.body);
+    svConvShow(e);
+    return;
+  }
   const said = await post("/api/memories/mine/scope", { id: one.id, scope });
   one.busy = false;
-  if (said.ok) one.scope = scope; else one.error = failedSay();
+  if (!said.ok) { one.error = failedSay(); svConvShow(e); return; }
+  one.scope = scope;
   svConvShow(e);
+  if (scope === "team") await proposeItem(e, one);
+}
+
+const withdrawFailedSay = (body) => (body?.why ? phrase("the pull request did not close: {why}", { why: String(body.why) }) : phrase("the pull request did not close — close it in the memories panel"));
+
+async function memoryTurnSort(e, block) {
+  const items = block.items.filter((one) => !one.gone && !one.proposed && !one.busy);
+  if (!items.length) return;
+  for (const one of items) { one.busy = true; one.sorting = true; }
+  svConvShow(e);
+  const judged = await post("/api/memories/mine/classify", { ids: items.map((one) => one.id) });
+  const verdicts = new Map((judged.ok && Array.isArray(judged.body?.verdicts) ? judged.body.verdicts : []).map((one) => [one.id, one]));
+  for (const one of items) { one.busy = false; one.sorting = false; }
+  const sorted = items.filter((one) => !one.gone && verdicts.has(one.id));
+  if (!sorted.length) {
+    for (const one of items) if (!one.gone) one.error = phrase("the AI did not decide — choose the scope");
+    svConvShow(e);
+    return;
+  }
+  const scopes = sorted.map((one) => ({ id: one.id, scope: verdicts.get(one.id).scope }));
+  const saved = await post("/api/memories/mine/scope", { scopes });
+  if (!saved.ok) {
+    for (const one of sorted) one.error = failedSay();
+    svConvShow(e);
+    return;
+  }
+  for (const one of sorted) {
+    one.scope = verdicts.get(one.id).scope;
+    one.reason = String(verdicts.get(one.id).reason || "");
+  }
+  svConvShow(e);
+  for (const one of sorted) if (one.scope === "team" && !one.gone) await proposeItem(e, one);
 }
 
 async function memoryTurnDrop(e, shown, item) {
@@ -210,4 +258,28 @@ async function memoryTurnUndo(e, shown, item) {
   svConvShow(e);
 }
 
-export { createdByWrite, endTurn, freshTurn, memoryTurnBlock, memoryTurnDrop, memoryTurnEnded, memoryTurnSaw, memoryTurnScope, memoryTurnUndo, memoryWriteOf, sawToolResult, sawToolUse };
+function markProposed(one, pr) {
+  one.proposed = { number: pr.number, url: pr.url || "" };
+  one.proposedSay = phrase("proposed in PR #{n} ↗", { n: pr.number });
+}
+
+async function memoryTurnPropose(e, shown, item) {
+  const one = heldItem(e, shown, item);
+  if (one) await proposeItem(e, one);
+}
+
+async function proposeItem(e, one) {
+  if (one.busy || one.proposed || one.scope !== "team") return;
+  one.busy = true;
+  one.proposing = true;
+  one.error = "";
+  svConvShow(e);
+  const sent = await sendProposal([{ id: one.id, title: one.title, name: one.name, description: one.description }]);
+  one.busy = false;
+  one.proposing = false;
+  if (sent.pr) markProposed(one, sent.pr);
+  else one.error = sent.problems ? sent.problems.join(" · ") : sent.down;
+  svConvShow(e);
+}
+
+export { createdByWrite, endTurn, freshTurn, memoryTurnBlock, memoryTurnDrop, memoryTurnEnded, memoryTurnPropose, memoryTurnSaw, memoryTurnScope, memoryTurnSort, memoryTurnUndo, memoryWriteOf, sawToolResult, sawToolUse };

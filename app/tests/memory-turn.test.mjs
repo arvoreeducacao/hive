@@ -28,12 +28,25 @@ const landed = (e, id, text, extra = {}) => svEvent(e, { seq: ++seq, type: "user
 const done = (e) => svEvent(e, { seq: ++seq, type: "result", subtype: "success" });
 
 let posted = [];
-function serve(statuses = {}) {
+function serveProposal(answer, status = 200) {
+  const before = globalThis.fetch;
+  globalThis.fetch = async (path, init = {}) => {
+    if (path !== "/api/memories/propose") return before(path, init);
+    posted.push({ path, body: JSON.parse(init.body || "{}") });
+    return { ok: status < 400, status, json: async () => answer };
+  };
+  return posted;
+}
+function serve(statuses = {}, { verdicts = null, pr = { number: 42, url: "https://github.com/o/r/pull/42", repo: "o/r" } } = {}) {
   posted = [];
   globalThis.fetch = async (path, init = {}) => {
     const sent = JSON.parse(init.body || "{}");
     if (!/^\/api\/(tasks|secrets\/pending)(\?|$)/.test(String(path))) posted.push({ path, body: sent });
     if (path === "/api/memories/mine/status") return { ok: true, status: 200, json: async () => ({ state: "ok", memories: Object.fromEntries(sent.ids.map((id) => [id, statuses[id] || { gone: false }])) }) };
+    if (path === "/api/memories/mine/classify") return verdicts
+      ? { ok: true, status: 200, json: async () => ({ state: "ok", verdicts: sent.ids.filter((id) => verdicts[id]).map((id) => ({ id, ...verdicts[id] })), failures: [] }) }
+      : { ok: false, status: 502, json: async () => ({ state: "down", why: "the judge did not answer" }) };
+    if (path === "/api/memories/propose") return { ok: true, status: 200, json: async () => ({ state: "ok", pr }) };
     if (path === "/api/memories/mine/delete") return { ok: true, status: 200, json: async () => ({ state: "ok", entry: "1-a" }) };
     return { ok: true, status: 200, json: async () => ({ state: "ok" }) };
   };
@@ -150,7 +163,7 @@ test("the card names the memory by its title in the index, and spells out a bare
   assert.equal(e.host.querySelector(".sv-memturn .mname").textContent, "Chat responde onde o Jonas fala");
 });
 
-test("only a team memory offers to be proposed, and the offer opens it in the memories panel", async () => {
+test("only a team memory offers to be proposed, and one click opens the pull request and links to it", async () => {
   serve();
   const e = seat("mem-turn-propose");
   say(e, "lembra");
@@ -163,6 +176,53 @@ test("only a team memory offers to be proposed, and the offer opens it in the me
   svConvFlushAll();
   const offers = [...e.host.querySelectorAll(".sv-memturn [data-mem-propose]")];
   assert.deepEqual(offers.map((one) => one.closest(".mrow").dataset.id), ["-Users-ana-hub/a.md"]);
+  const opened = [];
+  window.seatBrowser = { openExternal: (url) => opened.push(url) };
+  const proposing = serveProposal({ state: "ok", pr: { number: 42, url: "https://github.com/o/r/pull/42", repo: "o/r" } });
+  offers[0].click();
+  await settle();
+  svConvFlushAll();
+  const sent = proposing.at(-1);
+  assert.equal(sent.path, "/api/memories/propose");
+  assert.deepEqual(sent.body.ids, ["-Users-ana-hub/a.md"]);
+  assert.match(sent.body.title, /a/);
+  assert.equal(e.host.querySelector(".sv-memturn [data-mem-propose]"), null, "a proposed memory is not offered again");
+  const link = e.host.querySelector(".sv-memturn [data-mem-pr]");
+  assert.match(link.textContent, /#42/);
+  link.click();
+  assert.deepEqual(opened, ["https://github.com/o/r/pull/42"]);
+  delete window.seatBrowser;
+});
+
+test("a proposal the check refuses stays on the card with the reason, and the offer comes back", async () => {
+  serve();
+  const e = seat("mem-turn-propose-blocked");
+  say(e, "lembra");
+  write(e, "w1", `${HOME}/a.md`, memoryFile("a", "team"));
+  landed(e, "w1", "File created successfully at: a.md");
+  done(e);
+  await settle();
+  svConvFlushAll();
+  serveProposal({ state: "blocked", problems: [{ kind: "no-description", file: "a.md" }] }, 422);
+  e.host.querySelector(".sv-memturn [data-mem-propose]").click();
+  await settle();
+  svConvFlushAll();
+  assert.match(e.host.querySelector(".sv-memturn .merr").textContent, /a\.md/);
+  assert.equal(e.host.querySelector(".sv-memturn [data-mem-pr]"), null);
+  assert.equal(e.host.querySelector(".sv-memturn [data-mem-propose]").disabled, false);
+});
+
+test("a memory proposed before the card shows links to its pull request instead of offering it again", async () => {
+  serve({ "-Users-ana-hub/a.md": { gone: false, scope: "team", proposed: { number: 7, url: "https://github.com/o/r/pull/7" } } });
+  const e = seat("mem-turn-proposed-before");
+  say(e, "lembra");
+  write(e, "w1", `${HOME}/a.md`, memoryFile("a", "team"));
+  landed(e, "w1", "File created successfully at: a.md");
+  done(e);
+  await settle();
+  svConvFlushAll();
+  assert.equal(e.host.querySelector(".sv-memturn [data-mem-propose]"), null);
+  assert.match(e.host.querySelector(".sv-memturn [data-mem-pr]").textContent, /#7/);
 });
 
 test("a memory already deleted by the time the card shows is left out of it", async () => {
@@ -209,4 +269,67 @@ test("antigravity and gemini write events show the same end-of-turn memory card 
   assert.match(card.querySelector(".mh").textContent, /2 new memories/);
   assert.deepEqual([...card.querySelectorAll(".mname")].map((one) => one.textContent), ["Agy note", "Gem note"]);
   assert.deepEqual([...card.querySelectorAll(".mscope [aria-pressed=\"true\"]")].map((one) => one.dataset.scope), ["team", "personal"]);
+});
+
+const A = "-Users-ana-hub/a.md";
+const B = "-Users-ana-hub/b.md";
+
+function twoMemories(name) {
+  const e = seat(name);
+  say(e, "lembra");
+  write(e, "w1", `${HOME}/a.md`, memoryFile("a"));
+  landed(e, "w1", "File created successfully at: a.md");
+  write(e, "w2", `${HOME}/b.md`, memoryFile("b"));
+  landed(e, "w2", "File created successfully at: b.md");
+  done(e);
+  return e;
+}
+
+const rowOf = (e, id) => e.host.querySelector(`.sv-memturn .mrow[data-id="${id}"]`);
+
+test("the AI sorts the new memories at the end of the turn, and the team one goes to a pull request on its own", async () => {
+  serve({}, { verdicts: { [A]: { scope: "team", reason: "fato do sistema de notas" }, [B]: { scope: "personal", reason: "preferência da pessoa" } } });
+  const e = twoMemories("mem-turn-auto");
+  await settle();
+  svConvFlushAll();
+  assert.deepEqual(posted.find((one) => one.path === "/api/memories/mine/classify").body, { ids: [A, B] });
+  assert.deepEqual(posted.find((one) => one.path === "/api/memories/mine/scope").body, { scopes: [{ id: A, scope: "team" }, { id: B, scope: "personal" }] });
+  const proposals = posted.filter((one) => one.path === "/api/memories/propose");
+  assert.deepEqual(proposals.map((one) => one.body.ids), [[A]], "only the team memory is proposed, in its own pull request");
+  assert.match(rowOf(e, A).querySelector("[data-mem-pr]").textContent, /#42/);
+  assert.equal(rowOf(e, B).querySelector("[data-mem-pr]"), null);
+  assert.equal(rowOf(e, A).querySelector(".mwhy").textContent, "fato do sistema de notas");
+  assert.equal(rowOf(e, B).querySelector("[data-scope=\"personal\"]").getAttribute("aria-pressed"), "true");
+});
+
+test("switching a proposed memory to personal closes its pull request, and switching back to team proposes it again", async () => {
+  serve({}, { verdicts: { [A]: { scope: "team", reason: "sistema" } } });
+  const e = seat("mem-turn-withdraw");
+  say(e, "lembra");
+  write(e, "w1", `${HOME}/a.md`, memoryFile("a"));
+  landed(e, "w1", "File created successfully at: a.md");
+  done(e);
+  await settle();
+  svConvFlushAll();
+  rowOf(e, A).querySelector("[data-scope=\"personal\"]").click();
+  await settle();
+  svConvFlushAll();
+  assert.deepEqual(posted.at(-1), { path: "/api/memories/mine/withdraw", body: { id: A } });
+  assert.equal(rowOf(e, A).querySelector("[data-mem-pr]"), null);
+  assert.equal(rowOf(e, A).querySelector("[data-scope=\"personal\"]").getAttribute("aria-pressed"), "true");
+  rowOf(e, A).querySelector("[data-scope=\"team\"]").click();
+  await settle();
+  svConvFlushAll();
+  assert.deepEqual(posted.slice(-2).map((one) => one.path), ["/api/memories/mine/scope", "/api/memories/propose"]);
+  assert.ok(rowOf(e, A).querySelector("[data-mem-pr]"));
+});
+
+test("when the AI does not answer, nothing is proposed and the card asks for the scope", async () => {
+  serve();
+  const e = twoMemories("mem-turn-no-judge");
+  await settle();
+  svConvFlushAll();
+  assert.equal(posted.filter((one) => one.path === "/api/memories/propose").length, 0);
+  assert.equal(posted.filter((one) => one.path === "/api/memories/mine/scope").length, 0);
+  assert.match(rowOf(e, A).querySelector(".merr").textContent, /choose the scope|escolha o escopo/);
 });

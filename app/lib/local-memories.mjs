@@ -207,13 +207,15 @@ export function createLocalMemories({ projectsRoot, dataDir, home = "", now = ()
 
   async function statuses(ids) {
     const out = {};
+    const marks = ids.length ? await readMarks() : {};
     for (const id of ids) {
       try {
         const at = await where(id);
         const raw = await readOrNull(at.path);
         if (raw === null) { out[id] = { gone: true }; continue; }
         const entry = indexEntryOf((await readOrNull(at.index)) ?? "", at.file);
-        out[id] = { gone: false, scope: readMemory(at.file, raw).scope, title: entry?.title || "" };
+        const mark = marks[at.path];
+        out[id] = { gone: false, scope: readMemory(at.file, raw).scope, title: entry?.title || "", proposed: mark ? { number: mark.number, url: mark.url } : null };
       } catch { out[id] = { gone: true }; }
     }
     return out;
@@ -277,6 +279,23 @@ export function createLocalMemories({ projectsRoot, dataDir, home = "", now = ()
     await writeMarks(marks);
   });
 
+  async function markOf(id) {
+    const at = await where(id);
+    const marks = await readMarks();
+    const mark = marks[at.path];
+    if (!mark) return null;
+    const shared = Object.entries(marks).some(([path, one]) => path !== at.path && one.repo === mark.repo && one.number === mark.number);
+    return { ...mark, shared };
+  }
+
+  const unmark = (id) => exclusive(async () => {
+    const at = await where(id);
+    const marks = await readMarks();
+    if (!marks[at.path]) return;
+    delete marks[at.path];
+    await writeMarks(marks);
+  });
+
   async function pendingPrs() {
     const marks = await readMarks();
     return [...new Map(Object.values(marks).map((one) => [`${one.repo}#${one.number}`, { repo: one.repo, number: one.number }])).values()];
@@ -315,5 +334,5 @@ export function createLocalMemories({ projectsRoot, dataDir, home = "", now = ()
     return { entry: entry?.id || null, merged: [...merged].map(([number, count]) => ({ number, count })) };
   });
 
-  return { folders, list, one, statuses, setScope, setScopes, remove, undo, markProposed, pendingPrs, settle, where };
+  return { folders, list, one, statuses, setScope, setScopes, remove, undo, markProposed, markOf, unmark, pendingPrs, settle, where };
 }

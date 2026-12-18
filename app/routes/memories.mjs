@@ -104,6 +104,20 @@ export function registerMemoryRoutes(on, { local, hub, judge, bodyOf = async () 
     return json(said, STATUS[said.state] || 200);
   }));
 
+  on("POST", "/api/memories/mine/withdraw", async (req, res, url, json) => failing(json, async () => {
+    const asked = await bodyOf(req);
+    const id = String(asked?.id ?? "");
+    const mark = await local.markOf(id);
+    if (!mark) return json({ state: "bad", why: "this memory was not proposed" }, 400);
+    if (mark.shared) return json({ state: "bad", why: "the pull request carries other memories too; close it in the memories panel" }, 400);
+    const said = await hub.withdraw({ repo: mark.repo, number: mark.number });
+    if (said.state !== "ok") return json(said, STATUS[said.state] || 200);
+    await local.unmark(id);
+    const entry = await local.setScope(id, "personal");
+    settledAt = 0;
+    return json({ state: "ok", entry: entry?.id || null });
+  }));
+
   on("GET", "/api/memories/proposals", async (req, res, url, json) => failing(json, async () => {
     const said = await hub.proposals();
     return json(said, said.state === "ok" ? 200 : STATUS[said.state] || 200);

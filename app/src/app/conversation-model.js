@@ -7,8 +7,8 @@ import { enrichMarkdown } from "./markdown-rich.js";
 import { focusSeat, goTo } from "./focus-navigation.js";
 import { openShotFrom, wireMdShots } from "./picture-preview.js";
 import { keepPrintOnPage } from "./keep-print.js";
-import { openMemoryAt } from "./memories.js";
-import { memoryTurnDrop, memoryTurnScope, memoryTurnUndo } from "./memory-turn.js";
+import { openMemoryAt, openOutside } from "./memories.js";
+import { memoryTurnDrop, memoryTurnPropose, memoryTurnScope, memoryTurnUndo } from "./memory-turn.js";
 import { editLanded, editOf } from "./edit-diff.js";
 import { saveEdit } from "./edit-message.js";
 import { resultText, shotOfInput, shotsOfSaid, shotsOfTool, withoutImageNotes } from "./session-images.js";
@@ -1097,6 +1097,8 @@ function svConvActions(e) {
     memoryScope: (shown, item, scope) => memoryTurnScope(e, shown, item, scope),
     memoryDrop: (shown, item) => memoryTurnDrop(e, shown, item),
     memoryUndo: (shown, item) => memoryTurnUndo(e, shown, item),
+    memoryPropose: (shown, item) => memoryTurnPropose(e, shown, item),
+    memoryPr: (url) => openOutside(url),
     editCancel: (shown) => svConvEditing(e, e.conv.blocks.find((one) => one.key === shown.key)),
     editSave: (shown, text, revert) => saveEdit(e, e.conv.blocks.find((one) => one.key === shown.key), text, revert),
     seat: (name) => { if (focusSeat(name)) render(); },

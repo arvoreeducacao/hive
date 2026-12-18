@@ -55,7 +55,7 @@ import { autocompactFromConfig } from "../server/engine/agents.mjs";
 import { leftoversOf, readTable, reap } from "../server/engine/leftovers.mjs";
 import { builtinClaudePath, bundledClaudeVersion, chosenClaude, claudeOnPath } from "../server/engine/claude-binary.mjs";
 import { claudeProjectSlug as projectSlug } from "../server/engine/claude-projects.mjs";
-import { AUTO_UPDATE_EVERY, AUTO_UPDATE_FIRST, behindOf, createAutoUpdater, createLatestVersions, tailOfUpdate, updatePlanOf } from "./lib/agent-updates.mjs";
+import { AUTO_UPDATE_EVERY, AUTO_UPDATE_FIRST, behindOf, createAutoUpdater, createLatestVersions, installPlanOf, pathWith, tailOfUpdate, updatePlanOf } from "./lib/agent-updates.mjs";
 import { readScreen, findThinking, deriveState, modelOnScreen, since } from "./lib/screen.mjs";
 import { TRAILS_KEPT, trailCwds, treesOfSeat } from "./lib/trails.mjs";
 import { inTree, sameTree } from "./lib/tree-paths.mjs";
@@ -3322,6 +3322,7 @@ async function readProviders(force = false) {
         compat: settings.enabled ? agentCompat(id, version, latest) : null,
         canUpdate: !!plan.action,
         updateCommand: plan.command,
+        installCommand: installPlanOf({ id, windows: IS_WINDOWS }).command,
         bundled: plan.bundled,
         seatsRun,
         updating: agentsUpdating.has(id),
@@ -3365,6 +3366,32 @@ async function updateAgent(id) {
     const moved = !!after?.version && after.version !== one.version;
     if (!ran.ok && !moved) return { error: said || `${plan.command} did not finish` };
     return { ok: true, before: one.version, after: after?.version || "", moved, said };
+  } finally {
+    agentsUpdating.delete(id);
+  }
+}
+
+async function installAgent(id) {
+  const label = PROVIDERS[id].label;
+  if (agentsUpdating.has(id)) return { error: `${label} is already installing` };
+  agentsUpdating.add(id);
+  try {
+    const before = (await readProviders(true)).find((p) => p.id === id);
+    if (before?.installed && !before.bundled) return { ok: true, after: before.version, said: "" };
+    const plan = installPlanOf({ id, windows: IS_WINDOWS, home: HOME, env: process.env });
+    if (!plan.action) return { error: `the hive has no installer for ${label} on this system — install it from its own site` };
+    const ran = await shr(plan.action.bin, plan.action.args, { timeout: AGENT_UPDATE_TIMEOUT, input: "" });
+    const filled = plan.dirs.filter((dir) => existsSync(dir));
+    const widened = pathWith(process.env.PATH, filled, delimiter);
+    const reopen = widened !== process.env.PATH;
+    process.env.PATH = widened;
+    if (id === "claude") forgetTheClaude();
+    invalidateProviders();
+    const after = (await readProviders(true)).find((p) => p.id === id);
+    const said = tailOfUpdate(ran.error || ran.out);
+    if (after?.installed && !after.bundled) return { ok: true, after: after.version, said, reopen };
+    if (!ran.ok) return { error: said || `${plan.command} did not finish` };
+    return { error: `${label} installed, but the hive cannot find ${PROVIDERS[id].binary} yet — quit the hive and open it again` };
   } finally {
     agentsUpdating.delete(id);
   }
@@ -3441,6 +3468,8 @@ async function runProvider(action, data) {
   if (action === "check") return { ok: true, providers: await readProviders(true) };
 
   if (action === "update") return updateAgent(id);
+
+  if (action === "install") return installAgent(id);
 
   if (action === "toggle" || action === "settings") {
     const current = await readConfigFile(CONFIG_FILE);

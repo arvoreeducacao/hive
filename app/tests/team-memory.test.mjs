@@ -185,3 +185,15 @@ test("the proposals tab lists only open pull requests that touch the team memory
   assert.deepEqual(one.problems, []);
   assert.deepEqual(one.memories.map((memory) => [memory.file, memory.change, memory.name]), [["deploy.md", "added", "deploy"]]);
 });
+
+test("withdrawing closes the author's own open proposal and deletes its branch, and never someone else's", async () => {
+  const view = (login, state = "OPEN") => ok({ author: { login }, state, files: [{ path: ".claude/team-memory/a.md" }] });
+  const own = fakeGh([["api user", ok("jonasc")], ["pr view 7", view("Jonasc")], ["pr close 7", ok("")]]);
+  assert.equal((await createTeamMemoryHub({ gh: own.gh, repo: "acme/hub" }).withdraw({ repo: "acme/hub", number: 7 })).state, "ok");
+  assert.deepEqual(own.calls.find((one) => one.args[1] === "close").args, ["pr", "close", "7", "-R", "acme/hub", "--delete-branch"]);
+  const other = fakeGh([["api user", ok("jonasc")], ["pr view 7", view("rafa")]]);
+  assert.equal((await createTeamMemoryHub({ gh: other.gh, repo: "acme/hub" }).withdraw({ repo: "acme/hub", number: 7 })).state, "bad");
+  assert.ok(!other.calls.some((one) => one.args[1] === "close"));
+  const merged = fakeGh([["api user", ok("jonasc")], ["pr view 7", view("jonasc", "MERGED")]]);
+  assert.equal((await createTeamMemoryHub({ gh: merged.gh, repo: "acme/hub" }).withdraw({ repo: "acme/hub", number: 7 })).state, "bad");
+});
