@@ -262,7 +262,7 @@ function Detail(props) {
             <p class="pv-update" classList={{ busy: props.detail.update.busy }} data-no-t>
               <Show when={props.detail.update.say}><span>{props.detail.update.say}</span></Show>
               <Show when={props.detail.update.go}>
-                <button type="button" class="nbtn" data-pv-update={props.detail.id} onClick={() => props.actions.update(props.detail.id)}>{props.detail.update.go}</button>
+                <button type="button" class="nbtn" data-pv-update={props.detail.id} onClick={() => (props.detail.update.install ? props.actions.install : props.actions.update)(props.detail.id)}>{props.detail.update.go}</button>
               </Show>
               <Show when={props.detail.update.said}><small>{props.detail.update.said}</small></Show>
             </p>

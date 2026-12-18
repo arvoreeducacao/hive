@@ -618,6 +618,7 @@ function MemoryTurn(props) {
             <span class="mname">{one.shown}</span>
             <Show when={one.description}><span class="mdesc">{one.description}</span></Show>
           </button>
+          <Show when={one.reason}><span class="mwhy">{one.reason}</span></Show>
           <Show when={!one.gone} fallback={
             <span class="macts"><span class="mgone">{b().goneSay}</span><button type="button" class="mlink" data-mem-undo disabled={one.busy} on:click={() => props.actions.memoryUndo(b(), one)}>{b().undoSay}</button></span>
           }>
@@ -627,7 +628,14 @@ function MemoryTurn(props) {
                   <button type="button" data-scope={opt.scope} aria-pressed={one.scope === opt.scope ? "true" : "false"} disabled={one.busy} on:click={() => props.actions.memoryScope(b(), one, opt.scope)}>{opt.say}</button>
                 )}</For>
               </span>
-              <Show when={one.scope === "team"}><button type="button" class="mlink" data-mem-propose on:click={() => props.actions.memory(one.id)}>{b().proposeSay}</button></Show>
+              <Show when={one.sorting}><span class="msort">{b().sortingSay}</span></Show>
+              <Show when={one.scope === "team" && !one.sorting}>
+                <Show when={one.proposed} fallback={
+                  <button type="button" class="mlink mpropose" data-mem-propose disabled={one.busy} on:click={() => props.actions.memoryPropose(b(), one)}>{one.proposing ? b().proposingSay : b().proposeSay}</button>
+                }>
+                  <button type="button" class="mlink mpr" data-mem-pr on:click={() => props.actions.memoryPr(one.proposed.url)}>{one.proposedSay}</button>
+                </Show>
+              </Show>
               <button type="button" class="mlink mdrop" data-mem-drop disabled={one.busy} on:click={() => props.actions.memoryDrop(b(), one)}>{b().dropSay}</button>
             </span>
           </Show>

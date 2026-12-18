@@ -254,6 +254,22 @@ export function createTeamMemoryHub({ gh, repo, base = "main", now = () => new D
     return { state: "ok" };
   }
 
+  async function withdraw({ repo: name, number }) {
+    const n = Number(number);
+    if (!isRepo(name) || !Number.isInteger(n) || n < 1) return { state: "bad", why: "no such pull request" };
+    const pr = await ghJson(["pr", "view", String(n), "-R", name, "--json", "author,state,files"]);
+    if (pr.error) return { state: "down", why: pr.error };
+    if (pr.value?.state === "CLOSED") return { state: "ok" };
+    if (pr.value?.state !== "OPEN") return { state: "bad", why: "the pull request was already merged" };
+    if (!(pr.value?.files || []).some((one) => String(one.path || "").startsWith(`${TEAM_MEMORY_DIR}/`))) return { state: "bad", why: "the pull request does not touch the team memory" };
+    const mine = await me();
+    if (!mine) return { state: "down", why: "gh is not signed in" };
+    if (String(pr.value?.author?.login || "").toLowerCase() !== mine.toLowerCase()) return { state: "bad", why: "someone else opened this pull request" };
+    const closed = await gh(["pr", "close", String(n), "-R", name, "--delete-branch"], {});
+    if (!closed.ok) return { state: "down", why: lastLine(closed.error, "gh refused to close the pull request") };
+    return { state: "ok" };
+  }
+
   async function prStates(prs) {
     const out = new Map();
     for (const one of prs) {
@@ -264,6 +280,6 @@ export function createTeamMemoryHub({ gh, repo, base = "main", now = () => new D
     return out;
   }
 
-  return { repo: repoNow, me, team, proposals, propose, changeTeam, approve, prStates };
+  return { repo: repoNow, me, team, proposals, propose, changeTeam, approve, withdraw, prStates };
 }
 

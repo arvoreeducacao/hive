@@ -538,21 +538,30 @@ async function propose(ids = st.mem.chosen) {
   st.mem.error = null;
   st.mem.notice = null;
   paintMemories();
-  const { title, body } = proposalText(picked);
-  const said = await send("/api/memories/propose", { ids: picked.map((one) => one.id), title, body });
+  const sent = await sendProposal(picked);
   st.mem.busy = "";
-  if (said.body?.state === "ok") {
-    const pr = said.body.pr;
-    for (const one of picked) patchMine(one.id, { proposed: { number: pr.number, url: pr.url, repo: pr.repo } });
+  if (sent.pr) {
     st.mem.chosen = [];
-    st.mem.proposals = null;
-    st.mem.notice = { say: phrase("Proposal open in PR #{n}. A teammate approves it in the Proposals tab.", { n: pr.number }), url: pr.url, urlSay: phrase("open the PR ↗") };
-  } else if (said.body?.state === "blocked") {
-    st.mem.error = { head: phrase("The proposal did not go out: the team memory check found problems"), lines: (said.body.problems || []).map(problemSay) };
+    st.mem.notice = { say: phrase("Proposal open in PR #{n}. A teammate approves it in the Proposals tab.", { n: sent.pr.number }), url: sent.pr.url, urlSay: phrase("open the PR ↗") };
+  } else if (sent.problems) {
+    st.mem.error = { head: phrase("The proposal did not go out: the team memory check found problems"), lines: sent.problems };
   } else {
-    st.mem.error = downSay(said);
+    st.mem.error = sent.down;
   }
   paintMemories();
+}
+
+async function sendProposal(memories) {
+  const { title, body } = proposalText(memories);
+  const said = await send("/api/memories/propose", { ids: memories.map((one) => one.id), title, body });
+  if (said.body?.state === "ok") {
+    const pr = said.body.pr;
+    for (const one of memories) patchMine(one.id, { proposed: { number: pr.number, url: pr.url, repo: pr.repo } });
+    st.mem.proposals = null;
+    return { pr };
+  }
+  if (said.body?.state === "blocked") return { problems: (said.body.problems || []).map(problemSay) };
+  return { down: downSay(said) };
 }
 
 async function approve(number) {
@@ -744,5 +753,5 @@ $("btn-memories")?.addEventListener("click", () => (memoriesOnScreen() ? closeMe
 
 export {
   closeMemories, filterCounts, inMemoryEditor, isCandidate, memoriesOnScreen, memoriesViewModel, memoryEscape, nextScope, openMemories, openMemoryAt, paintMemories,
-  pickMine, problemSay, proposalText, pullMine, setTab, shownMine, stepMemory
+  openOutside, pickMine, problemSay, proposalText, pullMine, sendProposal, setTab, shownMine, stepMemory
 };

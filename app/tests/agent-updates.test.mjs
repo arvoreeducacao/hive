@@ -1,6 +1,42 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { AUTO_UPDATE_RETRY, agentsToAutoUpdate, autoUpdateSaid, behindOf, createAutoUpdater, bundledWithHive, createLatestVersions, homebrewLatestOf, homebrewOf, npmPrefixOf, tailOfUpdate, updatePlanOf } from "../lib/agent-updates.mjs";
+import { AGENT_INSTALLS, AGENT_UPDATES, AUTO_UPDATE_RETRY, agentsToAutoUpdate, autoUpdateSaid, behindOf, createAutoUpdater, bundledWithHive, createLatestVersions, homebrewLatestOf, homebrewOf, installPlanOf, npmPrefixOf, pathWith, tailOfUpdate, updatePlanOf } from "../lib/agent-updates.mjs";
+
+test("every agent the hive updates also has a way to be installed", () => {
+  assert.deepEqual(Object.keys(AGENT_INSTALLS).sort(), Object.keys(AGENT_UPDATES).sort());
+});
+
+test("a vendor installer runs through bash, and the folder it fills is known", () => {
+  const agy = installPlanOf({ id: "antigravity", home: "/home/a" });
+  assert.deepEqual(agy.action, { bin: "bash", args: ["-c", "curl -fsSL https://antigravity.google/cli/install.sh | bash"] });
+  assert.deepEqual(agy.dirs, ["/home/a/.local/bin"]);
+  assert.deepEqual(installPlanOf({ id: "kimi", home: "/home/a/" }).dirs, ["/home/a/.kimi-code/bin"]);
+});
+
+test("an npm agent installs with npm on every system", () => {
+  const unix = installPlanOf({ id: "codex" });
+  assert.equal(unix.command, "npm install -g --allow-scripts=@openai/codex @openai/codex@latest");
+  assert.deepEqual(unix.action, { bin: "bash", args: ["-c", unix.command] });
+  const windows = installPlanOf({ id: "gemini", windows: true });
+  assert.equal(windows.action.bin, "powershell");
+  assert.equal(windows.action.args.at(-1), "npm install -g --allow-scripts=@google/gemini-cli @google/gemini-cli@latest");
+});
+
+test("every agent has an installer on windows too, and its folder comes from the environment", () => {
+  const env = { USERPROFILE: "C:\\Users\\a", LOCALAPPDATA: "C:\\Users\\a\\AppData\\Local" };
+  for (const id of Object.keys(AGENT_INSTALLS)) assert.ok(installPlanOf({ id, windows: true, env }).action, `${id} has no windows installer`);
+  assert.equal(installPlanOf({ id: "cursor", windows: true, env }).action.args.at(-1), "irm 'https://cursor.com/install?win32=true' | iex");
+  assert.deepEqual(installPlanOf({ id: "antigravity", windows: true, env }).dirs, ["C:\\Users\\a\\AppData\\Local\\agy\\bin"]);
+  assert.deepEqual(installPlanOf({ id: "claude", windows: true, env }).dirs, ["C:\\Users\\a\\.local\\bin"]);
+  assert.deepEqual(installPlanOf({ id: "kimi", windows: true, env: {} }).dirs, []);
+  assert.equal(installPlanOf({ id: "nobody" }).action, null);
+});
+
+test("the folder an installer fills joins the PATH once", () => {
+  assert.equal(pathWith("/usr/bin:/bin", ["/home/a/.local/bin"]), "/usr/bin:/bin:/home/a/.local/bin");
+  assert.equal(pathWith("/usr/bin:/home/a/.local/bin", ["/home/a/.local/bin"]), "/usr/bin:/home/a/.local/bin");
+  assert.equal(pathWith("C:\\x", ["C:\\y"], ";"), "C:\\x;C:\\y");
+});
 
 test("an agent the native installer put on the machine updates through its own command", () => {
   const codex = updatePlanOf({ id: "codex", path: "/home/a/.local/bin/codex", real: "/home/a/.codex/packages/standalone/releases/0.153.1-x86_64-unknown-linux-musl/bin/codex", binary: "codex" });
