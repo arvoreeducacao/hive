@@ -1,6 +1,6 @@
 # Extensions
 
-Extensions: JavaScript folders the desktop app runs to change chat titles and new chats, serve routes and sync tasks; writing, installing and debugging them.
+Extensions: JavaScript folders the desktop app runs to change chat titles and new chats, serve routes, sync tasks and follow dictation; writing, installing and debugging them.
 
 ## What an extension is
 
@@ -13,6 +13,7 @@ What an extension can do, one hook each:
 - `routes`: "answer at its own addresses inside the hive", under `/api/ext/<name>/`.
 - `tasks.read`: "read and write your own tasks when you open them".
 - `tasks.changed`: "hear about every task you write in the hive".
+- `dictation.listening`: "know when dictation opens and closes the microphone".
 
 It also gets a small private store, a folder of its own and a settings form built from its manifest.
 
@@ -162,7 +163,7 @@ After each edit to `index.mjs`: reopen the app, then turn the extension on again
 
 - `name` (required): the folder's name.
 - `version` (required): a short string such as `1.0.0` (letters, digits, `.`, `+`, `-`, `_`; up to 40).
-- `hooks` (required): at least one of `seat.title`, `seat.opening`, `routes`, `tasks.read`, `tasks.changed`. An unknown hook keeps the extension from loading.
+- `hooks` (required): at least one of `seat.title`, `seat.opening`, `routes`, `tasks.read`, `tasks.changed`, `dictation.listening`. An unknown hook keeps the extension from loading.
 - `title`: what the panel shows, up to 60 characters. Default: the name.
 - `description`: up to 200 characters.
 - `icon`: the id of one of the app's symbols, such as `i-plug`.
@@ -247,11 +248,21 @@ The routes live on the app's own server, the one the window talks to. On macOS a
 
 Together, these two hooks can keep the personal tasks in step with an outside task list.
 
+## Hook: dictation.listening
+
+`async ({ listening, settings }) => void`
+
+- Runs with `listening: true` when dictation opens the microphone, and with `listening: false` when it closes it, whether the words are written or the take is cancelled.
+- While the microphone stays open, it runs again with `listening: true` every 10 seconds. A listener that misses the end, because the window closed or the app quit mid-take, can let go when these beats stop.
+- It runs after the answer went out, so a slow handler never holds the microphone. Each extension has 5000 ms; past that the next notice goes on without it, and the timeout is noted without skipping the hook.
+
+It lets another app on the machine act on dictation, for example mute your microphone in a voice call while you dictate.
+
 ## Order and failures
 
 - Extensions run in order: built-in, hub, personal, and alphabetical within each. For `seat.title` and `seat.opening`, each one receives what the previous one returned.
 - An exception in a handler is reported, and that hook is skipped until the extension is turned on again. It never takes the app down.
-- A timeout in `seat.opening` or `tasks.read` is reported, but does not skip the hook.
+- A timeout in `seat.opening`, `tasks.read` or `dictation.listening` is reported, but does not skip the hook.
 - A module is imported once per app run. Reopen the app to load new code.
 
 ## Debug an extension

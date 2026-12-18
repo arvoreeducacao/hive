@@ -7926,6 +7926,7 @@ registerSttRoutes(on, {
   installer: sttInstaller,
   home: HIVE_HOME,
   onThePod: () => HIVE_HOME.startsWith("/workspace/"),
+  listening: (listening) => extensions.dictationListening({ listening }),
   log: (line) => console.log(line)
 });
 registerWorktreeRoutes(on, { bodyOf: body, worktreeReport, removeWorktree, sweepWorktrees, idleHours: WT_IDLE_HOURS });

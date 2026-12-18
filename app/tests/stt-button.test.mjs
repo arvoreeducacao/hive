@@ -231,6 +231,24 @@ const record = async (one, speak) => {
   await pause();
 };
 
+test("the app hears when the microphone opens and when it closes", async () => {
+  const { speak } = engine();
+  const told = [];
+  const answerTheRest = globalThis.fetch;
+  globalThis.fetch = (url, options) => {
+    if (String(url).includes("/api/stt/listening")) told.push(JSON.parse(options.body).listening);
+    return answerTheRest(url, options);
+  };
+  const one = composer();
+  await pullDictation();
+  one.button.click();
+  await pause();
+  speak();
+  assert.deepEqual(told, [true]);
+  await stopTalking({ cancel: true });
+  assert.deepEqual(told, [true, false]);
+});
+
 test("while one chat waits for its words another records, and each gets its own", async () => {
   const { asked, speak } = engine();
   const first = composer();

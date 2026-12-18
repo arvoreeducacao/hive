@@ -1,4 +1,4 @@
-import { apiBinary, apiGet } from "/assets/api.mjs";
+import { apiBinary, apiGet, apiPost } from "/assets/api.mjs";
 import { STT_SAMPLE_RATE, joinSound, loudnessOf, wasAnythingSaid, whereTheWordsGo } from "/assets/stt-sound.mjs";
 import { activeItems } from "./blocks.js";
 import { showNotice } from "./chimes-and-notices.js";
@@ -14,6 +14,8 @@ export const DICTATION_BEAT = 20000;
 
 export const TALK_TAP_MS = 400;
 
+export const LISTENING_BEAT = 10000;
+
 export const WAITING_LIMIT = 3;
 
 st.stt = { enabled: false, ready: false, unsupported: null, state: "idle", said: "", saidBy: null, trouble: "", owner: null, waiting: [] };
@@ -23,6 +25,7 @@ let take = null;
 let newest = null;
 let settling = null;
 let painters = new Set();
+let listeningBeat = null;
 const waiting = new Set();
 const levelHearers = new Set();
 
@@ -190,6 +193,17 @@ function closeTap() {
   if (!tap) return;
   shutTap(tap);
   tap = null;
+  tellListening(false);
+}
+
+function sayListening(listening) {
+  apiPost("/api/stt/listening", { listening }).catch(() => {});
+}
+
+function tellListening(listening) {
+  clearInterval(listeningBeat);
+  listeningBeat = listening ? setInterval(() => sayListening(true), LISTENING_BEAT) : null;
+  sayListening(listening);
 }
 
 export async function startTalking({ into, owner = null } = {}) {
@@ -210,6 +224,7 @@ export async function startTalking({ into, owner = null } = {}) {
     if (take !== mine) { shutTap(opened); return false; }
     tap = opened;
     mine.opened = true;
+    tellListening(true);
   } catch (wrong) {
     if (take !== mine) return false;
     take = null;

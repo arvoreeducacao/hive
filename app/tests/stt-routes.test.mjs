@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { Readable } from "node:stream";
 import { SOUND_CEILING, createSttInstaller, registerSttRoutes, soundBody } from "../routes/stt.mjs";
 
-function sttHarness({ config = { stt: true, sttLanguage: "" }, status, transcribe, platform = "linux", arch = "x64", onThePod = () => false } = {}) {
+function sttHarness({ config = { stt: true, sttLanguage: "" }, status, transcribe, platform = "linux", arch = "x64", onThePod = () => false, listening } = {}) {
   const routes = [];
   const calls = { transcribe: [], removed: [], started: [], cancelled: 0, unloaded: 0, chosen: [] };
   const installer = {
@@ -38,7 +38,8 @@ function sttHarness({ config = { stt: true, sttLanguage: "" }, status, transcrib
       for await (const piece of req) pieces.push(Buffer.from(piece));
       return pieces.length ? JSON.parse(Buffer.concat(pieces).toString("utf8")) : {};
     },
-    remove: (home, model) => { calls.removed.push(model); return { removed: `/tmp/hive-fake/stt/${model}.gguf` }; }
+    remove: (home, model) => { calls.removed.push(model); return { removed: `/tmp/hive-fake/stt/${model}.gguf` }; },
+    ...(listening ? { listening } : {})
   });
   const call = async (method, path, { body = null, query = "" } = {}) => {
     const route = routes.find((one) => one.path === path && (one.method === null || one.method === method));
@@ -54,15 +55,45 @@ function sttHarness({ config = { stt: true, sttLanguage: "" }, status, transcrib
 
 const soundOf = (samples) => Buffer.from(new Float32Array(samples).fill(0.2).buffer);
 
-test("dictation offers exactly the five things the screen needs", () => {
+test("dictation offers exactly the six things the screen needs", () => {
   const { routes } = sttHarness();
   assert.deepEqual(routes.map((one) => `${one.method} ${one.path}`), [
     "GET /api/stt/status",
     "POST /api/stt/install",
     "POST /api/stt/cancel",
     "POST /api/stt/remove",
+    "POST /api/stt/listening",
     "POST /api/stt/transcribe"
   ]);
+});
+
+test("the screen saying the microphone opened or closed reaches the listening hooks, and nothing else does", async () => {
+  const heard = [];
+  const hive = sttHarness({ listening: async (on) => { heard.push(on); } });
+  assert.deepEqual((await hive.call("POST", "/api/stt/listening", { body: JSON.stringify({ listening: true }) })).value, { ok: true });
+  await hive.call("POST", "/api/stt/listening", { body: JSON.stringify({ listening: false }) });
+  const wrong = await hive.call("POST", "/api/stt/listening", { body: JSON.stringify({ listening: "yes" }) });
+  await new Promise((done) => setTimeout(done, 0));
+  assert.equal(wrong.code, 400);
+  assert.deepEqual(heard, [true, false]);
+});
+
+test("the listening hooks hear the microphone in the order the screen told it, even behind a slow one", async () => {
+  const heard = [];
+  let release;
+  const slow = new Promise((done) => { release = done; });
+  const hive = sttHarness({ listening: async (on) => { if (on) await slow; heard.push(on); } });
+  await hive.call("POST", "/api/stt/listening", { body: JSON.stringify({ listening: true }) });
+  await hive.call("POST", "/api/stt/listening", { body: JSON.stringify({ listening: false }) });
+  await new Promise((done) => setTimeout(done, 10));
+  release();
+  await new Promise((done) => setTimeout(done, 10));
+  assert.deepEqual(heard, [true, false]);
+});
+
+test("a listening hook that fails never fails the screen", async () => {
+  const hive = sttHarness({ listening: async () => { throw new Error("parrot is down"); } });
+  assert.deepEqual((await hive.call("POST", "/api/stt/listening", { body: JSON.stringify({ listening: true }) })).value, { ok: true });
 });
 
 test("the status says whether it is on, what the model weighs and how it is going", async () => {

@@ -41,10 +41,11 @@ const HOOK_CAN = {
   "seat.opening": "change what goes into a new chat before it opens",
   routes: "answer at its own addresses inside the hive",
   "tasks.read": "read and write your own tasks when you open them",
-  "tasks.changed": "hear about every task you write in the hive"
+  "tasks.changed": "hear about every task you write in the hive",
+  "dictation.listening": "know when dictation opens and closes the microphone"
 };
 
-const HOOK_TAG = { "seat.title": "chat title", "seat.opening": "new chat", routes: "routes", "tasks.read": "tasks", "tasks.changed": "tasks" };
+const HOOK_TAG = { "seat.title": "chat title", "seat.opening": "new chat", routes: "routes", "tasks.read": "tasks", "tasks.changed": "tasks", "dictation.listening": "dictation" };
 
 let extensionsSolid = null;
 
