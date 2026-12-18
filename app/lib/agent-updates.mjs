@@ -11,6 +11,42 @@ export const AGENT_UPDATES = {
   kimi: { npm: "", native: ["upgrade", "--yes"], nativeAt: ["/.kimi-code/bin/"] },
 };
 
+export const AGENT_INSTALLS = {
+  claude: { unix: "curl -fsSL https://claude.ai/install.sh | bash", windows: "irm https://claude.ai/install.ps1 | iex", dirs: ["/.local/bin"], windowsDirs: ["%USERPROFILE%\\.local\\bin"] },
+  codex: { npm: "@openai/codex", dirs: [], windowsDirs: [] },
+  opencode: { npm: "opencode-ai", dirs: [], windowsDirs: [] },
+  kiro: { unix: "curl -fsSL https://cli.kiro.dev/install | bash", windows: "irm https://cli.kiro.dev/install.ps1 | iex", dirs: ["/.local/bin"], windowsDirs: [] },
+  cursor: { unix: "curl -fsS https://cursor.com/install | bash", windows: "irm 'https://cursor.com/install?win32=true' | iex", dirs: ["/.local/bin"], windowsDirs: ["%LOCALAPPDATA%\\cursor-agent"] },
+  gemini: { npm: "@google/gemini-cli", dirs: [], windowsDirs: [] },
+  antigravity: { unix: "curl -fsSL https://antigravity.google/cli/install.sh | bash", windows: "irm https://antigravity.google/cli/install.ps1 | iex", dirs: ["/.local/bin"], windowsDirs: ["%LOCALAPPDATA%\\agy\\bin"] },
+  kimi: { unix: "curl -fsSL https://code.kimi.com/kimi-code/install.sh | bash", windows: "irm https://code.kimi.com/kimi-code/install.ps1 | iex", dirs: ["/.kimi-code/bin"], windowsDirs: ["%USERPROFILE%\\.kimi-code\\bin"] },
+};
+
+function windowsDirOf(dir, env) {
+  const filled = dir.replace(/%([A-Z_]+)%/g, (_, name) => env[name] || "");
+  return filled.startsWith("\\") ? "" : filled;
+}
+
+export function installPlanOf({ id, windows = false, home = "", env = {} }) {
+  const spec = AGENT_INSTALLS[id];
+  if (!spec) return { action: null, command: "", dirs: [] };
+  const command = spec.npm ? `npm install -g --allow-scripts=${spec.npm} ${spec.npm}@latest` : (windows ? spec.windows : spec.unix) || "";
+  const dirs = windows
+    ? spec.windowsDirs.map((dir) => windowsDirOf(dir, env)).filter(Boolean)
+    : home ? spec.dirs.map((dir) => `${home.replace(/[\\/]+$/, "")}${dir}`) : [];
+  if (!command) return { action: null, command: "", dirs };
+  const action = windows
+    ? { bin: "powershell", args: ["-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", command] }
+    : { bin: "bash", args: ["-c", command] };
+  return { action, command, dirs };
+}
+
+export function pathWith(path, dirs, delimiter = ":") {
+  const held = String(path || "").split(delimiter).filter(Boolean);
+  const missing = (dirs || []).filter((dir) => dir && !held.includes(dir));
+  return [...held, ...missing].join(delimiter);
+}
+
 export const LATEST_FRESH = 3600000;
 export const LATEST_RETRY = 600000;
 export const LATEST_TIMEOUT = 4000;

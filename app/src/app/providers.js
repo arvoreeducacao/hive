@@ -389,13 +389,22 @@ function compatSay(one) {
   return one.compat.latestFixes ? `${known} ${phrase("Updating fixes it.")}` : known;
 }
 
+function installShape(one) {
+  const done = st.agentUpdateSaid[one.id] || "";
+  const by = one.installCommand ? phrase("or in a terminal: {command}", { command: one.installCommand }) : "";
+  const said = [done, by].filter(Boolean).join("\n");
+  if (one.updating) return { say: phrase("installing {name}…", { name: one.name }), go: "", busy: true, install: true, said: "" };
+  if (!one.installCommand) return { say: phrase("the hive cannot install {name} on this system — install it from its own site, then check again", { name: one.name }), go: "", busy: false, install: true, said: done };
+  return { say: "", go: phrase("install {name}", { name: one.name }), busy: false, install: true, said };
+}
+
 function updateShape(one) {
-  if (!one.installed) return null;
+  if (!one.installed) return installShape(one);
   const done = st.agentUpdateSaid[one.id] || "";
   const behindTheHive = one.seatsRun ? phrase("chats use the claude that came with the hive ({version}) until this one is at least as new", { version: one.seatsRun }) : "";
   const said = [compatSay(one), behindTheHive, done].filter(Boolean).join("\n");
   if (one.updating) return { say: phrase("updating {name}…", { name: one.name }), go: "", busy: true, said };
-  if (one.bundled) return { say: phrase("this claude came with the hive — install claude on this machine and the hive uses it, and keeps it up to date"), go: "", busy: false, said };
+  if (one.bundled) return { say: phrase("this claude came with the hive — install claude on this machine and the hive uses it, and keeps it up to date"), go: one.installCommand ? phrase("install {name}", { name: one.name }) : "", busy: false, install: true, said };
   if (one.behind && one.canUpdate) return { say: phrase("{version} is out", { version: one.latest }), go: phrase("update"), busy: false, said };
   if (one.behind) return { say: phrase("{version} is out — the hive cannot run this one for you, so in a terminal: {command}", { version: one.latest, command: one.updateCommand }), go: "", busy: false, said };
   if (one.canUpdate && !one.latest) return { say: "", go: phrase("look for an update"), busy: false, said };
@@ -418,6 +427,22 @@ async function updateAgentNow(id) {
   return d;
 }
 
+async function installAgentNow(id) {
+  const one = providerOf(id);
+  if (!one || one.updating) return;
+  one.updating = true;
+  st.agentUpdateSaid[id] = "";
+  if (providersOnScreen()) paintProviders();
+  const d = await tellProvider("install", { provider: id }).catch(() => ({ error: phrase("the app lost the server while it was installing") }));
+  st.agentUpdateSaid[id] = d.error ? d.error
+    : d.reopen ? phrase("{name} {version} is installed — quit the hive and open it again so new chats find it", { name: one.name, version: d.after || "" })
+    : phrase("{name} {version} is installed — sign in below", { name: one.name, version: d.after || "" });
+  PV_MODELS.delete(id);
+  await pullProviders(true);
+  document.dispatchEvent(new CustomEvent("hive:providers"));
+  return d;
+}
+
 function detailOf(one) {
   const { status, tone } = statusOf(one);
   const order = one.order?.length ? one.order : one.accounts.map((a) => a.name);
@@ -433,7 +458,7 @@ function detailOf(one) {
   let who;
   let detailTone = status ? tone : "";
   if (!one.installed) {
-    who = phrase("{binary} is not on the PATH of this machine", { binary: one.label.toLowerCase() === "kiro" ? "kiro-cli" : one.label.toLowerCase() });
+    who = phrase("{name} is not installed on this machine", { name: one.name });
   } else if (!one.enabled) {
     who = phrase("turned off — its models stay out of every picker until it is on again");
   } else if (!signed.length) {
@@ -1205,6 +1230,7 @@ solidMounts.push((hive) => {
       tab: pickTab,
       check: checkProviders,
       update: updateAgentNow,
+      install: installAgentNow,
       move: moveAccount,
       makePrimary: makePrimaryAccount,
       remove: removeAccount,

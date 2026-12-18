@@ -32,7 +32,22 @@ A provider appears in the model pickers only when it is on, installed and signed
 
 ## Installing a provider CLI
 
-The Hive finds each CLI by its program name on the PATH it took from your login shell when it started. If you install a CLI while the app is open, quit the app and open it again, then click "check again".
+The providers screen installs a missing CLI for you. Pick the provider, then click "install {name}" under its name. The line under the button shows the same command, to run it in a terminal instead.
+
+| Provider | What "install" runs on macOS and Linux | On Windows |
+|---|---|---|
+| Claude | `curl -fsSL https://claude.ai/install.sh \| bash` | `irm https://claude.ai/install.ps1 \| iex` |
+| Codex | `npm install -g @openai/codex@latest` | the same |
+| Gemini | `npm install -g @google/gemini-cli@latest` | the same |
+| OpenCode | `npm install -g opencode-ai@latest` | the same |
+| Kiro | `curl -fsSL https://cli.kiro.dev/install \| bash` | `irm https://cli.kiro.dev/install.ps1 \| iex` |
+| Cursor | `curl -fsS https://cursor.com/install \| bash` | `irm 'https://cursor.com/install?win32=true' \| iex` |
+| Antigravity | `curl -fsSL https://antigravity.google/cli/install.sh \| bash` | `irm https://antigravity.google/cli/install.ps1 \| iex` |
+| Kimi | `curl -fsSL https://code.kimi.com/kimi-code/install.sh \| bash` | `irm https://code.kimi.com/kimi-code/install.ps1 \| iex` |
+
+On Windows the Hive runs the command in PowerShell. After the install, the Hive adds the installer's folder to its own PATH and reads the providers again: `~/.local/bin` (`~/.kimi-code/bin` for Kimi) on macOS and Linux; `%USERPROFILE%\.local\bin` (Claude), `%LOCALAPPDATA%\cursor-agent` (Cursor), `%LOCALAPPDATA%\agy\bin` (Antigravity) and `%USERPROFILE%\.kimi-code\bin` (Kimi) on Windows. Kiro on Windows is an MSI that writes the PATH of the system. Then sign in on the same screen. If that folder was not on your login shell's PATH, the screen asks you to quit the Hive and open it again, so new chats find the CLI.
+
+The Hive finds each CLI by its program name on the PATH it took from your login shell when it started. If you install a CLI in a terminal while the app is open, quit the app and open it again, then click "check again".
 
 - Claude: the Hive ships a Claude binary of its own, inside the Claude Agent SDK. If a `claude` on the PATH (or in `~/.local/bin`) is at least as new, chats use that one; else they use the bundled one. The providers screen then says "chats use the claude that came with the hive ({version}) until this one is at least as new". `HIVE_CLAUDE=bundled` always uses the bundled one. The welcome suggests `npm install -g @anthropic-ai/claude-code`.
 - npm packages the Hive knows for update checks: `@openai/codex` (Codex), `@google/gemini-cli` (Gemini), `opencode-ai` (OpenCode), `@anthropic-ai/claude-code` (Claude).
