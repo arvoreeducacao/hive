@@ -5444,7 +5444,7 @@ async function seatLeftovers(name) {
   const seat = fleet.get(seatKey("local", name));
   const mine = (trails.get(seat?.id)?.trees || []).map((tree) => tree.path).filter(Boolean);
   const worktrees = !mine.length ? [] : worktreeRows(await readWorktrees(true), { measured: wtCache.measured })
-    .filter((row) => mine.some((path) => sameTree(path, row.path)) && !row.main && !row.gone)
+    .filter((row) => mine.some((path) => sameTree(path, row.path)) && !sameTree(row.main, row.path) && !row.gone)
     .map((row) => ({ path: row.path, repo: row.repo, branch: row.branch, held: heldBy(row), loose: row.loose || 0, ahead: row.ahead || 0 }));
   return { processes, worktrees };
 }
