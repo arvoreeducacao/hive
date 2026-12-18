@@ -16,6 +16,7 @@ export const LOGO_FILE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,60}\.svg$/;
 export const LOGO_MAX = 64 * 1024;
 export const OPENING_BUDGET_MS = 1500;
 export const TASKS_READ_BUDGET_MS = 4000;
+export const LISTENING_BUDGET_MS = 5000;
 export const EXTENSION_NAME = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 export const NAME_MAX = 40;
 export const SETTING_TYPES = ["string", "boolean", "number", "password", "dropdown"];
@@ -333,7 +334,7 @@ function withBudget(promise, ms) {
   return Promise.race([Promise.resolve(promise), clock]).finally(() => clearTimeout(timer));
 }
 
-export function createRegistry({ roots = [], config = {}, log = () => {}, importModule = defaultImport, openingBudgetMs = OPENING_BUDGET_MS, tasksReadBudgetMs = TASKS_READ_BUDGET_MS, fs, stateDir = "", secretsFile = "", bodyOf = async () => ({}), hubDir = "" } = {}) {
+export function createRegistry({ roots = [], config = {}, log = () => {}, importModule = defaultImport, openingBudgetMs = OPENING_BUDGET_MS, tasksReadBudgetMs = TASKS_READ_BUDGET_MS, listeningBudgetMs = LISTENING_BUDGET_MS, fs, stateDir = "", secretsFile = "", bodyOf = async () => ({}), hubDir = "" } = {}) {
   let rows = [];
   const byName = new Map();
   const index = () => {
@@ -501,8 +502,11 @@ export function createRegistry({ roots = [], config = {}, log = () => {}, import
   async function dictationListening({ listening } = {}) {
     for (const row of active("dictation.listening")) {
       try {
-        await loaded.get(row.name).handlers["dictation.listening"]({ listening: listening === true, settings: settingsOf(row).settings });
-      } catch (wrong) { skip(row, "dictation.listening", wrong); }
+        await withBudget(loaded.get(row.name).handlers["dictation.listening"]({ listening: listening === true, settings: settingsOf(row).settings }), listeningBudgetMs);
+      } catch (wrong) {
+        if (wrong instanceof Timeout) note(row.name, `dictation.listening ${wrong.message} — the next notice went on without it`);
+        else skip(row, "dictation.listening", wrong);
+      }
     }
   }
 

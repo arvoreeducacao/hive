@@ -169,3 +169,32 @@ test("dictation.listening hears the microphone open and close, and one that thro
   assert.deepEqual(heard, [[true, "voice"], [false, "voice"], [false, "voice"]]);
   assert.deepEqual(registry.list()[0].skipped, ["dictation.listening"]);
 });
+
+test("a dictation.listening that never answers lets the next notice through", async () => {
+  const files = {
+    "/b/stuck/extension.json": JSON.stringify({ name: "stuck", version: "1.0.0", hooks: ["dictation.listening"] }),
+    "/b/stuck/index.mjs": "x"
+  };
+  const fs = {
+    exists: (path) => path === "/b" || path === "/b/stuck" || path in files,
+    list: (dir) => (dir === "/b" ? ["stuck"] : []),
+    isDir: (path) => path === "/b/stuck",
+    read: (path) => files[path]
+  };
+  const heard = [];
+  const registry = await createRegistry({
+    roots: [{ origin: "built-in", dir: "/b" }],
+    fs,
+    listeningBudgetMs: 20,
+    importModule: async () => ({ default: (hive) => {
+      hive.on("dictation.listening", ({ listening }) => { heard.push(listening); return listening ? new Promise(() => {}) : undefined; });
+    } })
+  }).load();
+  const started = Date.now();
+  await registry.dictationListening({ listening: true });
+  await registry.dictationListening({ listening: false });
+  assert.ok(Date.now() - started < 150);
+  assert.deepEqual(heard, [true, false]);
+  assert.match(registry.list()[0].problems.join(" "), /dictation\.listening took longer/);
+  assert.deepEqual(registry.list()[0].skipped, []);
+});

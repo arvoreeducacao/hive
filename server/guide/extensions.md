@@ -254,7 +254,7 @@ Together, these two hooks can keep the personal tasks in step with an outside ta
 
 - Runs with `listening: true` when dictation opens the microphone, and with `listening: false` when it closes it, whether the words are written or the take is cancelled.
 - While the microphone stays open, it runs again with `listening: true` every 10 seconds. A listener that misses the end, because the window closed or the app quit mid-take, can let go when these beats stop.
-- It runs after the answer went out, so a slow handler never holds the microphone.
+- It runs after the answer went out, so a slow handler never holds the microphone. Each extension has 5000 ms; past that the next notice goes on without it, and the timeout is noted without skipping the hook.
 
 It lets another app on the machine act on dictation, for example mute your microphone in a voice call while you dictate.
 
@@ -262,7 +262,7 @@ It lets another app on the machine act on dictation, for example mute your micro
 
 - Extensions run in order: built-in, hub, personal, and alphabetical within each. For `seat.title` and `seat.opening`, each one receives what the previous one returned.
 - An exception in a handler is reported, and that hook is skipped until the extension is turned on again. It never takes the app down.
-- A timeout in `seat.opening` or `tasks.read` is reported, but does not skip the hook.
+- A timeout in `seat.opening`, `tasks.read` or `dictation.listening` is reported, but does not skip the hook.
 - A module is imported once per app run. Reopen the app to load new code.
 
 ## Debug an extension

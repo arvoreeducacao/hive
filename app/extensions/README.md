@@ -155,7 +155,8 @@ Runs with `listening: true` when dictation opens the microphone and with
 microphone stays open it runs again with `true` every 10 seconds, so a listener
 that misses the end (the window closed or the app quit mid-take) can let go
 when the beats stop. It runs after the answer went out, so a slow extension
-never holds the microphone.
+never holds the microphone; each extension has 5000 ms before the next notice
+goes on without it.
 
 The `todoist` extension, in the repository named in the
 [README at the root](../../README.md#extensions), uses both to keep the
