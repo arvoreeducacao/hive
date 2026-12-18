@@ -78,6 +78,19 @@ test("the screen saying the microphone opened or closed reaches the listening ho
   assert.deepEqual(heard, [true, false]);
 });
 
+test("the listening hooks hear the microphone in the order the screen told it, even behind a slow one", async () => {
+  const heard = [];
+  let release;
+  const slow = new Promise((done) => { release = done; });
+  const hive = sttHarness({ listening: async (on) => { if (on) await slow; heard.push(on); } });
+  await hive.call("POST", "/api/stt/listening", { body: JSON.stringify({ listening: true }) });
+  await hive.call("POST", "/api/stt/listening", { body: JSON.stringify({ listening: false }) });
+  await new Promise((done) => setTimeout(done, 10));
+  release();
+  await new Promise((done) => setTimeout(done, 10));
+  assert.deepEqual(heard, [true, false]);
+});
+
 test("a listening hook that fails never fails the screen", async () => {
   const hive = sttHarness({ listening: async () => { throw new Error("parrot is down"); } });
   assert.deepEqual((await hive.call("POST", "/api/stt/listening", { body: JSON.stringify({ listening: true }) })).value, { ok: true });

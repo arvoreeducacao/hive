@@ -73,6 +73,7 @@ export function registerSttRoutes(on, context) {
   } = context;
 
   const where = { env, ...(userHome ? { home: userHome } : {}) };
+  let told = Promise.resolve();
 
   const unsupported = () => {
     if (onThePod()) return "a chat in the fleet has no microphone of its own — turn dictation on in a chat on your machine";
@@ -170,7 +171,7 @@ export function registerSttRoutes(on, context) {
   on("POST", "/api/stt/listening", async (req, res, url, json) => {
     const body = await bodyOf(req).catch(() => ({}));
     if (typeof body?.listening !== "boolean") return json({ error: "say listening: true or false" }, 400);
-    Promise.resolve().then(() => listening(body.listening)).catch((wrong) => log(`stt: the listening hooks failed — ${wrong?.message || wrong}`));
+    told = told.then(() => listening(body.listening)).catch((wrong) => log(`stt: the listening hooks failed — ${wrong?.message || wrong}`));
     return json({ ok: true });
   });
 
