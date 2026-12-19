@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert";
-import { envWithValue, itemWithField, moveToVault, pickVault, readVaultValue, vaultReasonOf, vaultSetupOf } from "../lib/hub-vault.mjs";
+import { envWithValue, itemWithField, moveToVault, pickVault, preferredAccount, readVaultValue, vaultReasonOf, vaultSetupOf } from "../lib/hub-vault.mjs";
 
 function fakeOp(answers) {
   const calls = [];
@@ -18,6 +18,24 @@ test("pickVault prefere o cofre pessoal e cai no primeiro", () => {
   assert.equal(pickVault([{ name: "Private" }]), "Private");
   assert.equal(pickVault([{ name: "Time" }]), "Time");
   assert.equal(pickVault([]), "");
+});
+
+test("preferredAccount picks the work account when 1Password has several and none when it has one", () => {
+  const work = { url: "acme.1password.com", email: "pessoa@acme.example" };
+  const personal = { url: "my.1password.com", email: "pessoa@exemplo.com" };
+  assert.equal(preferredAccount([personal, work]), "acme.1password.com");
+  assert.equal(preferredAccount([work]), "");
+  assert.equal(preferredAccount([personal, { url: "my.1password.eu" }]), "my.1password.com");
+  assert.equal(preferredAccount(null), "");
+});
+
+test("vaultSetupOf shows the work account when the personal one comes first", { skip: !!process.env.OP_ACCOUNT }, async () => {
+  const { op } = fakeOp({
+    "--version": { ok: true, out: "2.43.0" },
+    "account list": { ok: true, out: JSON.stringify([{ url: "my.1password.com", email: "pessoa@exemplo.com" }, { url: "acme.1password.com", email: "pessoa@acme.example" }]) },
+    "vault list": { ok: true, out: JSON.stringify([{ name: "Employee" }]) }
+  });
+  assert.equal((await vaultSetupOf({ op })).account, "pessoa@acme.example");
 });
 
 test("itemWithField troca o campo que existe e acrescenta o novo", () => {
