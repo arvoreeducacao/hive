@@ -7,6 +7,7 @@ import { join } from "node:path";
 export const VAULT_ITEM = "hub-env";
 const PERSONAL_VAULTS = ["Employee", "Private", "Personal"];
 const OP_TIMEOUT_MS = 130000;
+const PERSONAL_ACCOUNT_HOST = /^(https:\/\/)?my\.1password\./;
 
 export function pickVault(vaults) {
   const names = (vaults || []).map((vault) => vault?.name).filter(Boolean);
@@ -38,40 +39,59 @@ function lastLine(text) {
   return String(text || "").trim().split("\n").filter(Boolean).pop() || "";
 }
 
-export function runOp(args, { template } = {}) {
+export function preferredAccount(accounts) {
+  const urls = (accounts || []).map((account) => account?.url).filter(Boolean);
+  if (urls.length < 2) return "";
+  return urls.find((url) => !PERSONAL_ACCOUNT_HOST.test(url)) || urls[0];
+}
+
+let chosenAccount = null;
+
+function opEnv() {
+  if (process.env.OP_ACCOUNT) return Promise.resolve(process.env);
+  chosenAccount ||= new Promise((done) => {
+    execFile("op", ["account", "list", "--format", "json"], { timeout: OP_TIMEOUT_MS, encoding: "utf8" }, (error, stdout) => {
+      const account = error ? "" : preferredAccount(parsed(stdout));
+      if (error) chosenAccount = null;
+      done(account);
+    });
+  });
+  return chosenAccount.then((account) => (account ? { ...process.env, OP_ACCOUNT: account } : process.env));
+}
+
+export async function runOp(args, { template } = {}) {
+  const env = await opEnv();
   if (template === undefined) {
     return new Promise((done) => {
-      const child = execFile("op", args, { timeout: OP_TIMEOUT_MS, encoding: "utf8" }, (error, stdout, stderr) => {
+      const child = execFile("op", args, { env, timeout: OP_TIMEOUT_MS, encoding: "utf8" }, (error, stdout, stderr) => {
         done(error ? { ok: false, out: "", error: error.code === "ENOENT" ? "ENOENT" : lastLine(stderr || error.message) } : { ok: true, out: stdout, error: "" });
       });
       child.stdin.end();
     });
   }
-  return (async () => {
-    const dir = await mkdtemp(join(tmpdir(), "hive-op-"));
-    const fifo = join(dir, "item.json");
-    try {
-      await new Promise((done, fail) => execFile("mkfifo", ["-m", "600", fifo], (error) => (error ? fail(error) : done())));
-      const answer = new Promise((done) => {
-        const child = spawn("op", [...args, `--template=${fifo}`], { stdio: ["ignore", "pipe", "pipe"] });
-        let out = "";
-        let err = "";
-        const timer = setTimeout(() => child.kill(), OP_TIMEOUT_MS);
-        child.stdout.on("data", (chunk) => { out += chunk; });
-        child.stderr.on("data", (chunk) => { err += chunk; });
-        child.on("error", (error) => { clearTimeout(timer); done({ ok: false, out: "", error: error.code === "ENOENT" ? "ENOENT" : error.message }); });
-        child.on("close", (code) => { clearTimeout(timer); done(code === 0 ? { ok: true, out, error: "" } : { ok: false, out: "", error: lastLine(err) }); });
-      });
-      const writer = createWriteStream(fifo);
-      writer.on("error", () => {});
-      writer.end(template);
-      return await answer;
-    } catch (error) {
-      return { ok: false, out: "", error: error.message };
-    } finally {
-      await rm(dir, { recursive: true, force: true });
-    }
-  })();
+  const dir = await mkdtemp(join(tmpdir(), "hive-op-"));
+  const fifo = join(dir, "item.json");
+  try {
+    await new Promise((done, fail) => execFile("mkfifo", ["-m", "600", fifo], (error) => (error ? fail(error) : done())));
+    const answer = new Promise((done) => {
+      const child = spawn("op", [...args, `--template=${fifo}`], { env, stdio: ["ignore", "pipe", "pipe"] });
+      let out = "";
+      let err = "";
+      const timer = setTimeout(() => child.kill(), OP_TIMEOUT_MS);
+      child.stdout.on("data", (chunk) => { out += chunk; });
+      child.stderr.on("data", (chunk) => { err += chunk; });
+      child.on("error", (error) => { clearTimeout(timer); done({ ok: false, out: "", error: error.code === "ENOENT" ? "ENOENT" : error.message }); });
+      child.on("close", (code) => { clearTimeout(timer); done(code === 0 ? { ok: true, out, error: "" } : { ok: false, out: "", error: lastLine(err) }); });
+    });
+    const writer = createWriteStream(fifo);
+    writer.on("error", () => {});
+    writer.end(template);
+    return await answer;
+  } catch (error) {
+    return { ok: false, out: "", error: error.message };
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
 }
 
 const parsed = (text) => {
@@ -139,7 +159,8 @@ export async function vaultSetupOf({ op = runOp } = {}) {
   const version = await op(["--version"]);
   if (!version.ok) return { installed: false, signedIn: false, vault: "", account: "" };
   const accounts = await op(["account", "list", "--format", "json"]);
-  const account = (parsed(accounts.out) || [])[0]?.email || "";
+  const known = parsed(accounts.out) || [];
+  const account = (known.find((one) => one?.url === (process.env.OP_ACCOUNT || preferredAccount(known))) || known[0])?.email || "";
   if (!account) return { installed: true, signedIn: false, vault: "", account: "", integration: false };
   const listed = await op(["vault", "list", "--format", "json"]);
   return { installed: true, integration: true, signedIn: listed.ok, account, vault: listed.ok ? pickVault(parsed(listed.out)) : "" };

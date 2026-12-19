@@ -137,3 +137,37 @@ test("the seat browser session denies every permission prompt but the clipboard 
   assert.match(wired, /guest\.debugger\.attach\("1\.3"\)/);
   assert.match(wired, /guest\.session === seatBrowser/);
 });
+
+test("in the side panel the pages are the panel's own tabs, and the inner row of tabs is gone", async () => {
+  hive();
+  st.open = "oi";
+  const web = panes.webStateOf("oi");
+  web.tabs.length = 0;
+  const first = panes.addWebTab("oi");
+  first.url = "https://app.example.dev/";
+  first.title = "Docs";
+  const second = panes.addWebTab("oi");
+  second.url = "http://localhost:3000/";
+  second.title = "Local app";
+  web.active = 0;
+  panes.openBrowser("oi");
+  render();
+  render();
+  const strip = () => document.querySelector('.art.sp[data-name="oi"] .sp-tabs');
+  const pages = () => [...strip().querySelectorAll('.sp-tab[data-tab="browser"]')];
+  assert.deepEqual(pages().map((one) => one.dataset.page), [first.id, second.id]);
+  assert.deepEqual(pages().map((one) => one.querySelector(".sp-tl").textContent), ["Docs", "Local app"]);
+  assert.ok(pages()[0].classList.contains("on"));
+  const css = readFileSync(join(HERE, "assets/side-panel.css"), "utf8");
+  assert.match(css, /\.art\.sp \.art\.web \.web-tabs \{ display: none; \}/);
+
+  pages()[1].querySelector(".sp-tb").click();
+  assert.equal(web.active, 1, "clicking a page tab shows that page");
+  assert.ok(pages()[1].classList.contains("on"));
+
+  pages()[1].querySelector(".sp-tx").click();
+  assert.deepEqual(web.tabs.map((one) => one.id), [first.id], "the × closes only that page");
+  render();
+  assert.deepEqual(pages().map((one) => one.dataset.page), [first.id]);
+  assert.equal(st.webChat, "oi", "the browser stays open with the page that is left");
+});

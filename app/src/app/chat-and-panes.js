@@ -2010,7 +2010,32 @@ registerSurface({
     if (!tab?.url || tab.kind === "artifact") return status ? { status } : null;
     const label = tab.title || tab.url.replace(/^https?:\/\//, "");
     return { label, title: tab.url, face: tab.icon ? `<span class="sp-ti">${tabIconHtml(tab)}</span>` : "", status };
-  }
+  },
+  pages: (s) => {
+    const web = webOfSeat.get(s.name);
+    if (!web?.tabs.length) return [];
+    const mine = drivenTab.get(s.name);
+    const busy = drivingNow(s.name);
+    return web.tabs.map((tab, i) => {
+      const label = tab.title || (tab.url || "").replace(/^https?:\/\//, "") || phrase("new tab");
+      const driven = tab.id === mine;
+      return {
+        page: tab.id,
+        on: i === web.active,
+        label,
+        title: driven ? `${tab.url || label} \u00b7 ${phrase("the AI is using this page")}` : tab.url || label,
+        face: tab.icon ? `<span class="sp-ti">${tabIconHtml(tab)}</span>` : "",
+        status: driven ? (busy ? "busy" : tab.url ? "live" : "") : ""
+      };
+    });
+  },
+  showPage: (s, id) => {
+    const web = webStateOf(s.name);
+    const at = web.tabs.findIndex((tab) => tab.id === id);
+    if (at >= 0) web.active = at;
+  },
+  closePage: (s, id) => closeWebTab(s.name, id),
+  newPage: (s) => { addWebTab(s.name); }
 });
 
 const webPaneOfName = (name) => (sidePanelWebHost(name) || document.querySelector(`.tile[data-name="${CSS.escape(name)}"]`))?.querySelector(".art.web") || null;
@@ -2051,7 +2076,6 @@ function paintWebOfChat(el, s) {
   pane.querySelector(".art-id span").textContent = `${s.name} \u00b7 ${live ? tabsSaid(live) : phrase("new tab")}`;
   pane.querySelector(".web-out").hidden = !now?.url;
   const tabsBox = pane.querySelector(".web-tabs");
-  pane.classList.toggle("web-one", web.tabs.length <= 1);
   const full = webTabsIn(web).length >= WEB_TAB_CAP - 1;
   const mine = drivenTab.get(s.name);
   const busy = drivingNow(s.name);
