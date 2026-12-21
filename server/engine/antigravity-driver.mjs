@@ -1,3 +1,4 @@
+import { continueWanted, cutWork, restartPlan, shelvedIn } from "./restart-continuation.mjs";
 import { transferText, transferResult, transferEvent } from "./transfer-context.mjs";
 import { spawnProgram } from "./spawnable.mjs";
 import { appendFile, mkdir, readFile, rm } from "node:fs/promises";
@@ -23,7 +24,7 @@ import {
   BINARY, PROGRESS_PROMPT, SLASH_COMMANDS, GATEWAY_TOKEN_ENV, acpArgs, loginTrouble, initializeParams, mcpServersFor, newSessionParams, loadSessionParams,
   setModelParams, setModelConfigParams, thinkingOption, setEffortParams, currentEffort, promptParams, resumeFellThrough,
   modelsFromSession, currentModel, canCompact, autocompactVerdict, addPromptUsage, newSessionContext, carryOver, flushPending, translate,
-  finishTurn, contextUsage, serverRequestReply, stderrTrouble, AGY_MCP_CATALOG, AGY_LOG_DIR, readAgyTrouble, readAgyCatalog, mcpStatusFromAgy,
+  MEDIA_COMPACT_BYTES, mediaCarried, finishTurn, contextUsage, serverRequestReply, stderrTrouble, AGY_MCP_CATALOG, AGY_LOG_DIR, readAgyTrouble, readAgyCatalog, mcpStatusFromAgy,
 } from "./antigravity-acp.mjs";
 
 aFullPaneMustNeverWedgeTheSeat();
@@ -97,6 +98,8 @@ const dirsTrail = makeDirsTrail(loadedMeta.dirs, persistSession);
 
 persistSession({ agent: AGENT, cwd, model: model || null, model_id: model || null, effort, ...(sessionId ? { session_id: sessionId } : {}) });
 dirsTrail.note(cwd);
+const resumedAtBirth = !!sessionId;
+const workAtBirth = cutWork(await tailOfFile(eventsFile));
 
 let childEnv = { ...process.env };
 let lastSaid = null;
@@ -174,6 +177,7 @@ const SILENCE_IS_A_WEDGE_MS = 180000;
 const PROMPT_TIMEOUT_MS = 6 * 60 * 60 * 1000;
 const OPEN_TIMEOUT_MS = 120000;
 const LET_GO_OF_THE_TURN_MS = 20000;
+const QUIET_PROMPT_TIMEOUT_MS = 300000;
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -495,17 +499,19 @@ function sendPrompt(item) {
   const mine = prompt
     .then(async (done) => {
       if (turnLive) addPromptUsage(ctx, done?.usage);
-      if (turning !== mine) return;
+      if (turning !== mine || leaving) return;
       steerable = false;
       heardFromServer();
       for (const e of finishTurn(ctx, done?.stopReason || "end_turn", sessionId)) emit(e);
+      if (sessionStore.meta.restart_recoveries) persistSession({ restart_recoveries: 0 });
       ctx = carryOver(ctx);
       await compactWhenPastTheCeiling().catch((e) => noteTrouble(`agy did not compact on its own: ${String(e?.message || e)}`));
+      if (done?.stopReason !== "cancelled") await compactWhenImagesWeigh().catch((e) => noteTrouble(`agy did not compact the images away: ${String(e?.message || e)}`));
       if (turning !== mine) return;
       endTurn([]);
     })
     .catch((e) => {
-      if (turning !== mine) return;
+      if (turning !== mine || leaving) return;
       steerable = false;
       heardFromServer();
       emit({ type: "driver", subtype: "error", error: `agy: ${String(e?.message || e)}` });
@@ -554,7 +560,7 @@ async function quietPrompt(text) {
   const held = ctx;
   ctx = carryOver(ctx);
   try {
-    await rpc.request("session/prompt", promptParams(sessionId, text, []), { timeoutMs: 120000 });
+    await rpc.request("session/prompt", promptParams(sessionId, text, []), { timeoutMs: QUIET_PROMPT_TIMEOUT_MS });
     held.lastUsage = ctx.lastUsage || held.lastUsage;
     held.contextWindow = ctx.contextWindow || held.contextWindow;
     held.commands = ctx.commands.length ? ctx.commands : held.commands;
@@ -585,6 +591,25 @@ async function compactWhenPastTheCeiling() {
   ctx.lastUsage = null;
   compactedFrom = used;
   emit({ type: "system", subtype: "compact_boundary", compact_metadata: { trigger: "auto", pre_tokens: used, post_tokens: null } });
+}
+
+let mediaFloor = 0;
+
+async function compactWhenImagesWeigh() {
+  if (leaving || !client?.alive || !canCompact(ctx)) return;
+  const home = childEnv.HOME || homedir();
+  const carried = await mediaCarried(home, sessionId);
+  mediaFloor = Math.min(mediaFloor, carried);
+  if (carried - mediaFloor < MEDIA_COMPACT_BYTES) return;
+  const used = ctx.lastUsage?.total || 0;
+  emit({ type: "driver", subtype: "compact_asked", focus: null, queued: false, auto: true, tokens: used, media_bytes: carried });
+  try {
+    await quietPrompt("/compact");
+  } finally {
+    mediaFloor = await mediaCarried(home, sessionId);
+  }
+  ctx.lastUsage = null;
+  emit({ type: "system", subtype: "compact_boundary", compact_metadata: { trigger: "images", media_bytes: carried, pre_tokens: used || null, post_tokens: null } });
 }
 
 async function interruptTurn() {
@@ -619,6 +644,7 @@ function handleCommand(cmd, reply) {
     const text = String(cmd.text || "").trim() || "(image)";
     const from = typeof cmd.from === "string" && cmd.from.trim() ? cmd.from.trim() : null;
     if (!from) births.refill();
+    if (!from && sessionStore.meta.restart_recoveries) persistSession({ restart_recoveries: 0 });
     if (expecting.take(from, { text, images, side: cmd.side })) {
       emit(sayEvent(text, images, cmd.cid, from, true));
       return reply({ ok: true, consumed: true });
@@ -815,6 +841,18 @@ if (!arg("--resume-id") && !sessionStore.meta.turns_started && promptFile && exi
     dispatchSay(gate.push({ text: mission, images }));
   }
 }
+
+async function continueAfterRestart() {
+  const plan = restartPlan({ work: workAtBirth, resumed: resumedAtBirth, wanted: continueWanted(process.env), shelvedNow: await shelvedIn(base, name), tries: Number(loadedMeta.restart_recoveries) || 0, resumeAtLimitReset: logins.resumeAt > 0 });
+  if (plan.act === "give-up") return void emit({ type: "driver", subtype: "restart_gave_up", tries: plan.tries });
+  if (plan.act !== "continue") return;
+  persistSession({ restart_recoveries: plan.tries });
+  emit({ type: "driver", subtype: "restart_continued", reason: plan.reason, tasks: plan.tasks });
+  const item = gate.push({ text: plan.text, images: [], cid: null });
+  if (item) dispatchSay(item);
+}
+
+await continueAfterRestart().catch((e) => noteTrouble(`this chat could not pick its cut turn up after the restart: ${String(e?.message || e)}`));
 
 async function leave(reason, code) {
   if (leaving) return;

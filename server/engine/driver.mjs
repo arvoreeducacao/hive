@@ -1,5 +1,5 @@
 import { transferText, transferResult, transferEvent } from "./transfer-context.mjs";
-import { continueWanted, cutWork, restartPlan, shelved } from "./restart-continuation.mjs";
+import { continueWanted, cutWork, restartPlan, shelvedIn } from "./restart-continuation.mjs";
 import { contextGauge, startOverBudget, startOverDue } from "./start-over.mjs";
 import { prepareContext } from "../provider-transfer.mjs";
 import { randomUUID } from "node:crypto";
@@ -1393,12 +1393,8 @@ function startOver() {
   touch();
 }
 
-async function personShelved() {
-  try { return shelved(JSON.parse(await readFile(join(base, "inbox-marks.json"), "utf8"))?.marks, name); } catch { return false; }
-}
-
 async function continueAfterRestart() {
-  const plan = restartPlan({ work: workAtBirth, resumed: !!resumeId, wanted: continueWanted(process.env), shelvedNow: await personShelved(), tries: Number(storedSession.restart_recoveries) || 0, resumeAtLimitReset: logins.resumeAt > 0 });
+  const plan = restartPlan({ work: workAtBirth, resumed: !!resumeId, wanted: continueWanted(process.env), shelvedNow: await shelvedIn(base, name), tries: Number(storedSession.restart_recoveries) || 0, resumeAtLimitReset: logins.resumeAt > 0 });
   if (plan.act === "give-up") return void emit({ type: "driver", subtype: "restart_gave_up", tries: plan.tries });
   if (plan.act !== "continue") return;
   persistSession({ restart_recoveries: plan.tries });

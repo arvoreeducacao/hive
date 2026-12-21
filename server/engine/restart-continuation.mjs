@@ -1,3 +1,6 @@
+import { readFile } from "node:fs/promises";
+import { join } from "node:path";
+
 export const CONTINUE_ENV = "HIVE_CONTINUE_AFTER_RESTART";
 export const RESTART_RECOVERIES_MAX = 3;
 
@@ -33,6 +36,10 @@ export function shelved(marks, name, now = Date.now()) {
   const mark = marks?.[name];
   if (!mark) return false;
   return !!mark.settledAt || Number(mark.snoozeUntil) > now;
+}
+
+export async function shelvedIn(base, name) {
+  try { return shelved(JSON.parse(await readFile(join(base, "inbox-marks.json"), "utf8"))?.marks, name); } catch { return false; }
 }
 
 export function restartText(work) {
