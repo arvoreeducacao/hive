@@ -447,6 +447,7 @@ createInterface({ input: process.stdin }).on("line", (line) => {
       ...process.env,
       PATH: `${binDir}:${process.env.PATH || ""}`,
       HIVE_STATE_DIR: stateDir,
+      HIVE_MCP_GATEWAY_PORT: "1",
       FAKE_AGY_LOG: logFile,
     },
     stdio: ["ignore", "pipe", "pipe"],
@@ -615,7 +616,7 @@ createInterface({ input: process.stdin }).on("line", (line) => {
     [join(HERE, "engine/antigravity-driver.mjs"), "--name", "effort-seat", "--cwd", cwd, "--model", "gemini-4-carbon", "--effort", "low"],
     {
       cwd,
-      env: { ...process.env, PATH: `${binDir}:${process.env.PATH || ""}`, HIVE_STATE_DIR: stateDir, FAKE_AGY_LOG: logFile },
+      env: { ...process.env, PATH: `${binDir}:${process.env.PATH || ""}`, HIVE_STATE_DIR: stateDir, HIVE_MCP_GATEWAY_PORT: "1", FAKE_AGY_LOG: logFile },
       stdio: ["ignore", "pipe", "pipe"],
     },
   );
@@ -1008,6 +1009,7 @@ createInterface({ input: process.stdin }).on("line", (line) => {
         HOME: fakeHome,
         PATH: `${binDir}:${process.env.PATH || ""}`,
         HIVE_STATE_DIR: stateDir,
+        HIVE_MCP_GATEWAY_PORT: "1",
         FAKE_AGY_LOG: logFile,
         EXISTING_MEM: existingPath,
         CREATED_MEM: createdPath,

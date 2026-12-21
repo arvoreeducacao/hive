@@ -1,7 +1,8 @@
 import { spawn, execFileSync } from "node:child_process";
 import { existsSync, readFileSync, openSync, statSync } from "node:fs";
-import { join, resolve, dirname } from "node:path";
+import { join, resolve, dirname, relative } from "node:path";
 import { fileURLToPath } from "node:url";
+import { createHash } from "node:crypto";
 import { SEAT_TAG } from "../engine/leftovers.mjs";
 
 export const DEFAULT_PORT = 4671;
@@ -48,6 +49,25 @@ export function gatewayPaths(hub, gatewayDir = HERE) {
   };
 }
 
+const RELATIVE_IMPORT = /(?:\bfrom\s*|\bimport\s*\(\s*|\bimport\s+)["'](\.{1,2}\/[^"']+)["']/g;
+
+export function codeStamp(script) {
+  const seen = new Map();
+  const queue = [resolve(script)];
+  while (queue.length) {
+    const file = queue.pop();
+    if (seen.has(file)) continue;
+    let source;
+    try { source = readFileSync(file, "utf8"); } catch { continue; }
+    seen.set(file, source);
+    for (const [, target] of source.matchAll(RELATIVE_IMPORT)) queue.push(resolve(dirname(file), target));
+  }
+  if (!seen.size) return "";
+  const hash = createHash("sha1");
+  for (const file of [...seen.keys()].sort()) hash.update(relative(dirname(script), file)).update("\0").update(seen.get(file)).update("\0");
+  return hash.digest("hex").slice(0, 16);
+}
+
 export function staleGateway(health, script, statImpl = statSync) {
   if (health?.hub !== `/mcp/${HUB_SERVER}`) return "sem a rota hub";
   let current = null;
@@ -55,6 +75,7 @@ export function staleGateway(health, script, statImpl = statSync) {
   if (!health.script || !health.scriptMtimeMs) return "nao diz que gateway.mjs roda";
   if (health.script !== script) return `roda ${health.script}, o hive instalado e ${script}`;
   if (health.scriptMtimeMs !== current) return "roda um gateway.mjs anterior ao instalado";
+  if (health.codeStamp && health.codeStamp !== codeStamp(script)) return "carregou um codigo anterior ao instalado";
   return "";
 }
 
@@ -107,10 +128,14 @@ export async function ensureGateway({
     const pid = Number(current.pid) || pidOfPortImpl(port);
     if (!pid) return { ok: false, adopted: true, port, reason: `gateway velho na ${port} (${stale}) e sem pid para derrubar — mate o processo que escuta a porta` };
     try { killImpl(pid); } catch {}
-    for (let i = 0; i < steps && (await healthy(port, fetchImpl)); i++) await pause(everyMs);
-    if (await healthy(port, fetchImpl)) return { ok: false, adopted: true, port, reason: `gateway velho na ${port} (${stale}) nao saiu depois do SIGTERM no pid ${pid}` };
+    let after = await healthy(port, fetchImpl);
+    for (let i = 0; i < steps && after && staleGateway(after, script, statImpl); i++) {
+      await pause(everyMs);
+      after = await healthy(port, fetchImpl);
+    }
+    if (after && staleGateway(after, script, statImpl)) return { ok: false, adopted: true, port, reason: `gateway velho na ${port} (${stale}) nao saiu depois do SIGTERM no pid ${pid}` };
     replaced = stale;
-    current = null;
+    current = after || null;
   }
   if (current) {
     const token = readToken();

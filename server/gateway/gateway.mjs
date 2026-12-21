@@ -17,7 +17,7 @@ import {
   ReadResourceRequestSchema,
 } from "@modelcontextprotocol/sdk/types.js";
 
-import { HUB_SERVER, PEER_SERVER } from "./mcp-gateway.mjs";
+import { HUB_SERVER, PEER_SERVER, codeStamp } from "./mcp-gateway.mjs";
 import { hubFacade } from "./hub-facade.mjs";
 import { HIVE_INSTRUCTIONS, ceilingOf, peerCalls, toolsFor } from "../peer/peer-tools.mjs";
 import { createVaultStore, readVaultBatch, readVaultRef } from "./vault-store.mjs";
@@ -30,6 +30,7 @@ export { readVaultRef };
 const HERE = dirname(fileURLToPath(import.meta.url));
 const SELF = fileURLToPath(import.meta.url);
 const SELF_MTIME_MS = (() => { try { return statSync(SELF).mtimeMs; } catch { return 0; } })();
+const SELF_CODE = codeStamp(SELF);
 const DEFAULT_PORT = 4671;
 const DEFAULT_IDLE_MS = 10 * 60 * 1000;
 const REAP_EVERY_MS = 60 * 1000;
@@ -606,6 +607,7 @@ export function createGateway(options = {}) {
         pid: process.pid,
         script: SELF,
         scriptMtimeMs: SELF_MTIME_MS,
+        codeStamp: SELF_CODE,
         envFile,
         faltando: missingByServer(),
       });
