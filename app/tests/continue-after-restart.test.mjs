@@ -36,3 +36,10 @@ test("the conversation marks the restart, says the turn started again, and says 
   assert.ok(lines.includes("The Hive restarted and the background work stopped — the chat was told and carries on"));
   assert.ok(lines.includes("The Hive restarted in the middle of this turn 3 times in a row — the chat waits for your next message"));
 });
+
+test("a compaction made to drop images says so", () => {
+  const e = seat();
+  svEvent(e, { type: "system", subtype: "compact_boundary", compact_metadata: { trigger: "images", media_bytes: 17 * 1048576, pre_tokens: 200000, post_tokens: null } });
+  const lines = [...(svConvFlushAll(), e.scroll).querySelectorAll(".sv-compacted")].map((el) => el.textContent);
+  assert.deepEqual(lines, ["context compacted on its own · 17.0 MB of images were slowing every answer down"]);
+});

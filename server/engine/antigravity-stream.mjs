@@ -170,9 +170,14 @@ function agyOf(ctx) {
 const TRANSCRIPT_TAIL_BYTES = 64 * 1024;
 const SAFE_CONV_ID = /^[a-z0-9][a-z0-9._-]*$/i;
 
+export function transcriptFile(home, conversationId) {
+  if (!home || !conversationId || !SAFE_CONV_ID.test(String(conversationId))) return "";
+  return join(home, ".gemini", "antigravity-cli", "brain", String(conversationId), ".system_generated", "logs", "transcript.jsonl");
+}
+
 function readTranscriptError(home, conversationId, stepIndex) {
-  if (!home || !conversationId || !SAFE_CONV_ID.test(String(conversationId)) || !Number.isInteger(stepIndex)) return "";
-  const file = join(home, ".gemini", "antigravity-cli", "brain", String(conversationId), ".system_generated", "logs", "transcript.jsonl");
+  const file = transcriptFile(home, conversationId);
+  if (!file || !Number.isInteger(stepIndex)) return "";
   let fd;
   try {
     fd = openSync(file, "r");

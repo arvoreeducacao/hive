@@ -5,8 +5,9 @@ import {
   translate as translateKimiAcp, finishTurn as baseFinishTurn, contextUsage, serverRequestReply,
   stderrTrouble as acpStderrTrouble,
 } from "./kimi-acp.mjs";
-import { BINARY, LOGIN_HINT, needsLogin, loginTrouble, toolCard } from "./antigravity-stream.mjs";
+import { BINARY, LOGIN_HINT, needsLogin, loginTrouble, toolCard, transcriptFile } from "./antigravity-stream.mjs";
 import { readFileSync, readdirSync, statSync } from "node:fs";
+import { readFile, stat } from "node:fs/promises";
 import { basename, join } from "node:path";
 import { cleanQuestions } from "./tool-questions.mjs";
 
@@ -158,6 +159,25 @@ export function autocompactVerdict({ used, ceiling, compactedFrom }) {
   if (!ceiling || !used) return "wait";
   if (used < ceiling) return compactedFrom ? "settled" : "wait";
   return compactedFrom ? "stuck" : "compact";
+}
+
+export const MEDIA_COMPACT_BYTES = 4 * 1024 * 1024;
+const MEDIA_INLINE_MAX_BYTES = 20 * 1024 * 1024;
+
+export async function mediaCarried(home, conversationId) {
+  const file = transcriptFile(home, conversationId);
+  if (!file) return 0;
+  const text = await readFile(file, "utf8").catch(() => "");
+  let paths = [];
+  for (const line of text.split("\n")) {
+    if (!line.includes('"media"') && !line.includes('"CHECKPOINT"')) continue;
+    let step;
+    try { step = JSON.parse(line); } catch { continue; }
+    if (step?.type === "CHECKPOINT") paths = [];
+    else if (Array.isArray(step?.media)) paths.push(...step.media.map((one) => one?.uri).filter((uri) => typeof uri === "string" && uri));
+  }
+  const sizes = await Promise.all(paths.map((path) => stat(path).then((found) => found.size, () => 0)));
+  return sizes.reduce((sum, size) => sum + (size <= MEDIA_INLINE_MAX_BYTES ? size : 0), 0);
 }
 
 export function addPromptUsage(ctx, usage) {

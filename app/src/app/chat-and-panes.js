@@ -2592,6 +2592,12 @@ function svEvent(e, ev) {
       const m = ev.compact_metadata || {};
       const kfmt = (t) => t == null ? "?" : `${(t / 1000).toFixed(t >= 99500 ? 0 : 1)}k`;
       const secs = m.duration_ms ? ` · ${Math.max(1, Math.round(m.duration_ms / 1000))}s` : "";
+      if (m.trigger === "images") {
+        svLine(e, "sv-meta sv-compacted", phrase("context compacted on its own · {size} MB of images were slowing every answer down", { size: (Number(m.media_bytes || 0) / 1048576).toFixed(1) }));
+        if (live) refreshContext(e);
+        if (live) settleCompactCards(e);
+        return;
+      }
       const how = m.trigger === "auto" ? phrase("on its own") : m.trigger === "idle" ? phrase("while idle, before the cache expired") : phrase("you asked");
       svLine(e, "sv-meta sv-compacted", phrase("context compacted ({how}) · {pre} → {post} tokens{secs}", { how, pre: kfmt(m.pre_tokens), post: kfmt(m.post_tokens), secs }));
       if (live) refreshContext(e);
