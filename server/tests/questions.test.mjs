@@ -6,7 +6,7 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { effortCommand } from "../engine/routing.mjs";
-import { dismissNote, sayEvent, sayGate, compactLine, birthsLeft, peerSayText, BIRTHS_MAX, staleInterrupt, answerHold } from "../engine/protocol.mjs";
+import { dismissNote, sayEvent, sayGate, compactLine, birthBudget, peerSayText, staleInterrupt, answerHold } from "../engine/protocol.mjs";
 
 const HERE = fileURLToPath(new URL("..", import.meta.url));
 const driver = readFileSync(join(HERE, "engine/driver.mjs"), "utf8");
@@ -29,7 +29,7 @@ function bench({ session = { interrupt: async () => {} }, sessionId = "" } = {})
   const pins = [];
   const make = new Function(
     "emit", "gate", "dispatchSay", "sayEvent", "dismissNote", "pendingQuestions", "session", "name", "seq", "sessionId", "persistSession",
-    "birthsLeft", "peerSayText", "BIRTHS_MAX", "expecting", "sessionStore", "side", "ensureAwake", "staleInterrupt", "eventsTrouble",
+    "births", "peerSayText", "expecting", "sessionStore", "side", "ensureAwake", "staleInterrupt", "eventsTrouble",
     "currentModel", "chosenModel", "effortLevel",
     "readsOnly", "wakesTheSeat", "answerWhileAsleep", "restVerdict", "effortCommand", "pinEffort",
     `let fastMode = false; let sleeping = false; let watched = false; const anonymous = false; const leaving = false; const backgroundTasks = new Map(); const armed = []; const retired = []; const armSleep = (ms) => armed.push(ms); const sleepAfter = () => (watched ? 30 : 15); const seatOccupation = () => ({ sleeping, leaving, sessionId, busy: gate.busy, queued: gate.queued, questions: pendingQuestions.size, tasks: backgroundTasks.size }); const retire = (why) => { retired.push(why); sleeping = true; }; ${source}; return { handleCommand, doze: () => { sleeping = true; }, armed, retired };`
@@ -37,7 +37,7 @@ function bench({ session = { interrupt: async () => {} }, sessionId = "" } = {})
   const { handleCommand: handle, doze, armed, retired } = make(
     (e) => emitted.push(e), gate, (item) => dispatched.push(item), sayEvent, dismissNote,
     pendingQuestions, session, "seat", 0, sessionId, () => {},
-    birthsLeft, peerSayText, BIRTHS_MAX, answerHold({ deliver: () => {} }), { meta: {} }, "local", () => wakes.push(Date.now()), staleInterrupt, { broken: false },
+    birthBudget({ meta: {}, persist: () => {} }), peerSayText, answerHold({ deliver: () => {} }), { meta: {} }, "local", () => wakes.push(Date.now()), staleInterrupt, { broken: false },
     "claude-opus-5", "opus", "high",
     readsOnly, wakesTheSeat, answerWhileAsleep, restVerdict, effortCommand, (why) => pins.push(why)
   );

@@ -189,7 +189,7 @@ createInterface({ input: process.stdin }).on("line", (line) => {
 
   const driver = spawn(process.execPath, [join(HERE, "engine/antigravity-driver.mjs"), "--name", "ask-seat", "--cwd", cwd], {
     cwd,
-    env: { ...process.env, PATH: `${binDir}:${process.env.PATH || ""}`, HIVE_STATE_DIR: stateDir, FAKE_AGY_LOG: logFile },
+    env: { ...process.env, PATH: `${binDir}:${process.env.PATH || ""}`, HIVE_STATE_DIR: stateDir, HIVE_MCP_GATEWAY_PORT: "1", FAKE_AGY_LOG: logFile },
     stdio: ["ignore", "pipe", "pipe"],
   });
 

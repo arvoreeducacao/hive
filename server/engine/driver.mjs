@@ -8,7 +8,7 @@ import { existsSync } from "node:fs";
 import { connect } from "node:net";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { accountRanDry, assistantRanDry, compactRanDry, answerInput, dismissNote, endedOnApiError, eventLine, lastSeq, compactLine, noConversationToResume, untilSessionLetsGo, sayEvent, sayGate, queueMiss, resayCommand, hookFate, staleInterrupt, weaveImageMarks, imageEdge, IMAGE_EDGE_CEILING, birthsLeft, peerSayText, unpackShots, shotsToForget, seatTitle, seatPreamble, BIRTHS_MAX, answerHold, transcriptTail, transcriptFileOf, transcriptEntries, forkPoint, EDIT_NO_RECORD, queueKeeper, FORCE_STOPPED } from "./protocol.mjs";
+import { accountRanDry, assistantRanDry, compactRanDry, answerInput, dismissNote, endedOnApiError, eventLine, lastSeq, compactLine, noConversationToResume, untilSessionLetsGo, sayEvent, sayGate, queueMiss, resayCommand, hookFate, staleInterrupt, weaveImageMarks, imageEdge, IMAGE_EDGE_CEILING, birthBudget, peerSayText, unpackShots, shotsToForget, seatTitle, seatPreamble, answerHold, transcriptTail, transcriptFileOf, transcriptEntries, forkPoint, EDIT_NO_RECORD, queueKeeper, FORCE_STOPPED } from "./protocol.mjs";
 import { DEFAULT_ACCOUNT, noteSpent } from "./accounts.mjs";
 import { accountFailover } from "./failover.mjs";
 import { apiRoom, budgetRefusal, costMeter, noteApiSpend, readApiLogin, SMALLEST_BUDGET_LEFT_USD } from "./api-login.mjs";
@@ -180,6 +180,7 @@ const sessionTrouble = makeWarnOnce((message) => emit({ type: "driver", subtype:
 const costs = costMeter(storedSession.cost_seen);
 const sessionStore = makeSessionStore(sessionFile, storedSession, (e) => sessionTrouble(`the session file stopped taking writes — a restart would lose this conversation: ${String(e?.message || e)}`));
 const persistSession = sessionStore.persist;
+const births = birthBudget(sessionStore);
 const dirsTrail = makeDirsTrail(storedSession.dirs, persistSession);
 
 function channel() {
@@ -1032,7 +1033,7 @@ function handleCommand(cmd, reply) {
     if ((typeof cmd.text !== "string" || !cmd.text.trim()) && !images.length) return reply({ ok: false, error: "say needs text" });
     const text = String(cmd.text || "").trim() || "(image)";
     const from = typeof cmd.from === "string" && cmd.from.trim() ? cmd.from.trim() : null;
-    if (!from) persistSession({ births: BIRTHS_MAX });
+    if (!from) births.refill();
     if (!from && effortCommand(text)) pinEffort("the person typed /effort");
     if (expecting.take(from, { text, images, side: cmd.side })) {
       emit(sayEvent(text, images, cmd.cid, from, true));
@@ -1234,17 +1235,7 @@ function handleCommand(cmd, reply) {
         }
         return { fast: await wearFastMode(on) };
       },
-      spendBirth: () => {
-        const asked = Math.max(1, Math.trunc(Number(cmd.n) || 1));
-        const left = birthsLeft(sessionStore.meta.births);
-        if (asked > left) {
-          throw new Error(left === 0
-            ? `this chat has opened ${BIRTHS_MAX} of ${BIRTHS_MAX} chats this round, and nothing was opened now. Work with the ones already open, or tell the person what else the request needs — the budget comes back with their next message.`
-            : `this chat has ${left} of ${BIRTHS_MAX} chats left this round and asked for ${asked}, so nothing was opened. Open ${left}, or tell the person what else the request needs.`);
-        }
-        persistSession({ births: left - asked });
-        return { left: left - asked, of: BIRTHS_MAX };
-      },
+      spendBirth: () => births.spend(cmd.n),
       setTitle: () => {
         const line = seatTitle(cmd.title);
         if (!line) throw new Error("a title with nothing in it would leave the seat showing its slug");

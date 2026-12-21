@@ -3,7 +3,7 @@ import { spawnProgram } from "./spawnable.mjs";
 import { appendFile, mkdir, readFile, rm } from "node:fs/promises";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { eventLine, lastSeq, compactLine, sayEvent, sayGate, queueMiss, resayCommand, seatTitle, staleInterrupt, peerSayText, seatPreamble, answerHold, queueKeeper, FORCE_STOPPED } from "./protocol.mjs";
+import { eventLine, lastSeq, compactLine, sayEvent, sayGate, queueMiss, resayCommand, seatTitle, staleInterrupt, peerSayText, seatPreamble, answerHold, birthBudget, queueKeeper, FORCE_STOPPED } from "./protocol.mjs";
 import { parseCodexCatalog, autocompactTokens } from "./agents.mjs";
 import { stateDir, sideOf, seatSockPath } from "./paths.mjs";
 import { accountFailover } from "./failover.mjs";
@@ -82,6 +82,7 @@ if (!effort && loadedMeta.effort) effort = loadedMeta.effort;
 const sessionTrouble = makeWarnOnce((message) => emit({ type: "driver", subtype: "warning", message }));
 const sessionStore = makeSessionStore(sessionFile, loadedMeta, (e) => sessionTrouble(`the session file stopped taking writes — a restart would lose this conversation: ${String(e?.message || e)}`));
 const persistSession = sessionStore.persist;
+const births = birthBudget(sessionStore);
 const dirsTrail = makeDirsTrail(loadedMeta.dirs, persistSession);
 
 persistSession({ agent: AGENT, cwd, model: model || null, model_id: model || null, effort, ...(sessionId ? { session_id: sessionId } : {}) });
@@ -422,6 +423,7 @@ function handleCommand(cmd, reply) {
     if ((typeof cmd.text !== "string" || !cmd.text.trim()) && !images.length) return reply({ ok: false, error: "say needs text" });
     const text = String(cmd.text || "").trim() || "(image)";
     const from = typeof cmd.from === "string" && cmd.from.trim() ? cmd.from.trim() : null;
+    if (!from) births.refill();
     if (expecting.take(from, { text, images, side: cmd.side })) {
       emit(sayEvent(text, images, cmd.cid, from, true));
       return reply({ ok: true, consumed: true });
@@ -571,6 +573,7 @@ function handleCommand(cmd, reply) {
         emit({ type: "driver", subtype: "effort_changed", level: effort });
         return { level: effort };
       },
+      spendBirth: () => births.spend(cmd.n),
       setTitle: () => {
         const line = seatTitle(cmd.title);
         if (!line) throw new Error("a title with nothing in it would leave the seat showing its slug");

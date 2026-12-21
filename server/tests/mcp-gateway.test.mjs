@@ -1,9 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, mkdirSync, writeFileSync, rmSync, statSync } from "node:fs";
+import { mkdtempSync, mkdirSync, readFileSync, readdirSync, writeFileSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { ensureGateway, gatewayPaths, hubOf, hubFor } from "../gateway/mcp-gateway.mjs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { codeStamp, ensureGateway, gatewayPaths, hubOf, hubFor, staleGateway } from "../gateway/mcp-gateway.mjs";
 
 function bancada({ declaraFerramentas = true, instalado = true, comGateway = true, comToken = "" } = {}) {
   const hub = mkdtempSync(join(tmpdir(), "hub-"));
@@ -374,5 +375,73 @@ test("the driver learns from the health page whether the gateway serves the peer
     assert.equal(velho.peer, false, "a gateway without the route must not be handed the peer");
   } finally {
     b.limpar();
+  }
+});
+
+function gatewayWithPeer() {
+  const b = bancada({ comToken: "t" });
+  mkdirSync(join(b.hive, "peer"));
+  const script = join(b.hive, "gateway.mjs");
+  const peer = join(b.hive, "peer", "tools.mjs");
+  const lazy = join(b.hive, "peer", "lazy.mjs");
+  const quoted = (path) => JSON.stringify(path);
+  writeFileSync(script, `import { tools } from ${quoted("./peer/tools.mjs")};\nimport "node:fs";\n`);
+  writeFileSync(peer, `export const tools = 1;\nexport const later = () => import(${quoted("./lazy.mjs")});\n`);
+  writeFileSync(lazy, `import { tools } from ${quoted("./tools.mjs")};\nexport const lazy = 1;\n`);
+  writeFileSync(join(b.hive, "driver.mjs"), "export const driver = 1;\n");
+  return { ...b, script, peer, lazy };
+}
+
+test("the code stamp follows what the gateway imports, and only that", () => {
+  const b = gatewayWithPeer();
+  const born = codeStamp(b.script);
+  assert.match(born, /^[0-9a-f]{16}$/);
+  assert.equal(codeStamp(b.script), born);
+  writeFileSync(join(b.hive, "driver.mjs"), "export const driver = 2;\n");
+  assert.equal(codeStamp(b.script), born, "a file the gateway does not load would take every chat's tools down for nothing");
+  writeFileSync(b.lazy, "export const lazy = 2;\n");
+  const second = codeStamp(b.script);
+  assert.notEqual(second, born, "a file loaded with import() is gateway code too");
+  writeFileSync(b.peer, "export const tools = 2;\n");
+  assert.notEqual(codeStamp(b.script), second);
+  assert.equal(codeStamp(join(b.hive, "absent.mjs")), "");
+  b.limpar();
+});
+
+test("a gateway whose gateway.mjs is the installed one but whose tools are older is stale", () => {
+  const b = gatewayWithPeer();
+  const health = { hub: "/mcp/hub", script: b.script, scriptMtimeMs: statSync(b.script).mtimeMs, codeStamp: codeStamp(b.script) };
+  assert.equal(staleGateway(health, b.script), "");
+  writeFileSync(b.peer, "export const tools = 2;\n");
+  assert.equal(staleGateway(health, b.script), "carregou um codigo anterior ao instalado");
+  b.limpar();
+});
+
+test("two chats that find the same old gateway: the second one takes the new gateway the first one started", async () => {
+  const b = gatewayWithPeer();
+  const health = (pid, code) => ({ ok: true, hub: "/mcp/hub", peer: "/mcp/hive", pid, script: b.script, scriptMtimeMs: statSync(b.script).mtimeMs, codeStamp: code });
+  let up = health(7, "old");
+  const killed = [];
+  const r = await ensureGateway({
+    hub: b.hub,
+    driverDir: b.hive,
+    env: {},
+    fetchImpl: async () => ({ ok: true, json: async () => up }),
+    killImpl: (pid) => { killed.push(pid); up = health(8, codeStamp(b.script)); },
+    spawnImpl: () => { throw new Error("the first chat already started one"); },
+    steps: 3,
+    everyMs: 1,
+  });
+  assert.deepEqual({ ok: r.ok, adopted: r.adopted, token: r.token, peer: r.peer, killed }, { ok: true, adopted: true, token: "t", peer: true, killed: [7] });
+  b.limpar();
+});
+
+test("a test that starts a real driver names its own gateway port, so it never stops the gateway of the open Hive", () => {
+  const here = dirname(fileURLToPath(import.meta.url));
+  for (const file of readdirSync(here).filter((name) => name.endsWith(".test.mjs"))) {
+    const source = readFileSync(join(here, file), "utf8");
+    const drivers = source.match(/engine\/[a-z-]*driver\.mjs"\), "--name"/g) || [];
+    const ports = source.match(/HIVE_MCP_GATEWAY_PORT: /g) || [];
+    assert.ok(ports.length >= drivers.length, `${file} starts ${drivers.length} driver(s) and names the gateway port ${ports.length} time(s)`);
   }
 });

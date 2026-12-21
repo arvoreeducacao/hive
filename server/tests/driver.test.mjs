@@ -1,9 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { parseCommand, answerInput, endedOnApiError, eventLine, lastSeq, compactLine, noConversationToResume, sayEvent, sayGate, staleInterrupt, weaveImageMarks, inlineImageMarks, missionImagesFile } from "../engine/protocol.mjs";
+import { parseCommand, answerInput, endedOnApiError, eventLine, lastSeq, compactLine, noConversationToResume, sayEvent, sayGate, staleInterrupt, weaveImageMarks, inlineImageMarks, missionImagesFile, birthBudget, BIRTHS_MAX } from "../engine/protocol.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 
@@ -107,14 +107,28 @@ test("every driver that reads a mission also reads the pictures beside it", () =
   }
 });
 
-test("the budget to open chats refills on the person's turn, and the seat spends it through the driver", () => {
-  const src = readFileSync(join(HERE, "..", "engine", "driver.mjs"), "utf8");
-  assert.match(src, /if \(!from\) persistSession\(\{ births: BIRTHS_MAX \}\)/,
-    "a message from the person has to refill the budget to open chats");
-  const op = src.slice(src.indexOf("spendBirth: () => {"), src.indexOf("setTitle: () => {"));
-  assert.match(op, /if \(asked > left\)/, "the op has to refuse before it writes");
-  assert.match(op, /persistSession\(\{ births: left - asked \}\)/, "what was opened has to come off the budget");
-  assert.match(op, /nothing was opened/, "the refusal has to say that nothing was opened");
+test("the budget to open chats is spent, refused before it is written, and refilled", () => {
+  const meta = {};
+  const writes = [];
+  const budget = birthBudget({ meta, persist: (patch) => { writes.push(patch); Object.assign(meta, patch); } });
+  assert.deepEqual(budget.spend(2), { left: 1, of: BIRTHS_MAX });
+  assert.throws(() => budget.spend(2), /has 1 of 3 chats left this round and asked for 2, so nothing was opened/);
+  assert.deepEqual(budget.spend(), { left: 0, of: BIRTHS_MAX });
+  assert.throws(() => budget.spend(1), /has opened 3 of 3 chats this round, and nothing was opened now/);
+  assert.deepEqual(writes, [{ births: 1 }, { births: 0 }], "a refusal writes nothing");
+  budget.refill();
+  assert.deepEqual(budget.spend(3), { left: 0, of: BIRTHS_MAX });
+});
+
+test("every provider's driver spends the budget to open chats and refills it on the person's turn", () => {
+  const engine = join(HERE, "..", "engine");
+  const drivers = readdirSync(engine).filter((file) => /(^|-)driver\.mjs$/.test(file));
+  assert.ok(drivers.length >= 9, `found only ${drivers.join(", ")}`);
+  for (const file of drivers) {
+    const src = readFileSync(join(engine, file), "utf8");
+    assert.match(src, /spendBirth: \(\) => births\.spend\(cmd\.n\)/, `${file} refuses every spawn its chat asks for`);
+    assert.match(src, /if \(!from\) births\.refill\(\);/, `${file} never gives the budget back`);
+  }
 });
 
 test("spawn passes the model on to the seat it opens", () => {

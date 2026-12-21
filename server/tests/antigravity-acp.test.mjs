@@ -447,6 +447,7 @@ createInterface({ input: process.stdin }).on("line", (line) => {
       ...process.env,
       PATH: `${binDir}:${process.env.PATH || ""}`,
       HIVE_STATE_DIR: stateDir,
+      HIVE_MCP_GATEWAY_PORT: "1",
       FAKE_AGY_LOG: logFile,
     },
     stdio: ["ignore", "pipe", "pipe"],
@@ -458,8 +459,11 @@ createInterface({ input: process.stdin }).on("line", (line) => {
 
   try {
     await waitFor(() => existsSync(sockFile));
+    assert.deepEqual((await sendSock(sockFile, { type: "control", op: "spendBirth", n: 3 })).data, { left: 0, of: 3 });
+    assert.match((await sendSock(sockFile, { type: "control", op: "spendBirth", n: 1 })).error, /has opened 3 of 3 chats this round/);
     const say1 = await sendSock(sockFile, { type: "say", text: "do step 1 then step 2", cid: "c1" });
     assert.equal(say1.ok, true);
+    assert.deepEqual((await sendSock(sockFile, { type: "control", op: "spendBirth", n: 1 })).data, { left: 2, of: 3 }, "the person's message gives the budget back");
     await waitFor(() => readEvents().some((e) => e.type === "assistant" && e.message?.content?.some((b) => b.type === "tool_use" && b.id === "call_1")));
 
     const say2 = await sendSock(sockFile, { type: "say", text: "skip step 2", cid: "c2", steer: true });
@@ -615,7 +619,7 @@ createInterface({ input: process.stdin }).on("line", (line) => {
     [join(HERE, "engine/antigravity-driver.mjs"), "--name", "effort-seat", "--cwd", cwd, "--model", "gemini-4-carbon", "--effort", "low"],
     {
       cwd,
-      env: { ...process.env, PATH: `${binDir}:${process.env.PATH || ""}`, HIVE_STATE_DIR: stateDir, FAKE_AGY_LOG: logFile },
+      env: { ...process.env, PATH: `${binDir}:${process.env.PATH || ""}`, HIVE_STATE_DIR: stateDir, HIVE_MCP_GATEWAY_PORT: "1", FAKE_AGY_LOG: logFile },
       stdio: ["ignore", "pipe", "pipe"],
     },
   );
@@ -1008,6 +1012,7 @@ createInterface({ input: process.stdin }).on("line", (line) => {
         HOME: fakeHome,
         PATH: `${binDir}:${process.env.PATH || ""}`,
         HIVE_STATE_DIR: stateDir,
+        HIVE_MCP_GATEWAY_PORT: "1",
         FAKE_AGY_LOG: logFile,
         EXISTING_MEM: existingPath,
         CREATED_MEM: createdPath,

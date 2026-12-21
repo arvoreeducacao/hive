@@ -37,7 +37,7 @@ test("the Claude driver turns fast mode on and off through the session's flag se
   assert.match(wear, /session\.applyFlagSettings\(\{ fastMode: on \}\)/);
   assert.match(wear, /persistSession\(\{ fast: on \}\)/);
   assert.match(wear, /options\.settings = \{ \.\.\.\(options\.settings \|\| \{\}\), fastMode: on \}/, "a session reopened after a nap forgets fast mode");
-  const op = slice(driver, "setFast: async () => {", "spendBirth: () => {");
+  const op = slice(driver, "setFast: async () => {", "spendBirth: () => ");
   assert.match(op, /supportsFastMode/, "fast mode is asked of a model that has none");
   assert.match(driver, /current: \{ model: currentModel, effort, from: [^}]*fast: fastMode \}/);
   assert.match(slice(driver, "setModel: async () => {", "mcpReconnect:"), /if \(fastMode && chosen && !chosen\.supportsFastMode\) await wearFastMode\(false\)/);
