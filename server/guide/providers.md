@@ -160,7 +160,7 @@ The plans are asked every 5 minutes, and at most every 15 seconds when forced. A
 
 The Hive keeps no list of models. Each CLI answers for itself, so a model that ships in a CLI update appears without a Hive update.
 
-- Claude: the Agent SDK's supported models. Only the newest generation of each family is shown, plus `default`.
+- Claude: the Agent SDK's supported models, plus the ids the hub's `hive.json` names under `models.claude` that the CLI does not list yet (a model the API serves before Claude Code lists it). Such a row takes its effort levels from the newest listed model of its family and has no fast mode; once the CLI lists the id, the CLI's row is used. Only the newest generation of each family is shown, plus `default`.
 - Codex: `codex app-server`, `model/list`.
 - Kimi, Kiro, Cursor, Gemini, Antigravity: the models the CLI lists when an ACP session opens. Antigravity reads base models and per-model thinking levels from ACP `configOptions` (falling back to `availableModels` on older CLIs).
 - OpenCode: `opencode models --verbose` (or the running server's provider list), grouped by provider, as `provider/model`.

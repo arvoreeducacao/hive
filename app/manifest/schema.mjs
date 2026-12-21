@@ -35,6 +35,18 @@ export const schema = {
       type: "string",
       pattern: "^(auto|([1-9][0-9]{2}|1000)\\s*[kK])$",
     },
+    models: {
+      description: "Models the team adds to a provider's list before its CLI lists them. Only claude, by id. A model the CLI already lists is not added twice.",
+      type: "object",
+      additionalProperties: false,
+      properties: {
+        claude: {
+          type: "array",
+          items: { type: "string", pattern: "^claude-[a-z]+-[0-9]+(-[0-9]{1,2})?$" },
+          uniqueItems: true,
+        },
+      },
+    },
     router: {
       description: "Team defaults for the model and effort router. A person's own setting wins, value by value; a value neither sets keeps the built-in default.",
       type: "object",

@@ -443,3 +443,11 @@ test("the hub can carry the team's router settings, checked like the person's", 
   assert.deepEqual(readManifest(JSON.stringify(wrong)).issues.map((one) => one.path), ["/router", "/router"]);
   assert.deepEqual(hubRouterOf(JSON.stringify(wrong)), {});
 });
+
+test("the hub can name claude models the CLI does not list yet", () => {
+  const repos = ["northwind/api"];
+  assert.deepEqual(readManifest(JSON.stringify({ repos, models: { claude: ["claude-opus-5-6", "claude-sonnet-5-6"] } })).issues, []);
+  assert.deepEqual(readManifest(JSON.stringify({ repos, models: ["claude-opus-5-6"] })).issues.map((one) => one.path), ["/models"]);
+  assert.deepEqual(readManifest(JSON.stringify({ repos, models: { codex: ["gpt-5"] } })).issues.map((one) => one.path), ["/models/codex"]);
+  assert.deepEqual(readManifest(JSON.stringify({ repos, models: { claude: ["opus", "claude-opus-5-6"] } })).issues.map((one) => one.path), ["/models/claude/0"]);
+});

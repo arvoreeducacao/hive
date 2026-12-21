@@ -48,7 +48,7 @@ function bench({ bornOn = "", setModelImpl, catalogue = CATALOGUE } = {}) {
     "emit", "gate", "dispatchSay", "sayEvent", "dismissNote", "pendingQuestions", "session", "name", "seq", "sessionId",
     "persistSession", "peerSayText", "expecting", "sessionStore", "side", "ensureAwake",
     "staleInterrupt", "eventsTrouble", "openSession",
-    "readsOnly", "wakesTheSeat", "answerWhileAsleep",
+    "readsOnly", "wakesTheSeat", "answerWhileAsleep", "claudeModels",
     source
   );
   const built = make(
@@ -57,7 +57,7 @@ function bench({ bornOn = "", setModelImpl, catalogue = CATALOGUE } = {}) {
     "seat", 0, "", (patch) => persisted.push(patch),
     () => "", answerHold({ deliver: () => {} }), { meta: {} }, "local", () => {}, () => false, { broken: false },
     (freshInput) => opened.push(freshInput),
-    readsOnly, wakesTheSeat, answerWhileAsleep
+    readsOnly, wakesTheSeat, answerWhileAsleep, async () => catalogue
   );
   const ask = (cmd) => new Promise((done) => built.handleCommand(cmd, done));
   return { ask, peek: built.peek, persisted, emitted, opened, gate };

@@ -12,7 +12,7 @@ import { accountRanDry, assistantRanDry, compactRanDry, answerInput, dismissNote
 import { DEFAULT_ACCOUNT, noteSpent } from "./accounts.mjs";
 import { accountFailover } from "./failover.mjs";
 import { apiRoom, budgetRefusal, costMeter, noteApiSpend, readApiLogin, SMALLEST_BUDGET_LEFT_USD } from "./api-login.mjs";
-import { normalizeClaudeModels, effortFromSettings, pickModelRow, autocompactFromConfig, withAppliedDefault, promptSuggestionsWanted, codeModeWanted, withCodeMode, codeModeRefusal, codeModeRefusesLogin } from "./agents.mjs";
+import { normalizeClaudeModels, withHubClaudeModels, effortFromSettings, pickModelRow, autocompactFromConfig, withAppliedDefault, promptSuggestionsWanted, codeModeWanted, withCodeMode, codeModeRefusal, codeModeRefusesLogin } from "./agents.mjs";
 import { ensureGateway, hubFor } from "../gateway/mcp-gateway.mjs";
 import { withHubSettings } from "./hub-settings.mjs";
 import { claudeConfigPath, readClaudeConfig, hubServers, peerServerFor, routedThroughGateway } from "./mcp-routing.mjs";
@@ -20,6 +20,7 @@ import { readsOnly, wakesTheSeat, answerWhileAsleep } from "./seat-memory.mjs";
 import { sleepVerdict, restVerdict, sleepAfterMs, rebornArgs, rebornScript, canBeReborn, childrenGone, REBIRTH_CHILD_GRACE_MS, warmedActivityAt } from "../sleep.mjs";
 import { idleCompactSettings, idleCompactVerdict, noteForIdleCompact, idleTagged } from "../idle-compact.mjs";
 import { stateDir, sideOf, hiveRoot, seatSockPath } from "./paths.mjs";
+import { hubClaudeModels } from "./hub-models.mjs";
 import { builtinClaudePath, chosenClaude, unmountable } from "./claude-binary.mjs";
 import { peerEntry } from "./peer-module.mjs";
 import { importSdk } from "./sdk-module.mjs";
@@ -566,6 +567,10 @@ async function appliedEffort() {
   } catch {
     return null;
   }
+}
+
+async function claudeModels() {
+  return withHubClaudeModels(await session.supportedModels(), hubClaudeModels());
 }
 
 async function settingsEffort() {
@@ -1139,7 +1144,7 @@ function handleCommand(cmd, reply) {
       mcpAppCall: () => appOps().mcpAppCall(cmd),
       mcpAppRead: () => appOps().mcpAppRead(cmd),
       setModel: async () => {
-        const models = await session.supportedModels().catch(() => []);
+        const models = await claudeModels().catch(() => []);
         const chosen = models.find((m) => m.value === cmd.model || m.resolvedModel === cmd.model);
         /* the catalogue is the whole list of names this seat can run, and until
            this was here anything at all went through it into options.model —
@@ -1207,7 +1212,7 @@ function handleCommand(cmd, reply) {
       },
       setEffort: async () => {
         const level = String(cmd.level || "");
-        const models = await session.supportedModels().catch(() => []);
+        const models = await claudeModels().catch(() => []);
         const chosen = models.find((m) => m.value === currentModel || m.resolvedModel === currentModel)
           || models.find((m) => m.value === "default");
         const levels = chosen?.supportedEffortLevels || ["low", "medium", "high", "xhigh", "max"];
@@ -1222,7 +1227,7 @@ function handleCommand(cmd, reply) {
       setFast: async () => {
         const on = cmd.on === true;
         if (on) {
-          const models = await session.supportedModels().catch(() => []);
+          const models = await claudeModels().catch(() => []);
           const row = models.find((m) => m.value === currentModel || m.resolvedModel === currentModel)
             || models.find((m) => m.value === "default");
           if (row && !row.supportsFastMode) throw new Error(`${row.displayName || currentModel || "this model"} has no fast mode`);
@@ -1260,9 +1265,9 @@ function handleCommand(cmd, reply) {
 }
 
 const readers = {
-  models: () => session.supportedModels(),
+  models: () => claudeModels(),
   catalog: async () => {
-    const models = normalizeClaudeModels(await session.supportedModels());
+    const models = normalizeClaudeModels(await claudeModels());
     /* before the first turn the session has not said which model it resolved
        to, and the seat is on the account default — same fallback the pill uses. */
     const row = pickModelRow(models, currentModel);

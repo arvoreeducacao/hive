@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { agents, newTurnContext, parseKiroModels, KIRO_EFFORT_LEVELS, autocompactTokens, parseOpencodeMcpList, parseCodexMcpList, parseOpencodeCatalog, parseCodexCatalog, effortFromSettings, pickModelRow, withoutVariant, normalizeClaudeModels, withAppliedDefault } from "../engine/agents.mjs";
+import { agents, newTurnContext, parseKiroModels, KIRO_EFFORT_LEVELS, autocompactTokens, parseOpencodeMcpList, parseCodexMcpList, parseOpencodeCatalog, parseCodexCatalog, effortFromSettings, pickModelRow, withoutVariant, normalizeClaudeModels, withAppliedDefault, withHubClaudeModels, hubClaudeModelsOf } from "../engine/agents.mjs";
 import { peerEntry } from "../engine/peer-module.mjs";
 
 const feed = (agent, lines) => {
@@ -272,6 +272,39 @@ test("claude: the picker keeps only the newest generation of each family", () =>
     { value: "custom-model", displayName: "Custom" },
   ];
   assert.deepEqual(normalizeClaudeModels(rows).map((m) => m.label), ["Default (recommended)", "Opus 5.5", "Fable 5.1", "Sonnet 5.5", "Haiku 4.5", "Custom"]);
+});
+
+const CLI_ROWS = [
+  { value: "default", displayName: "Default (recommended)", resolvedModel: "claude-opus-5-5", supportedEffortLevels: ["low", "medium", "high", "xhigh", "max"] },
+  { value: "opus", displayName: "Opus 5.5", description: "For complex work and everyday tasks", resolvedModel: "claude-opus-5-5", supportedEffortLevels: ["low", "medium", "high", "xhigh", "max"], supportsFastMode: true },
+  { value: "sonnet", displayName: "Sonnet 5.5", description: "Most efficient for simpler tasks", resolvedModel: "claude-sonnet-5-5", supportedEffortLevels: ["low", "medium", "high"] },
+  { value: "haiku", displayName: "Haiku 5.5", resolvedModel: "claude-haiku-5-5" },
+];
+
+test("claude: a model the hub names joins the list before the CLI lists it, and replaces the older generation", () => {
+  const rows = withHubClaudeModels(CLI_ROWS, ["claude-opus-5-6", "claude-sonnet-5-6"]);
+  const opus = rows.find((m) => m.value === "claude-opus-5-6");
+  assert.deepEqual(opus, { value: "claude-opus-5-6", resolvedModel: "claude-opus-5-6", displayName: "Opus 5.6", description: "For complex work and everyday tasks", supportedEffortLevels: ["low", "medium", "high", "xhigh", "max"], supportsFastMode: false });
+  assert.deepEqual(rows.find((m) => m.value === "claude-sonnet-5-6").supportedEffortLevels, ["low", "medium", "high"]);
+  assert.deepEqual(normalizeClaudeModels(rows).map((m) => m.label), ["Default (recommended)", "Haiku 5.5", "Opus 5.6", "Sonnet 5.6"]);
+});
+
+test("claude: a model the CLI already lists is not added twice", () => {
+  const listed = [...CLI_ROWS, { value: "claude-opus-5-6", displayName: "Opus 5.6", resolvedModel: "claude-opus-5-6[1m]" }];
+  assert.equal(withHubClaudeModels(listed, ["claude-opus-5-6"]), listed);
+  assert.equal(withHubClaudeModels(CLI_ROWS, ["claude-opus-5-5"]), CLI_ROWS);
+});
+
+test("claude: with no list from the CLI the hub adds nothing, so a failed read still lets any pick through", () => {
+  assert.deepEqual(withHubClaudeModels([], ["claude-opus-5-6"]), []);
+  assert.deepEqual(withHubClaudeModels(null, ["claude-opus-5-6"]), []);
+});
+
+test("claude: only claude ids are read from the hub, once each", () => {
+  assert.deepEqual(hubClaudeModelsOf({ models: { claude: ["claude-opus-5-6", "claude-opus-5-6", "gpt-5", "claude-opus-5-6[1m]", 7, "claude-fable-5"] } }), ["claude-opus-5-6", "claude-fable-5"]);
+  assert.deepEqual(hubClaudeModelsOf({ models: { claude: "claude-opus-5-6" } }), []);
+  assert.deepEqual(hubClaudeModelsOf({ repos: [] }), []);
+  assert.deepEqual(hubClaudeModelsOf(null), []);
 });
 
 test("claude: the id the session reports still finds its row when the variant differs", () => {
