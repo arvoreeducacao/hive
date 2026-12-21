@@ -55,7 +55,7 @@ let seq = lastSeq(await tailOfFile(eventsFile));
 /* a session picked up into an empty events file gets its history painted back from the
    agent's replay; one whose events file already holds the conversation keeps quiet, or
    every turn would appear twice. */
-const freshEventsFile = seq === 0;
+let replayOnOpen = seq === 0;
 let appendChain = Promise.resolve();
 const eventsTrouble = makeEventsTrouble(eventsFile);
 function emit(event) {
@@ -285,12 +285,12 @@ async function openAcp() {
       await rpc.request("initialize", initializeParams());
       let opened;
       if (sessionId) {
-        ctx.muted = !freshEventsFile;
-        ctx.replaying = freshEventsFile;
+        ctx.muted = !replayOnOpen;
+        ctx.replaying = replayOnOpen;
         try {
           opened = await rpc.request("session/load", loadSessionParams(sessionId, { cwd, mcpServers }), { timeoutMs: OPEN_TIMEOUT_MS });
           opened = { ...opened, sessionId };
-          if (freshEventsFile) emit({ type: "driver", subtype: "replayed", session_id: sessionId });
+          if (replayOnOpen) emit({ type: "driver", subtype: "replayed", session_id: sessionId });
         } catch (e) {
           if (!resumeFellThrough(e?.message)) throw e;
           noteTrouble(`there is no conversation stored under ${sessionId} to pick up, so this seat starts one`);
@@ -298,10 +298,12 @@ async function openAcp() {
         } finally {
           ctx.muted = false;
           ctx.replaying = false;
+          replayOnOpen = false;
         }
       } else {
         opened = await rpc.request("session/new", newSessionParams({ cwd, mcpServers }), { timeoutMs: OPEN_TIMEOUT_MS });
       }
+      replayOnOpen = false;
       const id = opened?.sessionId || "";
       if (id && id !== sessionId) {
         sessionId = id;
