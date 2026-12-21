@@ -100,6 +100,23 @@ export function birthsLeft(held) {
   return Number.isFinite(n) ? Math.max(0, Math.min(BIRTHS_MAX, Math.trunc(n))) : BIRTHS_MAX;
 }
 
+export function birthBudget(store) {
+  return {
+    refill: () => store.persist({ births: BIRTHS_MAX }),
+    spend: (n) => {
+      const asked = Math.max(1, Math.trunc(Number(n) || 1));
+      const left = birthsLeft(store.meta.births);
+      if (asked > left) {
+        throw new Error(left === 0
+          ? `this chat has opened ${BIRTHS_MAX} of ${BIRTHS_MAX} chats this round, and nothing was opened now. Work with the ones already open, or tell the person what else the request needs — the budget comes back with their next message.`
+          : `this chat has ${left} of ${BIRTHS_MAX} chats left this round and asked for ${asked}, so nothing was opened. Open ${left}, or tell the person what else the request needs.`);
+      }
+      store.persist({ births: left - asked });
+      return { left: left - asked, of: BIRTHS_MAX };
+    },
+  };
+}
+
 export const SEAT_TITLE_CEILING = 60;
 
 export function seatTitle(raw) {

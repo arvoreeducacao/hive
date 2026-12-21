@@ -5,7 +5,7 @@ import { existsSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { readFileSync } from "node:fs";
-import { eventLine, lastSeq, compactLine, queueMiss, resayCommand, saidTrail, sayEvent, seatTitle, staleInterrupt, inlineImageMarks, peerSayText, seatPreamble, answerHold, queueItems, queueKeeper, KEPT_QUEUE_CEILING, FORCE_STOPPED } from "./protocol.mjs";
+import { eventLine, lastSeq, compactLine, queueMiss, resayCommand, saidTrail, sayEvent, seatTitle, staleInterrupt, inlineImageMarks, peerSayText, seatPreamble, answerHold, birthBudget, queueItems, queueKeeper, KEPT_QUEUE_CEILING, FORCE_STOPPED } from "./protocol.mjs";
 import { agents, autocompactTokens, newTurnContext } from "./agents.mjs";
 import { stateDir, sideOf, seatSockPath } from "./paths.mjs";
 import { peerEntry } from "./peer-module.mjs";
@@ -80,6 +80,7 @@ if (loadedMeta.effort) effort = loadedMeta.effort;
 const sessionTrouble = makeWarnOnce((message) => emit({ type: "driver", subtype: "warning", message }));
 const sessionStore = makeSessionStore(sessionFile, loadedMeta, (e) => sessionTrouble(`the session file stopped taking writes — a restart would lose this conversation: ${String(e?.message || e)}`));
 const persistSession = sessionStore.persist;
+const births = birthBudget(sessionStore);
 const dirsTrail = makeDirsTrail(loadedMeta.dirs, persistSession);
 
 persistSession({ agent: agentName, cwd, model: model || null, model_id: model || null, ...(sessionId ? { session_id: sessionId } : {}) });
@@ -347,6 +348,7 @@ function handleCommand(cmd, reply) {
     if (!text && !images.length) return reply({ ok: false, error: "say needs text" });
     const said = text || "(image)";
     const from = typeof cmd.from === "string" && cmd.from.trim() ? cmd.from.trim() : null;
+    if (!from) births.refill();
     if (expecting.take(from, { text: said, images, side: cmd.side })) {
       emit(sayEvent(said, images, cmd.cid, from, true));
       return reply({ ok: true, consumed: true });
@@ -465,6 +467,7 @@ function handleCommand(cmd, reply) {
         emit({ type: "driver", subtype: "effort_changed", level: effort });
         return { level: effort };
       },
+      spendBirth: () => births.spend(cmd.n),
       setTitle: () => {
         const line = seatTitle(cmd.title);
         if (!line) throw new Error("a title with nothing in it would leave the seat showing its slug");
