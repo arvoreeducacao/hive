@@ -236,3 +236,88 @@ test("with no chat to take after, the seat opens the way the person opens one by
   await openSeat({ mission: "olha o acervo", env: { HIVE_STATE_DIR: base } });
   assert.equal(app.seen[0].body.structured, true);
 });
+
+async function hiveOn(agent) {
+  const base = await hive({ structured: true });
+  await writeFile(join(base, "sessions", "seat.json"), JSON.stringify({ session_id: "s1", cwd: "/w/hub", agent }));
+  return base;
+}
+
+const agyModels = [
+  { value: "gemini-4-neon", label: "Gemini 4 Neon" },
+  { value: "gemini-4-hydrogen", label: "Gemini 4 Hydrogen" },
+  { value: "gemini-pro-orchestrator-neon", label: "Gemini Pro Orchestrator Neon" }
+];
+
+test("a chat on another program that names no program opens its child on the same one", async (t) => {
+  const base = await hiveOn("antigravity");
+  const app = await fakeApp(base);
+  t.after(async () => { await app.close(); await rm(base, { recursive: true, force: true }); });
+
+  await openSeat({ mission: "desenha o menu", env: envOf(base), catalog: async () => agyModels });
+  assert.equal(app.seen[0].body.agent, "antigravity", "the child would open on Claude and the router would pick a Claude model for it");
+});
+
+test("a Claude chat that names no program still leaves the program to the hive", async (t) => {
+  const base = await hive();
+  const app = await fakeApp(base);
+  t.after(async () => { await app.close(); await rm(base, { recursive: true, force: true }); });
+
+  await openSeat({ mission: "olha o acervo", env: envOf(base) });
+  assert.equal(app.seen[0].body.agent, undefined);
+});
+
+test("a short model name that matches one model of the program becomes that model", async (t) => {
+  const base = await hiveOn("antigravity");
+  const app = await fakeApp(base);
+  t.after(async () => { await app.close(); await rm(base, { recursive: true, force: true }); });
+  const asked = [];
+
+  await openSeat({ mission: "desenha o menu", model: "Hydrogen", env: envOf(base), catalog: async (agent, cwd) => { asked.push({ agent, cwd }); return agyModels; } });
+  assert.equal(app.seen[0].body.model, "gemini-4-hydrogen");
+  assert.deepEqual(asked, [{ agent: "antigravity", cwd: "/w/hub" }]);
+});
+
+test("a model the program does not run is refused with the list, and nothing opens", async (t) => {
+  const base = await hiveOn("antigravity");
+  const app = await fakeApp(base);
+  t.after(async () => { await app.close(); await rm(base, { recursive: true, force: true }); });
+
+  const born = await openSeat({ mission: "desenha o menu", model: "sonnet", env: envOf(base), catalog: async () => agyModels });
+  assert.match(born.error, /antigravity has no model called "sonnet"/);
+  assert.match(born.error, /gemini-4-neon, gemini-4-hydrogen, gemini-pro-orchestrator-neon/);
+  assert.equal(app.seen.length, 0);
+});
+
+test("when the models cannot be read, the model goes through as written", async (t) => {
+  const base = await hiveOn("antigravity");
+  const app = await fakeApp(base);
+  t.after(async () => { await app.close(); await rm(base, { recursive: true, force: true }); });
+
+  await openSeat({ mission: "desenha o menu", model: "gemini-4-hydrogen", env: envOf(base), catalog: async () => { throw new Error("agy is not signed in"); } });
+  assert.equal(app.seen[0].body.model, "gemini-4-hydrogen");
+});
+
+test("Claude models and seats on the server are not looked up", async (t) => {
+  const base = await hiveOn("antigravity");
+  const app = await fakeApp(base);
+  t.after(async () => { await app.close(); await rm(base, { recursive: true, force: true }); });
+  let looked = 0;
+  const catalog = async () => { looked++; return agyModels; };
+
+  await openSeat({ mission: "olha o acervo", agent: "claude", model: "sonnet", env: envOf(base), catalog });
+  await openSeat({ mission: "olha o acervo", where: "cloud", model: "hydrogen", env: envOf(base), catalog });
+  assert.equal(looked, 0);
+  assert.equal(app.seen[0].body.model, "sonnet");
+  assert.equal(app.seen[1].body.model, "hydrogen");
+});
+
+test("a short name that matches more than one model is refused with the ones it matches", async (t) => {
+  const base = await hiveOn("antigravity");
+  const app = await fakeApp(base);
+  t.after(async () => { await app.close(); await rm(base, { recursive: true, force: true }); });
+
+  const born = await openSeat({ mission: "desenha o menu", model: "neon", env: envOf(base), catalog: async () => agyModels });
+  assert.match(born.error, /"neon" matches more than one antigravity model — name one of: gemini-4-neon, gemini-pro-orchestrator-neon/);
+  assert.equal(app.seen.length, 0);
+});

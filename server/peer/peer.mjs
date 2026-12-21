@@ -221,6 +221,8 @@ export async function me(env = process.env) {
     base,
     births: birthsLeft(meta.births),
     structured: existsSync(join(base, "events", `${name}.ndjson`)),
+    agent: PROVIDER_IDS.includes(meta.agent) ? meta.agent : "",
+    cwd: typeof meta.cwd === "string" ? meta.cwd : "",
   };
 }
 
@@ -882,16 +884,53 @@ export async function closeSeat({ seat = null, env = process.env, ask = askTheAp
 
 const SEAT_NAME = /^[a-z0-9][a-z0-9-]{0,39}$/;
 const EFFORT_WORD = /^[a-z][a-z0-9_-]{0,15}$/;
+const CATALOG_FRESH_MS = 10 * 60 * 1000;
+const catalogs = new Map();
 
-export async function openSeat({ mission, name = "", title = "", errand = "", where = "", repo = "", model = "", effort = "", agent = "", account = "", count = 1, ceiling = "", env = process.env, ask = askTheApp, pay = null } = {}) {
+async function machineCatalog(agent, cwd) {
+  const held = catalogs.get(agent);
+  if (held && Date.now() - held.at < CATALOG_FRESH_MS) return held.rows;
+  const { providerCatalog } = await import("../provider-catalog.mjs");
+  const rows = await providerCatalog(agent, cwd || process.cwd());
+  catalogs.set(agent, { at: Date.now(), rows });
+  return rows;
+}
+
+const modelKey = (text) => String(text || "").trim().toLowerCase().replace(/[\s_]+/g, "-");
+
+export function pickModel(asked, rows, agent = "") {
+  const want = String(asked || "").trim();
+  const list = Array.isArray(rows) ? rows.filter((row) => typeof row?.value === "string" && row.value) : [];
+  if (!want || !list.length) return { model: want };
+  const key = modelKey(want);
+  const exact = list.find((row) => modelKey(row.value) === key || modelKey(row.label) === key);
+  if (exact) return { model: exact.value };
+  const near = list.filter((row) => modelKey(row.value).includes(key) || modelKey(row.label).includes(key));
+  if (near.length === 1) return { model: near[0].value };
+  if (near.length > 1) return { error: `"${want}" matches more than one ${agent || "provider"} model — name one of: ${near.map((row) => row.value).join(", ")}` };
+  return { error: `${agent || "this provider"} has no model called "${want}" here — use one of: ${list.map((row) => row.value).join(", ")}` };
+}
+
+async function modelFor({ agent, model, side, cwd, catalog }) {
+  const want = String(model || "").trim();
+  if (!want || !agent || agent === "claude" || side !== "local") return { model: want };
+  let rows;
+  try { rows = await catalog(agent, cwd); } catch { return { model: want }; }
+  return pickModel(want, rows, agent);
+}
+
+export async function openSeat({ mission, name = "", title = "", errand = "", where = "", repo = "", model = "", effort = "", agent = "", account = "", count = 1, ceiling = "", env = process.env, ask = askTheApp, pay = null, catalog = machineCatalog } = {}) {
   const self = await me(env);
   const asked = String(mission || "").trim();
   if (!asked) return { error: "a seat with no mission has nothing to do — say what it should get done" };
   const called = String(name || "").trim().toLowerCase();
   if (called && !SEAT_NAME.test(called)) return { error: "a seat name is lowercase letters, digits and dashes" };
   const side = where === "cloud" || where === "local" ? where : (self.side || "local");
-  const runs = String(agent || "").trim().toLowerCase();
-  if (runs && !PROVIDER_IDS.includes(runs)) return { error: `the hive talks to ${PROVIDER_IDS.join(", ")} — "${runs}" is none of them` };
+  const named = String(agent || "").trim().toLowerCase();
+  if (named && !PROVIDER_IDS.includes(named)) return { error: `the hive talks to ${PROVIDER_IDS.join(", ")} — "${named}" is none of them` };
+  const runs = named || self.agent || "";
+  const picked = await modelFor({ agent: runs, model, side, cwd: self.cwd, catalog });
+  if (picked.error) return { error: picked.error };
   const thinks = String(effort || "").trim().toLowerCase();
   if (thinks && !EFFORT_WORD.test(thinks)) return { error: "an effort is one word the model offers, like low, medium, high, xhigh or max" };
   const door = hiveDoor(self.base);
@@ -905,7 +944,7 @@ export async function openSeat({ mission, name = "", title = "", errand = "", wh
   const born = await ask(door, "POST", "/api/spawn", {
     prompt: asked, name: called, title: String(title || "").replace(/\s+/g, " ").trim().slice(0, 60),
     errand: String(errand || "").replace(/\s+/g, " ").trim().slice(0, 60),
-    where: side, repo: String(repo || ""), model: String(model || ""), count: Math.min(4, Math.max(1, Math.floor(Number(count) || 1))),
+    where: side, repo: String(repo || ""), model: picked.model, count: Math.min(4, Math.max(1, Math.floor(Number(count) || 1))),
     by: self.name,
     ...(ceiling ? { ceiling } : {}),
     structured: self.name ? self.structured : true,
