@@ -1,4 +1,5 @@
 import { readFile, writeFile, mkdir } from "node:fs/promises";
+import { homedir } from "node:os";
 import { join } from "node:path";
 import { HUB } from "./env.mjs";
 import { memoFile } from "./file-memo.mjs";
@@ -25,6 +26,7 @@ let slackToken = null;
 let slackTokenAsk = null;
 let slackTokenWhy = "";
 let slackWho = null;
+let slackWhoToken = "";
 let storingThreads = false;
 const GATEWAY_VAULT_WAIT_MS = 125 * 1000;
 const VAULT_ASK_AGAIN_MS = 10 * 60 * 1000;
@@ -35,6 +37,22 @@ async function hubEnvValue(key) {
     const env = await readFile(join(HUB, ".env"), "utf8");
     const line = env.split("\n").find((l) => l.trim().startsWith(`${key}=`));
     return (line || "").split("=").slice(1).join("=").trim().replace(/^["']|["']$/g, "");
+  } catch {
+    return "";
+  }
+}
+
+const USER_TOKEN = /^xox(?:e\.xoxp|p)-[A-Za-z0-9-]{10,300}$/;
+
+export function signedInTokenFile(env = process.env) {
+  const chosen = String(env.SLACK_TOKEN_FILE || "").trim();
+  return chosen ? chosen.replace(/^~(?=$|\/)/, homedir()) : join(homedir(), ".config", "slack-advanced-mcp", "token.json");
+}
+
+export async function signedInSlackToken(file = signedInTokenFile()) {
+  try {
+    const token = String(JSON.parse(await readFile(file, "utf8"))?.token || "");
+    return USER_TOKEN.test(token) ? token : "";
   } catch {
     return "";
   }
@@ -56,7 +74,9 @@ async function readFromHubGateway(ref) {
 
 const readSlackToken = (value) => readVaultValue(value, { gateway: readFromHubGateway });
 
-async function tokenForSlack({ read = readSlackToken, insist = false, now = Date.now } = {}) {
+async function tokenForSlack({ read = readSlackToken, insist = false, now = Date.now, signedIn = signedInSlackToken } = {}) {
+  const fromLogin = await signedIn();
+  if (fromLogin) return fromLogin;
   if (slackToken !== null) return slackToken;
   const written = await slackTokenAsWritten();
   if (slackToken !== null) return slackToken;
@@ -71,7 +91,7 @@ async function tokenForSlack({ read = readSlackToken, insist = false, now = Date
   return slackTokenAsk;
 }
 
-const noSlackToken = () => slackTokenWhy || "no SLACK_USER_TOKEN in the hub .env";
+const noSlackToken = () => slackTokenWhy || "not signed in to Slack: ask a chat to run slack_login";
 
 function slackRefused(answer) {
   const wrong = new Error(answer?.error || "slack refused");
@@ -106,9 +126,10 @@ async function tellSlack(method, payload) {
 const slackWhy = (wrong) => String(wrong?.slack || wrong?.message || wrong || "slack refused").slice(0, 120);
 
 async function whoOnSlack() {
-  if (slackWho) return slackWho;
   const token = await tokenForSlack();
   if (!token) return { ok: false, why: noSlackToken() };
+  if (slackWho && slackWhoToken === token) return slackWho;
+  slackWho = null;
   try {
     const r = await fetch("https://slack.com/api/auth.test", { headers: { authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(12000) });
     const scopes = String(r.headers.get("x-oauth-scopes") || "").split(",").map((s) => s.trim());
@@ -120,6 +141,7 @@ async function whoOnSlack() {
       canReact: scopes.includes("reactions:write"),
       canMark: scopes.includes("channels:write") || scopes.includes("groups:write")
     };
+    slackWhoToken = token;
   } catch (wrong) {
     return { ok: false, why: slackWhy(wrong) };
   }
@@ -403,7 +425,7 @@ async function replyOnSlack(key, text) {
     return { ok: true };
   } catch (wrong) {
     const why = String(wrong?.slack || "");
-    if (why === "missing_scope") return { error: "the Slack app cannot write: add chat:write to the user token, authorize again and paste the new SLACK_USER_TOKEN in the hub .env" };
+    if (why === "missing_scope") return { error: "Slack refused to write with this login: ask a chat to run slack_login with restart" };
     return { error: slackWhy(wrong) };
   }
 }
@@ -420,7 +442,7 @@ async function reactOnSlack(key, ts, name, on) {
     if (why === "already_reacted" || why === "no_reaction") return { ok: true };
     if (why === "missing_scope") {
       slackWho = slackWho ? { ...slackWho, canReact: false } : slackWho;
-      return { error: "this Slack app has no reactions:write — add it in api.slack.com → OAuth & Permissions (user token scopes), authorize again and paste the new SLACK_USER_TOKEN in the hub .env", scope: true };
+      return { error: "Slack refused the reaction with this login: ask a chat to run slack_login with restart", scope: true };
     }
     return { error: slackWhy(wrong) };
   }

@@ -228,10 +228,10 @@ If `HIVE_MCP_GATEWAY_TOKEN` is set, use that value instead of the file. The answ
 Restart the process:
 
 1. Read `script` from `/health` if you will start it by hand.
-2. Stop the process on the port, and only that one: `lsof -ti tcp:4671 | xargs kill`.
+2. Stop the process on the port, and only that one: `lsof -ti tcp:4671 -sTCP:LISTEN | xargs kill`. Without `-sTCP:LISTEN`, `lsof` also lists every chat connected to the gateway.
 3. Open a new chat or reopen one: it starts the gateway again. To start it by hand: `cd <hub> && HIVE_HUB=<hub> nohup node <script> >> .mcp-servers/gateway.log 2>&1 &`.
 
-The gateway keeps no MCP session between requests, so open chats can call it again as soon as it answers. If a chat still shows a server as `failed`, reopen the chat.
+The gateway keeps no MCP session between requests, so open chats can call it again as soon as it answers. If a chat still shows a server as `failed`, press `reconnect` on its row in `/mcp`, or reopen the chat.
 
 A tool list that is out of date: the cache changes only when the server's definition or its installed package version changes. A server run as `npx ...@latest` can change its tools with the same definition. Delete `<hub>/.mcp-servers/.manifest/<name>.*.json` and restart the gateway, which also keeps the list in memory.
 
@@ -323,6 +323,8 @@ What works from outside: `peers`, `peek`, `read_chat` and `guide` with `read`; a
 See the list:
 
 1. Ask the person to type `/mcp` in this chat's composer. The card lists each server with `connected`, `needs authorization`, `failed`, `connecting` or `turned off`, and its tool count. An empty list shows `this session has no MCP servers`.
+
+A `failed` server has a `reconnect` button. It asks the chat to connect to that server again, without reopening the chat, and the row shows the new state. Use it after the Hive restarts or updates, when a chat lost `hive` or `hub` with `ECONNREFUSED`.
 2. For servers behind the gateway, call `hub` → `mcp_list`, then `mcp_search` with `server` to catalog one.
 3. Read the chat's `mcp_gateway`, `mcp_peer` and `mcp_routed` events and the gateway's `/health` (see "Read the gateway's state").
 

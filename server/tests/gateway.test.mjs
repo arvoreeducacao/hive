@@ -6,6 +6,7 @@ import { mkdirSync, mkdtempSync, writeFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawn } from "node:child_process";
+import { connect } from "node:net";
 import { fileURLToPath } from "node:url";
 import { createGateway, expandEnv, loadDotEnv, missingEnvKeys, authorize, manifestKey, seatEnvFrom, isVaultRef, readVaultRef, vaultRefsOf, invokedAsScript } from "../gateway/gateway.mjs";
 
@@ -247,6 +248,22 @@ test("health responde sem credencial e conta o que esta acordado", async (t) => 
   await gateway.ensureUpstream("falso");
   const cheio = await (await fetch(`http://127.0.0.1:${port}/health`)).json();
   assert.deepEqual(cheio.acordados, ["falso"]);
+});
+
+test("close ends a request still open, so an old gateway does not outlive the update", async (t) => {
+  const { gateway, limpar } = bancada();
+  t.after(limpar);
+  const { port } = await gateway.listen(0);
+  const socket = connect(port, "127.0.0.1");
+  t.after(() => socket.destroy());
+  await new Promise((done) => socket.once("connect", done));
+  socket.write("POST /reload HTTP/1.1\r\nHost: 127.0.0.1\r\nAuthorization: Bearer token-de-teste\r\nContent-Type: application/json\r\nContent-Length: 100\r\n\r\n{");
+  await new Promise((done) => setTimeout(done, 100));
+  const closed = await Promise.race([
+    gateway.close().then(() => "closed"),
+    new Promise((done) => setTimeout(() => done("hung"), 2000)),
+  ]);
+  assert.equal(closed, "closed");
 });
 
 test("warmMissing cataloga so o que falta e nao deixa nada acordado", async (t) => {

@@ -4016,6 +4016,7 @@ function svCmdCard(e, title) {
       svLine(e, cls, text);
       card.view.close();
     }),
+    reconnect: (name) => reconnectMcp(card, name),
     configSet: (key, value) => setConfig(card, key, value),
     configLine: (pair) => svCmd(e, { type: "say", text: `/config ${pair}` }).then((r) => !!r?.ok),
     compact: () => compactFromCard(card)
@@ -4035,19 +4036,33 @@ function svCmdCard(e, title) {
   return card;
 }
 
+const mcpRowsOf = (servers) => (servers || []).map((s, at) => ({
+  key: String(at),
+  name: s.name,
+  dot: (s.status === "failed" && raycastOn() ? "var(--red)" : MCP_DOT[s.status]) || "var(--txt-3)",
+  status: phrase(MCP_STATUS_WORDS[s.status] || s.status) + (s.tools?.length ? ` · ${s.tools.length} tools` : ""),
+  error: s.error || "",
+  auth: s.status === "needs-auth" ? phrase("authenticate") : "",
+  reconnect: s.status === "failed" ? phrase("reconnect") : "",
+  reconnecting: false
+}));
+
 async function loadMcpBody(e, card, fail) {
   const r = await svCmd(e, { type: "control", op: "mcp" });
   if (!r?.ok) return fail(r?.error);
-  const mcp = (r.data || []).map((s, at) => ({
-    key: String(at),
-    name: s.name,
-    dot: (s.status === "failed" && raycastOn() ? "var(--red)" : MCP_DOT[s.status]) || "var(--txt-3)",
-    status: phrase(MCP_STATUS_WORDS[s.status] || s.status) + (s.tools?.length ? ` · ${s.tools.length} tools` : ""),
-    error: s.error || "",
-    auth: s.status === "needs-auth" ? phrase("authenticate") : ""
-  }));
+  const mcp = mcpRowsOf(r.data);
   if (!mcp.length) return fail(phrase("this session has no MCP servers"));
   paintCmdCard(card, { state: "mcp", mcp });
+}
+
+async function reconnectMcp(card, name) {
+  const rowOf = (patch) => card.s.mcp.map((row) => (row.name === name ? { ...row, ...patch } : row));
+  paintCmdCard(card, { mcp: rowOf({ reconnect: phrase("reconnecting…"), reconnecting: true }) });
+  const r = await svCmd(card.e, { type: "control", op: "mcpReconnect", server: name });
+  if (!card.view.el.isConnected) return;
+  const fresh = r?.ok && Array.isArray(r.data) ? mcpRowsOf(r.data) : [];
+  if (fresh.length) return void paintCmdCard(card, { mcp: fresh });
+  paintCmdCard(card, { mcp: rowOf({ reconnect: phrase("reconnect"), reconnecting: false, error: r?.error || phrase("the session did not answer") }) });
 }
 
 const MCP_STATUS_WORDS = { connected: "connected", "needs-auth": "needs authorization", failed: "failed", pending: "connecting", disabled: "turned off" };

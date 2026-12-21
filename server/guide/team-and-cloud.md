@@ -367,7 +367,7 @@ Images and videos in the thread reach the chat as files on this machine:
 
 ## Slack threads in a seat
 
-When a chat carries a link to a Slack thread, the seat menu shows it under **Slack threads**, with **open in Slack** and **mark as read in Slack**. The app reads Slack with `SLACK_USER_TOKEN` from the hub's `.env`; without it, it says "no SLACK_USER_TOKEN in the hub .env". When the `.env` holds a 1Password reference, the app takes the value the MCP gateway already read, so the 1Password app does not ask again; it runs its own `op read` only when the gateway is not running or does not know the reference. Replying from here needs the `chat:write` scope, and reactions need `reactions:write`.
+When a chat carries a link to a Slack thread, the seat menu shows it under **Slack threads**, with **open in Slack** and **mark as read in Slack**. The app reads Slack as you: first with the token `slack_login` of the hub's `slack-advanced` server keeps in `~/.config/slack-advanced-mcp/token.json` (or `SLACK_TOKEN_FILE`), else with `SLACK_USER_TOKEN` from the hub's `.env`; with neither, it says "not signed in to Slack: ask a chat to run slack_login". When the `.env` holds a 1Password reference, the app takes the value the MCP gateway already read, so the 1Password app does not ask again; it runs its own `op read` only when the gateway is not running or does not know the reference. Replying from here needs the `chat:write` scope, and reactions need `reactions:write`; the Hive app's login grants both.
 
 ## Team memory
 
