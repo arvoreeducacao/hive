@@ -69,7 +69,8 @@ body.visual-lean .cb-surf.is-busy .cb-dot, body.visual-lean .sp-tab.sp-busy .sp-
 .sp-tab.picked:hover { background: color-mix(in srgb, var(--tx-primary) 24%, transparent); }
 .sp-tabs { -webkit-user-select: none; user-select: none; }
 .sp-tabs.sp-dragging, .sp-tabs.sp-dragging .sp-tb { cursor: grabbing; }
-.sp-tab.sp-moving { opacity: .6; }
+.sp-tab.sp-moving, .sp-tab-group.sp-moving { opacity: .6; }
+.sp-tab-group { display: inline-flex; align-items: center; gap: 4px; flex: none; }
 .sp-tb { all: unset; box-sizing: border-box; display: inline-flex; align-items: center; gap: 6px; min-width: 0; height: 26px; padding: 0 8px; border-radius: 6px; font: 400 12px/1 var(--tx-font); cursor: pointer; }
 .sp-tb:focus-visible { box-shadow: inset 0 0 0 2px var(--tx-primary); }
 .sp-ti { display: inline-grid; place-items: center; width: 14px; height: 14px; flex: none; }
@@ -314,7 +315,7 @@ body:has(.art.sp.sp-sheet:not([hidden])) #webyard .yard.onstage { z-index: 47; }
 .web-find .web-up { transform: rotate(180deg); }
 .web-fav { width: 12px; height: 12px; flex: none; border-radius: 2px; object-fit: contain; }
 .web-again .lu { width: 14px; height: 14px; }
-.art.sp .art.web.web-one .web-tabs { display: none; }
+.art.sp .art.web .web-tabs { display: none; }
 body .art.web .web-url > :is(.web-review, .web-pick):not(.never) { justify-content: center; width: 28px; padding: 0; gap: 0; border-color: transparent; }
 body .art.web .web-url > .web-pick:not(.never) > span { display: none; }
 .web-review .lu { width: 14px; height: 14px; }

@@ -1,11 +1,12 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
-import { mkdtempSync } from "node:fs";
+import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 process.env.HIVE_HUB = mkdtempSync(join(tmpdir(), "hive-slack-hub-"));
+process.env.SLACK_TOKEN_FILE = join(process.env.HIVE_HUB, "no-slack-login.json");
 
 const REF = "op://Employee/hub-env/SLACK_USER_TOKEN";
 let fresh = 0;
@@ -73,3 +74,15 @@ test("by default the token comes from the value the hub gateway already read fro
 });
 
 test.after(() => { delete process.env.SLACK_USER_TOKEN; });
+
+test("a token from slack_login wins over the hub .env and is picked up without a restart", async () => {
+  const { tokenForSlack, signedInSlackToken } = await slackModuleWith("xoxp-from-env-test");
+  const dir = mkdtempSync(join(tmpdir(), "hive-slack-login-"));
+  const file = join(dir, "token.json");
+  assert.equal(await signedInSlackToken(file), "");
+  assert.equal(await tokenForSlack({ signedIn: () => signedInSlackToken(file) }), "xoxp-from-env-test");
+  writeFileSync(file, JSON.stringify({ token: "xoxp-signed-in-test" }));
+  assert.equal(await tokenForSlack({ signedIn: () => signedInSlackToken(file) }), "xoxp-signed-in-test");
+  writeFileSync(file, JSON.stringify({ token: "xoxb-bot-test-value" }));
+  assert.equal(await signedInSlackToken(file), "");
+});

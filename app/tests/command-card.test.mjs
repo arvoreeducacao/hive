@@ -297,9 +297,40 @@ test("/mcp lists each server with its dot, its state and its tools, and says so 
   await settle();
   const rows = [...cardOf(e).querySelectorAll(".body > .mcp-row")];
   assert.deepEqual(rows.map((row) => [row.querySelector(".nm").textContent, row.querySelector(".st").textContent, row.querySelector(".er").textContent, row.querySelector(".dot").style.background]), [["hive", "connected · 2 tools", "", "var(--green)"], ["linear", "failed", "boom", "var(--accent)"]]);
-  assert.equal(cardOf(e).querySelector("button.auth"), null);
+  assert.equal(cardOf(e).querySelector("button.auth:not(.reconnect)"), null);
   const none = chat((cmd) => (cmd.op === "mcp" ? { ok: true, data: [] } : { ok: false }));
   await runNativeCommand(none.e, "mcp");
   await settle();
   assert.equal(cardOf(none.e).querySelector(".body").textContent, "this session has no MCP servers");
+});
+
+test("/mcp offers reconnect on a failed server, asks the session for it, and repaints the row with what came back", async () => {
+  let back = { ok: true, data: [{ name: "hive", status: "connected", tools: [1, 2, 3] }] };
+  const { e, asked } = chat((cmd) => {
+    if (cmd.op === "mcp") return { ok: true, data: [{ name: "hive", status: "failed", error: "ECONNREFUSED" }, { name: "linear", status: "connected", tools: [1] }] };
+    if (cmd.op === "mcpReconnect") return back;
+    return { ok: false };
+  });
+  await runNativeCommand(e, "mcp");
+  await settle();
+  const buttons = () => [...cardOf(e).querySelectorAll("button.reconnect")];
+  assert.deepEqual(buttons().map((one) => [one.closest(".mcp-row").querySelector(".nm").textContent, one.getAttribute("type"), one.textContent]), [["hive", "button", "reconnect"]]);
+  buttons()[0].click();
+  await settle();
+  assert.deepEqual(asked.filter((cmd) => cmd.op === "mcpReconnect").map((cmd) => cmd.server), ["hive"]);
+  const hive = cardOf(e).querySelector(".body > .mcp-row");
+  assert.equal(hive.querySelector(".st").textContent, "connected · 3 tools");
+  assert.equal(hive.querySelector(".er").textContent, "");
+  assert.deepEqual(buttons(), []);
+
+  back = { ok: false, error: "no MCP server named hive" };
+  const again = chat((cmd) => (cmd.op === "mcp" ? { ok: true, data: [{ name: "hive", status: "failed", error: "ECONNREFUSED" }] } : back));
+  await runNativeCommand(again.e, "mcp");
+  await settle();
+  cardOf(again.e).querySelector("button.reconnect").click();
+  await settle();
+  const button = cardOf(again.e).querySelector("button.reconnect");
+  assert.equal(button.textContent, "reconnect");
+  assert.equal(button.disabled, false);
+  assert.equal(cardOf(again.e).querySelector(".body > .mcp-row .er").textContent, "no MCP server named hive");
 });

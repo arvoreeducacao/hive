@@ -2010,7 +2010,32 @@ registerSurface({
     if (!tab?.url || tab.kind === "artifact") return status ? { status } : null;
     const label = tab.title || tab.url.replace(/^https?:\/\//, "");
     return { label, title: tab.url, face: tab.icon ? `<span class="sp-ti">${tabIconHtml(tab)}</span>` : "", status };
-  }
+  },
+  pages: (s) => {
+    const web = webOfSeat.get(s.name);
+    if (!web?.tabs.length) return [];
+    const mine = drivenTab.get(s.name);
+    const busy = drivingNow(s.name);
+    return web.tabs.map((tab, i) => {
+      const label = tab.title || (tab.url || "").replace(/^https?:\/\//, "") || phrase("new tab");
+      const driven = tab.id === mine;
+      return {
+        page: tab.id,
+        on: i === web.active,
+        label,
+        title: driven ? `${tab.url || label} \u00b7 ${phrase("the AI is using this page")}` : tab.url || label,
+        face: tab.icon ? `<span class="sp-ti">${tabIconHtml(tab)}</span>` : "",
+        status: driven ? (busy ? "busy" : tab.url ? "live" : "") : ""
+      };
+    });
+  },
+  showPage: (s, id) => {
+    const web = webStateOf(s.name);
+    const at = web.tabs.findIndex((tab) => tab.id === id);
+    if (at >= 0) web.active = at;
+  },
+  closePage: (s, id) => closeWebTab(s.name, id),
+  newPage: (s) => { addWebTab(s.name); }
 });
 
 const webPaneOfName = (name) => (sidePanelWebHost(name) || document.querySelector(`.tile[data-name="${CSS.escape(name)}"]`))?.querySelector(".art.web") || null;
@@ -2051,7 +2076,6 @@ function paintWebOfChat(el, s) {
   pane.querySelector(".art-id span").textContent = `${s.name} \u00b7 ${live ? tabsSaid(live) : phrase("new tab")}`;
   pane.querySelector(".web-out").hidden = !now?.url;
   const tabsBox = pane.querySelector(".web-tabs");
-  pane.classList.toggle("web-one", web.tabs.length <= 1);
   const full = webTabsIn(web).length >= WEB_TAB_CAP - 1;
   const mine = drivenTab.get(s.name);
   const busy = drivingNow(s.name);
@@ -3992,6 +4016,7 @@ function svCmdCard(e, title) {
       svLine(e, cls, text);
       card.view.close();
     }),
+    reconnect: (name) => reconnectMcp(card, name),
     configSet: (key, value) => setConfig(card, key, value),
     configLine: (pair) => svCmd(e, { type: "say", text: `/config ${pair}` }).then((r) => !!r?.ok),
     compact: () => compactFromCard(card)
@@ -4011,19 +4036,33 @@ function svCmdCard(e, title) {
   return card;
 }
 
+const mcpRowsOf = (servers) => (servers || []).map((s, at) => ({
+  key: String(at),
+  name: s.name,
+  dot: (s.status === "failed" && raycastOn() ? "var(--red)" : MCP_DOT[s.status]) || "var(--txt-3)",
+  status: phrase(MCP_STATUS_WORDS[s.status] || s.status) + (s.tools?.length ? ` · ${s.tools.length} tools` : ""),
+  error: s.error || "",
+  auth: s.status === "needs-auth" ? phrase("authenticate") : "",
+  reconnect: s.status === "failed" ? phrase("reconnect") : "",
+  reconnecting: false
+}));
+
 async function loadMcpBody(e, card, fail) {
   const r = await svCmd(e, { type: "control", op: "mcp" });
   if (!r?.ok) return fail(r?.error);
-  const mcp = (r.data || []).map((s, at) => ({
-    key: String(at),
-    name: s.name,
-    dot: (s.status === "failed" && raycastOn() ? "var(--red)" : MCP_DOT[s.status]) || "var(--txt-3)",
-    status: phrase(MCP_STATUS_WORDS[s.status] || s.status) + (s.tools?.length ? ` · ${s.tools.length} tools` : ""),
-    error: s.error || "",
-    auth: s.status === "needs-auth" ? phrase("authenticate") : ""
-  }));
+  const mcp = mcpRowsOf(r.data);
   if (!mcp.length) return fail(phrase("this session has no MCP servers"));
   paintCmdCard(card, { state: "mcp", mcp });
+}
+
+async function reconnectMcp(card, name) {
+  const rowOf = (patch) => card.s.mcp.map((row) => (row.name === name ? { ...row, ...patch } : row));
+  paintCmdCard(card, { mcp: rowOf({ reconnect: phrase("reconnecting…"), reconnecting: true }) });
+  const r = await svCmd(card.e, { type: "control", op: "mcpReconnect", server: name });
+  if (!card.view.el.isConnected) return;
+  const fresh = r?.ok && Array.isArray(r.data) ? mcpRowsOf(r.data) : [];
+  if (fresh.length) return void paintCmdCard(card, { mcp: fresh });
+  paintCmdCard(card, { mcp: rowOf({ reconnect: phrase("reconnect"), reconnecting: false, error: r?.error || phrase("the session did not answer") }) });
 }
 
 const MCP_STATUS_WORDS = { connected: "connected", "needs-auth": "needs authorization", failed: "failed", pending: "connecting", disabled: "turned off" };

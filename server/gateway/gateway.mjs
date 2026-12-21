@@ -747,7 +747,10 @@ export function createGateway(options = {}) {
         ...[...upstreams.keys()].map(closeUpstream),
         ...[...remoteUpstreams.keys()].map(closeRemoteUpstream),
       ]);
-      await new Promise((done) => http.close(done));
+      await new Promise((done) => {
+        http.close(done);
+        http.closeAllConnections();
+      });
     },
   };
 }

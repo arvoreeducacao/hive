@@ -13,6 +13,9 @@ function McpRows(props) {
           <Show when={row.auth}>
             <button class="auth" type="button" on:click={(ev) => props.actions.authenticate(row.name, ev.currentTarget.closest(".mcp-row"))}>{row.auth}</button>
           </Show>
+          <Show when={row.reconnect}>
+            <button class="auth reconnect" type="button" disabled={row.reconnecting} on:click={() => props.actions.reconnect(row.name)}>{row.reconnect}</button>
+          </Show>
         </div>
       )}
     </For>
