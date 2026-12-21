@@ -4,7 +4,7 @@ import { cleanAutocompact } from "./config.mjs";
 
 const SAFE_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]{0,80}$/;
 const REPO_ENTRY = /^[\w.-]+\/[\w.-]+$/;
-const TOP_KEYS = new Set(["$schema", "repos", "skills", "mcps", "env", "integrations", "autocompact", "router"]);
+const TOP_KEYS = new Set(["$schema", "repos", "skills", "mcps", "env", "integrations", "autocompact", "router", "models"]);
 
 export const MANIFEST_FILE = "hive.json";
 export const DEFAULT_GATEWAY_PORT = 4671;
@@ -24,6 +24,22 @@ export function hubRouterOf(text) {
   const read = readManifest(text);
   if (read.state !== "read" || read.manifest.router === undefined) return {};
   return cleanRouter(read.manifest.router, "router", []);
+}
+
+const MODEL_PROVIDERS = new Set(["claude"]);
+const CLAUDE_MODEL_ID = /^claude-[a-z]+-\d+(?:-\d{1,2})?$/;
+
+function modelsIssues(models) {
+  if (!models || typeof models !== "object" || Array.isArray(models)) return [{ path: "/models", message: "models is an object of provider to a list of model ids" }];
+  const issues = [];
+  for (const [provider, ids] of Object.entries(models)) {
+    if (!MODEL_PROVIDERS.has(provider)) { issues.push({ path: `/models/${provider}`, message: `only ${[...MODEL_PROVIDERS].join(", ")} takes extra models` }); continue; }
+    if (!Array.isArray(ids)) { issues.push({ path: `/models/${provider}`, message: "a list of model ids" }); continue; }
+    ids.forEach((id, at) => {
+      if (typeof id !== "string" || !CLAUDE_MODEL_ID.test(id)) issues.push({ path: `/models/${provider}/${at}`, message: "a claude model id, like claude-opus-5-6" });
+    });
+  }
+  return issues;
 }
 
 export function isSafeRepoName(name) {
@@ -113,6 +129,9 @@ export function readManifest(text) {
     const said = [];
     cleanRouter(parsed.router, "router", said);
     for (const one of said) issues.push({ path: "/router", message: one.replace(/^router: /, "") });
+  }
+  if (parsed.models !== undefined) {
+    for (const one of modelsIssues(parsed.models)) issues.push(one);
   }
   for (const key of Object.keys(parsed)) {
     if (!TOP_KEYS.has(key)) issues.push({ path: `/${key}`, message: "not a key hive.json knows" });

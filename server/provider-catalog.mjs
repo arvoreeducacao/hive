@@ -1,5 +1,6 @@
 import { execFile } from "node:child_process";
-import { agents, normalizeClaudeModels } from "./engine/agents.mjs";
+import { agents, normalizeClaudeModels, withHubClaudeModels } from "./engine/agents.mjs";
+import { hubClaudeModels } from "./engine/hub-models.mjs";
 import { builtinClaudePath, chosenClaudeAsync } from "./engine/claude-binary.mjs";
 import { spawnProgram, spawnable } from "./engine/spawnable.mjs";
 
@@ -13,7 +14,7 @@ export async function providerCatalog(agent, cwd) {
     const { query } = await import("@anthropic-ai/claude-agent-sdk");
     const seatClaude = await seatClaudeOptions();
     const session = query({ prompt: (async function* () {})(), options: { cwd, permissionMode: "bypassPermissions", ...seatClaude } });
-    try { return normalizeClaudeModels(await session.supportedModels()); }
+    try { return normalizeClaudeModels(withHubClaudeModels(await session.supportedModels(), hubClaudeModels())); }
     finally { session.close(); }
   }
   const spec = agents[agent];

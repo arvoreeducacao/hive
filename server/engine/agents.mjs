@@ -164,6 +164,47 @@ export function normalizeClaudeModels(rows) {
   }));
 }
 
+const CLAUDE_MODEL_ID = /^claude-[a-z]+-\d+(?:-\d{1,2})?$/;
+
+export function hubClaudeModelsOf(manifest) {
+  const said = manifest?.models?.claude;
+  if (!Array.isArray(said)) return [];
+  return [...new Set(said.filter((id) => typeof id === "string" && CLAUDE_MODEL_ID.test(id)))];
+}
+
+function claudeModelName(id) {
+  const [, family, major, minor] = CLAUDE_GENERATION.exec(id);
+  return `${family[0].toUpperCase()}${family.slice(1)} ${minor ? `${major}.${minor}` : major}`;
+}
+
+function newestOfFamily(rows, family) {
+  let best = null;
+  for (const m of rows) {
+    const generation = claudeGeneration(m);
+    if (generation?.family !== family) continue;
+    if (!best || generation.rank > best.rank || (generation.rank === best.rank && best.row.value === "default")) best = { row: m, rank: generation.rank };
+  }
+  return best?.row || null;
+}
+
+export function withHubClaudeModels(rows, ids) {
+  const listed = Array.isArray(rows) ? rows : [];
+  if (!listed.length) return listed;
+  const listedAlready = (id) => listed.some((m) => m.value === id || withoutVariant(m.resolvedModel) === id);
+  const added = (ids || []).filter((id) => CLAUDE_MODEL_ID.test(id) && !listedAlready(id)).map((id) => {
+    const sibling = newestOfFamily(listed, CLAUDE_GENERATION.exec(id)[1]);
+    return {
+      value: id,
+      resolvedModel: id,
+      displayName: claudeModelName(id),
+      description: sibling?.description || "",
+      supportedEffortLevels: sibling?.supportedEffortLevels || [],
+      supportsFastMode: false,
+    };
+  });
+  return added.length ? [...listed, ...added] : listed;
+}
+
 /* the level claude runs at when nobody set one this session: the settings
    files, later file winning — the same order Claude Code itself resolves. Pure
    on purpose, so the driver and the app's server can share one answer. */
