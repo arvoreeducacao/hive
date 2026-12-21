@@ -906,7 +906,8 @@ export function pickModel(asked, rows, agent = "") {
   const exact = list.find((row) => modelKey(row.value) === key || modelKey(row.label) === key);
   if (exact) return { model: exact.value };
   const near = list.filter((row) => modelKey(row.value).includes(key) || modelKey(row.label).includes(key));
-  if (near.length) return { model: [...near].sort((a, b) => a.value.length - b.value.length)[0].value };
+  if (near.length === 1) return { model: near[0].value };
+  if (near.length > 1) return { error: `"${want}" matches more than one ${agent || "provider"} model — name one of: ${near.map((row) => row.value).join(", ")}` };
   return { error: `${agent || "this provider"} has no model called "${want}" here — use one of: ${list.map((row) => row.value).join(", ")}` };
 }
 

@@ -311,3 +311,13 @@ test("Claude models and seats on the server are not looked up", async (t) => {
   assert.equal(app.seen[0].body.model, "sonnet");
   assert.equal(app.seen[1].body.model, "hydrogen");
 });
+
+test("a short name that matches more than one model is refused with the ones it matches", async (t) => {
+  const base = await hiveOn("antigravity");
+  const app = await fakeApp(base);
+  t.after(async () => { await app.close(); await rm(base, { recursive: true, force: true }); });
+
+  const born = await openSeat({ mission: "desenha o menu", model: "neon", env: envOf(base), catalog: async () => agyModels });
+  assert.match(born.error, /"neon" matches more than one antigravity model — name one of: gemini-4-neon, gemini-pro-orchestrator-neon/);
+  assert.equal(app.seen.length, 0);
+});

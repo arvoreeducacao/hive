@@ -437,7 +437,6 @@ async function openAcp() {
         } finally {
           ctx.muted = false;
           ctx.replaying = false;
-          replayOnOpen = false;
         }
       } else {
         opened = await rpc.request("session/new", newSessionParams({ cwd, mcpServers, systemPromptAppend }), { timeoutMs: OPEN_TIMEOUT_MS });

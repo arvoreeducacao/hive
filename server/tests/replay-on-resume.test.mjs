@@ -29,7 +29,7 @@ test("a session picked up into an empty events file gets its history painted bac
     assert.match(source, /ctx\.muted = !replayOnOpen;\n\s+ctx\.replaying = replayOnOpen;/, `${agent} does not open the replay on a fresh file`);
     assert.match(source, /if \(replayOnOpen\) emit\(\{ type: "driver", subtype: "replayed", session_id: sessionId \}\);/, `${agent} does not say the history was replayed`);
     assert.match(source, /emit\(ctx\.replaying \? \{ \.\.\.e, replayed: true \} : e\)/, `${agent} paints replayed turns as live ones, so the seat reads as working forever`);
-    assert.match(source, /finally \{\n\s+ctx\.muted = false;\n\s+ctx\.replaying = false;\n\s+replayOnOpen = false;\n\s+\}/, `${agent} leaves the replay flag up after the load`);
+    assert.match(source, /finally \{\n\s+ctx\.muted = false;\n\s+ctx\.replaying = false;\n\s+\}/, `${agent} leaves the replay flag up after the load, or drops the replay a failed load never painted`);
     assert.match(source, /replayOnOpen = false;\n\s+const id = opened\?\.sessionId \|\| "";/, `${agent} paints the whole history again every time it wakes from sleep`);
     assert.doesNotMatch(source, /freshEventsFile/, `${agent} still decides the replay from the file as it was when the driver started`);
   }
