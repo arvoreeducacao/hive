@@ -19,7 +19,6 @@ import { isPicked, pickClick, selectionModel } from "./seat-selection.js";
 import { discardDraft, hasDraft } from "./draft-marks.js";
 import { findInChats, hitSays, messageHit } from "./seat-find.js";
 import { paintRailPill } from "./agent-updates.js";
-import { openPrLink } from "./chat-and-panes.js";
 import { forgetStruct, structPool, svLine } from "./structured-seats.js";
 import { avatar, goToTeam, leaveMirror, mirrorRow, paintKnocks, paintNudge, pullTeam } from "./team.js";
 import { paintWorktreeRail } from "./worktrees.js";
@@ -406,22 +405,6 @@ function markTag(name) {
   return null;
 }
 
-const PR_ORDER = ["open", "draft", "merged", "closed"];
-
-const PR_STATE_SAYS = { open: "PR open", draft: "draft", merged: "merged", closed: "closed" };
-
-function prBadgeOf(name) {
-  const prs = (st.prs || []).filter((pr) => pr.session === name && pr.url);
-  if (!prs.length) return null;
-  const state = PR_ORDER.find((one) => prs.some((pr) => (pr.state || "open") === one)) || "open";
-  const first = prs.find((pr) => (pr.state || "open") === state);
-  return {
-    url: first.url, state,
-    say: prs.length === 1 ? `#${first.number}` : `#${first.number} +${prs.length - 1}`,
-    list: prs.map((pr) => `#${pr.number} ${pr.title || ""} · ${phrase(PR_STATE_SAYS[pr.state || "open"] || "PR open")}`).join("\n")
-  };
-}
-
 function watchBadgeOf(name) {
   const watch = (st.data?.sessions || []).find((one) => one.name === name)?.watch;
   const keys = watch?.keys || [];
@@ -438,7 +421,7 @@ function markedRow(row) {
   const pinned = seatSection(row.key) === "pinned";
   return {
     ...row, tag: markTag(row.key), pinned, pinSay: pinned ? phrase("Unpin") : "", picked: isPicked(row.key),
-    pr: prBadgeOf(row.key), watch: watchBadgeOf(row.key), draft: hasDraft(row.key), draftSay: phrase("Discard draft"), term: terminalBadgeOf(row.key)
+    watch: watchBadgeOf(row.key), draft: hasDraft(row.key), draftSay: phrase("Discard draft"), term: terminalBadgeOf(row.key)
   };
 }
 
@@ -991,8 +974,6 @@ $("rail-sessions").addEventListener("click", (e) => {
   }
   const unpin = e.target.closest("[data-unpin]");
   if (unpin) return togglePinSeat(unpin.dataset.unpin);
-  const pr = e.target.closest("[data-pr-url]");
-  if (pr) return void openPrLink(pr.dataset.of, pr.dataset.prUrl);
   const discard = e.target.closest("[data-discard]");
   if (discard) return discardDraft(discard.dataset.discard);
   const term = e.target.closest("[data-terminal-of]");

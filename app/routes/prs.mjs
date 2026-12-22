@@ -574,7 +574,7 @@ export function createPrDomain({
     refreshStale(keys);
     const found = keys.map((key) => ({ ...shownData(key, firstReads.get(key)), session: owners.get(key), ...(linked.has(key) ? { linked: true } : {}) }));
     const me = await whoAmIOnGithub();
-    const borrowed = me ? found.filter((pr) => pr.session && pr.author && pr.author !== me && !chosen.has(pr.key) && !pr.linked) : [];
+    const borrowed = me ? found.filter((pr) => fromHive.get(pr.key) && pr.author && pr.author !== me && !chosen.has(pr.key) && !pr.linked) : [];
     const done = found.filter((pr) => !pr.linked && (pr.missing || (prSettled(pr.state) && pr.updatedAt && Date.now() - Date.parse(pr.updatedAt) > PR_RETIRE_AFTER)));
     const gone = [...new Set([...done, ...borrowed])];
     if (gone.length) await retire(gone.map((pr) => pr.key));

@@ -3859,7 +3859,6 @@ export const PT_BR = {
   "{n} chats picked": "{n} chats escolhidos",
   "You:": "Você:",
   "Agent:": "Agente:",
-  "PR open": "PR aberto",
   "one folder per project": "uma pasta por projeto",
   "the list follows the blocks": "a lista segue os blocos",
   "working chats show in Working": "chats trabalhando aparecem em Trabalhando",

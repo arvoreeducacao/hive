@@ -115,7 +115,7 @@ test("tree, logs and close go through the driver and close forgets the seat", ()
   assert.match(logs, /pkg: onDevice\.d\.app/);
   const close = cut(deviceRoutes, '"/api/device/close"', "\n  });\n", "routes/device.mjs");
   assert.match(close, /turnOffDevice\(onDevice\.d, onDevice\.drive\.kill\)/);
-  assert.match(close, /deviceOfSeat\.delete\(got\.asked\.name\)/);
+  assert.match(close, /if \(stopped\.killed\) deviceOfSeat\.delete\(got\.asked\.name\)/, "a device that did not turn off stays with its seat");
   assert.match(close, /killed: stopped\.killed/);
 });
 
@@ -162,6 +162,9 @@ test("turning a device off goes through the same kill as device_close and lets g
   assert.deepEqual([...holders.keys()], ["leitor"], "a device with the same serial on the other platform stays");
   const failed = await turnOffDevice({ platform: "ios", serial: "AAAA-1" }, async () => ({ ok: false, out: "", err: "Unable to shutdown device in current state: Shutdown" }), holders);
   assert.deepEqual(failed, { platform: "ios", serial: "AAAA-1", killed: false, error: "Unable to shutdown device in current state: Shutdown" });
+  const stillOn = new Map([["leitor", { platform: "ios", serial: "BBBB-2" }]]);
+  await turnOffDevice({ platform: "ios", serial: "BBBB-2" }, async () => ({ ok: false, out: "", err: "busy" }), stillOn);
+  assert.deepEqual([...stillOn.keys()], ["leitor"], "a device that did not turn off stays with its seat");
 });
 
 test("the stop route takes no seat, checks what is on before killing and answers which ones failed", () => {
