@@ -292,7 +292,7 @@ test("a right click on a file row copies its relative or full path and downloads
   pickItem("Download");
   await settle();
   assert.equal(menu(), null, "the menu closes while the file comes down");
-  assert.deepEqual(asked, [`/api/tree/download?name=menu-seat&where=local&path=README.md`]);
+  assert.deepEqual(asked.filter((url) => url.startsWith("/api/tree")), [`/api/tree/download?name=menu-seat&where=local&path=README.md`]);
   assert.equal(saved.length, 1);
   assert.equal(saved[0].name, "README.md");
   assert.match(saved[0].href, /^blob:/);

@@ -370,6 +370,16 @@ test("a PR someone else opened that you pasted yourself stays on the panel", asy
   assert.ok(!h.registry()[0].retired);
 });
 
+test("a PR someone else opened, seen by a chat that linked its own PR, does not stay on the panel", async () => {
+  const h = hive();
+  h.seed([{ key: "o/r#1", session: "a-chat" }, { key: "o/r#2", session: "a-chat" }]);
+  h.link([{ session: "a-chat", where: "local", key: "o/r#2" }]);
+  h.reply((key) => prNode(key === "o/r#1" ? { author: { login: "rafael" } } : {}));
+  const list = await h.collectPrs();
+  assert.deepEqual(list.map((pr) => [pr.key, pr.session]), [["o/r#2", "a-chat"]]);
+  assert.equal(h.registry().find((pr) => pr.key === "o/r#1").retired, true);
+});
+
 test("a PR with no chat behind it is left alone, whoever opened it", async () => {
   const h = hive();
   h.seed([{ key: "o/r#1", session: "" }]);

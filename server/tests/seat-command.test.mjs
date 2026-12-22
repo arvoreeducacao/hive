@@ -151,6 +151,22 @@ test("a shell seat without a state dir keeps the plain login shell", () => {
   assert.equal(seatCommand({ hub: "/hub", name: "term", kind: "shell" }), "cd /hub && exec bash -l");
 });
 
+function isJson(text) {
+  try {
+    JSON.parse(text);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function waitForContent(file, until, ready = (text) => text !== "") {
+  while (Date.now() < until) {
+    if (existsSync(file) && ready(readFileSync(file, "utf8"))) return;
+    execFileSync("sleep", ["0.2"]);
+  }
+}
+
 const ownTmux = tmuxOfItsOwn();
 after(() => ownTmux?.close());
 
@@ -160,7 +176,7 @@ test("tmux opens the window with the command as one piece, path with a space and
   mkdirSync(hub, { recursive: true });
   const driver = join(root, "driver.mjs");
   const seen = join(root, "seen.json");
-  writeFileSync(driver, `import { writeFileSync } from "node:fs";\nwriteFileSync(${JSON.stringify(seen)}, JSON.stringify(process.argv.slice(2)));\nsetTimeout(() => {}, 30000);\n`);
+  writeFileSync(driver, `import { renameSync, writeFileSync } from "node:fs";\nwriteFileSync(${JSON.stringify(seen + ".part")}, JSON.stringify(process.argv.slice(2)));\nrenameSync(${JSON.stringify(seen + ".part")}, ${JSON.stringify(seen)});\nsetTimeout(() => {}, 30000);\n`);
   const prompt = join(hub, "first.md");
   writeFileSync(prompt, "open the door");
 
@@ -172,7 +188,7 @@ test("tmux opens the window with the command as one piece, path with a space and
     execFileSync("tmux", ["new-session", "-d", "-s", session, "-n", "hub", "sleep 30"], { stdio: "ignore" });
     execFileSync("tmux", ["new-window", "-t", `${session}:`, "-n", "orca", command], { stdio: "ignore" });
     const until = Date.now() + 8000;
-    while (!existsSync(seen) && Date.now() < until) execFileSync("sleep", ["0.2"]);
+    waitForContent(seen, until, isJson);
     assert.ok(existsSync(seen), "the driver never started — the shell could not read the command tmux was handed");
     const argv = JSON.parse(readFileSync(seen, "utf8"));
     assert.deepEqual(argv, ["--name", "orca", "--cwd", hub, "--model", "opus", "--prompt-file", prompt]);
@@ -187,12 +203,12 @@ test("a carried environment survives the trip through tmux into the shell", { sk
   const root = mkdtempSync(join(tmpdir(), "hive-carry-"));
   const seen = join(root, "carried.txt");
   const session = `hive-carry-${process.pid}`;
-  const command = `${carriedEnv({ HIVE_HOME_FOR_TEST: "/a b/home" })}sh -c 'printf %s "$HIVE_HOME_FOR_TEST" > ${quoteForShell(seen)}; sleep 30'`;
+  const command = `${carriedEnv({ HIVE_HOME_FOR_TEST: "/a b/home" })}sh -c 'printf %s "$HIVE_HOME_FOR_TEST" > ${quoteForShell(`${seen}.part`)} && mv ${quoteForShell(`${seen}.part`)} ${quoteForShell(seen)}; sleep 30'`;
   try {
     execFileSync("tmux", ["new-session", "-d", "-s", session, "-n", "hub", "sleep 30"], { stdio: "ignore" });
     execFileSync("tmux", ["new-window", "-t", `${session}:`, "-n", "carry", command], { stdio: "ignore" });
     const until = Date.now() + 8000;
-    while (!existsSync(seen) && Date.now() < until) execFileSync("sleep", ["0.2"]);
+    waitForContent(seen, until);
     assert.equal(readFileSync(seen, "utf8"), "/a b/home");
   } finally {
     spawnSync("tmux", ["kill-session", "-t", session], { stdio: "ignore" });

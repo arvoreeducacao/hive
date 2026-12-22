@@ -59,8 +59,8 @@ export function devicesToStop(asked, booted) {
 
 export async function turnOffDevice(device, kill, holders = deviceOfSeat) {
   const stopped = await kill(device.serial);
-  for (const [name, d] of [...holders]) if (d.platform === device.platform && d.serial === device.serial) holders.delete(name);
   const killed = !!stopped?.ok;
+  if (killed) for (const [name, d] of [...holders]) if (d.platform === device.platform && d.serial === device.serial) holders.delete(name);
   return { platform: device.platform, serial: device.serial, killed, ...(killed ? {} : { error: String(stopped?.err || stopped?.out || "the driver said nothing").trim() }) };
 }
 
@@ -318,7 +318,7 @@ export function registerDeviceRoutes(on, ctx) {
     const onDevice = withDevice(got.asked, json);
     if (onDevice.refused) return;
     const stopped = await turnOffDevice(onDevice.d, onDevice.drive.kill);
-    deviceOfSeat.delete(got.asked.name);
+    if (stopped.killed) deviceOfSeat.delete(got.asked.name);
     moved();
     return json({ ok: true, serial: onDevice.d.serial, avd: onDevice.d.avd, killed: stopped.killed });
   });

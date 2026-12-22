@@ -86,13 +86,7 @@
 .rail-sel button.danger { color: var(--red); }
 .rail-sel .sel-x { margin-left: auto; width: 22px; padding: 0; text-align: center; color: var(--txt-2); }
 :where(body.experience-raycast) #rail .item.dropping { box-shadow: inset 0 0 0 2px var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent); }
-:where(body.experience-raycast) .item .rpr { all: unset; flex: none; display: inline-flex; align-items: center; gap: 4px; height: 20px; padding: 0 4px; border-radius: var(--r1); font: 500 12px var(--sans, inherit); font-variant-numeric: tabular-nums; color: var(--txt-2); cursor: pointer; }
-:where(body.experience-raycast) .item .rpr svg { width: 12px; height: 12px; }
-:where(body.experience-raycast) .item .rpr.pr-open { color: var(--green); }
-:where(body.experience-raycast) .item .rpr.pr-merged { color: var(--violet); }
-:where(body.experience-raycast) .item .rpr.pr-closed { color: var(--red); }
-:where(body.experience-raycast) .item .rpr:hover { background: var(--rail-hover); color: var(--txt); }
-:where(body.experience-raycast) .item .rpr:focus-visible, :where(body.experience-raycast) .item .rdraft:focus-visible { outline: 2px solid var(--accent); }
+:where(body.experience-raycast) .item .rdraft:focus-visible { outline: 2px solid var(--accent); }
 :where(body.experience-raycast) .item .rdraft { all: unset; flex: none; display: inline-grid; place-items: center; width: 18px; height: 18px; border-radius: var(--r1); color: var(--yellow); cursor: pointer; }
 :where(body.experience-raycast) .item .rdraft svg { width: 12px; height: 12px; grid-area: 1 / 1; }
 :where(body.experience-raycast) .item .rdraft .off, :where(body.experience-raycast) .item .rdraft:hover .on, :where(body.experience-raycast) .item .rdraft:focus-visible .on { visibility: hidden; }
@@ -102,9 +96,9 @@
 :where(body.experience-raycast) .item .rterm svg { width: 13px; height: 13px; }
 :where(body.experience-raycast) .item .rterm:hover { color: var(--txt); background: var(--rail-hover); }
 :where(body.experience-raycast) .item .rterm:focus-visible { outline: 2px solid var(--accent); }
-:where(body.experience-raycast) #shell.rail-min #rail-sessions :is(.rpr, .rdraft, .rterm) { display: none; }
-:where(body.experience-raycast) .item:has(.rpr, .rdraft) .meta { display: none; }
-:where(body.experience-raycast) .item:has(.rpr, .rdraft) .name { min-width: 64px; }
+:where(body.experience-raycast) #shell.rail-min #rail-sessions :is(.rdraft, .rterm) { display: none; }
+:where(body.experience-raycast) .item:has(.rdraft) .meta { display: none; }
+:where(body.experience-raycast) .item:has(.rdraft) .name { min-width: 64px; }
 :where(body.experience-raycast) .rail-q .rail-clear { all: unset; flex: none; display: inline-grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; color: var(--txt-2); cursor: pointer; }
 :where(body.experience-raycast) .rail-q .rail-clear:hover, :where(body.experience-raycast) .rail-q .rail-clear:focus-visible { color: var(--txt); background: var(--rail-hover); outline: none; }
 :where(body.experience-raycast) .item .why mark { color: var(--txt); background: color-mix(in srgb, var(--yellow) 30%, transparent); border-radius: 2px; }
@@ -118,7 +112,6 @@
 :where(body.experience-raycast) #shell.rail-min #rail-agents { display: none; }
 :where(body.experience-raycast) #rail .group-title.folder { cursor: pointer; text-transform: none; letter-spacing: 0; font-size: 12px; color: var(--txt-2); }
 :where(body.experience-raycast) #rail .group-title .fold-needs { width: 6px; height: 6px; border-radius: 50%; background: var(--signal); }
-:where(body.experience-raycast) .item:has(.rtag) .rpr { display: none; }
 :where(body.experience-raycast) .item .rwatch { flex: none; display: inline-grid; place-items: center; width: 18px; height: 18px; color: var(--accent); }
 :where(body.experience-raycast) .item .rwatch svg { width: 13px; height: 13px; }
 :where(body.experience-raycast) #shell.rail-min #rail-sessions .rwatch { display: none; }

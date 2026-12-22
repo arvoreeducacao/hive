@@ -129,11 +129,6 @@ function RaycastSeat(props) {
       <Show when={props.seat.watch}>{(watch) => (
         <span class="rwatch" title={watch().say} role="img" aria-label={watch().say}><svg aria-hidden="true"><use href="#i-eye" /></svg></span>
       )}</Show>
-      <Show when={props.seat.pr}>{(pr) => (
-        <button type="button" class={`rpr pr-${pr().state}`} data-pr-url={pr().url} data-of={props.seat.name} title={pr().list}>
-          <svg aria-hidden="true"><use href="#i-pr" /></svg>{pr().say}
-        </button>
-      )}</Show>
       <Show when={props.seat.tag}>{(tag) => <span class={`rtag ${tag().tone}`}>{tag().say}</span>}</Show>
       <Show when={props.seat.resume}>{(resume) => (
         <span class="rresume" title={resume().hint} aria-label={resume().hint}><svg aria-hidden="true"><use href="#i-alarm" /></svg>{resume().say}</span>

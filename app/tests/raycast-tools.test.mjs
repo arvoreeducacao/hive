@@ -222,6 +222,25 @@ test("model and thinking share one picker in three columns, only with the flag",
   assert.ok(levels.includes("Low") && levels.includes("High"), `the levels of the model are in the column: ${levels.join(", ")}`);
 });
 
+test("in a narrow chat the thinking column gives way before the model names do", () => {
+  const composer = readFileSync(new URL("../assets/composer.css", import.meta.url), "utf8");
+  const menu = "body.experience-raycast .sv-composer .sv-menu.cp-pick";
+  const effortsWidth = (css) => Number(css.match(/--cp-efforts: ([\d.]+)rem/)?.[1]);
+  const base = composer.split("\n").find((line) => line.startsWith(`${menu} {`));
+  assert.match(base, /grid-template-columns: var\(--cp-rail\) minmax\(0, 22\.5rem\) var\(--cp-efforts\)/);
+  const steps = [...composer.matchAll(/@container \(max-width: (\d+)px\) \{\n([\s\S]*?)\n\}/g)]
+    .map(([, width, css]) => ({ width: Number(width), efforts: effortsWidth(css) }))
+    .filter((step) => step.efforts);
+  assert.deepEqual(steps.map((step) => step.width), [560, 360, 330], "the narrower rule comes later, so it wins");
+  let wider = effortsWidth(base);
+  for (const { width, efforts } of steps) {
+    assert.ok(efforts < wider, `at ${width}px the thinking column shrinks`);
+    wider = efforts;
+  }
+  const name = composer.split("\n").find((line) => line.startsWith(`${menu} .sv-row .nm b {`));
+  assert.match(name, /max-width: none/, "the description is hidden here, so the name takes the whole row");
+});
+
 test("a failed provider change offers to try again, only with the flag", (t) => {
   const e = getStructured({ name: "tools-transfer", where: "local", agent: "claude", model: "opus" });
   document.body.appendChild(e.host);

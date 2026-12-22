@@ -184,9 +184,8 @@ test("opening a found chat keeps the search, so the next match is one click away
   render();
 });
 
-test("the row shows its PR, which opens on a click, and a pen while a draft waits in the composer", () => {
-  assert.deepEqual(rowOf("a").pr && { say: rowOf("a").pr.say, state: rowOf("a").pr.state }, { say: "#812", state: "open" });
-  assert.match(rowOf("a").pr.list, /#812 lote consignado/);
+test("the row leaves its PR number out, and shows a pen while a draft waits in the composer", () => {
+  assert.equal(rowOf("a").pr, undefined);
   keepDraft("c", "falta revisar");
   assert.equal(hasDraft("c"), true);
   assert.equal(rowOf("c").draft, true);
