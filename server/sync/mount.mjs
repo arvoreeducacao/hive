@@ -1,12 +1,15 @@
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { dirname, extname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { promisify } from "node:util";
+import { gzip } from "node:zlib";
 import { PAGE_HOST, PAGE_HOST_POLICY } from "../phone/pages.mjs";
 
 export const SYNC_PREFIX = "/sync";
 export const PHONE_PREFIX = "/phone";
 export const BODY_CEILING = 8 << 20;
 export const CURSORS_CEILING = 1 << 20;
+export const PACK_FLOOR = 1 << 10;
 export const TYPES = {
   ".html": "text/html; charset=utf-8",
   ".mjs": "text/javascript",
@@ -17,6 +20,19 @@ export const TYPES = {
   ".css": "text/css",
   ".woff2": "font/woff2"
 };
+
+const gzipped = promisify(gzip);
+
+const takesGzip = (headers) => String(headers["accept-encoding"] || "").split(",").some((one) => {
+  const [name, ...rest] = one.trim().toLowerCase().split(";");
+  return name === "gzip" && !rest.some((part) => /^\s*q=0(\.0*)?\s*$/.test(part));
+});
+
+async function packed(request, out) {
+  const body = Buffer.from(out.body ?? "");
+  if (body.length < PACK_FLOOR || request.method === "HEAD" || !takesGzip(request.headers)) return out;
+  return { ...out, headers: { ...out.headers, "content-encoding": "gzip", vary: "accept-encoding" }, body: await gzipped(body) };
+}
 
 const here = dirname(fileURLToPath(import.meta.url));
 const phoneDir = join(here, "..", "phone");
@@ -111,8 +127,9 @@ export async function serveSync(broker, request, response, url, { log = () => {}
     log(`sync: ${path} stumbled: ${wrong.message}`);
     out = { status: 500, headers: { "content-type": "application/json" }, body: JSON.stringify({ error: "the hive stumbled on that one" }) };
   }
-  response.writeHead(out.status, out.headers);
-  response.end(out.body);
+  const sent = await packed(request, out);
+  response.writeHead(sent.status, sent.headers);
+  response.end(sent.body);
   return true;
 }
 
