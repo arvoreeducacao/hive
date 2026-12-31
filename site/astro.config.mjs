@@ -13,12 +13,12 @@ export default defineConfig({
         {
           icon: 'github',
           label: 'GitHub',
-          href: 'https://github.com/arvoreeducacao/hive',
+          href: 'https://github.com/arvoreeducacao-oss/hive',
         },
       ],
       editLink: {
         baseUrl:
-          'https://github.com/arvoreeducacao/hive/edit/main/site/',
+          'https://github.com/arvoreeducacao-oss/hive/edit/main/site/',
       },
       lastUpdated: true,
       customCss: ['./src/styles/hive.css'],

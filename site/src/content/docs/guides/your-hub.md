@@ -66,7 +66,7 @@ your own home folder.
 ### `extensions/`
 
 Extensions that turn on for everyone who uses this hub. The contract is in
-[arvoreeducacao/hive-extensions](https://github.com/arvoreeducacao/hive-extensions).
+[arvoreeducacao-oss/hive-extensions](https://github.com/arvoreeducacao-oss/hive-extensions).
 
 ### `.hiveignore`
 

@@ -8,7 +8,7 @@ banner:
 ---
 
 Take the file for your system from the
-[latest release](https://github.com/arvoreeducacao/hive/releases/latest):
+[latest release](https://github.com/arvoreeducacao-oss/hive/releases/latest):
 
 | Where | What to take |
 | --- | --- |

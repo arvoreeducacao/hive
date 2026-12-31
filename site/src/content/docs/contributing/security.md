@@ -10,7 +10,7 @@ banner:
 ## Reporting
 
 Open a [private
-advisory](https://github.com/arvoreeducacao/hive/security/advisories/new)
+advisory](https://github.com/arvoreeducacao-oss/hive/security/advisories/new)
 on the repository. That reaches the maintainers without the report becoming
 public first.
 

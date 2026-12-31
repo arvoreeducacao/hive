@@ -60,7 +60,7 @@ over this file.
 | `HIVE_EXTENSIONS_REPO` | the repository of the extension catalog |
 | `HIVE_POKERS` | the people who may poke a teammate's chat, comma separated |
 | `HIVE_AVEIA_URL` | an Aveia for meeting captions ([meetings.md](meetings.md)) |
-| `HIVE_SCREENBOOK_STORE` | where the shelf reads [Screenbook](https://github.com/arvoreeducacao/screenbook) proposals from, as `owner/repo` or an `https://` server; off when empty |
+| `HIVE_SCREENBOOK_STORE` | where the shelf reads [Screenbook](https://github.com/arvoreeducacao-oss/screenbook) proposals from, as `owner/repo` or an `https://` server; off when empty |
 | `HIVE_INTERNAL_DOMAINS` | your domains, so a secret that names them is caught before it leaves a chat |
 | `HIVE_APP_PACKAGES` | short names for your Android apps, as `name=package` pairs |
 

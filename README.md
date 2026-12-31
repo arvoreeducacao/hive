@@ -5,7 +5,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/arvoreeducacao/hive/releases/latest">Download</a> ·
+  <a href="https://github.com/arvoreeducacao-oss/hive/releases/latest">Download</a> ·
   <a href="docs/run-your-own.md">Run your own server</a> ·
   <a href="docs/meetings.md">Meetings</a> ·
   <a href="docs/releasing.md">Releasing</a> ·
@@ -15,8 +15,8 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/arvoreeducacao/hive/actions/workflows/ci.yml"><img src="https://github.com/arvoreeducacao/hive/actions/workflows/ci.yml/badge.svg" alt="ci"></a>
-  <a href="https://github.com/arvoreeducacao/hive/releases/latest"><img src="https://img.shields.io/github/v/release/arvoreeducacao/hive?label=release" alt="latest release"></a>
+  <a href="https://github.com/arvoreeducacao-oss/hive/actions/workflows/ci.yml"><img src="https://github.com/arvoreeducacao-oss/hive/actions/workflows/ci.yml/badge.svg" alt="ci"></a>
+  <a href="https://github.com/arvoreeducacao-oss/hive/releases/latest"><img src="https://img.shields.io/github/v/release/arvoreeducacao-oss/hive?label=release" alt="latest release"></a>
   <img src="https://img.shields.io/badge/status-alpha-orange" alt="status: alpha">
 </p>
 
@@ -112,15 +112,15 @@ the work stopping.
 > - The team that builds it uses it every day, on Linux and macOS. Windows has
 >   had the least use.
 >
-> Bugs and rough edges go in [issues](https://github.com/arvoreeducacao/hive/issues).
+> Bugs and rough edges go in [issues](https://github.com/arvoreeducacao-oss/hive/issues).
 
-**Download the app** from the [latest release](https://github.com/arvoreeducacao/hive/releases/latest):
+**Download the app** from the [latest release](https://github.com/arvoreeducacao-oss/hive/releases/latest):
 
 | System | File |
 |---|---|
-| macOS (Apple silicon) | [`Hive-arm64.dmg`](https://github.com/arvoreeducacao/hive/releases/latest/download/Hive-arm64.dmg) |
-| Linux (x86_64) | [`Hive-x86_64.AppImage`](https://github.com/arvoreeducacao/hive/releases/latest/download/Hive-x86_64.AppImage) or [`Hive-x86_64.rpm`](https://github.com/arvoreeducacao/hive/releases/latest/download/Hive-x86_64.rpm) |
-| Windows (x64) | [`Hive-x64.exe`](https://github.com/arvoreeducacao/hive/releases/latest/download/Hive-x64.exe) |
+| macOS (Apple silicon) | [`Hive-arm64.dmg`](https://github.com/arvoreeducacao-oss/hive/releases/latest/download/Hive-arm64.dmg) |
+| Linux (x86_64) | [`Hive-x86_64.AppImage`](https://github.com/arvoreeducacao-oss/hive/releases/latest/download/Hive-x86_64.AppImage) or [`Hive-x86_64.rpm`](https://github.com/arvoreeducacao-oss/hive/releases/latest/download/Hive-x86_64.rpm) |
+| Windows (x64) | [`Hive-x64.exe`](https://github.com/arvoreeducacao-oss/hive/releases/latest/download/Hive-x64.exe) |
 
 The builds are not signed yet. On macOS, allow the app once in **System
 Settings → Privacy & Security**. On Windows, SmartScreen warns once. The app
@@ -314,7 +314,7 @@ What runs on top of the hive without being part of it: folders anyone copies
 into a hub or a machine and turns on in the app. The contract is in
 [`app/extensions/README.md`](app/extensions/README.md). The ones anyone can
 install, Linear first, live in
-[arvoreeducacao/hive-extensions](https://github.com/arvoreeducacao/hive-extensions).
+[arvoreeducacao-oss/hive-extensions](https://github.com/arvoreeducacao-oss/hive-extensions).
 
 </details>
 
