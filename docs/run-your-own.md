@@ -185,11 +185,10 @@ sealed for the computer's key and left at `/sync/births`, the computer opens the
 the desktop would and answers, sealed for the phone, with the chat's name. The
 server holds the two envelopes for half an hour and reads neither.
 
-The same envelope carries every question the phone has for the computer: a page on
-the shelf (or, when the computer knows a company Drive, the page's address on the
-Drive), the files in a chat's directory, who is on the team. They go through
-`/sync/asks`; the answer can be as big as a page and is fetched, sealed, by the
-device that asked. Nothing in it is readable on the server.
+The same envelope carries every question the phone has for the computer: the files
+in a chat's directory, who is on the team, which providers it has. They go through
+`/sync/asks`; the answer is fetched, sealed, by the device that asked. Nothing in it
+is readable on the server.
 
 Put TLS in front of the server before pairing a phone: the page needs a secure
 origin to hold its keys, and a browser gives that only to `https` and to

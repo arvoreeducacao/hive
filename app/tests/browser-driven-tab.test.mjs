@@ -69,7 +69,7 @@ test("one of the five tabs is kept for the seat, so a full browser never eats th
   assert.ok(seatTab, "the seat had no slot left and took nothing");
   assert.notEqual(seatTab.id, seen, "the seat adopted the tab the person was looking at");
   assert.equal(own.tabs[own.active].id, seen, "the person's tab moved");
-  assert.equal(web.webTabsIn(own).length, web.WEB_TAB_CAP);
+  assert.equal(own.tabs.length, web.WEB_TAB_CAP);
 });
 
 test("closing the seat's tab is allowed, and the next tool says so instead of failing for the wrong reason", () => {

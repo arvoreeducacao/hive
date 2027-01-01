@@ -118,7 +118,7 @@ function Said(props) {
       <Show when={props.block.shots?.length}>
         <div class="mshots">
           <For each={props.block.shots}>{(one) => (
-            <span class="mshot" classList={{ kept: !!one.kept }}>
+            <span class="mshot">
               <img
                 src={one.src}
                 alt={one.alt}
@@ -128,46 +128,6 @@ function Said(props) {
                 on:load={(ev) => shotArrived(ev.currentTarget)}
                 on:error={(ev) => props.actions.shotGone(ev.currentTarget)}
               />
-              <span class="mkeep">
-                <Show when={one.kept} fallback={
-                  <Show when={one.keeping} fallback={
-                    <button type="button" class="mk" title={props.block.words.keepTitle} on:click={() => props.actions.keepAsk(one)}>{props.block.words.keep}</button>
-                  }>
-                    <Show when={one.keeping === "busy"} fallback={
-                      <span class="mk-ask">
-                        <input
-                          type="text"
-                          class="mk-cap"
-                          placeholder={props.block.words.caption}
-                          maxlength="200"
-                          ref={(node) => queueMicrotask(() => node.focus())}
-                          on:keydown={(ev) => {
-                            if (ev.key === "Enter") { ev.preventDefault(); props.actions.keepPrint(one, ev.currentTarget.value, ev.currentTarget.parentElement.querySelector(".mk-after")?.value ?? "last"); }
-                            if (ev.key === "Escape") { ev.preventDefault(); props.actions.keepAsk(one); }
-                          }}
-                        />
-                        <input
-                          type="text"
-                          class="mk-after"
-                          inputmode="numeric"
-                          placeholder={props.block.words.after}
-                          title={props.block.words.afterTitle}
-                          maxlength="4"
-                          on:keydown={(ev) => {
-                            if (ev.key === "Enter") { ev.preventDefault(); props.actions.keepPrint(one, ev.currentTarget.parentElement.querySelector(".mk-cap")?.value ?? "", ev.currentTarget.value); }
-                            if (ev.key === "Escape") { ev.preventDefault(); props.actions.keepAsk(one); }
-                          }}
-                        />
-                      </span>
-                    }>
-                      <span class="mk-busy">{props.block.words.keeping}</span>
-                    </Show>
-                    <Show when={one.keepError}><span class="mk-err">{one.keepError}</span></Show>
-                  </Show>
-                }>
-                  <a class="mk-done" href={one.kept} on:click={(ev) => { ev.preventDefault(); props.actions.openKept(one); }}>{props.block.words.kept}</a>
-                </Show>
-              </span>
             </span>
           )}</For>
         </div>

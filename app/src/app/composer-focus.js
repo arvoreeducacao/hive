@@ -7,7 +7,7 @@ import { structPool } from "./structured-seats.js";
 const OPEN_LAYERS = [
   ".modal.on", ".menu.on", ".shot.on", ".sv-menu:not(.leaving)",
   "#pal:not([hidden])", "#nudge:not([hidden])", "#usage:not([hidden])", "#routines:not([hidden])",
-  "#worktrees:not([hidden])", "#memories:not([hidden])", "#shelf:not([hidden])",
+  "#worktrees:not([hidden])", "#memories:not([hidden])",
   "#workspace:not([hidden])", "#portaria:not([hidden])", "#arrange:not([hidden])"
 ].join(", ");
 

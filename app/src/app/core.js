@@ -265,13 +265,9 @@ st.volume = null;
 
 const IS_MAC = /mac/i.test(navigator.userAgentData?.platform || navigator.platform || "");
 
-st.driveOrigin = "";
-
-const shelfHidden = () => !!st.driveOrigin;
-
 const OUT_OF_THE_CELL = new Set(["routines", "tasks"]);
 
-const actionHidden = (action) => (action === "shelf" && shelfHidden()) || (action === "quickChat" && !window.hiveQuickChat) || (OUT_OF_THE_CELL.has(action) && cellOn());
+const actionHidden = (action) => (action === "quickChat" && !window.hiveQuickChat) || (OUT_OF_THE_CELL.has(action) && cellOn());
 
 const MAC_KEYS = {
   new: { meta: true, code: "KeyN" },
@@ -283,7 +279,6 @@ const MAC_KEYS = {
   accounts: { alt: true, code: "KeyA" },
   usage: { meta: true, code: "KeyU" },
   routines: { alt: true, code: "KeyI" },
-  shelf: { alt: true, code: "KeyE" },
   memories: { alt: true, shift: true, code: "KeyM" },
   tasks: { alt: true, code: "KeyF" },
   history: { alt: true, code: "KeyH" },
@@ -341,7 +336,6 @@ const CTRL_KEYS = {
   accounts: { ctrl: true, shift: true, code: "KeyA" },
   usage: { ctrl: true, code: "KeyU" },
   routines: { alt: true, code: "KeyI" },
-  shelf: { ctrl: true, shift: true, code: "KeyE" },
   memories: { ctrl: true, alt: true, code: "KeyM" },
   tasks: { ctrl: true, alt: true, code: "KeyF" },
   history: { ctrl: true, code: "KeyH" },
@@ -391,7 +385,7 @@ const CTRL_KEYS = {
 
 const UNBOUND_KEYS = { archive: null, detach: null, rename: null, retitle: null, worktrees: null, themes: null, doctor: null, extensions: null, focusMode: null, focusLeft: null, focusRight: null, focusUp: null, focusDown: null, moveLeft: null, moveRight: null, moveUp: null, moveDown: null, sendPrevBlock: null, sendNextBlock: null, sendBlock: null, scrollUp: null, scrollDown: null };
 
-const RETIRED_ACTIONS = ["pod", "asked", "space", "agent", "day", "compose", "bar"];
+const RETIRED_ACTIONS = ["pod", "asked", "space", "agent", "day", "compose", "bar", "shelf"];
 
 const DEFAULT_KEYS = { ...(IS_MAC ? MAC_KEYS : CTRL_KEYS), ...UNBOUND_KEYS };
 
@@ -402,7 +396,7 @@ const digitSpan = (a) => (a === "block" || a === "sendBlock" ? 9 : st.LIMIT);
 const DEFAULT_LEADER = { ctrl: true, code: "KeyB" };
 
 const DEFAULT_CHORDS = {
-  new: "n", term: "t", calls: "p", prs: "g", threads: "s", usage: "u", routines: "i", shelf: "e", memories: "shift+m", tasks: "shift+f", history: "h", alerts: "w", accounts: "a", kill: "x", reopenChat: "shift+x", extensions: "shift+e",
+  new: "n", term: "t", calls: "p", prs: "g", threads: "s", usage: "u", routines: "i", memories: "shift+m", tasks: "shift+f", history: "h", alerts: "w", accounts: "a", kill: "x", reopenChat: "shift+x", extensions: "shift+e",
   worktrees: "k", themes: "shift+t", doctor: "shift+d", rename: "shift+r",
   seat: "digit", focusLeft: "left", focusRight: "right", focusUp: "up", focusDown: "down",
   prevBlock: "[", nextBlock: "]", sendPrevBlock: "shift+[", sendNextBlock: "shift+]", sendBlock: "alt+digit", fullscreen: "f", detach: "o", type: "enter", release: "esc",
@@ -424,7 +418,7 @@ const MOVE_MODES = ["navigate", "type"];
 
 const ACTION_GROUPS = [
   ["chats", "Chats", ["new", "newChat", "quickChat", "term", "calls", "fullscreen", "detach", "rename", "retitle", "reconnect", "type", "release", "copy", "find", "scrollUp", "scrollDown", "copyChat", "copyPr", "settle", "pin", "archive", "kill", "reopenChat", "details", "openIn", "terminal", "sidePanel", "sidePanelMax", "diff", "browser"]],
-  ["screens", "Panels", ["palette", "openFile", "searchCode", "prs", "threads", "tasks", "shelf", "memories", "history", "accounts", "extensions", "usage", "routines", "worktrees", "themes", "help", "doctor", "alerts", "dim"]],
+  ["screens", "Panels", ["palette", "openFile", "searchCode", "prs", "threads", "tasks", "memories", "history", "accounts", "extensions", "usage", "routines", "worktrees", "themes", "help", "doctor", "alerts", "dim"]],
   ["talking", "Voice", ["talk"]],
   ["moving", "Navigation", ["sidebar", "prevChat", "nextChat", "back", "forward", "nextArea", "prevArea", "seat", "block", "prevBlock", "nextBlock", "sendPrevBlock", "sendNextBlock", "sendBlock", "arrange", "plane", "focusMode", "focusLeft", "focusRight", "focusUp", "focusDown", "moveLeft", "moveRight", "moveUp", "moveDown"]],
   ["notices", "Notifications", ["sound", "answered"]]
@@ -464,7 +458,6 @@ const ACTION_SAID = {
   prs: "PR panel",
   threads: "the Slack thread this chat came from",
   tasks: "your tasks — yours, the ones passed to you and the team's",
-  shelf: "the shelf — every page this team published",
   memories: "memories — your memories and the team's",
   history: "past sessions (revive)",
   accounts: "providers and accounts — the agents you can use here, their logins and limits",
@@ -517,7 +510,7 @@ const ACTION_NAMES = {
   scrollUp: "Scroll chat up", scrollDown: "Scroll chat down", copyChat: "Copy PR link or chat", copyPr: "Copy PR number", settle: "Settle or reopen chat", pin: "Pin or unpin chat",
   archive: "Archive chat", kill: "Close chat", reopenChat: "Reopen closed chat",
   palette: "Command palette", openFile: "Go to file", searchCode: "Search project contents", prs: "Open pull requests",
-  threads: "Open the Slack thread", tasks: "Your tasks", shelf: "The shelf", memories: "Memories",
+  threads: "Open the Slack thread", tasks: "Your tasks", memories: "Memories",
   history: "Reopen a past chat", accounts: "Providers and accounts", extensions: "Extensions", usage: "Open usage",
   routines: "Routines", worktrees: "Machine worktrees", themes: "Choose a theme", help: "Open settings", doctor: "Run the doctor",
   alerts: "Environment alerts", dim: "Fade the other chats",
@@ -749,4 +742,4 @@ function fontFromPanel() {
   };
 }
 
-export { $, paintHooks, actionHidden, shelfHidden, chordKeys, fontsLoaded, parseChord, ACTION_GROUPS, ACTION_NAMES, BLOB_FACE, composerShaped, raycastOn, RAYCAST_COLOR, RAYCAST_FONT, RAYCAST_TERMINAL, RAYCAST_THEME, ACTION_SAID, ACTIONS, apiGet, apiPost, avatarFor, avatarKey, avatarSvg, batch, beatOn, BLOCK_SIZE_DEFAULT, BLOCK_SIZE_KEY, BLOCK_SIZE_RANGE, blockSizeSaved, BUILTIN_THEMES, builtinTheme, boxesOfRefs, chooseOption, glideToRef, HIVE_CLASSIC_THEME, cleanThemeDef, CODE_NAME, COLOR, COLOURS, commandCounts, commandOf, commandsIn, commandSpot, COMPOSER_MIN, COOLS_AFTER, createEffect, createMemo, createRoot, CTRL_KEYS, dealFaces, DEFAULT_CHORDS, DEFAULT_KEYS, DEFAULT_LANGUAGE, DEFAULT_LEADER, defaultChord, defaultChords, DIGIT_ACTIONS, digitSpan, DIRECT_MODES, emojiOf, esc, every, FACES, faceSlot, finishKey, finishSeen, finishUnseen, FitAddon, fleetMood, FOCUS_MOVES, FONT_TAIL, fontFromPanel, forgetUpload, formatKey, fullThemeDef, GLYPH, hex6, HIVE_THEME, holdOf, IS_MAC, isImageName, isNativeCommand, isOff, KEY_WORD, LABEL, LANGUAGES, PILL_LABEL, liveMarkdown, liveStart, liveStep, lookDeltas, lookFor, MAC_KEYS, makePerf, markFinishSeen, markUpload, messageHtml, MOD_WORD, MOOD_BREATH, mountPet, mountPlayer, mountVisitor, MOVE_DIRS, CHAT_SCROLLS, NATIVE_COMMAND_NAMES, MOVE_MODES, nearestFree, OFF_WORDS, on, ORDER, overrides, paintFold, paintFonts, paintStatic, paneOfSeat, parseAvatar, parseKey, parseThemeShare, perf, phrase, PLAY_IDS, playOfMood, previewOf, RAW_CODE, reachRef, readPage, refuseDrop, renderKey, renderMarkdown, renderMarkdownBlocks, RETIRED_ACTIONS, RUNAWAY_RUNS, saveFinishSeen, saveSidesShut, saveUnfolded, sayPage, screenOpens, SHAPES, sideShut, sidesShut, SLOTS, solidMounts, speak, st, STALE_AFTER, stateColor, statusFolded, STAYS, steady, stopBeat, SV_ASK, SV_ASK_SLIM, svgIcon, Terminal, THEME, THEME_NAME_MAX, THEME_TERM_KEYS, THEME_UI_VARS, themeCssVars, themeDef, themeShareJson, UNBOUND_KEYS, unfolded, untrack, watchLongTasks, WEAR, WEAR_SLOTS, wearKey, WebLinksAddon, withCommand, withoutCommand, withTail, WORD_KEY, wornThemeName, isDressed, parseWear, fitsBody, FONT_AREA_FIELDS, wearFont };
+export { $, paintHooks, actionHidden, chordKeys, fontsLoaded, parseChord, ACTION_GROUPS, ACTION_NAMES, BLOB_FACE, composerShaped, raycastOn, RAYCAST_COLOR, RAYCAST_FONT, RAYCAST_TERMINAL, RAYCAST_THEME, ACTION_SAID, ACTIONS, apiGet, apiPost, avatarFor, avatarKey, avatarSvg, batch, beatOn, BLOCK_SIZE_DEFAULT, BLOCK_SIZE_KEY, BLOCK_SIZE_RANGE, blockSizeSaved, BUILTIN_THEMES, builtinTheme, boxesOfRefs, chooseOption, glideToRef, HIVE_CLASSIC_THEME, cleanThemeDef, CODE_NAME, COLOR, COLOURS, commandCounts, commandOf, commandsIn, commandSpot, COMPOSER_MIN, COOLS_AFTER, createEffect, createMemo, createRoot, CTRL_KEYS, dealFaces, DEFAULT_CHORDS, DEFAULT_KEYS, DEFAULT_LANGUAGE, DEFAULT_LEADER, defaultChord, defaultChords, DIGIT_ACTIONS, digitSpan, DIRECT_MODES, emojiOf, esc, every, FACES, faceSlot, finishKey, finishSeen, finishUnseen, FitAddon, fleetMood, FOCUS_MOVES, FONT_TAIL, fontFromPanel, forgetUpload, formatKey, fullThemeDef, GLYPH, hex6, HIVE_THEME, holdOf, IS_MAC, isImageName, isNativeCommand, isOff, KEY_WORD, LABEL, LANGUAGES, PILL_LABEL, liveMarkdown, liveStart, liveStep, lookDeltas, lookFor, MAC_KEYS, makePerf, markFinishSeen, markUpload, messageHtml, MOD_WORD, MOOD_BREATH, mountPet, mountPlayer, mountVisitor, MOVE_DIRS, CHAT_SCROLLS, NATIVE_COMMAND_NAMES, MOVE_MODES, nearestFree, OFF_WORDS, on, ORDER, overrides, paintFold, paintFonts, paintStatic, paneOfSeat, parseAvatar, parseKey, parseThemeShare, perf, phrase, PLAY_IDS, playOfMood, previewOf, RAW_CODE, reachRef, readPage, refuseDrop, renderKey, renderMarkdown, renderMarkdownBlocks, RETIRED_ACTIONS, RUNAWAY_RUNS, saveFinishSeen, saveSidesShut, saveUnfolded, sayPage, screenOpens, SHAPES, sideShut, sidesShut, SLOTS, solidMounts, speak, st, STALE_AFTER, stateColor, statusFolded, STAYS, steady, stopBeat, SV_ASK, SV_ASK_SLIM, svgIcon, Terminal, THEME, THEME_NAME_MAX, THEME_TERM_KEYS, THEME_UI_VARS, themeCssVars, themeDef, themeShareJson, UNBOUND_KEYS, unfolded, untrack, watchLongTasks, WEAR, WEAR_SLOTS, wearKey, WebLinksAddon, withCommand, withoutCommand, withTail, WORD_KEY, wornThemeName, isDressed, parseWear, fitsBody, FONT_AREA_FIELDS, wearFont };

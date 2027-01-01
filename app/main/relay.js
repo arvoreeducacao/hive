@@ -21,8 +21,6 @@ const HOP_BY_HOP = new Set([
 ]);
 
 const SCHEME = "hive";
-const SHELF_SCHEME = "shelf";
-const SHELF_SLUG = /^[a-z0-9][a-z0-9-]{0,59}$/;
 const HOST = "app";
 const HOME_PAGE = `${SCHEME}://${HOST}/`;
 
@@ -82,37 +80,8 @@ function registerScheme() {
     {
       scheme: SCHEME,
       privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true, corsEnabled: true, codeCache: true }
-    },
-    {
-      scheme: SHELF_SCHEME,
-      privileges: { standard: true, secure: true, stream: true }
     }
   ]);
-}
-
-function shelfPagePath(rawUrl) {
-  let url;
-  try { url = new URL(String(rawUrl)); } catch { return null; }
-  if (url.protocol !== `${SHELF_SCHEME}:`) return null;
-  if (!SHELF_SLUG.test(url.hostname)) return null;
-  if (url.pathname && url.pathname !== "/") return null;
-  const asked = new URLSearchParams({ slug: url.hostname });
-  for (const key of ["tab", "v"]) {
-    const value = url.searchParams.get(key);
-    if (value) asked.set(key, value);
-  }
-  return `/api/shelf/page?${asked}`;
-}
-
-function serveShelfPages(session, socketPath) {
-  try { session.protocol.unhandle(SHELF_SCHEME); } catch {}
-  session.protocol.handle(SHELF_SCHEME, (request) => {
-    if (request.method !== "GET") return new Response("the shelf only answers GET", { status: 405 });
-    const path = shelfPagePath(request.url);
-    if (!path) return new Response("that is not a page on the shelf", { status: 404 });
-    return askTheSocket({ url: path, method: "GET", headers: new Map() }, socketPath)
-      .catch((wrong) => new Response(`the hive server is not answering: ${wrong.message}`, { status: 502 }));
-  });
 }
 
 async function askTheSocket(request, socketPath) {
@@ -214,4 +183,4 @@ function wireTerminals({ ipcMain, socketPath, gate = null, elsewhere = () => nul
   return { links, drop };
 }
 
-module.exports = { macIn, macPage, serveOneMac, SUN_PATH_CEILING, socketPathFor, SCHEME, SHELF_SCHEME, SHELF_SLUG, HOST, HOME_PAGE, shelfPagePath, serveShelfPages, pathOf, headersToSend, headersToAnswer, socketUrlFor, isNamedPipe, HOP_BY_HOP, registerScheme, serveOverSocket, askTheSocket, wireTerminals };
+module.exports = { macIn, macPage, serveOneMac, SUN_PATH_CEILING, socketPathFor, SCHEME, HOST, HOME_PAGE, pathOf, headersToSend, headersToAnswer, socketUrlFor, isNamedPipe, HOP_BY_HOP, registerScheme, serveOverSocket, askTheSocket, wireTerminals };

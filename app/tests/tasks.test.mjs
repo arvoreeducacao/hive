@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
   commentOnTask, editGroup, editTask, GROUP_IMAGE_MAX, imageFromDataUrl, newGroup, readGroups, writeGroup, isShared, keptTasks, mentionsIn, newTask, readLocalTasks, readSharedTasks, seatOfErrand,
-  seatsToTell, seesTask, sharedTaskFile, TASK_KEPT_DONE, taskMission, tasksOf, tasksShelfUnlessDrive, writeLocalTasks, writeSharedTask
+  seatsToTell, seesTask, sharedTaskFile, TASK_KEPT_DONE, taskMission, tasksOf, writeLocalTasks, writeSharedTask
 } from "../lib/tasks.mjs";
 
 const home = () => mkdtempSync(join(tmpdir(), "hive-tasks-"));
@@ -157,34 +157,4 @@ test("groups live next to the team's tasks and are never read as tasks", () => {
   writeGroup(shelf, group);
   assert.deepEqual(readGroups(shelf).map((one) => one.id), [group.id]);
   assert.deepEqual(readSharedTasks(shelf), []);
-});
-
-test("with a company Drive the tasks shelf is personal, and without one it is the team's shelf as before", async () => {
-  const calls = [];
-  const shelf = {
-    home: () => "/shelf",
-    turn: (work) => work(),
-    pull: async () => { calls.push("pull"); return { ok: true }; },
-    push: async (line) => { calls.push(`push ${line}`); return { ok: true }; }
-  };
-  let drive = true;
-  const tasks = tasksShelfUnlessDrive({ shelf, hasDrive: async () => drive, refusal: "personal" });
-  await tasks.ready;
-  assert.equal(tasks.home(), "");
-  assert.deepEqual(await tasks.pull(), { error: "personal" });
-  assert.deepEqual(await tasks.push("add"), { error: "personal" });
-  assert.deepEqual(calls, []);
-  drive = false;
-  assert.deepEqual(await tasks.pull(), { ok: true });
-  assert.equal(tasks.home(), "/shelf");
-  assert.deepEqual(await tasks.push("add"), { ok: true });
-  assert.deepEqual(calls, ["pull", "push add"]);
-});
-
-test("a Drive setting that cannot be read leaves the tasks on the team's shelf", async () => {
-  const shelf = { home: () => "/shelf", turn: (work) => work(), pull: async () => ({ ok: true }), push: async () => ({ ok: true }) };
-  const tasks = tasksShelfUnlessDrive({ shelf, hasDrive: () => { throw new Error("unreadable"); }, refusal: "personal" });
-  await tasks.ready;
-  assert.equal(tasks.home(), "/shelf");
-  assert.deepEqual(await tasks.pull(), { ok: true });
 });

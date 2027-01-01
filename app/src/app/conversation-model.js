@@ -6,7 +6,6 @@ import { liveStart, liveStep, phrase, renderMarkdownBlocks, solidMounts, st } fr
 import { enrichMarkdown } from "./markdown-rich.js";
 import { focusSeat, goTo } from "./focus-navigation.js";
 import { openShotFrom, wireMdShots } from "./picture-preview.js";
-import { keepPrintOnPage } from "./keep-print.js";
 import { openMemoryAt, openTeamMemoryAt } from "./memories.js";
 import { memoryTurnDrop, memoryTurnScope, memoryTurnSend, memoryTurnUndo } from "./memory-turn.js";
 import { editLanded, editOf } from "./edit-diff.js";
@@ -649,16 +648,6 @@ function svConvThumb(e, block, path) {
   svConvShow(e);
 }
 
-const KEEP_WORDS = () => ({
-  keep: phrase("keep on the page"),
-  keepTitle: phrase("keep this print on the mission's page, with a caption"),
-  caption: phrase("what this print shows, in one line"),
-  after: phrase("after #"),
-  afterTitle: phrase("which print this one follows: empty continues the last one, 0 starts a flow of its own"),
-  keeping: phrase("keeping…"),
-  kept: `${phrase("on the page")} ✓`
-});
-
 const SAYS_ERROR = /^\s*API Error\b/;
 
 function svConvTakesPlace(e, block, edits) {
@@ -670,7 +659,7 @@ function svConvTakesPlace(e, block, edits) {
   return svConvRowEls(e).get(block.key) || null;
 }
 
-const saidBlock = (e, text, more = {}) => ({ key: svConvKey(e), kind: "said", raw: String(text || ""), parts: renderMarkdownBlocks(text), streaming: false, stamped: false, at: "", said: "", shots: [], words: KEEP_WORDS(), ...more });
+const saidBlock = (e, text, more = {}) => ({ key: svConvKey(e), kind: "said", raw: String(text || ""), parts: renderMarkdownBlocks(text), streaming: false, stamped: false, at: "", said: "", shots: [], ...more });
 
 function svConvAside(e, text) {
   return svConvPush(e, saidBlock(e, text, { kind: "aside", at: String(svConvNow(e)) }));
@@ -992,7 +981,7 @@ function svConvStream(e, chunk) {
     e.held = read.waits ? opening : "";
     if (read.waits) return;
     chunk = read.text;
-    const block = { key: svConvKey(e), kind: "said", parts: [], streaming: true, stamped: false, at: "", said: "", shots: [], words: KEEP_WORDS() };
+    const block = { key: svConvKey(e), kind: "said", parts: [], streaming: true, stamped: false, at: "", said: "", shots: [] };
     const room = keepItsRoom(svConvTakesPlace(e, block, read.edits));
     if (room) fadeWhatChanged(room);
     e.draft = { block: svConvPush(e, block), held: liveStart(), pending: "", raw: "", frame: 0, room };
@@ -1164,14 +1153,6 @@ async function svConvWholeOutput(e, key) {
   svConvShow(e);
 }
 
-function svConvShotOf(e, shown) {
-  for (const block of e.conv.blocks) {
-    const found = (block.shots || []).find((one) => one.key === shown.key);
-    if (found) return found;
-  }
-  return null;
-}
-
 function svConvShots(e, card, paths) {
   card.shots = [];
   if (!paths.length) return;
@@ -1315,29 +1296,6 @@ function svConvActions(e) {
       const item = img.closest(".mshot") || img;
       item.remove();
       if (strip && !strip.querySelector("img")) strip.remove();
-    },
-    openKept: (shot) => {
-      const link = /^hive:\/\/shelf\/([a-z0-9][a-z0-9-]{0,59})(?:\?tab=([a-z]+))?/i.exec(String(shot.kept || ""));
-      if (link) window.hiveOpenPage?.({ slug: link[1], tab: link[2] || "prints", version: 0, at: "", from: e.name });
-    },
-    keepAsk: (shown) => {
-      const shot = svConvShotOf(e, shown);
-      if (!shot) return;
-      shot.keeping = shot.keeping === "ask" ? "" : "ask";
-      svConvShow(e);
-    },
-    keepPrint: async (shown, caption, after = "last") => {
-      const shot = svConvShotOf(e, shown);
-      if (!shot) return { error: "that picture is no longer in the chat" };
-      shot.keeping = "busy";
-      shot.keepError = "";
-      svConvShow(e);
-      const kept = await keepPrintOnPage(e, shot, caption, { after }).catch((err) => ({ error: String(err.message || err) }));
-      shot.keeping = kept.error ? "ask" : "";
-      shot.keepError = kept.error || "";
-      if (!kept.error) shot.kept = kept.link || "";
-      svConvShow(e);
-      return kept;
     },
     art: (row) => openArtifact(e, row),
     memory: (id) => openMemoryAt(id),

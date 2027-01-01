@@ -1,4 +1,4 @@
-import { BASE, avatarFor, isFaceKey, parseWear, wearKey } from "../assets/avatar/avatar.mjs";
+import { isFaceKey, parseWear, wearKey } from "../assets/avatar/avatar.mjs";
 
 
 export const PANEL_FILE = "/workspace/hive/panel.json";
@@ -9,9 +9,6 @@ const SEAT_NAME = /^[A-Za-z0-9._-]{1,80}$/;
 const DEV_NAME = /^[a-z0-9][a-z0-9-]{0,30}$/;
 const STATES = new Set(["needs", "working", "done", "idle", "ready", "answered", "stalled"]);
 const SEAT_LIMIT = 40;
-const PAGES_KEPT = 8;
-const SLUG_NAME = /^[a-z0-9][a-z0-9-]{0,59}$/;
-export const PAGE_FRESH = 75000;
 
 const cut = (text, max) => String(text ?? "").replace(/\s+/g, " ").trim().slice(0, max);
 
@@ -49,38 +46,7 @@ export function machineOf(panel, key) {
   return machineName(panel?.machine) || `·${String(key || "").slice(7, 13)}`;
 }
 
-export function pagesOf(pages) {
-  return (Array.isArray(pages) ? pages : [])
-    .filter((one) => one && SLUG_NAME.test(String(one.slug || "")))
-    .slice(0, PAGES_KEPT)
-    .map((one) => ({
-      slug: String(one.slug),
-      ...(one.tab ? { tab: cut(one.tab, 24) } : {}),
-      ...(one.el ? { el: cut(one.el, 120) } : {})
-    }));
-}
-
-/* the colour of a person is the colour of their own little face, so the same person is the same
-   colour on the page, in the rail and in the team screen — never a palette of its own. */
-export const colourOfDev = (dev) => BASE[avatarFor(String(dev || "")).colour] || BASE.blue;
-
-export function watchersOf(board, me, slug, now = Date.now(), fresh = PAGE_FRESH) {
-  const seen = new Map();
-  for (const one of board || []) {
-    const dev = String(one?.dev || "");
-    if (!dev || !DEV_NAME.test(dev)) continue;
-    const at = Number(one?.at) || 0;
-    if (!at || now - at > fresh) continue;
-    const here = (Array.isArray(one?.pages) ? one.pages : []).find((page) => page && page.slug === slug);
-    if (!here) continue;
-    const known = seen.get(dev);
-    if (known && known.at >= at) continue;
-    seen.set(dev, { dev, at, el: here.el || "", tab: here.tab || "", colour: colourOfDev(dev), mine: dev === me });
-  }
-  return [...seen.values()].sort((a, b) => (a.mine === b.mine ? a.dev.localeCompare(b.dev) : a.mine ? 1 : -1));
-}
-
-export function panelOf(sessions, dev, at, keyboards = new Map(), avatar = "", wear = "", machine = "", knocks = true, pages = []) {
+export function panelOf(sessions, dev, at, keyboards = new Map(), avatar = "", wear = "", machine = "", knocks = true) {
   const worn = wearKey(wear);
   const named = machineName(machine);
   return {
@@ -94,7 +60,6 @@ export function panelOf(sessions, dev, at, keyboards = new Map(), avatar = "", w
        face without a hat — never the wrong face. */
     ...(worn ? { wear: worn } : {}),
     ...(knocks === false ? { knocks: false } : {}),
-    ...(pagesOf(pages).length ? { pages: pagesOf(pages) } : {}),
     seats: (sessions || [])
       .filter((seat) => seat && SEAT_NAME.test(String(seat.name || "")) && seat.kind !== "shell")
       .slice(0, SEAT_LIMIT)
@@ -121,7 +86,6 @@ export function readPanel(text, now = Date.now(), fresh = PANEL_FRESH) {
     avatar: isFaceKey(raw.avatar) ? raw.avatar : "",
     wear: wearKey(raw.wear),
     knocks: raw.knocks !== false,
-    pages: pagesOf(raw.pages),
     stale: !at || now - at > fresh,
     seats: seats.filter((seat) => seat && SEAT_NAME.test(String(seat.name || ""))).slice(0, SEAT_LIMIT).map((seat) => {
       const card = seatOf(seat);

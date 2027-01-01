@@ -5,8 +5,6 @@ import { createGate, whyItStaysHere } from "../server/open-repository.mjs";
 import { dropQueue, foregroundProgram, pickTerminalShell, runnableFile, shellHome, stillToRestore, tiedShellWindow } from "./lib/shell-window.mjs";
 import { catalogRun as runProviderCatalog, catalogRpc as rpcProviderCatalog } from "../server/provider-catalog.mjs";
 import { createServer } from "node:http";
-import * as nodeFs from "node:fs";
-import { connectDrive, driveAddressOfShelfPage, driveGrantStore, driveItemTitle, publishToDrive } from "./lib/drive.mjs";
 import { execFile, spawn } from "node:child_process";
 import { mkdtemp, open, readdir, readFile } from "node:fs/promises";
 import { accessSync, chmodSync, closeSync, constants as fsConstants, createReadStream, existsSync, realpathSync, mkdirSync, openSync, readdirSync, readFileSync, readSync as readBytesSync, renameSync, rmSync, statSync, unlinkSync, writeFileSync } from "node:fs";
@@ -37,13 +35,12 @@ import { strandedHelpers, strandedServers } from "./lib/helpers.mjs";
 import { loginUrlIn, loginVerdict } from "./lib/mcp-login.mjs";
 import { runRemoteMcpOAuthLogin } from "./lib/mcp-oauth-login.mjs";
 import { keepShot, readShot } from "./lib/shot.mjs";
-import { machineName, nameOfSigner, peerOfTheBoard, teamFromBoard, liveliestOfDev, POKE_FRESH, GRANT_MS, LIVE_DIR, panelOf, pagesOf, watchersOf, readPanel, knockOf, pokeOf, readKnock, readSay, sayLine, grantLive, turnsOfTail, TURNS, TURN_CHARS, liveOfTail, liveFileOf, readPoke, canPoke, askOf, readAsk, readOutbox, answerOf, readAnswer, askLine, owedOf, owedLive, owedText, owedFrom, OWED_FILE } from "./lib/team.mjs";
+import { machineName, nameOfSigner, peerOfTheBoard, teamFromBoard, liveliestOfDev, POKE_FRESH, GRANT_MS, LIVE_DIR, panelOf, knockOf, pokeOf, readKnock, readSay, sayLine, grantLive, turnsOfTail, TURNS, TURN_CHARS, liveOfTail, liveFileOf, readPoke, canPoke, askOf, readAsk, readOutbox, answerOf, readAnswer, askLine, owedOf, owedLive, owedText, owedFrom, OWED_FILE } from "./lib/team.mjs";
 import { ASKED_FILE, createAsked } from "./lib/asked.mjs";
 import { channelOf, channelOfBuild, stampedTagOf, pickRepo, runsFromBundle, builtBundle, notesFromSubjects, updateFromReleases, updatePicked, releasesQuery, releaseOf, downloadScript, verifyScript, unpackScript, unpackedBundle, rpmInstallOf } from "./main/update.js";
 import { packOf, signatureOf, verifyPack, jsRootOf, sweepJsScript, unpackPackScript, signingTeam, sdkAgreement } from "./main/ota.js";
 import { ATTACHMENT_BYTES, extensionOf, refuseDrop, FILE_CEILING } from "./assets/drops.mjs";
-import { WEBP_DATA_URL, addComment, labelError, proposalCommitLine, proposalOf, readProposalThumb, shelveProposal, TELAS_TAKE_PROPOSALS, askedTab, canonicalLabel, catchUp, commentCommitLine, commitLine, keepPrint, oneAtATime, PRINT_KINDS, printsPage, readComments as readShelfComments, readPage as readShelfPage, readMeta as readShelfMeta, readPrints, keepThumb, readThumb, sendToShelf, settleComment, settleCommitLine, shelfIndex, shelve, slugOf, tabOf, TABS, thumbQueue } from "./lib/shelf.mjs";
-import { withPinShim } from "./lib/shelf-pins.mjs";
+import { catchUp, oneAtATime, sendToShelf } from "./lib/shelf.mjs";
 import { rebuildWhenStale } from "./lib/fresh-bundle.mjs";
 import { REVALIDATE, answerUnchanged, etagOf, fileStat, sendFile } from "./lib/static-file.mjs";
 import { byErrand, errandOf, forgetOldKin, goneKin, keepErrands, markTold, noteErrand, readErrands, withErrands } from "./lib/errands.mjs";
@@ -55,7 +52,7 @@ import { freeNameAmong, nameFromMission, namerCommand, namesThatLived, pastHandl
 import { TITLE_SCHEMA, buildTitlePrompt, formatTitleContext, githubLinksIn, titleFallback, titleFromAnswer, titleMessagesOf } from "./lib/titling.mjs";
 import { projectOfChat, titleInstructionsFor } from "./assets/title-instructions.mjs";
 import { codexKnownServers, codexServerToAdd } from "./lib/codex-mcp.mjs";
-import { cleanAutocompact, cleanAvatar, cleanBlockSize, cleanBrandFace, cleanChannel, cleanExperience, cleanExperienceOff, cleanExtensions, cleanFlag, cleanFont, cleanGaze, cleanInfoHeight, cleanInfoWidth, cleanKeys, cleanLanguage, cleanLayout, cleanLook, cleanMachine, cleanPatch, cleanPet, cleanProviders, cleanQuietDays, cleanQuitShortcut, cleanScreenReader, cleanShelf, cleanDrive, cleanSound, cleanSounds, cleanSttLanguage, cleanSttModel, cleanTerminal, cleanTerminalShell, cleanThemeName, cleanThemes, cleanThreadWidth, cleanTimeFormat, cleanTitleInstructions, cleanToolCalls, cleanVisual, cleanVolume, cleanWear, CONTEXT_USAGE_ENV, contextUsageEnv, FONT_DEFAULTS, GITHUB_REPO_URL, isPlainObject, sameGithubRepo, cleanPrViews, cleanAppearance, cleanThemeLight, cleanContrast, cleanGlass, cleanSky, cleanPanelMotion, cleanChatWidth, seatTuningEnv, SEAT_TUNING_ENVS, cleanSendShortcut, cleanFollowUp, cleanStartOver } from "./lib/config.mjs";
+import { cleanAutocompact, cleanAvatar, cleanBlockSize, cleanBrandFace, cleanChannel, cleanExperience, cleanExperienceOff, cleanExtensions, cleanFlag, cleanFont, cleanGaze, cleanInfoHeight, cleanInfoWidth, cleanKeys, cleanLanguage, cleanLayout, cleanLook, cleanMachine, cleanPatch, cleanPet, cleanProviders, cleanQuietDays, cleanQuitShortcut, cleanScreenReader, cleanShelf, cleanSound, cleanSounds, cleanSttLanguage, cleanSttModel, cleanTerminal, cleanTerminalShell, cleanThemeName, cleanThemes, cleanThreadWidth, cleanTimeFormat, cleanTitleInstructions, cleanToolCalls, cleanVisual, cleanVolume, cleanWear, CONTEXT_USAGE_ENV, contextUsageEnv, FONT_DEFAULTS, GITHUB_REPO_URL, isPlainObject, sameGithubRepo, cleanPrViews, cleanAppearance, cleanThemeLight, cleanContrast, cleanGlass, cleanSky, cleanPanelMotion, cleanChatWidth, seatTuningEnv, SEAT_TUNING_ENVS, cleanSendShortcut, cleanFollowUp, cleanStartOver } from "./lib/config.mjs";
 import { editLeaves } from "./lib/config-leaves.mjs";
 import { GLANCE_BEFORE, GLANCE_TURNS, seatGlance } from "./lib/seat-glance.mjs";
 import { buildNextPromptAsk, nextPromptFromAnswer, nextPromptSkip } from "./lib/next-prompt.mjs";
@@ -98,7 +95,6 @@ import { createSttInstaller, registerSttRoutes } from "./routes/stt.mjs";
 import { createSttEngine } from "./lib/stt-engine.mjs";
 import { registerDoctorRoutes } from "./routes/doctor.mjs";
 import { registerTaskRoutes } from "./routes/tasks.mjs";
-import { tasksShelfUnlessDrive } from "./lib/tasks.mjs";
 import { registerRoutineRoutes } from "./routes/routines.mjs";
 import { registerBackgroundServiceRoutes } from "./routes/background-service.mjs";
 import { startFreshSession } from "./lib/routines.mjs";
@@ -227,7 +223,7 @@ import { FLEET_PATH, createFleetNudges, createTurnWatch, serveFleetNudges } from
 import { askTheDoor, findCloudServer, NO_ADDRESS } from "./lib/cloud-door.mjs";
 import { avatarFor, avatarKey } from "./assets/avatar/avatar.mjs";
 import { moodOf } from "./assets/mood.mjs";
-import { DEFAULT_GATEWAY_PORT, MANIFEST_FILE, hubAutocompactOf, hubRouterOf, hubDriveOf, workspaceOf, readManifest } from "./lib/hub-workspace.mjs";
+import { DEFAULT_GATEWAY_PORT, MANIFEST_FILE, hubAutocompactOf, hubRouterOf, workspaceOf, readManifest } from "./lib/hub-workspace.mjs";
 import { cloudRepoOfTheHub, hubPathFrom } from "./lib/hub-path.mjs";
 import { createDoing } from "../server/sync/doing.mjs";
 import { turnStartBehind, turnStartOf } from "./lib/turn-start.mjs";
@@ -443,8 +439,7 @@ const CONFIG_HEADER = `// hive — written by the app's panels, safe to edit by 
 // share (whether the team sees your fleet), phone (whether your own paired
 // phone may read and drive the seats of this machine), machines (whether your own
 // other computers may do the same), shelf (the private GitHub repo the
-// pages you publish live in when there is no company Drive), drive (the
-// company Drive pages are published to: its https address and the folder they go in), autocompact (how far a seat's conversation runs
+// team's shared tasks and groups live in), autocompact (how far a seat's conversation runs
 // before it is summed up and carried on — \`auto\` takes the team's default from the hub's
 // hive.json, or 400k, and \`100k\` to \`1000k\` sets your own ceiling; a seat takes it when it comes
 // back), startOver (how much of the conversation, in thousands of characters,
@@ -561,7 +556,6 @@ async function readConfig() {
     machines: cleanFlag(raw.machines, "machines", tilde(CONFIG_FILE), problems, false),
     machine: cleanMachine(raw.machine, tilde(CONFIG_FILE), problems),
     shelf: cleanShelf(raw.shelf, tilde(CONFIG_FILE), problems),
-    drive: cleanDrive(raw.drive, tilde(CONFIG_FILE), problems),
     avatar: cleanAvatar(raw.avatar, tilde(CONFIG_FILE), problems),
     providers: cleanProviders(raw.providers, tilde(CONFIG_FILE), problems),
     extensions: cleanExtensions(raw.extensions, tilde(CONFIG_FILE), problems),
@@ -571,7 +565,7 @@ async function readConfig() {
     ...cleanBehavior(raw, tilde(CONFIG_FILE), problems)
   };
   if (!config.avatar) config.avatar = avatarKey(avatarFor(DEV || ""));
-  const has = { terminal: raw.terminal !== undefined, terminalShell: raw.terminalShell !== undefined, experience: raw.experience !== undefined, experienceOff: raw.experienceOff !== undefined, infoWidth: raw.infoWidth !== undefined, infoHeight: raw.infoHeight !== undefined, threadWidth: raw.threadWidth !== undefined, splitsLearned: raw.splitsLearned !== undefined, font: raw.font !== undefined, sound: raw.sound !== undefined, answered: raw.answered !== undefined, sounds: raw.sounds !== undefined, volume: raw.volume !== undefined, look: raw.look !== undefined, language: raw.language !== undefined, channel: raw.channel !== undefined, layout: raw.layout !== undefined, blockSize: raw.blockSize !== undefined, theme: raw.theme !== undefined, themes: raw.themes !== undefined, dim: raw.dim !== undefined, visual: raw.visual !== undefined, share: raw.share !== undefined, knocks: raw.knocks !== undefined, phone: raw.phone !== undefined, stt: raw.stt !== undefined, sttLanguage: raw.sttLanguage !== undefined, sttModel: raw.sttModel !== undefined, machines: raw.machines !== undefined, machine: raw.machine !== undefined, shelf: raw.shelf !== undefined, drive: raw.drive !== undefined, avatar: raw.avatar !== undefined, wear: raw.wear !== undefined, providers: raw.providers !== undefined, extensions: raw.extensions !== undefined, brandFace: raw.brandFace !== undefined, gaze: raw.gaze !== undefined, autocompact: raw.autocompact !== undefined, startOver: raw.startOver !== undefined, continueAfterRestart: raw.continueAfterRestart !== undefined, contextUsage: raw.contextUsage !== undefined, toolCalls: raw.toolCalls !== undefined, titleInstructions: raw.titleInstructions !== undefined, quitShortcut: raw.quitShortcut !== undefined, autoUpdateAgents: raw.autoUpdateAgents !== undefined, closeQuietAfterDays: raw.closeQuietAfterDays !== undefined, cleanupAfterDays: raw.cleanupAfterDays !== undefined || raw.pruneDiariesAfterDays !== undefined, cleanupFolders: raw.cleanupFolders !== undefined, threads: raw.threads !== undefined, keys: raw.keys !== undefined || fromLegacy, screenReaderAnnouncements: raw.screenReaderAnnouncements !== undefined, screenReaderWindowTitle: raw.screenReaderWindowTitle !== undefined, keepAwakeWhileAgentsWork: raw.keepAwakeWhileAgentsWork !== undefined, prViews: raw.prViews !== undefined, appearance: raw.appearance !== undefined, themeLight: raw.themeLight !== undefined, contrast: raw.contrast !== undefined, glass: raw.glass !== undefined, sky: raw.sky !== undefined, panelMotion: raw.panelMotion !== undefined, chatWidth: raw.chatWidth !== undefined, ...behaviorHas(raw), promptSuggestions: raw.promptSuggestions !== undefined, codeMode: raw.codeMode !== undefined, menuBarIcon: raw.menuBarIcon !== undefined, sideDock: raw.sideDock !== undefined, multiplexer: raw.multiplexer !== undefined, sendShortcut: raw.sendShortcut !== undefined, followUp: raw.followUp !== undefined };
+  const has = { terminal: raw.terminal !== undefined, terminalShell: raw.terminalShell !== undefined, experience: raw.experience !== undefined, experienceOff: raw.experienceOff !== undefined, infoWidth: raw.infoWidth !== undefined, infoHeight: raw.infoHeight !== undefined, threadWidth: raw.threadWidth !== undefined, splitsLearned: raw.splitsLearned !== undefined, font: raw.font !== undefined, sound: raw.sound !== undefined, answered: raw.answered !== undefined, sounds: raw.sounds !== undefined, volume: raw.volume !== undefined, look: raw.look !== undefined, language: raw.language !== undefined, channel: raw.channel !== undefined, layout: raw.layout !== undefined, blockSize: raw.blockSize !== undefined, theme: raw.theme !== undefined, themes: raw.themes !== undefined, dim: raw.dim !== undefined, visual: raw.visual !== undefined, share: raw.share !== undefined, knocks: raw.knocks !== undefined, phone: raw.phone !== undefined, stt: raw.stt !== undefined, sttLanguage: raw.sttLanguage !== undefined, sttModel: raw.sttModel !== undefined, machines: raw.machines !== undefined, machine: raw.machine !== undefined, shelf: raw.shelf !== undefined, avatar: raw.avatar !== undefined, wear: raw.wear !== undefined, providers: raw.providers !== undefined, extensions: raw.extensions !== undefined, brandFace: raw.brandFace !== undefined, gaze: raw.gaze !== undefined, autocompact: raw.autocompact !== undefined, startOver: raw.startOver !== undefined, continueAfterRestart: raw.continueAfterRestart !== undefined, contextUsage: raw.contextUsage !== undefined, toolCalls: raw.toolCalls !== undefined, titleInstructions: raw.titleInstructions !== undefined, quitShortcut: raw.quitShortcut !== undefined, autoUpdateAgents: raw.autoUpdateAgents !== undefined, closeQuietAfterDays: raw.closeQuietAfterDays !== undefined, cleanupAfterDays: raw.cleanupAfterDays !== undefined || raw.pruneDiariesAfterDays !== undefined, cleanupFolders: raw.cleanupFolders !== undefined, threads: raw.threads !== undefined, keys: raw.keys !== undefined || fromLegacy, screenReaderAnnouncements: raw.screenReaderAnnouncements !== undefined, screenReaderWindowTitle: raw.screenReaderWindowTitle !== undefined, keepAwakeWhileAgentsWork: raw.keepAwakeWhileAgentsWork !== undefined, prViews: raw.prViews !== undefined, appearance: raw.appearance !== undefined, themeLight: raw.themeLight !== undefined, contrast: raw.contrast !== undefined, glass: raw.glass !== undefined, sky: raw.sky !== undefined, panelMotion: raw.panelMotion !== undefined, chatWidth: raw.chatWidth !== undefined, ...behaviorHas(raw), promptSuggestions: raw.promptSuggestions !== undefined, codeMode: raw.codeMode !== undefined, menuBarIcon: raw.menuBarIcon !== undefined, sideDock: raw.sideDock !== undefined, multiplexer: raw.multiplexer !== undefined, sendShortcut: raw.sendShortcut !== undefined, followUp: raw.followUp !== undefined };
   shareAgentTools(HIVE_HOME, config);
   return { config, defaults: { font: FONT_DEFAULTS, terminalShell: loginShell(), autocompact: autocompactFromConfig({}, { team: await teamAutocompact() }), router: routerFrom({}, { team: await teamRouter() }) }, file: tilde(CONFIG_FILE), has, fromLegacy, multiplexer: multiplexerNow(), error: unreadable.join(" · "), ignored: problems.join(" · ") };
 }
@@ -1959,7 +1953,6 @@ async function collect() {
     shut: shutBrief(),
     configAt: configStamp(),
     prsAt: prsMovedAt,
-    thumbs: shelfThumbs.next(),
     renderShots: renderShots(),
     drafts: readDrafts(HIVE_HOME),
     marks: readMarks(HIVE_HOME),
@@ -2746,11 +2739,6 @@ async function readArtifactPage({ path, where, session }) {
   return read.error ? read : { html: read.text };
 }
 
-async function readMarkdownPage({ path, where, session }) {
-  if (!/\.md$/i.test(String(path || ""))) return { error: "a Markdown page is a .md file" };
-  return readArtifactText({ path, where, session });
-}
-
 async function readArtifactText({ path, where, session }) {
   const relative = !path.startsWith("/") && !path.startsWith("~/") && !/^[A-Za-z]:/.test(path);
   const dir = relative ? await paneDirectory(session, where) : "";
@@ -2769,7 +2757,7 @@ async function readArtifactText({ path, where, session }) {
   return { text: await readFile(file, "utf8") };
 }
 
-async function keepArtifact({ session, where, path, label, url, at, tab }) {
+async function keepArtifact({ session, where, path, label, url, at }) {
   const page = await readArtifactPage({ path, where, session });
   if (page.error) return { error: page.error };
   const key = artifactKey(session, path);
@@ -2790,8 +2778,6 @@ async function keepArtifact({ session, where, path, label, url, at, tab }) {
     key, session, where, path,
     url: url || was.url || "",
     title: named || was.title || filename,
-    slug: slugOf(named || filename, path),
-    tab: tabOf(path, tab),
     versions
   };
   await writeFile(join(dir, "index.json"), JSON.stringify(index));
@@ -2799,11 +2785,9 @@ async function keepArtifact({ session, where, path, label, url, at, tab }) {
 }
 
 const SHELF_HOME = join(HIVE_HOME, "shelf");
-const SHELF_SLUG = /^[a-z0-9][a-z0-9-]{0,59}$/;
 const SHELF_CLONE_TIMEOUT = 180000;
 const SHELF_GIT_TIMEOUT = 60000;
 let shelfCloned = "";
-const SHELF_HIDDEN = "this hive publishes to the company Drive, so it hides the shelf and leaves the shelf repo alone: the page is on the Drive";
 
 const shelfGit = (args, timeout = SHELF_GIT_TIMEOUT) => shr("git", ["-C", SHELF_HOME, ...args], { timeout });
 
@@ -2813,7 +2797,6 @@ async function shelfRepoUrl() {
 }
 
 async function openShelf() {
-  if (await driveSetting()) return { error: SHELF_HIDDEN };
   const url = await shelfRepoUrl();
   if (!url) return { error: "no shelf repo yet: write the address of a private repo under 'shelf' in ~/.hive/config.jsonc" };
   if (shelfCloned === url && existsSync(join(SHELF_HOME, ".git"))) return { url, home: SHELF_HOME };
@@ -2858,270 +2841,11 @@ async function whyTheShelfStaysHere() {
   return whyItStaysHere(said.ok ? said.out.split("\n").map((line) => line.trim()).filter(Boolean) : [], shelfGate);
 }
 
-async function pushShelf(message, paths = ["a"]) {
-  if (await driveSetting()) return { error: SHELF_HIDDEN };
+async function pushShelf(message, paths) {
   const sent = await sendToShelf({ git: (args) => shelfGit(args, 120000), message, branch: await shelfBranch(), paths, whyNot: whyTheShelfStaysHere });
   if (sent.error && !sent.committed) return sent;
   const sha = (await sh("git", ["-C", SHELF_HOME, "rev-parse", "--short", "HEAD"], { timeout: 10000 })).trim();
   return { ...sent, sha };
-}
-
-const whoComments = () => {
-  if (DEV) return DEV;
-  try { return userInfo().username; } catch { return ""; }
-};
-
-const commentOnShelf = (asked) => shelfTurn(() => commentOneOnShelf(asked));
-
-async function commentOneOnShelf({ slug, tab, v, text, pin, re, seat, agent, quiet, at }) {
-  const opened = await shelfPull();
-  if (opened.error) return opened;
-  const who = agent && seat ? seat : whoComments();
-  const added = addComment(SHELF_HOME, slug, { tab, v, who, text, pin, re, agent, at });
-  if (added.error) return added;
-  const sent = await pushShelf(commentCommitLine(slug, added.comment));
-  /* quiet is for the caller that is going to hand the question over itself: without it the seat
-     hears the same question twice, once from here and once from the line typed into it. */
-  if (!agent && !quiet) tellSeatAboutComment(slug, added.comment, seat).catch(() => {});
-  return { comment: added.comment, comments: added.comments, ...sent };
-}
-
-const settleShelfComment = (asked) => shelfTurn(async () => {
-  const opened = await shelfPull();
-  if (opened.error) return opened;
-  const settled = settleComment(SHELF_HOME, asked.slug, { ...asked, who: whoComments() });
-  if (settled.error) return settled;
-  const sent = await pushShelf(settleCommitLine(asked.slug, settled.comment));
-  return { comment: settled.comment, comments: settled.comments, ...sent };
-});
-
-async function tellSeatAboutComment(slug, comment, asked) {
-  const meta = readShelfMeta(SHELF_HOME, slug);
-  const seat = String(asked || meta?.seat || "");
-  if (!seat) return;
-  const spot = comment.pin ? ` at ${comment.pin.elAt || comment.pin.el || comment.pin.name || comment.pin.frame || "the page"}` : "";
-  const where = `${comment.tab || "the page"}${comment.v ? ` v${comment.v}` : ""}`;
-  const link = `hive://shelf/${slug}${comment.tab ? `?tab=${comment.tab}` : ""}`;
-  const back = `answer in the page with reply_on_page: slug "${slug}", thread "${comment.re || comment.id}"`;
-  await deliverSay(seat, comment.who || "someone", `asked on "${meta?.title || slug}" (${where}${spot}): ${comment.text} · ${link} · ${back}`, "", ASIDE);
-}
-
-const driveStore = driveGrantStore(HIVE_HOME, { fs: nodeFs });
-const driveTurn = oneAtATime();
-
-async function driveSetting() {
-  const { config } = await readConfig();
-  if (config.drive && config.drive.url) return config.drive;
-  if (!HUB) return null;
-  return hubDriveOf(await readFile(join(HUB, MANIFEST_FILE), "utf8").catch(() => null));
-}
-
-function openInBrowser(url) {
-  const [command, args] = process.platform === "darwin" ? ["open", [url]] : process.platform === "win32" ? ["cmd", ["/c", "start", "", url]] : ["xdg-open", [url]];
-  return shr(command, args, { timeout: 15000 });
-}
-
-const connectTheDrive = (origin) => connectDrive({ origin, store: driveStore, createServer, openUrl: openInBrowser });
-
-const publishPage = async (asked) => {
-  const drive = await driveSetting();
-  return drive ? publishPageToDrive(drive, asked) : mirrorToShelf(asked);
-};
-
-const publishProposal = async (asked) => {
-  const drive = await driveSetting();
-  return drive ? publishProposalToDrive(drive, asked) : mirrorProposal(asked);
-};
-
-const publishPageToDrive = (drive, asked) => driveTurn(async () => {
-  const page = await readArtifactPage({ path: asked.path, where: asked.where, session: asked.session });
-  if (page.error) return { error: page.error };
-  const title = titleOfPage(page.html) || String(asked.path).split("/").pop();
-  return publishToDrive({
-    origin: drive.url,
-    folderId: drive.folder,
-    help: drive.help || "",
-    store: driveStore,
-    connect: () => connectTheDrive(drive.url),
-    openUrl: openInBrowser,
-    page: { title, tab: tabOf(asked.path, asked.tab), html: page.html, label: asked.label, reopen: asked.reopen, model: asked.model || "" },
-  });
-});
-
-const publishMarkdownToDrive = ({ drive, ...asked }) => driveTurn(async () => {
-  const title = String(asked.title || "").trim();
-  if (!title) return { error: "which page is this Markdown for? give the page's title" };
-  const page = await readMarkdownPage({ path: asked.path, where: asked.where, session: asked.session });
-  if (page.error) return { error: page.error };
-  return publishToDrive({
-    origin: drive.url,
-    folderId: drive.folder,
-    help: drive.help || "",
-    store: driveStore,
-    connect: () => connectTheDrive(drive.url),
-    openUrl: openInBrowser,
-    page: { title, tab: asked.tab, markdown: page.text, documentVersion: asked.documentVersion, label: asked.label, reopen: asked.reopen, model: asked.model || "" },
-  });
-});
-
-const publishProposalToDrive = (drive, asked) => driveTurn(async () => {
-  const named = proposalOf(asked.proposal);
-  if (named.error) return named;
-  const title = String(asked.title || "").trim();
-  if (!title) return { error: "which page does this proposal belong to? give the page's title" };
-  return publishToDrive({
-    origin: drive.url,
-    folderId: drive.folder,
-    help: drive.help || "",
-    store: driveStore,
-    connect: () => connectTheDrive(drive.url),
-    openUrl: openInBrowser,
-    page: { title, tab: "telas", link: { url: named.url, title: (await driveItemTitle({ origin: drive.url, store: driveStore, connect: () => connectTheDrive(drive.url), itemId: named.id })) || "Telas" }, label: asked.label, reopen: asked.reopen },
-  });
-});
-
-const mirrorToShelf = (asked) => shelfTurn(() => mirrorOneToShelf(asked));
-
-const shelveKeptWithoutDrive = async (asked) => ((await driveSetting()) ? {} : mirrorToShelf(asked));
-
-async function mirrorOneToShelf({ session, where, path, label, url, at, tab, reopen = false }) {
-  const opened = await shelfPull();
-  if (opened.error) return opened;
-
-  const page = await readArtifactPage({ path, where, session });
-  if (page.error) return { error: page.error };
-
-  const title = titleOfPage(page.html) || String(path).split("/").pop();
-  const which = tabOf(path, tab);
-  const slug = slugOf(title, path);
-  const shelved = shelve({
-    home: SHELF_HOME,
-    slug,
-    tab: which,
-    html: page.html,
-    title,
-    kind: which,
-    owner: DEV || "",
-    seat: String(session || ""),
-    label: String(label || ""),
-    reopen,
-    url: String(url || ""),
-    at: at || Date.now()
-  });
-  if (shelved.error) return shelved;
-  const kept = shelved.meta.tabs?.[shelved.tab]?.versions || [];
-  const head = kept[kept.length - 1];
-  const sent = await pushShelf(commitLine(shelved.meta, shelved.tab, head?.n || shelved.wrote, shelved.wrote));
-  if (shelved.wrote) shelfThumbs.want(slug, shelved.tab, shelved.wrote);
-  return { meta: shelved.meta, wrote: shelved.wrote, tab: shelved.tab, ...(shelved.held ? { held: shelved.held } : {}), ...sent };
-}
-
-const mirrorProposal = (asked) => shelfTurn(() => mirrorOneProposal(asked).catch((err) => ({ error: String(err?.message || err).slice(0, 200) })));
-
-async function mirrorOneProposal({ session, proposal, title, label, reopen = false, at }) {
-  const named = proposalOf(proposal);
-  if (named.error) return named;
-  const page = String(title || "").trim();
-  if (!page) return { error: "which page does this proposal belong to? give the page's title" };
-
-  const opened = await shelfPull();
-  if (opened.error) return opened;
-
-  const slug = slugOf(page);
-  const shelved = shelveProposal({
-    home: SHELF_HOME,
-    slug,
-    title: page,
-    owner: DEV || "",
-    seat: String(session || ""),
-    label: String(label || ""),
-    reopen,
-    proposal: named.url,
-    at: at || Date.now()
-  });
-  if (shelved.error) return shelved;
-
-  const sent = await pushShelf(proposalCommitLine(shelved.meta, shelved.proposal));
-  return {
-    meta: readShelfMeta(SHELF_HOME, slug) || shelved.meta,
-    tab: "telas",
-    proposal: shelved.proposal,
-    ...(shelved.held ? { held: shelved.held } : {}),
-    ...sent
-  };
-}
-
-const shelfThumbs = thumbQueue();
-
-const keepThumbOnShelf = (asked) => keepThumbOnShelfNow(asked).catch((err) => ({ error: String(err?.message || err).slice(0, 200) }));
-
-async function keepThumbOnShelfNow({ id, data }) {
-  const job = shelfThumbs.take(String(id || ""));
-  if (!job) return { error: "nobody asked for that thumbnail" };
-  if (!WEBP_DATA_URL.test(String(data || ""))) return { error: "no picture came back for that page" };
-  const bytes = Buffer.from(String(data).replace(WEBP_DATA_URL, ""), "base64");
-  return shelfTurn(async () => {
-    const opened = await shelfPull();
-    if (opened.error) return opened;
-    const kept = keepThumb(SHELF_HOME, job.slug, job.tab, job.v, bytes);
-    if (kept.error) return kept;
-    const sent = await pushShelf(`estante: ${job.slug} · ${job.tab} v${job.v} · miniatura`);
-    return { ok: true, ...sent };
-  });
-}
-
-const PRINT_DATA_URL = /^data:(image\/(?:jpeg|png|webp));base64,/i;
-
-function pageOfSeatOnShelf(seat) {
-  const mine = (shelfIndex(SHELF_HOME).pages || []).filter((meta) => meta.seat === seat);
-  return mine[0] || null;
-}
-
-async function keepPrintOnShelf({ session, slug, caption, data, from, after, at }) {
-  const opened = await shelfPull();
-  if (opened.error) return opened;
-
-  const meta = slug ? readShelfMeta(SHELF_HOME, slug) : pageOfSeatOnShelf(session);
-  if (!meta) return { error: slug ? "that page is not on the shelf" : "this chat has no page on the shelf yet: publish the mission's page first, then keep the print on it" };
-
-  const kind = PRINT_DATA_URL.exec(String(data || ""));
-  if (!kind) return { error: "a print comes as a jpeg, png or webp data url" };
-  const ext = kind[1].split("/")[1];
-  const bytes = Buffer.from(String(data).replace(PRINT_DATA_URL, ""), "base64");
-  const kept = keepPrint(SHELF_HOME, meta.slug, { bytes, ext, caption, who: DEV || "", seat: String(session || ""), from, after, at: at || Date.now() });
-  if (kept.error) return kept;
-
-  const html = printsPage({ title: meta.title, slug: meta.slug, prints: kept.prints });
-  const shelved = shelve({
-    home: SHELF_HOME,
-    slug: meta.slug,
-    tab: "prints",
-    html,
-    title: meta.title,
-    kind: meta.kind,
-    owner: DEV || "",
-    seat: String(session || ""),
-    label: "delivered",
-    at: at || Date.now()
-  });
-  if (shelved.error) return shelved;
-  const versions = shelved.meta.tabs?.prints?.versions || [];
-  const head = versions[versions.length - 1];
-  const sent = await pushShelf(`estante: ${meta.slug} · prints #${kept.print.n} · ${kept.print.caption.slice(0, 80)}`);
-  return { slug: meta.slug, print: kept.print, count: kept.prints.length, link: `hive://shelf/${meta.slug}?tab=prints#p${kept.print.n}`, v: head?.n || shelved.wrote, ...sent };
-}
-
-const keepPrintToShelf = (asked) => shelfTurn(() => keepPrintOnShelf(asked).catch((err) => ({ error: String(err?.message || err).slice(0, 200) })));
-
-function readShelfFile(slug, file) {
-  const named = String(file || "");
-  if (!/^prints\/[\w.-]+\.(?:jpe?g|png|webp)$/i.test(named)) return { error: "that is not a file a page keeps" };
-  const ext = named.split(".").pop().toLowerCase();
-  try {
-    return { type: PRINT_KINDS[ext] || "application/octet-stream", data: readFileSync(join(SHELF_HOME, "a", slug, named)) };
-  } catch {
-    return { error: "that file is not on the shelf" };
-  }
 }
 
 async function typeText(name, where, text, submit = false) {
@@ -5993,70 +5717,6 @@ function thisMachine(config) {
   return machineName(config.machine) || machineName(String(hostname() || "").replace(/\.local$/i, ""));
 }
 
-/* what each seat has on screen right now, so the team can see who is on a page and on which
-   piece of it. It is never written down: it lives here until the seat moves or the app closes. */
-const pagesBySeat = new Map();
-
-const PAGE_HOLD = 90000;
-
-function pagesNow(at = Date.now()) {
-  const here = [];
-  for (const [seat, where] of pagesBySeat) {
-    if (at - (where.at || 0) > PAGE_HOLD) { pagesBySeat.delete(seat); continue; }
-    here.push({ slug: where.slug, tab: where.tab, el: where.el });
-  }
-  return pagesOf(here);
-}
-
-function seatIsOnAPage({ seat, slug, tab, el, at = Date.now() }) {
-  if (!seat) return false;
-  const was = pagesBySeat.get(seat);
-  if (!slug) {
-    if (!was) return false;
-    pagesBySeat.delete(seat);
-    return true;
-  }
-  const moved = !was || was.slug !== slug || was.tab !== tab || was.el !== el;
-  pagesBySeat.set(seat, { slug, tab, el, at });
-  return moved;
-}
-
-const BOARD_FRESH = 20000;
-
-let boardCache = { at: 0, rows: [], running: null };
-
-/* the board is one call for the whole machine: every page open on every seat asks who else is
-   here, and without this they would each hit the pod on their own beat. */
-async function pagesOfTheTeam(at) {
-  if (at - boardCache.at < BOARD_FRESH) return boardCache.rows;
-  if (boardCache.running) return boardCache.running;
-  boardCache.running = (async () => {
-    let rows = [];
-    try {
-      const server = await serverFor();
-      const board = server ? await server.client.board() : null;
-      rows = (board?.body?.board || [])
-        .map((row) => readPanel(JSON.stringify(row?.panel ?? null), at, PAGE_HOLD))
-        .filter(Boolean)
-        .filter((panel) => panel.dev !== DEV)
-        .map((panel) => ({ dev: panel.dev, at: panel.at, pages: panel.pages }));
-      boardCache = { at: Date.now(), rows, running: null };
-    } catch {
-      boardCache = { at: Date.now(), rows: boardCache.rows, running: null };
-      rows = boardCache.rows;
-    }
-    return rows;
-  })();
-  return boardCache.running;
-}
-
-async function whoIsOnThePage(slug) {
-  const at = Date.now();
-  const mine = DEV ? [{ dev: DEV, at, pages: pagesNow(at) }] : [];
-  const rows = await pagesOfTheTeam(at);
-  return watchersOf([...rows, ...mine], DEV, slug, at);
-}
-
 async function publishPanel() {
   if (SANDBOX || !DEV) return;
   const { config } = await readConfig();
@@ -6067,7 +5727,7 @@ async function publishPanel() {
   sweepKeyboards();
   const at = Date.now();
   const held = new Map(keyboards);
-  const said = await server.client.panel(panelOf(sessions.filter((one) => !one.anon), DEV, at, held, config.avatar, config.wear, thisMachine(config), config.knocks, pagesNow(at)));
+  const said = await server.client.panel(panelOf(sessions.filter((one) => !one.anon), DEV, at, held, config.avatar, config.wear, thisMachine(config), config.knocks));
   panelIsOnThePod = said.ok;
 }
 
@@ -6917,12 +6577,12 @@ async function storageNow({ force = false } = {}) {
     days: config.cleanupAfterDays,
     folders: config.cleanupFolders,
     stamp: await readCleanupStamp(CLEANUP_STAMP),
-    shelfUnused: !!(await driveSetting())
+    shelfUnused: !config.shelf
   });
 }
 
 async function dropShelfCopy() {
-  if (!(await driveSetting())) return { error: "this hive still publishes to the shelf, so its copy stays" };
+  if (await shelfRepoUrl()) return { error: "the team's shared tasks live in this copy, so it stays" };
   await rm(SHELF_HOME, { recursive: true, force: true });
   shelfCloned = "";
   storageSized = { at: 0, sizes: new Map() };
@@ -8548,9 +8208,7 @@ registerConfigRoutes(on, { bodyOf: body, readConfig, writeConfig, shotsUsage: ()
 registerLinkRoutes(on, {
   services: () => readLinkServices({ folder: DEPLOYMENT_DIR, repo: REPO, hub: HUB, shipped: SHIPPED_DEPLOYMENTS }),
   about: createLinkFacts({
-    github: async (path) => extractJson(await sh("gh", ["api", path], { timeout: 15000 })),
-    drive: driveSetting,
-    driveTitle: async (itemId) => driveItemTitle({ origin: (await driveSetting()).url, store: driveStore, itemId })
+    github: async (path) => extractJson(await sh("gh", ["api", path], { timeout: 15000 }))
   })
 });
 const sttEngine = createSttEngine({ home: HIVE_HOME, log: (line) => console.log(line) });
@@ -8643,18 +8301,12 @@ registerHistoryRoutes(on, { isSeatName, paneHistory, readImage });
 registerAttachmentRoutes(on, { isSeatName, shotsDirOf, assetsDir: join(HUB, ".hive/assets"), cloudReach, slug, readAttachment });
 registerMediaRoutes(on, { readAttachment, posterOf: createPosters() });
 registerPrSearchRoutes(on, { sh, shr, liveSessions: () => cache.data?.sessions || [], hub: HUB });
-registerArtifactRoutes(on, { publishPage, publishProposal, publishMarkdown: publishMarkdownToDrive, shelveKeptWithoutDrive, driveSetting, labelError, TELAS_TAKE_PROPOSALS, readProposalThumb: (slug) => readProposalThumb(SHELF_HOME, slug), bodyOf: body, isSeatName, keepArtifact, askedTab, artifactIndex, artifactKey, keptArtifacts, ARTIFACT_HOME, readFileSync, join, canonicalLabel, SHELF_SLUG, TABS, readShelfPage, SHELF_HOME, shelfRepoUrl, shelfPull, shelfIndex, getDev: () => DEV, readShelfComments, commentOnShelf, settleShelfComment, withPinShim, seatIsOnAPage, whoIsOnThePage, publishPanel, keepPrintToShelf, readShelfFile, keepThumbOnShelf, readShelfThumb: (slug, tab, v) => readThumb(SHELF_HOME, slug, tab, v) });
-const TASKS_ARE_PERSONAL = "no shelf repo for tasks: with a company Drive tasks are personal, and the team's old shared tasks are kept as a page in the team's Drive folder";
-const tasksShelf = tasksShelfUnlessDrive({
-  shelf: { home: () => (shelfCloned ? SHELF_HOME : ""), turn: shelfTurn, pull: shelfPull, push: pushShelf },
-  hasDrive: async () => Boolean((await driveSetting())?.url),
-  refusal: TASKS_ARE_PERSONAL
-});
+registerArtifactRoutes(on, { bodyOf: body, isSeatName, keepArtifact, artifactIndex, keptArtifacts, ARTIFACT_HOME, readFileSync, join });
 registerTaskRoutes(on, {
   bodyOf: body,
   home: HIVE_HOME,
   me: () => DEV,
-  shelf: tasksShelf,
+  shelf: { home: () => (shelfCloned ? SHELF_HOME : ""), turn: shelfTurn, pull: shelfPull, push: pushShelf },
   deliverSay,
   spawnSeat: async (asked) => {
     const job = openJob(asked);
@@ -9101,20 +8753,6 @@ const phoneBridge = createPhoneBridge({
   answer: async (kind, payload) => {
     if (kind === "dictation") return dictation.forThePhone(payload);
     if (kind === "file") return phoneFiles(payload);
-    if (kind === "shelf") {
-      const slug = String(payload.slug || "");
-      if (!SHELF_SLUG.test(slug)) return { error: "that is not a page on the shelf" };
-      const drive = await driveSetting();
-      if (drive) return { drive: driveAddressOfShelfPage(drive.url, slug, payload.tab), slug };
-      const tab = TABS.includes(payload.tab) ? payload.tab : TABS[0];
-      const v = Number(payload.v) || 0;
-      let page = readShelfPage(SHELF_HOME, slug, tab, v);
-      if (page.error) {
-        await shelfPull().catch(() => {});
-        page = readShelfPage(SHELF_HOME, slug, tab, v);
-      }
-      return page.error ? { error: page.error } : { html: page.html, slug, tab, v };
-    }
     if (kind === "files") {
       const name = String(payload.seat || "");
       if (!isSeatName(name)) return { error: "that is not a seat name" };

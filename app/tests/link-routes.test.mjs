@@ -5,16 +5,12 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { cleanLinkServices, readLinkServices } from "../lib/link-services.mjs";
-import { aboutGithub, createLinkFacts, driveItemOf, registerLinkRoutes } from "../routes/links.mjs";
-
-const DRIVE = "https://drive.acme.example";
+import { aboutGithub, createLinkFacts, registerLinkRoutes } from "../routes/links.mjs";
 
 function facts(more = {}) {
   const asked = [];
   const about = createLinkFacts({
     github: async (path) => { asked.push(path); return { title: "Cart keeps\nthe items", state: "open", draft: true }; },
-    drive: async () => ({ url: `${DRIVE}/drive` }),
-    driveTitle: async (id) => { asked.push(id); return "Plan of the week"; },
     ...more
   });
   return { about, asked };
@@ -37,12 +33,6 @@ test("the state of a PR comes from what GitHub says", () => {
   assert.equal(read({ title: "t", state: "open" }).state, "open");
 });
 
-test("only the company drive that is set up is asked for a title", () => {
-  assert.equal(driveItemOf(`${DRIVE}/drive/i/abcd-1234?tab=x`, `${DRIVE}/drive`), "abcd-1234");
-  assert.equal(driveItemOf("https://drive.acme.example.evil.test/drive/i/abcd-1234", DRIVE), "");
-  assert.equal(driveItemOf(`${DRIVE}/drive/i/abcd-1234`, ""), "");
-});
-
 test("any other site is never asked", async () => {
   const { about, asked } = facts();
   assert.deepEqual(await about("https://example.test/secret"), { title: "", state: "" });
@@ -57,10 +47,9 @@ test("one link is asked once, in one line, and an empty answer is asked again so
   const both = await Promise.all([about(url), about(url)]);
   assert.deepEqual(both[0], { title: "Cart keeps the items", state: "draft" });
   assert.equal(asked.length, 1);
-  assert.equal((await about(`${DRIVE}/drive/i/abcd-1234`)).title, "Plan of the week");
 
   let tries = 0;
-  const empty = createLinkFacts({ github: async () => { tries += 1; return said; }, drive: async () => null, driveTitle: async () => "", now: () => at });
+  const empty = createLinkFacts({ github: async () => { tries += 1; return said; }, now: () => at });
   await empty(url);
   await empty(url);
   assert.equal(tries, 1);

@@ -4,10 +4,6 @@ const NAMES_FILE = "/phone/names.json";
 const DB = "hive-phone";
 const KEPT = "kept";
 const FILES = ["/phone/", "/phone/index.html", "/phone/app.js", "/phone/app-link.mjs", "/phone/attached.mjs", "/phone/shared.mjs", "/phone/first.js", "/phone/cell.css", "/phone/deck.mjs", "/phone/talk.mjs", "/phone/slack-note.mjs", "/phone/voicing.mjs", "/phone/swipe.mjs", "/phone/hold.mjs", "/phone/lift.mjs", "/phone/carry.mjs", "/phone/orders.mjs", "/phone/calls.mjs", "/phone/quote.mjs", "/phone/morph.mjs", "/phone/offline.mjs", "/phone/offline-stage.mjs", "/phone/offline-flight.mjs", "/phone/dress.mjs", "/phone/figtree-latin.woff2", "/phone/figtree-latin-ext.woff2", "/phone/manifest.webmanifest", "/phone/icon.svg", "/phone/icon-180.png", "/phone/icon-512.png", "/phone/avatar.mjs", "/phone/dictation.mjs", "/phone/voice.mjs", "/phone/turns.mjs", "/phone/limits.mjs", "/phone/trouble.mjs", "/phone/unsent.mjs", "/phone/birth.mjs", "/phone/stt-sound.mjs", "/phone/stt-worklet.mjs", "/phone/markdown.mjs", "/phone/pages.mjs", "/phone/files.mjs", "/phone/file-preview.mjs", "/phone/pdf-pages.mjs", "/phone/pictures.mjs", "/phone/page-shield.mjs", "/phone/renew.mjs", "/phone/rooms.mjs", "/phone/board.mjs", "/phone/crypto.mjs", "/phone/device.mjs"];
-const PAGE_PREFIX = "/phone/page/";
-const PAGES_KEPT = 12;
-const PAGE_POLICY = "sandbox allow-scripts allow-forms; default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; media-src data: blob:; frame-ancestors 'self'";
-const pages = new Map();
 
 self.addEventListener("install", (event) => {
   event.waitUntil(caches.open(SHELL).then((cache) => cache.addAll(FILES)));
@@ -18,25 +14,8 @@ self.addEventListener("activate", (event) => {
   event.waitUntil(caches.keys().then((names) => Promise.all(names.filter((one) => one !== SHELL && one !== NAMES_CACHE).map((one) => caches.delete(one)))).then(() => self.clients.claim()));
 });
 
-self.addEventListener("message", (event) => {
-  const said = event.data || {};
-  if (said.page?.id && typeof said.page.html === "string") {
-    pages.set(said.page.id, said.page.html);
-    while (pages.size > PAGES_KEPT) pages.delete(pages.keys().next().value);
-    event.source?.postMessage({ kept: said.page.id });
-  }
-  if (said.forget) pages.delete(said.forget);
-});
-
 self.addEventListener("fetch", (event) => {
   const url = new URL(event.request.url);
-  if (url.pathname.startsWith(PAGE_PREFIX)) {
-    const html = pages.get(url.pathname.slice(PAGE_PREFIX.length));
-    event.respondWith(html === undefined
-      ? new Response("that page is not held here any more", { status: 404, headers: { "content-type": "text/plain" } })
-      : new Response(html, { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "content-security-policy": PAGE_POLICY, "x-content-type-options": "nosniff" } }));
-    return;
-  }
   if (event.request.method !== "GET" || !FILES.includes(url.pathname)) return;
   event.respondWith(fetch(event.request).then((fresh) => {
     const copy = fresh.clone();

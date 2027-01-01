@@ -1,6 +1,6 @@
 import { applies, repoName } from "../manifest/resolve.mjs";
 import { cleanRouter } from "../../server/engine/routing.mjs";
-import { cleanAutocompact, cleanDrive } from "./config.mjs";
+import { cleanAutocompact } from "./config.mjs";
 
 const SAFE_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]{0,80}$/;
 const REPO_ENTRY = /^[\w.-]+\/[\w.-]+$/;
@@ -9,15 +9,6 @@ const TOP_KEYS = new Set(["$schema", "repos", "skills", "mcps", "env", "integrat
 export const MANIFEST_FILE = "hive.json";
 export const DEFAULT_GATEWAY_PORT = 4671;
 export const HUB_SERVER = "hub";
-
-export function hubDriveOf(text) {
-  if (text === null || text === undefined) return null;
-  const read = readManifest(text);
-  if (read.state !== "read" || read.manifest.drive === undefined) return null;
-  const said = [];
-  const drive = cleanDrive(read.manifest.drive, "drive", said);
-  return drive && drive.url && !said.length ? drive : null;
-}
 
 export function hubAutocompactOf(text) {
   if (text === null || text === undefined) return "";
@@ -129,11 +120,6 @@ export function readManifest(text) {
   });
   mapIssues("skills", parsed.skills, seen, issues);
   mapIssues("mcps", parsed.mcps, seen, issues);
-  if (parsed.drive !== undefined) {
-    const said = [];
-    if (!cleanDrive(parsed.drive, "drive", said)?.url && !said.length) said.push("drive: drive.url should be the https address of the company Drive");
-    for (const one of said) issues.push({ path: "/drive", message: one.replace(/^drive: /, "") });
-  }
   if (parsed.autocompact !== undefined) {
     const said = [];
     cleanAutocompact(parsed.autocompact, "autocompact", said);

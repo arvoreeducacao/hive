@@ -8,22 +8,6 @@ const known = { services: [], asked: null };
 
 const SHORT_ID = /^[A-Z][A-Z0-9]{1,7}-\d{1,7}$/;
 
-const DRIVE_ITEM = /^https?:\/\/([^/\s]+)\/drive\/i\/([\w-]+)/;
-
-const TITLE_MAX = 44;
-
-const pageTitles = new Map();
-
-const pageOfLink = (url) => {
-  const [, host, id] = DRIVE_ITEM.exec(String(url || "")) || [];
-  return id ? `${host.toLowerCase()}/${id}` : "";
-};
-
-function titlePage(url, title) {
-  const page = pageOfLink(url);
-  if (page && title) pageTitles.set(page, title);
-}
-
 function trimUrl(raw) {
   let url = String(raw).replace(/[.,;:!?…*]+$/, "");
   for (const [open, close] of [["(", ")"], ["[", "]"], ["{", "}"]]) {
@@ -104,8 +88,6 @@ function faceOfLink(url, services = known.services) {
   if (!at) return null;
   const host = at.hostname.toLowerCase();
   const served = servedFace(at, services);
-  const title = pageTitles.get(pageOfLink(url));
-  if (title) return { service: "page", name: served?.name || at.host, icon: "i-doc", label: shorten(title, TITLE_MAX), title };
   if (served) return served;
   if (host === "github.com" || host === "www.github.com") return githubFace(at);
   if (host === "figma.com" || host === "www.figma.com") return figmaFace(at);
@@ -134,4 +116,4 @@ function learnLinkServices(ask = (path) => fetch(path)) {
 
 const setLinkServices = (services) => { known.services = services; };
 
-export { LABEL_MAX, faceIcon, faceOfLink, learnLinkServices, linksIn, parsed, setLinkServices, shorten, stateOfPr, titlePage, trimUrl };
+export { LABEL_MAX, faceIcon, faceOfLink, learnLinkServices, linksIn, parsed, setLinkServices, shorten, stateOfPr, trimUrl };

@@ -4,7 +4,7 @@ import { cellOn } from "./cell-on.js";
 import { troubleAct, troubleHtml } from "./cell-trouble.js";
 import { render } from "./arrange.js";
 import { activeItems, blockWithRoom, openBlock, saveBlocks, soloSeat } from "./blocks.js";
-import { AGENT_NAMES, artifactTabOf, draftCarriesEffort, leavesForTheBrowser, openBrowser, openOutside, openSeatPicker, openWebPage, paintPills, paintWebOfChat, refreshCatalog, seatAgent, shelfLinkOf, weaveHandles, webOfSeat } from "./chat-and-panes.js";
+import { AGENT_NAMES, draftCarriesEffort, leavesForTheBrowser, openBrowser, openOutside, openSeatPicker, openWebPage, paintPills, paintWebOfChat, refreshCatalog, seatAgent, weaveHandles, webOfSeat } from "./chat-and-panes.js";
 import { SV_FLOOR, drawInk, joinBoxes, listInkMarks, loadingChips, shapeComposer, svRoom, svTypePath } from "./chat-stretches.js";
 import { COMPOSER_MIN, IS_MAC, esc, isImageName, phrase, st, svgIcon, composerShaped } from "./core.js";
 import { BEHIND_KEY, NO_PROJECT, baseItems, baseOf, branchPlaceOf, closePlaceMenu, isBehindKey, openPlaceMenu, paintPlace, placeMarkup, projectItems, projectNamed, projectOfSeat, projectsKnown, pullBranches, pullProjects, repaintPlaceMenu } from "./draft-place.js";
@@ -982,13 +982,9 @@ async function sendDraft(d, written, behind = false, alone = false) {
     return void openSeatPicker(d.e, picker);
   }
   const anon = draftIsAnonymous(d);
-  const art = anon ? null : artifactTabOf(d.key);
-  const seeded = art && !String(text || "").includes(`hive://shelf/${art.slug}`)
-    ? `${shelfLinkOf(art.slug, art.tab)}\n${text}`
-    : text;
   if (blockedSend(d.e)) return;
   if (!d.sending) d.unborn = null;
-  const marked = outboundImageMarks(d.e.files ? d.e.files.outbound(String(seeded || "")) : String(seeded || ""), d.e.tray?.marks || new Map());
+  const marked = outboundImageMarks(d.e.files ? d.e.files.outbound(String(text || "")) : String(text || ""), d.e.tray?.marks || new Map());
   const woven = anon ? { text: marked.text } : weaveHandles(marked.text.trim(), st.data?.sessions || [], "", false, d.where);
   if (woven.error) {
     d.error = woven.error;

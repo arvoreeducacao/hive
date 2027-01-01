@@ -29,17 +29,16 @@ import { memoryTurnEnded, memoryTurnSaw } from "./memory-turn.js";
 import { readMarks, troubleAsNote } from "./message-changes.js";
 import { mcpAuthenticate, mcpSignInsAtInit, saySignedIn } from "./mcp-sign-in.js";
 import { commandCardView } from "../views.js";
-import { wireMdShots, wireShelfLinks } from "./picture-preview.js";
+import { wireMdShots } from "./picture-preview.js";
 import { dropFieldPane, paneShownFor, takeFieldPane } from "./plane.js";
 import { pullThreads } from "./prs.js";
 import { calmly, expandMentions, expandPeople, phonePicturesIn, seatLabel, splitPeerHandle } from "./pure-helpers.js";
 import { writtenOffline } from "./net-state.js";
 import { chatOfThread, closeFinish, finishOn, goToPr } from "./seat-menu.js";
-import { closeShelf, paintPageChrome, pullShelf, shelfLinkTab, shelfOnScreen, shelfPickedProposal } from "./shelf.js";
 import { paintActivity, refreshContext, refreshDriverState, structPool, svActivity, svAppend, svDequeue, svDequeuedEarly, svLine } from "./structured-seats.js";
 import { keepAgentTasks } from "./agent-tasks.js";
 import { noteSubagentEvent, stopRunsOfAnEndedProcess } from "./subagent-runs.js";
-import { ART_WEBVIEW, artClock, artifactIndexAt, shelfPageOf, svSubCall, svSubEcho, svSubLanded, svSubTask, svSubUnpin, svSubsOfAnEndedProcess, svToolCard, svToolResult, tookLabel } from "./subagents-dock.js";
+import { ART_WEBVIEW, artClock, svSubCall, svSubEcho, svSubLanded, svSubTask, svSubUnpin, svSubsOfAnEndedProcess, svToolCard, svToolResult, tookLabel } from "./subagents-dock.js";
 import { pagesToOpen } from "./beside-new.js";
 import { chatsWithPages, forgetPages, keepPages, lastHeard, noteHeard, pagesKept, sweepPages } from "./kept-pages.js";
 import { keyFromPage, newTabBeside, offerTabBeside, registerSurface, sidePanelDeviceHost, sidePanelDevicePane, sidePanelWebHost } from "./side-panel.js";
@@ -107,7 +106,6 @@ function openLink(name, href, ev) {
 
 function wireLinks(name, root) {
   if (!root) return;
-  wireShelfLinks(name, root);
   for (const a of root.querySelectorAll("a[href]")) {
     if (a.dataset.out || a.dataset.here) continue;
     const go = homeOfLink(name, a.getAttribute("href") || "");
@@ -192,12 +190,11 @@ function openWebPage(name, url, into = null) {
   if (!ART_WEBVIEW) return window.open(url, "_blank");
   const web = webStateOf(name);
   const address = webAddress(url);
-  const open = web.tabs.find((t) => t.kind !== "artifact" && t.url === address);
-  const tab = open || (into && web.tabs.includes(into) ? into : null) || web.tabs.find((t) => t.kind !== "artifact" && !t.url) || addWebTab(name) || web.tabs[web.active];
+  const open = web.tabs.find((t) => t.url === address);
+  const tab = open || (into && web.tabs.includes(into) ? into : null) || web.tabs.find((t) => !t.url) || addWebTab(name) || web.tabs[web.active];
   if (!tab) return window.open(url, "_blank");
   if (!open) {
     tab.kind = "web";
-    tab.slug = "";
     tab.url = address;
     tab.title = "";
   }
@@ -872,32 +869,6 @@ const webAddress = (raw) => {
   return `https://${t}`;
 };
 
-const SHELF_TAB = /^shelf:\/\/([a-z0-9][a-z0-9-]{0,59})\/?(?:\?(.*))?$/i;
-
-const SHELF_LINK = /^hive:\/\/shelf\/([a-z0-9][a-z0-9-]{0,59})\/?(?:\?(.*))?$/i;
-
-const shelfTabAddress = (slug, tab, v, at) =>
-  `shelf://${slug}/${tab || v ? "?" : ""}${tab ? `tab=${encodeURIComponent(tab)}` : ""}${v ? `${tab ? "&" : ""}v=${v}` : ""}${at ? `#${encodeURIComponent(at)}` : ""}`;
-
-const shelfLinkOf = (slug, tab) => `hive://shelf/${slug}${tab ? `?tab=${encodeURIComponent(tab)}` : ""}`;
-
-function shelfTabOf(url) {
-  const raw = String(url || "");
-  const cut = raw.indexOf("#");
-  const head = cut < 0 ? raw : raw.slice(0, cut);
-  const found = SHELF_TAB.exec(head) || SHELF_LINK.exec(head);
-  if (!found) return null;
-  const asked = new URLSearchParams(found[2] || "");
-  return {
-    slug: found[1].toLowerCase(),
-    tab: asked.get("tab") || "",
-    version: Number(asked.get("v")) || 0,
-    at: cut < 0 ? "" : raw.slice(cut + 1).replace(/[^\w-]/g, "")
-  };
-}
-
-const webTabsIn = (own) => own.tabs.filter((t) => t.kind !== "artifact");
-
 const drivenTab = new Map();
 
 const shutByThePerson = new Map();
@@ -907,7 +878,7 @@ const wokeForAShot = new Map();
 const tabOfSeatDriving = (name) => {
   const web = webOfSeat.get(name);
   if (!web) return null;
-  return web.tabs.find((t) => t.id === drivenTab.get(name) && t.kind !== "artifact") || null;
+  return web.tabs.find((t) => t.id === drivenTab.get(name)) || null;
 };
 
 const seatSeesItsOwnTab = (name) => {
@@ -934,15 +905,12 @@ function tabTheSeatDrives(name) {
 
 function landSeatOn(name, raw) {
   const url = webAddress(raw);
-  const shelved = shelfTabOf(url);
-  if (shelved) return openArtifactTab(name, shelved, shelved.version, true);
   const tab = tabTheSeatDrives(name);
   if (!tab) return null;
   const web = webStateOf(name);
   const frame = frameOfTab(name, tab);
   if (!personIsInside(name, frame)) hushTab(tab, frame);
   tab.kind = "web";
-  tab.slug = "";
   tab.url = url;
   tab.title = "";
   tab.since = Date.now();
@@ -959,113 +927,14 @@ function landSeatOn(name, raw) {
 function addWebTab(name, kind = "web", { focus = true, forTheSeat = false } = {}) {
   const web = webStateOf(name);
   const cap = forTheSeat ? WEB_TAB_CAP : WEB_TAB_CAP - 1;
-  if (kind !== "artifact" && webTabsIn(web).length >= cap) return null;
+  if (web.tabs.length >= cap) return null;
   const tab = { id: `w${++webSeq}`, url: "", title: "", kind };
   web.tabs.push(tab);
   if (focus) web.active = web.tabs.length - 1;
   return tab;
 }
 
-st.shelfWanted = false;
-
-function wantShelfIndex(fresh) {
-  if (st.shelfWanted) return;
-  st.shelfWanted = true;
-  pullShelf(!!fresh).finally(() => { st.shelfWanted = false; render(); });
-}
-
-const artifactTabOf = (name) => (webOfSeat.get(name)?.tabs || []).find((t) => t.kind === "artifact") || null;
-
-const showingArtifact = (name, slug) => {
-  const web = webOfSeat.get(name);
-  const tab = web?.tabs[web.active];
-  return st.webChat === name && paneShownFor(name) && tab?.kind === "artifact" && (!slug || tab.slug === slug);
-};
-
-const DRIVE_TABS = { documento: "document", plano: "plan", lente: "lens", telas: "screens" };
-
-function moveShelfTabsToTheDrive() {
-  let moved = false;
-  for (const [name, web] of webOfSeat) {
-    for (const tab of web.tabs) {
-      if (tab.kind !== "artifact" || !tab.slug) continue;
-      const onTheDrive = driveAddressOfShelf(tab.slug, tab.tab);
-      if (!onTheDrive) continue;
-      tab.kind = "web";
-      tab.slug = "";
-      tab.url = onTheDrive;
-      tab.title = "";
-      tab.since = Date.now();
-      moved = true;
-    }
-    if (moved) touchWeb(name);
-  }
-  if (moved) render();
-}
-
-function learnTheDrive(url) {
-  st.driveOrigin = typeof url === "string" && /^https?:\/\//.test(url) ? url.replace(/\/+$/, "") : "";
-  const hidden = !!st.driveOrigin;
-  document.documentElement.toggleAttribute("data-drive", hidden);
-  const entry = document.getElementById("btn-shelf");
-  if (entry) entry.hidden = hidden;
-  if (!hidden) return;
-  if (shelfOnScreen()) closeShelf();
-  st.shelf = { repo: "", pages: [], drive: st.driveOrigin };
-  moveShelfTabsToTheDrive();
-  render();
-}
-
-const driveLearned = (async () => {
-  try {
-    const said = await (await fetch("/api/drive/where")).json();
-    learnTheDrive(said?.url);
-  } catch {}
-})();
-
-function driveAddressOfShelf(slug, tab) {
-  if (!st.driveOrigin || !slug) return "";
-  const driveTab = DRIVE_TABS[tab] || "";
-  return `${st.driveOrigin}/drive/a/shelf:${slug}${driveTab ? `?tab=${driveTab}` : ""}`;
-}
-
-function openDriveTab(name, url, quiet) {
-  const web = webStateOf(name);
-  const tab = web.tabs.find((t) => t.kind === "web" && t.url === url) || web.tabs.find((t) => t.kind === "artifact") || addWebTab(name, "web");
-  if (!tab) return null;
-  tab.kind = "web";
-  tab.slug = "";
-  tab.url = url;
-  tab.title = "";
-  tab.since = Date.now();
-  web.active = web.tabs.indexOf(tab);
-  touchWeb(name);
-  if (st.webChat === name && paneShownFor(name)) render();
-  else if (!quiet) openBrowser(name);
-  return tab;
-}
-
-const onTheDriveAlready = (url) => (st.driveOrigin && String(url || "").startsWith(`${st.driveOrigin}/drive/`) ? String(url) : "");
-
-function openArtifactTab(name, index, v, quiet) {
-  if (!ART_WEBVIEW || !index || !index.slug) return null;
-  const onTheDrive = onTheDriveAlready(index.url) || driveAddressOfShelf(index.slug, index.tab);
-  if (onTheDrive) return openDriveTab(name, onTheDrive, quiet);
-  const web = webStateOf(name);
-  const tab = web.tabs.find((t) => t.kind === "artifact") || addWebTab(name, "artifact");
-  tab.kind = "artifact";
-  tab.slug = index.slug;
-  tab.tab = index.tab || "";
-  tab.version = v || 0;
-  tab.at = index.at || "";
-  tab.url = shelfTabAddress(tab.slug, tab.tab, tab.version, tab.at);
-  web.active = web.tabs.indexOf(tab);
-  touchWeb(name);
-  if (st.webChat === name && paneShownFor(name)) render();
-  else if (!quiet) openBrowser(name);
-  wantShelfIndex(true);
-  return tab;
-}
+const showingPage = (name, url) => st.webChat === name && paneShownFor(name) && webTabNow(name)?.url === webAddress(url);
 
 function closeWebTab(name, id) {
   const web = webStateOf(name);
@@ -1091,22 +960,8 @@ function gotoWeb(name, raw) {
   if (!web.tabs.length) addWebTab(name);
   const tab = web.tabs[web.active];
   letTabSound(tab, frameOfTab(name, tab));
-  const shelved = shelfTabOf(url);
-  const onTheDrive = shelved ? driveAddressOfShelf(shelved.slug, shelved.tab) : "";
-  if (onTheDrive) {
-    tab.kind = "web";
-    tab.slug = "";
-    tab.url = onTheDrive;
-    tab.title = "";
-    render();
-    return;
-  }
-  tab.kind = shelved ? "artifact" : "web";
-  tab.slug = shelved?.slug || "";
-  tab.tab = shelved?.tab || "";
-  tab.version = shelved?.version || 0;
-  tab.at = shelved?.at || "";
-  tab.url = shelved ? shelfTabAddress(tab.slug, tab.tab, tab.version, tab.at) : url;
+  tab.kind = "web";
+  tab.url = url;
   tab.title = "";
   render();
 }
@@ -1140,8 +995,7 @@ function webPaneOf(el, s) {
   const pane = document.createElement("section");
   pane.className = "art web";
   pane.innerHTML = `
-    <form class="web-url"><button type="button" class="web-step web-back" title="${phrase("back")}" aria-label="${phrase("back")}"><svg aria-hidden="true"><use href="#i-chev"/></svg></button><button type="button" class="web-step web-fwd" title="${phrase("forward")}" aria-label="${phrase("forward")}"><svg aria-hidden="true"><use href="#i-chev"/></svg></button><button type="button" class="web-step web-again" title="${phrase("reload this page")}" aria-label="${phrase("reload this page")}"><svg aria-hidden="true"><use href="#i-reload"/></svg></button><input type="text" spellcheck="false" placeholder="${phrase(cellOn() ? "Address or localhost:3000" : "address — localhost:3000 or any page")}"><button type="button" class="web-print" title="${phrase("send a screenshot of this screen to the chat")}" aria-label="${phrase("send a screenshot of this screen to the chat")}"><svg aria-hidden="true"><use href="#i-camera"/></svg></button><button type="button" class="web-review" title="${phrase("ask the AI to review this screen")}">${phrase("review")}</button><button type="button" class="web-pick" title="${phrase("point at an element to talk about it right there")}"><svg aria-hidden="true"><use href="#i-target"/></svg><span>${phrase("reference")}</span></button><span class="web-faces" hidden></span></form>
-    <div class="web-rail sh-tabs" hidden></div>
+    <form class="web-url"><button type="button" class="web-step web-back" title="${phrase("back")}" aria-label="${phrase("back")}"><svg aria-hidden="true"><use href="#i-chev"/></svg></button><button type="button" class="web-step web-fwd" title="${phrase("forward")}" aria-label="${phrase("forward")}"><svg aria-hidden="true"><use href="#i-chev"/></svg></button><button type="button" class="web-step web-again" title="${phrase("reload this page")}" aria-label="${phrase("reload this page")}"><svg aria-hidden="true"><use href="#i-reload"/></svg></button><input type="text" spellcheck="false" placeholder="${phrase(cellOn() ? "Address or localhost:3000" : "address — localhost:3000 or any page")}"><button type="button" class="web-print" title="${phrase("send a screenshot of this screen to the chat")}" aria-label="${phrase("send a screenshot of this screen to the chat")}"><svg aria-hidden="true"><use href="#i-camera"/></svg></button><button type="button" class="web-review" title="${phrase("ask the AI to review this screen")}">${phrase("review")}</button><button type="button" class="web-pick" title="${phrase("point at an element to talk about it right there")}"><svg aria-hidden="true"><use href="#i-target"/></svg><span>${phrase("reference")}</span></button></form>
     <div class="art-stage"></div>`;
   followStageSize(pane.querySelector(".art-stage"));
   pane.addEventListener("click", (ev) => ev.stopPropagation());
@@ -1395,12 +1249,7 @@ function bornWebFrame(yard, name, t) {
   frame.setAttribute("allowpopups", "");
   frame.setAttribute("title", phrase("the page this tab is showing"));
   frame.addEventListener("ipc-message", (ev) => {
-    if (ev.channel === "hive-ask") askOnTheElement(name, frame, ev.args[0]);
-    if (ev.channel === "hive-here") {
-      const el = String(ev.args[0]?.el || "");
-      HERE_EL.set(frameKey(name, frame), el);
-      if (frameIsUpFront(name, frame)) standOnThePage(name, el, tabOfFrame(name, frame));
-    }
+    if (ev.channel === "hive-ask") sendPickReference(name, frame, ev.args[0]);
     if (ev.channel === "hive-pick-cancel") setWebPick(name, false);
     if (ev.channel === "hive-quote") sendPageQuote(name, ev.args[0]);
     if (ev.channel === "hive-key") pageKey(name, ev.args[0]);
@@ -1414,15 +1263,6 @@ function bornWebFrame(yard, name, t) {
   });
   frame.addEventListener("dom-ready", () => {
     try { frame.send("hive-quote-label", phrase("quote")); } catch {}
-    PINS_HELD.delete(frameKey(name, frame));
-    FACES_HELD.delete(frameKey(name, frame));
-    HERE_EL.delete(frameKey(name, frame));
-    /* the same guard the beat uses: a page the agent opened with the pane closed is not a page
-       the person is looking at, and the team must not be told that they are. */
-    if (showingArtifact(name) && frameIsUpFront(name, frame)) standOnThePage(name, "", tabOfFrame(name, frame));
-    paintPagePins(name, frame);
-    paintPageFaces(name, frame);
-    watchPagePins(name, frame);
   });
   frame.addEventListener("page-title-updated", (ev) => { t.title = String(ev.title || "").slice(0, 60); render(); });
   frame.addEventListener("console-message", (ev) => {
@@ -1437,13 +1277,13 @@ function bornWebFrame(yard, name, t) {
     if (ev.isMainFrame && ev.errorCode !== -3) t.wrong = String(ev.errorDescription || ev.errorCode);
   });
   frame.addEventListener("did-navigate", (ev) => {
-    if (t.kind === "artifact" || !ev.url) return;
+    if (!ev.url) return;
     t.url = ev.url;
     frame.dataset.here = ev.url;
     render();
   });
   frame.addEventListener("did-navigate-in-page", (ev) => {
-    if (t.kind === "artifact" || !ev.isMainFrame || !ev.url || ev.url === t.url) return;
+    if (!ev.isMainFrame || !ev.url || ev.url === t.url) return;
     t.url = ev.url;
     frame.dataset.here = ev.url;
     render();
@@ -2108,7 +1948,7 @@ async function runBrowserStep(name, id, job) {
     leaveQuietly(frame);
     if (job.way === "back") frame.goBack();
     else if (job.way === "forward") frame.goForward();
-    else if (frame.window || !catchUpArtifact(name)) frame.reload();
+    else frame.reload();
     await landed;
     post({ value: `${job.way === "reload" ? "reloaded" : `went ${job.way} to`} ${frame.getURL ? frame.getURL() : frame.dataset.here}` });
   } catch (err) {
@@ -2181,167 +2021,11 @@ function sendPageQuote(name, quote) {
   const said = String(quote?.said || "").trim();
   const e = structPool.get(name);
   if (!said || !e?.quotes) return;
-  const tab = artifactTabOf(name);
-  const shelved = tab && tab.slug ? shelfTabOf(tab.url) : null;
-  const from = shelved
-    ? [quote.title || tab.slug, shelved.tab, shelved.version ? `v${shelved.version}` : "", shelved.at ? `#${shelved.at}` : ""].filter(Boolean).join(" · ")
-    : String(quote?.url || "");
-  e.quotes.add(said, from);
+  e.quotes.add(said, String(quote?.url || ""));
   e.host.querySelector(".sv-composer textarea")?.focus({ preventScroll: true });
 }
 
-const PINS_HELD = new Map();
-
-const PINS_BEAT = 5000;
-
-const HERE_HELD = new Map();
-
-const HERE_EL = new Map();
-
-const FACES_HELD = new Map();
-
-const HERE_AGAIN = 25000;
-
-function standOnThePage(name, el, tabNow) {
-  const tab = tabNow || webTabNow(name);
-  const here = tab?.kind === "artifact" && tab.slug
-    ? { slug: tab.slug, tab: tab.tab || "", el: el || "" }
-    : { slug: "", tab: "", el: "" };
-  const shape = `${here.slug}|${here.tab}|${here.el}`;
-  const was = HERE_HELD.get(name);
-  /* standing still still has to be said out loud: the team drops anyone whose word is old. */
-  if (was && was.shape === shape && Date.now() - was.at < HERE_AGAIN) return;
-  HERE_HELD.set(name, { shape, at: Date.now() });
-  fetch("/api/shelf/here", {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({ seat: name, ...here })
-  }).catch(() => {});
-}
-
-async function paintPageFaces(name, frame) {
-  const tab = tabOfFrame(name, frame);
-  if (tab?.kind !== "artifact" || !tab.slug) return;
-  let said = null;
-  try {
-    const r = await fetch(`/api/shelf/watching?slug=${encodeURIComponent(tab.slug)}`);
-    said = await r.json();
-  } catch { return; }
-  const watching = Array.isArray(said?.watching) ? said.watching : [];
-  const shape = JSON.stringify(watching);
-  if (FACES_HELD.get(frameKey(name, frame)) !== shape) {
-    FACES_HELD.set(frameKey(name, frame), shape);
-    try { frame.send("hive-faces", watching); } catch {}
-  }
-  /* the bar belongs to the tab in front: a beat from a tab behind must not repaint it. */
-  if (frameIsUpFront(name, frame)) paintFacesOfPane(name, watching);
-}
-
-function paintFacesOfPane(name, watching) {
-  const host = webPaneOfName(name)?.querySelector(".web-faces");
-  if (!host) return;
-  host.textContent = "";
-  host.hidden = !watching.length;
-  for (const one of watching) {
-    const face = document.createElement("i");
-    face.className = "web-face";
-    face.style.background = one.colour;
-    face.title = one.mine ? phrase("you") : one.dev;
-    face.textContent = String(one.dev || "?").slice(0, 2).toUpperCase();
-    host.appendChild(face);
-  }
-}
-
-const pinsWatch = new Map();
-
-function watchPagePins(name, frame) {
-  const key = `${name}|${frame?.dataset?.id || ""}`;
-  clearInterval(pinsWatch.get(key));
-  const beat = setInterval(() => {
-    const tab = tabOfFrame(name, frame);
-    if (tab?.kind !== "artifact" || !frame.isConnected) {
-      clearInterval(beat);
-      pinsWatch.delete(key);
-      return;
-    }
-    paintPagePins(name, frame);
-    paintPageFaces(name, frame);
-    if (showingArtifact(name) && frameIsUpFront(name, frame)) standOnThePage(name, HERE_EL.get(key) || "", tab);
-  }, PINS_BEAT);
-  pinsWatch.set(key, beat);
-}
-
-function threadsOnThePage(comments, tab) {
-  const here = (comments || []).filter((one) => one.pin && !one.re && (!one.tab || one.tab === tab));
-  return here.map((top, at) => ({
-    id: top.id,
-    n: at + 1,
-    el: top.pin.el || "",
-    elAt: top.pin.elAt || "",
-    done: !!top.done,
-    said: [top, ...(comments || []).filter((one) => one.re === top.id)].map((one) => ({ who: one.who || "", text: one.text || "", agent: !!one.agent }))
-  }));
-}
-
-function tabOfFrame(name, frame) {
-  const web = webOfSeat.get(name);
-  return (web?.tabs || []).find((one) => one.id === frame?.dataset?.id) || null;
-}
-
-const frameKey = (name, frame) => `${name}|${frame?.dataset?.id || ""}`;
-
 const frameIsUpFront = (name, frame) => webTabNow(name)?.id === frame?.dataset?.id;
-
-async function paintPagePins(name, frame) {
-  const tab = tabOfFrame(name, frame);
-  if (tab?.kind !== "artifact" || !tab.slug) return;
-  let said = null;
-  try {
-    const r = await fetch(`/api/shelf/comments?slug=${encodeURIComponent(tab.slug)}`);
-    said = await r.json();
-  } catch { return; }
-  const pins = threadsOnThePage(said?.comments, tab.tab);
-  const shape = JSON.stringify(pins);
-  if (PINS_HELD.get(frameKey(name, frame)) === shape) return;
-  PINS_HELD.set(frameKey(name, frame), shape);
-  try { frame.send("hive-pins", pins); } catch {}
-}
-
-function threadLine(tab, ask, said, thread) {
-  const at = ask.elAt || ask.selector || "";
-  return `${said} · responda na página com reply_on_page: slug "${tab.slug}", conversa "${thread}", no pedaço "${at}"`;
-}
-
-async function askOnTheElement(name, frame, ask) {
-  if (!ask || !ask.selector) return;
-  setWebPick(name, false);
-  const said = String(ask.said || "").trim();
-  const tab = tabOfFrame(name, frame);
-  if (tab?.kind !== "artifact" || !tab.slug) return sendPickReference(name, frame, ask);
-  if (!said) return;
-  const pin = { frame: ask.frame || "", name: ask.name || "", el: ask.selector, elAt: ask.elAt || "", x: ask.x || 0, y: ask.y || 0 };
-  let wrote = null;
-  try {
-    const r = await fetch("/api/shelf/comment", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ slug: tab.slug, tab: tab.tab, v: tab.version || 0, text: said, pin, re: ask.re || "", seat: name, quiet: ask.where === "chat" })
-    });
-    wrote = await r.json();
-  } catch {
-    return sendPickReference(name, frame, ask);
-  }
-  /* the words were already wiped from the box: if the shelf refused them, they go to the seat
-     rather than nowhere. */
-  if (!wrote?.comment) return sendPickReference(name, frame, ask);
-  PINS_HELD.delete(frameKey(name, frame));
-  paintPagePins(name, frame);
-  /* answering in the chat still writes in the conversation first: the words belong to the page,
-     and what goes to the seat is the address of the conversation it has to answer in. */
-  if (ask.where === "chat") {
-    sendPickReference(name, frame, { ...ask, said: threadLine(tab, ask, said, wrote.comment.re || wrote.comment.id) });
-  }
-}
 
 const REVIEW_ASK = "revisar esta tela nos viewports 390 e 1440: passa as 10 heurísticas de Nielsen e o copy check da tela";
 
@@ -2395,21 +2079,10 @@ function sendScreenReview(name) {
   fetch("/api/browser/review", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ name, url: frame.dataset.here || "" }) }).catch(() => {});
 }
 
-function catchUpArtifact(name) {
-  const tab = webTabNow(name);
-  if (tab?.kind !== "artifact") return false;
-  const was = tab.url;
-  tab.version = 0;
-  wantShelfIndex(true);
-  render();
-  return tab.url !== was;
-}
-
 function stepWeb(name, way) {
   const frame = frameOfSeat(name);
   if (!frame) return;
   touchWeb(name);
-  if (way === "reload" && catchUpArtifact(name)) return;
   try {
     if (way === "back" && frame.canGoBack()) frame.goBack();
     else if (way === "forward" && frame.canGoForward()) frame.goForward();
@@ -2489,7 +2162,7 @@ registerSurface({
     const live = !!(s && drivenTab.get(s.name) && tabOfSeatDriving(s.name)?.url);
     const status = busy ? "busy" : live ? "live" : "";
     const tab = s ? webTabNow(s.name) : null;
-    if (!tab?.url || tab.kind === "artifact") return status ? { status } : null;
+    if (!tab?.url) return status ? { status } : null;
     const label = tab.title || tab.url.replace(/^https?:\/\//, "");
     return { label, title: tab.url, face: tab.icon ? `<span class="sp-ti">${tabIconHtml(tab)}</span>` : "", status };
   },
@@ -2556,7 +2229,6 @@ function paintWebOfChat(el, s) {
   const pane = host.querySelector(".art.web") || webPaneOf(host, s);
   const web = webStateOf(s.name);
   const now = web.tabs[web.active];
-  paintArtifactChrome(pane, now);
   const input = pane.querySelector(".web-url input");
   const said = now?.url || "";
   const untouched = document.activeElement !== input || input.value === input.dataset.h;
@@ -2584,94 +2256,25 @@ function paintWebOfChat(el, s) {
   if (now?.url && hint) hint.remove();
 }
 
-function paintArtifactChrome(pane, now) {
-  const rail = pane.querySelector(".web-rail");
-  const mine = now?.kind === "artifact" ? now : null;
-  const page = mine ? shelfPageOf(mine.slug) : null;
-  if (!mine || !page) {
-    rail.hidden = true;
-    if (mine && !page) wantShelfIndex();
-    return;
-  }
-  rail.hidden = false;
-  const shown = paintPageChrome(rail, {
-    page,
-    tab: mine.tab,
-    version: mine.version,
-    onTab: (tab) => { mine.tab = tab; mine.version = 0; mine.at = ""; render(); },
-    onVersion: (n) => { mine.version = n; render(); }
-  });
-  mine.tab = shown.tab;
-  const proposal = shelfLinkTab(page, shown.tab) ? shelfPickedProposal(page, mine.version) : null;
-  mine.url = proposal ? proposal.url : shelfTabAddress(mine.slug, shown.tab, shown.now?.n || 0, mine.at);
-}
-
 const PAGE_BEAT = 20000;
 
 const pagesMark = (list) => list.map((one) => `${one.key}:${one.n}:${one.label}`).join(",");
 
 async function pullPages() {
-  if (someoneReadingAPage()) wantShelfIndex(true);
   let fresh = [];
   try {
     fresh = (await apiGet("/api/artifacts")).pages || [];
   } catch { return; }
   if (pagesMark(fresh) === pagesMark(st.published)) return;
   st.published = fresh;
-  shelvePreviews();
   render();
 }
 
-function pathOfPreview(url) {
-  if (!String(url || "").startsWith("file://")) return "";
-  try { return decodeURIComponent(new URL(url).pathname); } catch { return ""; }
-}
-
-function pageShelvedSince(tab) {
-  const path = pathOfPreview(tab.url);
-  if (!path || !tab.since) return null;
-  const page = st.published.find((one) => one.path === path && one.slug && (one.at || 0) > tab.since);
-  if (!page) return null;
-  if (shelfPageOf(page.slug)) return page;
-  wantShelfIndex();
-  return null;
-}
-
-function shelvePreviews() {
-  for (const [name, web] of webOfSeat) {
-    for (const tab of [...web.tabs]) {
-      if (tab.kind !== "web") continue;
-      const page = pageShelvedSince(tab);
-      if (!page) continue;
-      const landed = openArtifactTab(name, { slug: page.slug, tab: page.tab || "" }, 0, true);
-      if (!landed) continue;
-      const gone = web.tabs.indexOf(tab);
-      if (gone >= 0) web.tabs.splice(gone, 1);
-      if (drivenTab.get(name) === tab.id) drivenTab.delete(name);
-      web.active = Math.max(0, web.tabs.indexOf(landed));
-    }
-  }
-}
-
-const someoneReadingAPage = () =>
-  (st.webChat && showingArtifact(st.webChat)) || (shelfOnScreen() && !!st.shelfOpen);
-
 const pagesOfChat = (name) => st.published.filter((one) => one.session === name);
 
-async function openKeptPage(name, one) {
-  if (showingArtifact(name, one.slug)) return closeBrowser();
-  const index = await artifactIndexAt(one.session || name, one.path);
-  if (!index || index.error || !(index.versions || []).length) return;
-  openArtifactTab(name, index, 0);
-}
-
-function markArtRows(name) {
-  const e = structPool.get(name);
-  if (!e) return;
-  const slug = showingArtifact(name) ? artifactTabOf(name)?.slug : "";
-  for (const row of e.host.querySelectorAll(".sv-art")) {
-    row.classList.toggle("here", !!slug && row.dataset.slug === slug);
-  }
+function openKeptPage(name, one) {
+  if (showingPage(name, one.url)) return closeBrowser();
+  openWebPage(name, one.url);
 }
 
 const QUESTION_CLOSERS = ["question_answered", "question_dismissed", "question_failed"];
@@ -4846,4 +4449,4 @@ function svUserThumb(e, bubble, path) {
   return svConvThumb(e, bubble, path);
 }
 
-export { REVIEW_ASK, browsersPolled, droveSince, showBrowser, showDrivenPage, driveAddressOfShelf, driveLearned, learnTheDrive, moveShelfTabsToTheDrive, referenceLine, askOnTheElement, frameIsUpFront, frameKey, seatActsWhereThePersonLooks, frameOfTab, frameTheSeatDrives, letDrivenTabSleep, noPageOf, seatSeesItsOwnTab, shotReady, shutByThePerson, tabOfSeatDriving, wakeDrivenTab, wokeForAShot, paintPagePins, paintPageFaces, standOnThePage, tabOfFrame, threadLine, threadsOnThePage, watchPagePins, AGENT_NAMES, CATALOG_RETRY_CAP, CLAUDE_ONLY_COMMANDS, CATALOG_RETRY_STEP, CATALOG_TRIES, DEVICE_BEAT, DEVICE_RETRY, DRIVING_LINGER, FRAME_BEAT, FRAME_WAIT, HARNESS_NOTES, MCP_DOT, MODEL_WORDS, NATIVE_COMMANDS, NO_PAGE, OLD_DRIVER, PAGE_BEAT, PAGE_REST_AFTER, PAGE_SLEEP_AFTER, PHONE_NAMES, PR_LINK, QUESTION_CLOSERS, SHELF_TAB, SKILL_BODY, STILL_COMING_UP, SYNTHETIC_TAGS, THREAD_LINK, VIDEO_STEP, VIDEO_WAIT, WEB_TAB_CAP, accountReach, accountRow, addWebTab, applePlatform, artifactTabOf, askDeviceFrame, askWhichPhone, bootDevice, bornWebFrame, borrowEffortFromSettings, browserAnswer, browserApplied, browserShot, canWatchVideo, canopy, catalogRow, catchUpArtifact, clickLeavesPicker, closeBrowser, closeCockpit, closeDevice, closeEveryPicker, closeSeatPicker, closeWebTab, cockpitPaneOf, cockpitUrlOf, codecOfSps, deviceAct, deviceApplied, deviceCall, deviceCanvasOf, deviceClock, deviceFrameLanded, deviceFrameUrlOf, deviceKeyOf, deviceOfSeat, devicePaneOf, deviceSaid, deviceScreenOf, deviceVideoLanded, draftCarriesEffort, driveBrowsers, drivenTab, drivingNow, drivingPaint, frameOfSeat, frameUrlOf, giveUpVideo, goToThread, gotoWeb, h264Pictures, h264Units, homeOfLink, openLink, inThePage, joinBytes, landSeatOn, leavesForTheBrowser, markArtRows, markDriving, markOf, mcpAuthenticate, modelNamed, nalTypeOf, normalizeLooseModels, openArtifactTab, openArtifactUrl, openBrowser, openCockpit, openDevice, openKeptPage, openOutside, openPopupTab, openPrLink, openSeatPicker, openThreadLink, openWebPage, pageDozing, pageOfSeat, pagesMark, pagesOfChat, paintAccountPill, paintArtifactChrome, paintCanopyOfChat, paintCockpitOfChat, paintDeviceChipOfChat, paintDeviceOfChat, paintDrivingSoon, paintFrontsOfChat, paintMentions, paintPills, paintWebChipOfChat, paintWebOfChat, paintYards, pathOfPreview, phonesToBoot, pickerFit, pickerRow, pillLabel, placeYard, prettyModelId, pointOnDevice, prKeyOf, pullPages, questionCard, handStage, pageOfContents, reachInPage, settleAfterDownload, stageOfPage, tabTheToolsAreOn, tellTheSeat, typeAsAHand, refreshCanopy, refreshCatalog, registerPr, registerThread, runBrowserChoose, runBrowserClick, runBrowserConsole, runBrowserHover, runBrowserCookies, runBrowserEval, runBrowserKey, runBrowserMap, runBrowserNetwork, runBrowserProfile, runBrowserSetCookie, runBrowserShot, runBrowserStep, runBrowserTabs, runBrowserType, runBrowserAim, runBrowserFill, runBrowserUpload, runBrowserViewport, runBrowserWait, runNativeCommand, sayOnDevice, seatAgent, sendDevicePrint, sendPageQuote, sendPickReference, sendScreenPrint, sendScreenReview, setWebPick, shelfLinkOf, shelfTabAddress, shelfTabOf, shelvePreviews, showingArtifact, someoneReadingAPage, startDevice, startDeviceVideo, stepWeb, stopDeviceFrames, stopDeviceVideo, stopFrameLoop, structuredCtrlC, svAlreadyPainted, svAssistant, svCmdCard, svShellBlock, svDraftPaint, svEvent, svFoldedNote, svPeerFrom, svQuestionCard, svStreamDelta, svSynthetic, svUser, svUserText, svUserThumb, tabsSaid, tabTheSeatDrives, tapDevice, threadKeyOf, titleCase, toggleWebPick, touchWeb, waitForRegistered, wantShelfIndex, videoNeverCame, watchDevice, weaveHandles, webAddress, webDriving, webOfSeat, webPaneOf, webPick, webSeq, webStateOf, webTabNow, webTabsIn, webSeen, webTouch, webYards, wireLinks, withoutVariant, yardOf };
+export { REVIEW_ASK, browsersPolled, droveSince, showBrowser, showDrivenPage, showingPage, referenceLine, frameIsUpFront, seatActsWhereThePersonLooks, frameOfTab, frameTheSeatDrives, letDrivenTabSleep, noPageOf, seatSeesItsOwnTab, shotReady, shutByThePerson, tabOfSeatDriving, wakeDrivenTab, wokeForAShot, AGENT_NAMES, CATALOG_RETRY_CAP, CLAUDE_ONLY_COMMANDS, CATALOG_RETRY_STEP, CATALOG_TRIES, DEVICE_BEAT, DEVICE_RETRY, DRIVING_LINGER, FRAME_BEAT, FRAME_WAIT, HARNESS_NOTES, MCP_DOT, MODEL_WORDS, NATIVE_COMMANDS, NO_PAGE, OLD_DRIVER, PAGE_BEAT, PAGE_REST_AFTER, PAGE_SLEEP_AFTER, PHONE_NAMES, PR_LINK, QUESTION_CLOSERS, SKILL_BODY, STILL_COMING_UP, SYNTHETIC_TAGS, THREAD_LINK, VIDEO_STEP, VIDEO_WAIT, WEB_TAB_CAP, accountReach, accountRow, addWebTab, applePlatform, askDeviceFrame, askWhichPhone, bootDevice, bornWebFrame, borrowEffortFromSettings, browserAnswer, browserApplied, browserShot, canWatchVideo, canopy, catalogRow, clickLeavesPicker, closeBrowser, closeCockpit, closeDevice, closeEveryPicker, closeSeatPicker, closeWebTab, cockpitPaneOf, cockpitUrlOf, codecOfSps, deviceAct, deviceApplied, deviceCall, deviceCanvasOf, deviceClock, deviceFrameLanded, deviceFrameUrlOf, deviceKeyOf, deviceOfSeat, devicePaneOf, deviceSaid, deviceScreenOf, deviceVideoLanded, draftCarriesEffort, driveBrowsers, drivenTab, drivingNow, drivingPaint, frameOfSeat, frameUrlOf, giveUpVideo, goToThread, gotoWeb, h264Pictures, h264Units, homeOfLink, openLink, inThePage, joinBytes, landSeatOn, leavesForTheBrowser, markDriving, markOf, mcpAuthenticate, modelNamed, nalTypeOf, normalizeLooseModels, openArtifactUrl, openBrowser, openCockpit, openDevice, openKeptPage, openOutside, openPopupTab, openPrLink, openSeatPicker, openThreadLink, openWebPage, pageDozing, pageOfSeat, pagesMark, pagesOfChat, paintAccountPill, paintCanopyOfChat, paintCockpitOfChat, paintDeviceChipOfChat, paintDeviceOfChat, paintDrivingSoon, paintFrontsOfChat, paintMentions, paintPills, paintWebChipOfChat, paintWebOfChat, paintYards, phonesToBoot, pickerFit, pickerRow, pillLabel, placeYard, prettyModelId, pointOnDevice, prKeyOf, pullPages, questionCard, handStage, pageOfContents, reachInPage, settleAfterDownload, stageOfPage, tabTheToolsAreOn, tellTheSeat, typeAsAHand, refreshCanopy, refreshCatalog, registerPr, registerThread, runBrowserChoose, runBrowserClick, runBrowserConsole, runBrowserHover, runBrowserCookies, runBrowserEval, runBrowserKey, runBrowserMap, runBrowserNetwork, runBrowserProfile, runBrowserSetCookie, runBrowserShot, runBrowserStep, runBrowserTabs, runBrowserType, runBrowserAim, runBrowserFill, runBrowserUpload, runBrowserViewport, runBrowserWait, runNativeCommand, sayOnDevice, seatAgent, sendDevicePrint, sendPageQuote, sendPickReference, sendScreenPrint, sendScreenReview, setWebPick, startDevice, startDeviceVideo, stepWeb, stopDeviceFrames, stopDeviceVideo, stopFrameLoop, structuredCtrlC, svAlreadyPainted, svAssistant, svCmdCard, svShellBlock, svDraftPaint, svEvent, svFoldedNote, svPeerFrom, svQuestionCard, svStreamDelta, svSynthetic, svUser, svUserText, svUserThumb, tabsSaid, tabTheSeatDrives, tapDevice, threadKeyOf, titleCase, toggleWebPick, touchWeb, waitForRegistered, videoNeverCame, watchDevice, weaveHandles, webAddress, webDriving, webOfSeat, webPaneOf, webPick, webSeq, webStateOf, webTabNow, webSeen, webTouch, webYards, wireLinks, withoutVariant, yardOf };

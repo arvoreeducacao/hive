@@ -363,7 +363,6 @@ body.look-cell :is(.sv, .sa, .cp-preview) .md a:not(.ctx-chip, .md-chip) { color
 body.look-cell :is(.sv, .sa, .cp-preview) .md a:not(.ctx-chip, .md-chip):hover { text-decoration-color: currentColor; }
 body.look-cell :is(.sv, .sa, .cp-preview) .md a:not(.ctx-chip, .md-chip):focus-visible { outline: 2px solid var(--k-ink); outline-offset: 2px; border-radius: 3px; }
 body.look-cell :is(.sv, .sa, .cp-preview) .md code { padding: 1px 5px; border: 0; border-radius: 6px; background: color-mix(in srgb, var(--k-ink) 9%, transparent); }
-body.look-cell :is(.sv, .sa, .cp-preview) .md a.md-shelf code { color: inherit; }
 body.look-cell :is(.sv, .sa, .cp-preview) .md :is(.md-codebox, .md-code) { border-color: var(--k-line); border-radius: 12px; }
 body.look-cell :is(.sv, .sa, .cp-preview) .md .md-codebox > .md-code { border-radius: 0; }
 body.look-cell :is(.sv, .sa, .cp-preview) .md .md-codehead { padding: 6px 6px 0 12px; font: 400 12px/1.4 var(--sans); color: var(--k-ink-2); }
@@ -380,15 +379,6 @@ body.look-cell :is(.sv, .sa, .cp-preview) .md .md-alert-title .md-i { color: var
 body.look-cell .sv-msg .mshots { gap: 10px; }
 body.look-cell .sv-msg :is(.mshots, .mshot):not([data-here]) { display: none; }
 body.look-cell .sv-msg .mshots img { border-color: var(--k-line-2); border-radius: 12px; }
-body.look-cell .sv-msg .mkeep { min-height: 28px; font: 400 13px/1.4 var(--sans); color: var(--k-ink-2); }
-body.look-cell .sv-msg .mkeep .mk { height: 28px; padding: 0 12px; border: 0; border-radius: 14px; background: color-mix(in srgb, var(--k-ink) 9%, transparent); color: var(--k-ink); font: 500 13px/28px var(--sans); }
-body.look-cell .sv-msg .mkeep .mk:hover { background: color-mix(in srgb, var(--k-ink) 16%, transparent); }
-body.look-cell .sv-msg .mkeep .mk::first-letter { text-transform: uppercase; }
-body.look-cell .sv-msg .mkeep .mk-ask { gap: 6px; }
-body.look-cell .sv-msg .mkeep :is(.mk-cap, .mk-after) { box-sizing: border-box; height: 32px; padding: 0 12px; border-color: var(--k-line-2); border-radius: 16px; background: none; color: var(--k-ink); }
-body.look-cell .sv-msg .mkeep .mk-after { width: 14ch; }
-body.look-cell .sv-msg .mkeep .mk-done { text-decoration: underline; text-underline-offset: 3px; }
-body.look-cell .sv-msg .mkeep :is(.mk, .mk-cap, .mk-after, .mk-done):focus-visible { outline: 2px solid var(--k-ink); outline-offset: 1px; }
 body.look-cell :is(.sv, .sa, .cp-preview) .md hr { border-top-color: var(--k-line-2); }
 body.look-cell :is(.sv, .sa, .cp-preview) .md .md-table-scroll { scrollbar-width: thin; }
 body.look-cell :is(.sv, .sa, .cp-preview) .md table { border-collapse: separate; border-spacing: 0; border: 1px solid var(--k-line-2); border-radius: 12px; }

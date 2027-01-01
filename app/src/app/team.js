@@ -9,7 +9,6 @@ import { personFace } from "./person-face.js";
 import { armMirrorLive, closeMirrorChat, forgetMirrorChats, openMirrorChat, sweepMirrorChats, teamSeatKey } from "./mirror.js";
 import { takeBonds } from "./bonds.js";
 import { takeWaiting } from "./door-watch.js";
-import { wireShelfLinks } from "./picture-preview.js";
 import { ago } from "./pod.js";
 import { calmly, paintMachines, paintPhone, paintShare } from "./pure-helpers.js";
 import { putHidden } from "./dom-writes.js";
@@ -477,7 +476,6 @@ function leaveMirror() {
 function wireMirrorTalk(name, talk) {
   if (!talk) return;
   for (const a of talk.querySelectorAll("a.md-shot")) a.addEventListener("click", (ev) => ev.preventDefault());
-  wireShelfLinks(name, talk);
 }
 
 const mirrorCards = new Map();

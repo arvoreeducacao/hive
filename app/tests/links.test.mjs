@@ -142,10 +142,10 @@ test("ctrl+click on a mac is the context menu, never a trip to the browser", () 
   assert.equal(leaves({ metaKey: true }, false), false, "⌘ is not the chord where windows and linux spell it ctrl");
 });
 
-test("only a web address leaves for the browser — a shelf link has no home out there", async () => {
+test("only a web address leaves for the browser — a hive link has no home out there", async () => {
   const { opened } = await watching(() => {
     openOutside("#");
-    openOutside("hive://shelf/sinal-de-vida");
+    openOutside("hive://seat/sinal-de-vida");
     openOutside("");
     openOutside(PR_URL);
   });

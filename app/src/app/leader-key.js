@@ -168,7 +168,7 @@ let keysGridSolid = null;
 
 let keysLeaderSolid = null;
 
-const KEY_SLOTS = ["term", "dim", "accounts", "usage", "routines", "shelf", "memories", "tasks", "plane", "history", "help"];
+const KEY_SLOTS = ["term", "dim", "accounts", "usage", "routines", "memories", "tasks", "plane", "history", "help"];
 
 const anyCombination = () => (IS_MAC ? "⌥" : "ctrl");
 

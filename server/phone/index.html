@@ -478,10 +478,6 @@
   .pagefoot .who { flex: 1; min-width: 0; margin: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .pagefoot .grow, .pagewhy button { flex: none; font-size: 15px; color: var(--acch); min-height: 44px; padding: 0 4px; }
   .pagewhy { display: grid; place-items: center; align-content: center; gap: 6px; padding: 24px 18px; font-size: 15px; color: var(--txt3); text-align: center; overflow-wrap: anywhere; }
-  .pagenote { position: absolute; inset: 0; display: grid; place-items: center; font-size: 15px; color: var(--txt3); text-align: center; padding: 24px; pointer-events: none; }
-  .pagenote.bad { color: var(--acch); }
-  .pagenote.drive { pointer-events: auto; }
-  .pagenote.drive a { color: inherit; text-decoration: underline; }
 
   .filebox { flex: 1; position: relative; min-height: 0; margin-top: var(--bar-h); overflow: auto; }
   .filestage { min-height: 100%; }
@@ -682,7 +678,7 @@
 
   <section class="screen pushed" id="pageScreen">
     <header class="bar"><button class="round" id="pageBack" data-t-aria-label="back"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button><div class="head"><div class="t" id="pageTitle"></div><div class="s" id="pageMeta"></div></div></header>
-    <div class="pagebox"><div class="pagenote" id="pageNote"></div><iframe id="pageFrame" referrerpolicy="no-referrer" title="page"></iframe></div>
+    <div class="pagebox" id="pageBox"></div>
   </section>
 
   <section class="screen pushed" id="fileScreen">
