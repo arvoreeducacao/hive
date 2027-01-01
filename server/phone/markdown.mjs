@@ -200,6 +200,7 @@ function inline(text) {
       return file ? keep(fileAnchor(escapeDecoded(file), alt || escapeDecoded(file.split("/").pop()))) : m;
     })
     .replace(/\[([^\]\n]+)\]\(hive:\/\/seat\/([A-Za-z0-9._-]{1,80})\/?\)/g, (m, label, name) => keep(seatAnchor(name, emphasis(label))))
+    .replace(/\[([^\]\n]+)\]\(hive:\/\/shelf\/[^)\s]*\)/g, (m, label) => label)
     .replace(/\[([^\]\n]+)\]\((https?:\/\/[^)\s]+)\)/g, (m, label, url) =>
       keep(`<a href="${url}" target="_blank" rel="noreferrer">${emphasis(label)}</a>`))
     .replace(/(^|[^!])\[([^\]\n]+)\]\((?:&lt;([^)\n]+?)&gt;|([^)\s]+))\)/g, (m, lead, label, angled, target) => {
