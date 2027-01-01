@@ -775,36 +775,17 @@ function MemoryTurn(props) {
       <div class="mh"><Show when={cellOn()} fallback={<span class="mglyph" aria-hidden="true">🧠</span>}><TlIcon name="brain" class="mglyph" /></Show><span>{b().head}</span></div>
       <For each={b().items}>{(one) => (
         <div class="mrow" data-id={one.id} classList={{ gone: one.gone, busy: one.busy }}>
-          <button type="button" class="mtext" title={b().openSay} on:click={() => (one.sent ? props.actions.memoryTeam(one.sent.file) : props.actions.memory(one.id))}>
+          <button type="button" class="mtext" title={b().openSay} on:click={() => props.actions.memory(one.id)}>
             <span class="mname">{one.shown}</span>
             <Show when={one.description}><span class="mdesc">{one.description}</span></Show>
           </button>
-          <Show when={one.reason}><span class="mwhy">{one.reason}</span></Show>
           <Show when={!one.gone} fallback={
             <span class="macts"><span class="mgone">{b().goneSay}</span><button type="button" class="mlink" data-mem-undo disabled={one.busy} on:click={() => props.actions.memoryUndo(b(), one)}>{b().undoSay}</button></span>
           }>
             <span class="macts">
-              <span class="mscope" role="group" aria-label={b().scopeSay}>
-                <For each={b().scopes}>{(opt) => (
-                  <button type="button" data-scope={opt.scope} aria-pressed={one.scope === opt.scope ? "true" : "false"} disabled={one.busy} on:click={() => props.actions.memoryScope(b(), one, opt.scope)}>{opt.say}</button>
-                )}</For>
-              </span>
-              <Show when={one.sorting}><span class="msort">{b().sortingSay}</span></Show>
-              <Show when={one.scope === "team" && !one.sorting}>
-                <Show when={!one.sent} fallback={<span class="msent" data-mem-sent>{b().sentSay}</span>}>
-                  <Show when={b().teamReady} fallback={<span class="mnote" data-mem-no-server>{b().noServerSay}</span>}>
-                    <Show when={one.held} fallback={
-                      <button type="button" class="mlink msend" data-mem-send disabled={one.busy} on:click={() => props.actions.memorySend(b(), one)}>{one.sending ? b().sendingSay : b().sendSay}</button>
-                    }>
-                      <button type="button" class="mlink msend" data-mem-force disabled={one.busy} on:click={() => props.actions.memoryForce(b(), one)}>{one.sending ? b().sendingSay : b().forceSay}</button>
-                    </Show>
-                  </Show>
-                </Show>
-              </Show>
-              <Show when={!one.sent}><button type="button" class="mlink mdrop" data-mem-drop disabled={one.busy} on:click={() => props.actions.memoryDrop(b(), one)}>{b().dropSay}</button></Show>
+              <button type="button" class="mlink mdrop" data-mem-drop disabled={one.busy} on:click={() => props.actions.memoryDrop(b(), one)}>{b().dropSay}</button>
             </span>
           </Show>
-          <Show when={one.held}><span class="mheld" role="status" data-mem-held>{one.held}</span></Show>
           <Show when={one.error}><span class="merr" role="alert">{one.error}</span></Show>
         </div>
       )}</For>

@@ -6,8 +6,8 @@ import { liveStart, liveStep, phrase, renderMarkdownBlocks, solidMounts, st } fr
 import { enrichMarkdown } from "./markdown-rich.js";
 import { focusSeat, goTo } from "./focus-navigation.js";
 import { openShotFrom, wireMdShots } from "./picture-preview.js";
-import { openMemoryAt, openTeamMemoryAt } from "./memories.js";
-import { memoryTurnDrop, memoryTurnScope, memoryTurnSend, memoryTurnUndo } from "./memory-turn.js";
+import { openMemoryAt } from "./memories.js";
+import { memoryTurnDrop, memoryTurnUndo } from "./memory-turn.js";
 import { editLanded, editOf } from "./edit-diff.js";
 import { leaveEdit, saveEdit } from "./edit-message.js";
 import { resultText, shotOfInput, shotsOfSaid, shotsOfTool, withoutImageNotes } from "./session-images.js";
@@ -1299,12 +1299,8 @@ function svConvActions(e) {
     },
     art: (row) => openArtifact(e, row),
     memory: (id) => openMemoryAt(id),
-    memoryScope: (shown, item, scope) => memoryTurnScope(e, shown, item, scope),
     memoryDrop: (shown, item) => memoryTurnDrop(e, shown, item),
     memoryUndo: (shown, item) => memoryTurnUndo(e, shown, item),
-    memoryTeam: (file) => openTeamMemoryAt(file),
-    memorySend: (shown, item) => memoryTurnSend(e, shown, item),
-    memoryForce: (shown, item) => memoryTurnSend(e, shown, item, true),
     editCancel: (shown) => leaveEdit(e, e.conv.blocks.find((one) => one.key === shown.key)),
     editSave: (shown, text, revert) => saveEdit(e, e.conv.blocks.find((one) => one.key === shown.key), text, revert),
     seat: (name) => { if (focusSeat(name)) render(); },

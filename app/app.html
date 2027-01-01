@@ -1504,24 +1504,10 @@
   .sv-memturn .mtext:hover .mname { text-decoration: underline; text-underline-offset: 2px; }
   .sv-memturn .mdesc { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; line-height: 1.45; color: var(--txt-2); overflow-wrap: anywhere; }
   .sv-memturn .macts { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; }
-  .sv-memturn .mscope { display: inline-flex; gap: 2px; padding: 2px; border: 1px solid var(--line-2); border-radius: 7px; background: var(--well); }
-  .sv-memturn .mscope button { font: inherit; font-size: 11.5px; line-height: 1.5; padding: 1px 10px; border: 0; border-radius: 5px; background: none; color: var(--txt-3); cursor: pointer; }
-  .sv-memturn .mscope button:hover:not(:disabled) { color: var(--txt); }
-  .sv-memturn .mscope button:disabled { cursor: progress; }
-  .sv-memturn .mscope button[aria-pressed="true"] { background: var(--line-2); color: var(--txt); font-weight: 600; cursor: default; }
-  .sv-memturn .mscope button[aria-pressed="true"]::before { content: ""; display: inline-block; width: 6px; height: 6px; margin-right: 6px; border-radius: 50%; vertical-align: 1px; background: var(--violet); }
-  .sv-memturn .mscope button[aria-pressed="true"][data-scope="team"]::before { background: var(--green); }
   .sv-memturn .mlink { font: inherit; font-size: 11.5px; border: 0; padding: 0; background: none; color: var(--txt-2); cursor: pointer; }
   .sv-memturn .mlink:hover { color: var(--txt); text-decoration: underline; text-underline-offset: 2px; }
-  .sv-memturn .mwhy { font-size: 11.5px; line-height: 1.45; color: var(--txt-3); overflow-wrap: anywhere; }
-  .sv-memturn .msort { font-size: 11.5px; color: var(--txt-3); }
-  .sv-memturn .msend { color: var(--accent-hi); font-weight: 600; }
-  .sv-memturn .msend:disabled { cursor: progress; text-decoration: none; }
-  .sv-memturn .msent { font-size: 11.5px; color: var(--green); }
-  .sv-memturn .mnote { font-size: 11.5px; color: var(--txt-3); }
-  .sv-memturn .mheld { font-size: 11.5px; line-height: 1.45; color: var(--yellow); overflow-wrap: anywhere; }
   .sv-memturn .mdrop { margin-left: auto; color: var(--txt-3); }
-  .sv-memturn :is(.mtext, .mscope button, .mlink):focus-visible { outline: 1px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
+  .sv-memturn :is(.mtext, .mlink):focus-visible { outline: 1px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
   .sv-memturn .mgone { font-size: 11.5px; color: var(--txt-3); }
   .sv-memturn .merr { font-size: 11.5px; color: var(--red); }
   .sv-memturn .mfoot { padding-top: 8px; border-top: 1px solid color-mix(in srgb, var(--accent-d) 50%, transparent); font-size: 11px; line-height: 1.45; color: var(--txt-3); }
@@ -2627,19 +2613,13 @@
   body:not(.look-cell) #memories button { font: inherit; color: inherit; }
   #memories .mem-top { display: flex; align-items: center; gap: 14px; min-width: 0; padding: 0 18px; border-bottom: 1px solid var(--line); background: var(--panel); }
   #memories .mem-title { margin: 0; font-family: var(--mono); font-size: 13px; font-weight: 700; letter-spacing: .02em; }
-  #memories .mem-tabs { display: flex; gap: 2px; margin-left: 8px; }
-  #memories .mem-tab { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border: 0; border-radius: 6px; background: none; font-size: 12.5px; color: var(--txt-2); cursor: pointer; }
-  #memories .mem-tab[aria-selected="true"] { background: var(--panel-3); color: var(--txt); }
-  #memories .mem-n { font-family: var(--mono); font-size: 10.5px; color: var(--txt-3); }
-  #memories .mem-tab[aria-selected="true"] .mem-n, #memories .mem-chip[aria-pressed="true"] .mem-n { color: var(--accent-hi); }
-  #memories :is(.mem-tab, .mem-f, .mem-row, .mem-chip, .mem-btn, .mem-scope, .mem-link, .mem-in, .mem-check):focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+  #memories :is(.mem-f, .mem-row, .mem-btn, .mem-link):focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
   #memories .mem-grow { flex: 1; }
   #memories .mem-key { flex: none; font-family: var(--mono); font-size: 11px; color: var(--txt-3); border: 1px solid var(--line-2); padding: 2px 6px; border-radius: 4px; background: none; }
   #memories #mem-close { flex: none; font-size: 12px; color: var(--txt-2); }
   #memories .mem-main { grid-row: 2; min-height: 0; overflow: hidden; display: grid; }
   #memories .mem-ic { width: 14px; height: 14px; flex: none; opacity: .8; }
   #memories .mem-wrap { display: grid; grid-template-columns: 240px minmax(0, 1fr) minmax(320px, 440px); min-height: 0; }
-  #memories .mem-wrap.two { grid-template-columns: minmax(0, 1fr) minmax(360px, 520px); }
   #memories .mem-side { border-right: 1px solid var(--line); background: var(--panel); padding: 14px 10px; overflow-y: auto; min-height: 0; }
   #memories .mem-h { font-family: var(--mono); font-size: 10.5px; letter-spacing: .08em; text-transform: uppercase; color: var(--txt-3); padding: 10px 8px 6px; }
   #memories .mem-f { display: flex; width: 100%; align-items: center; gap: 8px; padding: 6px 8px; border: 0; border-radius: 6px; background: none; color: var(--txt-2); font-size: 12.5px; text-align: left; cursor: pointer; }
@@ -2650,68 +2630,35 @@
   #memories .mem-f[aria-pressed="true"] .n { color: var(--accent-hi); }
   #memories .mem-list { display: flex; flex-direction: column; min-height: 0; min-width: 0; }
   #memories .mem-bar { flex: none; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 12px 16px; border-bottom: 1px solid var(--line); }
-  #memories .mem-filters { padding-top: 8px; padding-bottom: 8px; }
   #memories .mem-search { flex: 1 1 200px; display: flex; align-items: center; gap: 8px; background: var(--well); border: 1px solid var(--line-2); border-radius: 7px; padding: 0 10px; color: var(--txt-3); }
   #memories .mem-search input { flex: 1; min-width: 0; border: 0; outline: 0; background: none; color: var(--txt); font: inherit; font-size: 13px; padding: 7px 0; }
   #memories .mem-search:focus-within { border-color: var(--accent-d); }
-  #memories .mem-source { font-family: var(--mono); font-size: 11px; color: var(--txt-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
-  #memories .mem-chip { flex: none; font-size: 11.5px; padding: 5px 9px; border-radius: 999px; border: 1px solid var(--line-2); background: none; color: var(--txt-2); cursor: pointer; }
-  #memories .mem-chip[aria-pressed="true"] { border-color: var(--accent-d); color: var(--accent-hi); background: var(--accent-bg); }
-  #memories .mem-chip:disabled { opacity: .5; cursor: not-allowed; }
   #memories .mem-rows { flex: 1; min-height: 0; overflow-y: auto; }
-  #memories .mem-row { display: grid; width: 100%; box-sizing: border-box; grid-template-columns: auto minmax(0, 1fr) auto; gap: 4px 10px; align-items: center; padding: 10px 16px; border: 0; border-bottom: 1px solid var(--line); background: none; text-align: left; cursor: pointer; }
-  #memories button.mem-row { grid-template-columns: minmax(0, 1fr) auto; }
+  #memories .mem-row { display: grid; width: 100%; box-sizing: border-box; grid-template-columns: minmax(0, 1fr); gap: 4px 10px; align-items: center; padding: 10px 16px; border: 0; border-bottom: 1px solid var(--line); background: none; text-align: left; cursor: pointer; }
   #memories .mem-row:hover { background: color-mix(in srgb, var(--panel-2) 60%, transparent); }
   #memories .mem-row[aria-selected="true"] { background: var(--panel-2); box-shadow: inset 2px 0 0 var(--accent); }
-  #memories .mem-row.chosen { background: color-mix(in srgb, var(--accent-bg) 70%, transparent); }
-  #memories .mem-row.quiet { opacity: .55; }
-  #memories .mem-check { margin: 0; accent-color: var(--accent); cursor: pointer; }
-  #memories .mem-check:disabled { cursor: default; opacity: .4; }
   #memories .mem-t { font-weight: 600; font-size: 13.5px; color: var(--txt); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  #memories .mem-side-tags { display: flex; gap: 6px; align-items: center; justify-self: end; }
-  #memories .mem-sn, #memories .mem-meta, #memories .mem-reason { grid-column: 2 / -1; min-width: 0; }
-  #memories button.mem-row .mem-sn, #memories button.mem-row .mem-meta { grid-column: 1 / -1; }
+  #memories .mem-sn, #memories .mem-meta { min-width: 0; }
   #memories .mem-sn { color: var(--txt-2); font-size: 12.5px; line-height: 1.45; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   #memories .mem-meta { display: flex; flex-wrap: wrap; gap: 4px 10px; font-family: var(--mono); font-size: 10.5px; color: var(--txt-3); }
-  #memories .mem-reason { font-size: 12px; color: var(--txt-3); font-style: italic; }
-  #memories .mem-scope { flex: none; font-family: var(--mono); font-size: 10.5px; padding: 2px 8px; border-radius: 4px; border: 1px dashed var(--line-3); background: none; color: var(--txt-3); cursor: pointer; white-space: nowrap; }
-  #memories .mem-scope[data-scope="team"] { border-style: solid; border-color: color-mix(in srgb, var(--green) 45%, var(--line)); color: var(--green); }
-  #memories .mem-scope[data-scope="personal"] { border-style: solid; border-color: color-mix(in srgb, var(--violet) 45%, var(--line)); color: var(--violet); }
-  #memories .mem-scope:hover:not(:disabled) { background: var(--panel-3); }
-  #memories .mem-scope:disabled { opacity: .5; cursor: progress; }
-  #memories .mem-held { flex: none; font-family: var(--mono); font-size: 10.5px; padding: 2px 6px; border-radius: 4px; border: 1px solid color-mix(in srgb, var(--yellow) 45%, var(--line)); color: var(--yellow); white-space: nowrap; }
-  #memories .mem-held-line { color: var(--yellow); margin: 0 0 12px; }
   #memories .mem-detail { border-left: 1px solid var(--line); background: var(--panel); padding: 20px 22px; overflow-y: auto; min-height: 0; min-width: 0; }
   #memories .mem-crumb { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; font-family: var(--mono); font-size: 11px; color: var(--txt-3); overflow-wrap: anywhere; }
   #memories .mem-dt { font-size: 18px; font-weight: 650; line-height: 1.3; margin: 6px 0 8px; overflow-wrap: anywhere; }
-  #memories .mem-pt { font-size: 14px; font-weight: 650; margin: 4px 0 6px; }
   #memories .mem-desc { margin: 0 0 12px; color: var(--txt-2); font-size: 12.5px; line-height: 1.5; }
-  #memories .mem-scope-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 4px 0 14px; }
-  #memories .mem-scope-row .mem-lab { margin-right: 4px; }
-  #memories .mem-lab { font-family: var(--mono); font-size: 10.5px; letter-spacing: .06em; text-transform: uppercase; color: var(--txt-3); }
   #memories .mem-body { font-size: 13px; line-height: 1.6; color: var(--txt); border-top: 1px solid var(--line); padding-top: 14px; overflow-wrap: anywhere; }
   #memories .mem-body p { margin: 0 0 10px; }
-  #memories .mem-change { flex: none; font-family: var(--mono); font-size: 10.5px; padding: 1px 6px; border-radius: 4px; border: 1px solid var(--line-2); color: var(--txt-2); }
-  #memories .mem-change[data-change="added"] { color: var(--green); border-color: color-mix(in srgb, var(--green) 40%, var(--line)); }
-  #memories .mem-change[data-change="deleted"] { color: var(--red); border-color: color-mix(in srgb, var(--red) 40%, var(--line)); }
   #memories .mem-act { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 18px; }
   #memories .mem-btn { flex: none; padding: 7px 12px; border-radius: 7px; border: 1px solid var(--line-2); background: var(--panel-2); color: var(--txt); font-size: 12.5px; cursor: pointer; }
   #memories .mem-btn:hover:not(:disabled) { border-color: var(--line-3); }
   #memories .mem-btn:disabled { opacity: .5; cursor: not-allowed; }
   #memories .mem-btn.warn { border-color: var(--accent-d); color: var(--accent-hi); }
-  #memories .mem-btn.pri { border-color: var(--accent-d); color: var(--accent-hi); background: var(--accent-bg); }
-  #memories .mem-btn.solid { border-color: var(--accent); background: var(--accent); color: var(--bg); font-weight: 600; }
-  #memories .mem-btn.danger { border-color: var(--red); color: var(--red); background: color-mix(in srgb, var(--red) 10%, var(--panel-2)); }
   #memories .mem-link { border: 0; background: none; padding: 2px 0; font-size: 12px; color: var(--txt-3); text-decoration: underline; cursor: pointer; }
   #memories .mem-link:hover { color: var(--txt); }
-  #memories .mem-hint { margin-top: 10px; font-size: 11.5px; color: var(--txt-3); }
-  #memories .mem-warn { padding: 8px 16px 0; color: var(--yellow); }
   #memories .mem-err { position: relative; margin: 10px 16px 0; padding: 8px 28px 8px 10px; border-radius: 7px; border: 1px solid color-mix(in srgb, var(--red) 45%, var(--line)); background: color-mix(in srgb, var(--red) 8%, var(--panel)); color: var(--txt); font-size: 12.5px; line-height: 1.5; }
   #memories .mem-detail .mem-err { margin: 10px 0 0; }
-  #memories .mem-err ul { margin: 6px 0 0; padding-left: 18px; }
-  #memories .mem-err > .mem-link, #memories .mem-notice-bar > .mem-link:last-child { position: absolute; top: 6px; right: 8px; text-decoration: none; font-size: 14px; }
+  #memories .mem-err > .mem-link { position: absolute; top: 6px; right: 8px; text-decoration: none; font-size: 14px; }
   #memories .mem-notice-bar { position: relative; flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; margin: 10px 16px 0; padding: 8px 28px 8px 10px; border-radius: 7px; border: 1px solid var(--accent-d); background: var(--accent-bg); font-size: 12.5px; color: var(--txt); }
-  #memories .mem-notice-bar[data-mem-undo-bar], #memories .mem-notice-bar[data-mem-import-bar] { padding-right: 10px; }
+  #memories .mem-notice-bar[data-mem-undo-bar] { padding-right: 10px; }
   #memories .mem-notice-bar[data-mem-undo-bar] > .mem-link:last-child { position: static; text-decoration: underline; font-size: 12px; }
   #memories .mem-notice-bar span { flex: 1 1 240px; }
   #memories .mem-states { padding: 22px 28px; overflow-y: auto; }
@@ -2722,25 +2669,14 @@
   #memories .mem-card .mem-btn { align-self: flex-start; margin-top: 12px; }
   #memories .mem-loading { padding: 22px 28px; max-width: 520px; }
   #memories .mem-sk { height: 12px; border-radius: 4px; background: var(--panel-3); margin: 12px 0; }
-  #memories .mem-confirm { margin-top: 18px; padding: 12px 14px; border: 1px solid var(--line-2); border-radius: 9px; background: var(--panel-2); }
-  #memories .mem-confirm p { margin: 0; font-size: 12.5px; line-height: 1.5; color: var(--txt); }
-  #memories .mem-confirm .mem-act { margin-top: 12px; }
-  #memories .mem-editor { display: flex; flex-direction: column; gap: 12px; }
-  #memories .mem-field { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
-  #memories .mem-grow-field { flex: 1 1 auto; min-height: 260px; }
-  #memories .mem-in { width: 100%; box-sizing: border-box; background: var(--well); border: 1px solid var(--line-2); border-radius: 7px; padding: 8px 10px; font: inherit; font-size: 13px; color: var(--txt); }
-  #memories .mem-in:focus { outline: 0; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-bg); }
-  #memories .mem-area { flex: 1 1 auto; min-height: 260px; resize: vertical; font-family: var(--mono); font-size: 12px; line-height: 1.6; }
   @media (max-width: 1120px) {
     #memories .mem-wrap { grid-template-columns: 190px minmax(0, 1fr) minmax(280px, 340px); }
-    #memories .mem-wrap.two { grid-template-columns: minmax(0, 1fr) minmax(300px, 400px); }
-    #memories .mem-source { display: none; }
   }
   @media (max-width: 780px) {
     #memories .mem-top { gap: 8px; padding: 0 12px; }
     #memories .mem-key { display: none; }
     #memories .mem-main { overflow-y: auto; }
-    #memories .mem-wrap, #memories .mem-wrap.two { grid-template-columns: minmax(0, 1fr); }
+    #memories .mem-wrap { grid-template-columns: minmax(0, 1fr); }
     #memories .mem-side { display: flex; gap: 4px; overflow-x: auto; border-right: 0; border-bottom: 1px solid var(--line); padding: 8px; }
     #memories .mem-side .mem-h { display: none; }
     #memories .mem-f { width: auto; flex: none; }
@@ -4703,7 +4639,7 @@ window.hiveEntry?.paint();</script>
 
 <section id="worktrees" data-t hidden aria-label="Worktrees on this machine"></section>
 
-<section id="memories" data-t hidden aria-label="Your memories and the team's"></section>
+<section id="memories" data-t hidden aria-label="Your memories"></section>
 
 <section id="arrange" data-no-t hidden aria-label="The floors"></section>
 

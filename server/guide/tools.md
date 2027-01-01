@@ -445,7 +445,10 @@ An MCP tool can come with an app: a `ui://` page its server declares in the tool
 
 ## Other panels: memories, chat marks, files, terminals
 
-- Memories (⋯ menu, "memories", ⌥⇧M by default) shows your Claude Code memories, the history of the team memory and what the team memory holds on your Hive server. A memory goes to the team only when you click to send it, after a model audit; any teammate can edit, delete or undo it. See the "team-and-cloud" topic.
+- Memories (⋯ menu, "memories", ⌥⇧M by default) shows what your chats learned on this machine: every memory folder under `~/.claude/projects`, with search.
+  - "Delete" removes the file and its line in the folder's `MEMORY.md` at once, and "Undo" puts both back. The undo history is kept in `~/.hive/memories/`.
+  - When a chat on this machine (Claude, Antigravity, Gemini or Codex) creates a memory during a turn, one card at the end of the turn lists the new ones, each with a delete button. Editing an existing memory shows nothing, and the card goes away with the next message.
+  - Memories stay on this machine: the Hive sends none of them anywhere. A team that wants a shared memory adds an MCP server for it to the hub, such as `@arvoretech/memory-mcp`.
 - Chat marks: a chat can be "Pinned", "Snoozed" or "Settled" from its menu. The marks are kept in `~/.hive/inbox-marks.json`.
 - The files editor opens a file of the seat's worktree and saves it where it lives (see the "seats" topic).
 - Terminals: ⋯ menu, "new terminal" (⌥T by default) or "new terminal on the server" (see the "seats" topic).
@@ -505,3 +508,7 @@ An MCP tool can come with an app: a `ui://` page its server declares in the tool
 - `app/assets/drops.mjs`
 - `app/lib/shots-sweep.mjs`
 - `app/routes/memories.mjs`
+- `app/lib/local-memories.mjs`
+- `app/src/app/memories.js`
+- `app/src/app/memory-turn.js`
+- `server/engine/antigravity-memory.mjs`

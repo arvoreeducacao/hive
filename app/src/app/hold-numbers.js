@@ -42,7 +42,7 @@ import { taskKeys, tasksOn } from "./tasks.js";
 import { tourKeys } from "./tour.js";
 import { closeUsage, stepUsage, usageOnScreen } from "./usage.js";
 import { closeRoutines, routineKeys, routinesOnScreen } from "./routines.js";
-import { closeMemories, inMemoryEditor, memoriesOnScreen, memoryEscape, stepMemory } from "./memories.js";
+import { closeMemories, memoriesOnScreen, stepMemory } from "./memories.js";
 import { sidePanelHoldsDevice } from "./side-panel.js";
 import { welcomeOn } from "./welcome.js";
 import { closeWorktrees, worktreesOnScreen } from "./worktrees.js";
@@ -386,9 +386,8 @@ document.addEventListener("keydown", (e) => {
 
   if (memoriesOnScreen()) {
     const m = whichAction(e);
-    if (e.key === "Escape" && memoryEscape()) { e.preventDefault(); return; }
     if (e.key === "Escape" || m?.action === "memories") { e.preventDefault(); return closeMemories(); }
-    if ((e.key === "ArrowDown" || e.key === "ArrowUp") && !(e.altKey || e.ctrlKey || e.metaKey) && !inMemoryEditor(e.target)) { e.preventDefault(); return stepMemory(e.key === "ArrowDown" ? 1 : -1); }
+    if ((e.key === "ArrowDown" || e.key === "ArrowUp") && !(e.altKey || e.ctrlKey || e.metaKey)) { e.preventDefault(); return stepMemory(e.key === "ArrowDown" ? 1 : -1); }
     if (!(e.altKey || e.ctrlKey || e.metaKey)) return;
   }
 

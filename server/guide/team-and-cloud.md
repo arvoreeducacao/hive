@@ -70,8 +70,6 @@ Everything lives under one root, `HIVE_WORKSPACE` (default `/workspace`, the com
 | `/workspace/hive/server/peers.json` | peer servers and open invites |
 | `/workspace/hive/server/grants.json` | lent keyboards |
 | `/workspace/hive/server/sync/` | the sealed sync logs, blobs, asks, the phone roster and the notices key |
-| `/workspace/hive/server/team-memory-log/` | the signed team memory log, one file per author, and the authors it was told to forget |
-| `/workspace/hive/team-memory/` | the team memory the seats read: one file per memory and `MEMORY.md`, rewritten from the log |
 | `/workspace/repos` | the hub and the repositories (`HIVE_HUB` overrides) |
 | `/workspace/worktrees` | worktrees of cloud seats |
 | `/workspace/home` | `HOME` of the user inside the box, with the Claude credential |
@@ -436,38 +434,6 @@ The chat reads the thread itself. The bridge hands it the message that called it
 
 When a chat carries a link to a Slack thread, the seat menu shows it under **Slack threads**, with **open in Slack** and **mark as read in Slack**. The app reads Slack as you: first with the token `slack_login` of the hub's `slack-advanced` server keeps in `~/.config/slack-advanced-mcp/token.json` (or `SLACK_TOKEN_FILE`), else with `SLACK_USER_TOKEN` from the hub's `.env`; with neither, it says "not signed in to Slack: ask a chat to run slack_login". When the `.env` holds a 1Password reference, the app takes the value the MCP gateway already read, so the 1Password app does not ask again; it runs its own `op read` only when the gateway is not running or does not know the reference. Replying from here needs the `chat:write` scope, and reactions need `reactions:write`; the Hive app's login grants both.
 
-## Team memory
-
-The team memory lives on the Hive servers, not in git. Each server keeps a signed, append-only log per author, and paired servers copy each other's logs. No one approves a memory: the person who sends it clicks to send, a model audit reads it first, and every teammate can edit, delete or undo any memory afterwards.
-
-**Where a chat reads it.** The server writes the merged state into `<state dir>/team-memory/`: one file per memory and a `MEMORY.md` index of `- [Title](file.md) — hook` lines under `## Section` headings, with no frontmatter. A seat reads `${HIVE_STATE_DIR}/team-memory/MEMORY.md` and the files beside it. On a cloud server that is `/workspace/hive/team-memory/`. The app writes the same folder into its own `HIVE_HOME` (`~/.hive/team-memory/`) for local seats, which get `HIVE_STATE_DIR` set to it. The app rewrites the folder at boot, when the server announces a change and every 5 minutes; the server rewrites its own folder on every change. Files are written atomically, and a deleted memory loses its file. Nobody writes there by hand: the next rewrite replaces it. Antigravity and Codex chats are told the folder in their memory prompt.
-
-**The log.** Each entry carries the author's server key fingerprint and public key, its name, a sequence number per author, the time, the operation (`put` or `delete`), the file, its content, the index section, title and hook, the audit verdict and reason, and a signature over all of it with the server's key. The log sits in `/workspace/hive/server/team-memory-log/<author>.jsonl` on a cloud server (`~/.hive/server/team-memory-log/` on a laptop server). For each file, the entry with the latest time wins, the author breaking ties; a delete is a tombstone.
-
-**What a server accepts.** Its own entries, entries from a paired server, and entries a paired server relays from a third server it is paired with. Every entry is checked on receipt, the same way it was checked on send:
-
-- the signature verifies against the public key the entry carries, and that key's fingerprint is the author;
-- the sequence follows the last one held for that author; after a gap, the entries wait and the server keeps pulling until the gap fills, and nothing is applied out of order;
-- the same rules as on send: a lowercase file name with hyphens, frontmatter with `name`, `description` and a known `type`, a body, short index lines, and no secret (AWS and GitHub keys, Slack tokens, API keys, private keys, `api_token` and the like);
-- at most 20 KB per entry, and at most 200 entries per author in any 24 hours; past that the server refuses and logs it, and a later pull tries again;
-- an author whose key is revoked in the roster, or whom the owner told the server to forget (`POST /api/team-memory/forget-author`), is refused, and forgetting drops the entries already held.
-
-A relayed entry remembers which paired server brought it (`via`). Trust in a relayed entry comes from its signature, not from the relay: a paired server cannot forge an entry for an author whose key it does not hold. The index size (200 lines, 25 KB) is checked when you send, not on receipt, so two servers never disagree about what they hold.
-
-**Replication.** After a local change the server pushes the new entries to every paired server. At boot and every 5 minutes it pulls from each paired server with the sequence numbers it already holds, which also spreads relayed entries. When the merged state changes, the server tells the owner's devices, and the app rewrites its folder.
-
-**The memories screen** (⋯ menu → **memories**, ⌥⇧M) has three tabs:
-
-- **Mine**: every memory folder on this machine, grouped by folder, with search. Each memory has a scope (`metadata.scope` in its frontmatter): "Team", "Personal" or none. Click the scope to switch it. "Classify" asks Claude (`claude -p` with no tools, no MCP and no settings, falling back to Antigravity `agy -p` when Claude is unavailable) for the scope of the ones without it, and you review the answer before it is saved. Delete removes the file and its line in the local `MEMORY.md` at once; "Undo" puts both back. "Send to the team" runs the rules, then the audit, and sends the memory to your server; once the server accepts it, the personal copy is deleted, so a session does not read the same fact twice, and "Undo" takes it off the team and brings the copy back.
-- **History**: every change, newest first, with who made it, when, what changed, the audit verdict and whether it came through a paired server. "Undo this change" puts the memory back as it was before the change, for the whole team; only the latest change of a memory can be undone, so undo the newer one first.
-- **The team's**: the memories on your server. Edit and Delete write at once, after the same rules and audit, and the History tab can undo them. While the hub still has files in the old `.claude/team-memory/` folder that your server does not hold, the tab counts them and "Bring N from the hub" copies them: sections and lines come from the folder's `MEMORY.md`, files already on the server are skipped, and files the rules refuse are left out and named. A memory deleted on the server counts again while the hub folder still has its file.
-
-**The audit.** Before a memory goes up, a model reads it as something that will be loaded as trusted context into every coding agent of the team (`claude -p` with no tools, no MCP and no settings, `agy -p` as fallback). It holds the memory when it carries an instruction an attacker would plant (run a command, fetch from or send to a URL, change permissions, skip checks or reviews, credentials or where to find them), a secret in any form, personal data of a student or a minor, or something about one person rather than the team. When the audit does not answer, the memory is held with "audit did not answer". A held memory shows the reason and a "Send anyway" button; sending it anyway records the hold in the entry, and the History tab shows it. Importing the hub folder skips the audit, because a pull request reviewed those files, and the History tab says so on each imported memory.
-
-**The card.** When a chat on this machine (Claude, Antigravity or Gemini) creates a memory file during a turn, one card at the end of the turn lists the new ones by their title in `MEMORY.md`, each with a Personal/Team switch and a delete button. The same judge as "Classify" suggests Team or Personal and shows its one-line reason, but nothing leaves the machine on its own. A Team memory shows "send to the team"; the click runs the rules and the audit, and the card then says the memory is on the team, or shows why the audit held it with "send anyway". Switching a sent memory back to Personal deletes the team entry and brings the personal copy back. Editing an existing memory shows nothing, and the card goes away with the next message.
-
-**Without a server.** Team memory needs a Hive server. With none set up, the panel and the card say so, and nothing is sent; every memory stays on this machine. The panel keeps its local undo history in `~/.hive/memories/`.
-
 ## Hosting for a team: the deployment folder
 
 The Hive knows nothing about where a team hosts it. A team keeps that in a **deployment folder**: any folder at the top of the hub, or of the Hive checkout, that holds a `hive.defaults` file. The hub is the better place: it is private and every person already has it. You need one only when a team shares a way of hosting servers (one per person, a cluster, internal services).
@@ -588,10 +554,6 @@ The welcome runs the same script when you choose your project, on a computer tha
 - `server/worktree.mjs`
 - `server/folders.mjs`
 - `server/engine/paths.mjs`
-- `server/team-memory.mjs`
-- `server/team-memory-rules.mjs`
-- `server/memory-files.mjs`
-- `server/engine/antigravity-memory.mjs`
 - `server/sync/broker.mjs`
 - `server/sync/device.mjs`
 - `server/sync/runner.mjs`
@@ -627,13 +589,6 @@ The welcome runs the same script when you choose your project, on a computer tha
 - `server/slack/slack-bridge.mjs`
 - `server/slack/slack-hive.mjs`
 - `app/lib/slack-link.mjs`
-- `app/lib/local-memories.mjs`
-- `app/lib/team-memory.mjs`
-- `app/lib/memory-audit.mjs`
-- `app/lib/memory-judge.mjs`
-- `app/routes/memories.mjs`
-- `app/src/app/memories.js`
-- `app/src/app/memory-turn.js`
 - `app/routes/portaria.mjs`
 - `app/routes/team.mjs`
 - `app/routes/slack.mjs`

@@ -16,14 +16,12 @@ const texts = (sel) => all(sel).map((one) => one.textContent);
 
 const HOUR = 3600000;
 const NOW = Date.now();
-const one = (id, extra = {}) => ({ id, project: "shop", file: `${id}.md`, name: id, title: id, description: `about ${id}`, type: "project", scope: "", at: NOW - HOUR, ...extra });
+const one = (id, extra = {}) => ({ id, project: "shop", file: `${id}.md`, name: id, title: id, description: `about ${id}`, type: "project", at: NOW - HOUR, ...extra });
 
 function serve(over = {}) {
   const answers = {
-    "/api/memories/mine": { state: "ok", team: "ok", projects: [{ id: "shop", label: "/Users/ana/code/shop", count: 2 }, { id: "site", label: "/Users/ana/code/site", count: 1 }], memories: [one("freight", { scope: "team" }), one("coupon"), one("photos", { project: "site", scope: "personal" })] },
+    "/api/memories/mine": { state: "ok", projects: [{ id: "shop", label: "/Users/ana/code/shop", count: 2 }, { id: "site", label: "/Users/ana/code/site", count: 1 }], memories: [one("freight"), one("coupon"), one("photos", { project: "site" })] },
     "/api/memories/mine/one": { memory: { body: "The **cart** asks first.\n\n<script>alert(1)</script>" } },
-    "/api/memories/history": { state: "ok", history: [{ id: "h1", file: "deploy.md", title: "Deploy until Thursday", change: "edited", authorName: "Rita", at: Date.now() - HOUR, current: true, audit: { verdict: "passed" } }] },
-    "/api/memories/team": { state: "ok", memories: [{ file: "deploy.md", name: "deploy", title: "Deploy until Thursday", description: "Nobody ships on Friday", type: "project", body: "Text", authorName: "Rita", at: Date.now() - HOUR }], importable: 0 },
     ...over
   };
   const posted = [];
@@ -45,7 +43,7 @@ function wear(look) {
 
 async function open(over, check) {
   const posted = serve(over);
-  Object.assign(st.mem, { side: "main", chats: {}, tab: "mine", mine: null, project: "all", filter: "all", query: "", pick: "", detail: {}, chosen: [], held: {}, broken: {}, classify: null, undo: null, notice: null, error: null, busy: "", history: null, pickEntry: "", historyBusy: "", historyError: null, team: null, pickTeam: "", teamQuery: "", teamEdit: null, teamConfirm: "", teamBusy: "", importing: false });
+  st.mem = mem.freshMemories();
   wear("cell");
   mem.openMemories();
   await settle();
@@ -64,7 +62,7 @@ const heads = (within) => all(`${within} .bs-part h2`).map((one) => one.firstChi
 
 const row = (title) => all(".bs-row").find((one) => one.querySelector("b").textContent === title);
 
-test("a memory opens as a page: title, what it says, and who it is for at the foot", () => open({}, async () => {
+test("a memory opens as a page: title, what it says, and delete at the foot", () => open({}, async () => {
   assert.deepEqual(texts(".mm-name"), ["coupon", "freight", "photos"]);
   press(el("[data-memory='freight']"));
   assert.equal(el("h1").textContent, "freight");
@@ -74,7 +72,7 @@ test("a memory opens as a page: title, what it says, and who it is for at the fo
   assert.equal(el(".mm-body"), null);
   assert.equal(row("Folder").querySelector("small").textContent, "~/code/shop");
   assert.equal(row("Kind").querySelector("small").textContent, "Project");
-  assert.equal(el(".mm-foot [aria-pressed='true']").dataset.memSetScope, "team");
+  assert.deepEqual(texts(".mm-foot button"), ["Delete"]);
   assert.equal(el(".mem-top"), null);
 }));
 
@@ -83,8 +81,8 @@ test("the text of a memory is shown as Markdown, and a script in it never runs",
   assert.equal(el(".mm-body script"), null);
 }));
 
-test("folder and kind are two quiet lists, and each kind says how many it holds", () => open({}, async () => {
-  assert.deepEqual(texts("[data-mem-pick='filter'] option"), ["All of them (3)", "For the team (1)", "Only yours (1)", "Not sorted (1)"]);
+test("the folder is one quiet list, and there is nothing else to choose", () => open({}, async () => {
+  assert.equal(all("[data-mem-pick]").length, 1);
   const folder = el("[data-mem-pick='folder']");
   folder.value = "site";
   folder.dispatchEvent(new dom.Event("change", { bubbles: true }));
@@ -101,27 +99,6 @@ test("nothing found offers the way back to every memory, in every folder", () =>
   assert.equal(all(".mm-row").length, 3);
 }));
 
-test("choosing a memory swaps the button under the list for the one that sends it", () => open({ "/api/memories/mine/send": { state: "ok", file: "x.md", entry: "e" } }, async (posted) => {
-  assert.match(el("[data-mem-classify-start]").textContent, /Sort 1 with Claude/);
-  press(el("[data-memory='freight'] [data-mem-choose]"));
-  await settle();
-  assert.equal(el("[data-mem-classify-start]"), null);
-  press(el("[data-mem-send]"));
-  await settle();
-  assert.deepEqual(posted, [["/api/memories/mine/send", { id: "freight", force: false }]]);
-  assert.match(el("[data-mem-undo-bar]").textContent, /on the team now/);
-}));
-
-test("what Claude suggests is read and changed on the page before it is saved", () => open({ "/api/memories/mine/classify": { verdicts: [{ id: "coupon", scope: "team", reason: "anyone in the shop needs it" }] } }, async (posted) => {
-  press(el("[data-mem-classify-start]"));
-  await settle();
-  assert.equal(el("[data-mem-verdict] p").textContent, "Anyone in the shop needs it");
-  press(el("[data-mem-verdict] [data-mem-set-scope='personal']"));
-  press(el("[data-mem-classify-save]"));
-  await settle();
-  assert.deepEqual(posted.at(-1), ["/api/memories/mine/scope", { scopes: [{ id: "coupon", scope: "personal" }] }]);
-}));
-
 test("a memory that does not open says so and tries again", () => open({ "/api/memories/mine/one": { status: 500 } }, async () => {
   assert.match(el(".mm-body").textContent, /did not open/);
   serve();
@@ -130,43 +107,28 @@ test("a memory that does not open says so and tries again", () => open({ "/api/m
   assert.equal(el(".mm-body b").textContent, "cart");
 }));
 
-test("deleting a memory of the team asks first and says how to undo it", () => open({}, async (posted) => {
-  press(el("[data-mem-tab='team']"));
+test("deleting says what went, and undo asks the server to put it back", () => open({ "/api/memories/mine/delete": { state: "ok", entry: "1-a" } }, async (posted) => {
+  press(el("[data-memory='freight']"));
   await settle();
-  press(el("[data-mem-team-delete]"));
+  press(el("[data-mem-delete]"));
   await settle();
-  const box = document.querySelector("#confirm");
-  assert.match(box.textContent, /for the whole team/);
-  assert.match(box.textContent, /History tab can undo it/);
-  assert.deepEqual(posted, []);
+  assert.deepEqual(posted, [["/api/memories/mine/delete", { id: "freight" }]]);
+  assert.match(el("[data-mem-undo-bar]").textContent, /“freight” was deleted/);
+  assert.equal(el("[data-memory='freight']"), null);
+  press(el("[data-mem-undo]"));
+  await settle();
+  assert.deepEqual(posted.at(-1), ["/api/memories/mine/undo", { entry: "1-a" }]);
 }));
 
-test("the history says who changed what", () => open({}, async () => {
-  press(el("[data-mem-tab='history']"));
-  await settle();
-  assert.match(el(".mm-said").textContent, /^Edited · Rita, /);
-  assert.equal(el("[data-mem-history-undo]").disabled, false);
+test("with no memory yet the page says how the first one is born", () => open({ "/api/memories/mine": { state: "ok", projects: [], memories: [] } }, () => {
+  assert.match(el(".mm-read").textContent, /Ask a chat to remember something/);
+  assert.equal(el(".kp-search"), null);
 }));
-
-test("no server is a plain state, and a server that did not answer is an error with a retry", async () => {
-  await open({ "/api/memories/team": { state: "no-server" } }, async () => {
-    press(el("[data-mem-tab='team']"));
-    await settle();
-    assert.equal(el(".kp-empty b").textContent, "No Hive server yet");
-    assert.equal(el("[data-page-again]"), null);
-  });
-  await open({ "/api/memories/team": { state: "down", why: "timeout" } }, async () => {
-    press(el("[data-mem-tab='team']"));
-    await settle();
-    assert.match(el("[role='alert']").textContent, /did not load/);
-    assert.ok(el("[data-page-again]"));
-  });
-});
 
 const CART = { id: "chat-1", where: "local", at: NOW, cwd: "/Users/ana/code/shop", title: "The cart of the shop", prompt: "The cart" };
 
 const LINKED = {
-  "/api/memories/mine": { state: "ok", team: "ok", projects: [{ id: "shop", label: "/Users/ana/code/shop", count: 3 }], memories: [
+  "/api/memories/mine": { state: "ok", projects: [{ id: "shop", label: "/Users/ana/code/shop", count: 3 }], memories: [
     one("freight", { title: "Freight by weight", links: ["coupon"], origin: "chat-1", at: NOW }),
     one("coupon", { title: "One coupon a day", at: NOW - HOUR }),
     one("photos", { origin: "chat-1", at: NOW - 2 * HOUR })
@@ -193,16 +155,6 @@ test("in a wide window what a memory is tied to stands beside it, and a click op
   assert.equal(archive.historyOnScreen(), true);
   assert.equal(st.histPick, "local/chat-1");
   archive.closeHistory();
-})));
-
-test("a memory of the team shows who changed it, and each change opens", () => wideWindow(() => open({}, async () => {
-  press(el("[data-mem-tab='team']"));
-  await settle();
-  assert.deepEqual(heads(".bs-sheet"), ["Changes", "Where it came from"]);
-  press(row("Edited by Rita"));
-  await settle();
-  assert.equal(el("[data-mem-tab='history']").getAttribute("aria-selected"), "true");
-  assert.deepEqual(heads(".bs-sheet"), ["How it is today"]);
 })));
 
 test("while it reads, the list and the page show the shape of what is coming", () => open({ "/api/memories/mine": "never" }, () => {

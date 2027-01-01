@@ -9,7 +9,6 @@ const SHELL_TOOLS = new Set(["shell", "Bash", "bash"]);
 const CHANGE_PREFIX = /^(?:add|update|delete|create)\s+/;
 const SHELL_MEMORY_HINT = /\.claude[\\/]projects|[\\/]memory(?:[\\/\s"'`]|$)|MEMORY\.md/i;
 const SHELL_MEMORY_DIR = /(?:~|\$\{?HOME\}?|\/[^\s"'`]*)[\\/]\.claude[\\/]projects[\\/]([^\\/\s"'`]+)[\\/]memory\b/g;
-const SCOPES = ["team", "personal"];
 const FENCE = "---";
 
 export function memoryPathOf(filePath) {
@@ -39,28 +38,18 @@ function unquote(value) {
 export function readMemoryFrontmatter(raw, file) {
   const fallback = String(file || "").replace(/\.md$/, "");
   const lines = String(raw || "").replace(/\r\n/g, "\n").split("\n");
-  if (lines[0] !== FENCE) return { file, name: fallback, description: "", scope: "" };
+  if (lines[0] !== FENCE) return { file, name: fallback, description: "" };
   const closing = lines.indexOf(FENCE, 1);
-  if (closing < 0) return { file, name: fallback, description: "", scope: "" };
+  if (closing < 0) return { file, name: fallback, description: "" };
   const fields = new Map();
-  let parent = null;
   for (const line of lines.slice(1, closing)) {
-    const nested = /^\s+([A-Za-z_][\w-]*):\s?(.*)$/.exec(line);
-    if (nested) {
-      if (parent) fields.set(`${parent}.${nested[1]}`, unquote(nested[2]));
-      continue;
-    }
     const top = /^([A-Za-z_][\w-]*):\s?(.*)$/.exec(line);
-    if (!top) continue;
-    parent = top[2].trim() === "" ? top[1] : null;
-    fields.set(top[1], unquote(top[2]));
+    if (top) fields.set(top[1], unquote(top[2]));
   }
-  const scope = fields.get("metadata.scope") ?? fields.get("scope") ?? "";
   return {
     file,
     name: String(fields.get("name") || fallback).slice(0, 200),
     description: String(fields.get("description") || "").replace(/\s+/g, " ").slice(0, 300),
-    scope: SCOPES.includes(scope) ? scope : "",
   };
 }
 

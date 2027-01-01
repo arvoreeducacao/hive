@@ -154,19 +154,15 @@ body.look-cell .sv-memturn .mglyph { width: 16px; height: 16px; color: var(--k-i
 body.look-cell .sv-memturn :is(.mrow, .mfoot) { border-top-color: var(--k-line); }
 body.look-cell .sv-memturn .mrow { padding: 12px 0; }
 body.look-cell .sv-memturn .mname { font: 500 14px/1.45 var(--sans); color: var(--k-ink); }
-body.look-cell .sv-memturn :is(.mdesc, .mwhy, .msort, .mnote, .mgone, .mheld, .mfoot, .merr, .msent) { font: 400 13px/1.5 var(--sans); color: var(--k-ink-2); }
+body.look-cell .sv-memturn :is(.mdesc, .mgone, .mfoot, .merr) { font: 400 13px/1.5 var(--sans); color: var(--k-ink-2); }
 body.look-cell .sv-memturn .merr { color: var(--k-bad); }
-body.look-cell .sv-memturn :is(.msent, .msort, .mnote, .mgone, .mheld, .merr)::first-letter { text-transform: uppercase; }
-body.look-cell .sv-memturn :is(.msent, .msort, .mnote, .mgone, .mheld, .merr) { display: inline-block; }
-body.look-cell .sv-memturn .mscope { gap: 0; padding: 3px; border: 0; border-radius: 15px; background: var(--k-soft-2); }
-body.look-cell .sv-memturn .mscope button { height: 24px; padding: 0 12px; border-radius: 12px; font: 500 13px/24px var(--sans); color: var(--k-ink-2); transition: background var(--k-fast), color var(--k-fast); }
-body.look-cell .sv-memturn .mscope button[aria-pressed="true"] { background: var(--k-ink); font-weight: 500; color: var(--k-void); }
-body.look-cell .sv-memturn .mscope button[aria-pressed="true"]::before { content: none; }
+body.look-cell .sv-memturn :is(.mgone, .merr)::first-letter { text-transform: uppercase; }
+body.look-cell .sv-memturn :is(.mgone, .merr) { display: inline-block; }
 body.look-cell .sv-memturn .mlink { display: inline-block; height: 30px; padding: 0 12px; border-radius: 15px; font: 500 13px/30px var(--sans); color: var(--k-ink); transition: background var(--k-fast); }
 body.look-cell .sv-memturn .mlink::first-letter { text-transform: uppercase; }
 body.look-cell .sv-memturn .mlink:hover:not(:disabled) { background: var(--k-soft-2); text-decoration: none; }
 body.look-cell .sv-memturn .mdrop { margin-right: -12px; color: var(--k-ink-2); }
-body.look-cell .sv-memturn :is(.mtext, .mscope button, .mlink):focus-visible { outline: 2px solid var(--k-ink); }
+body.look-cell .sv-memturn :is(.mtext, .mlink):focus-visible { outline: 2px solid var(--k-ink); }
 
 body.look-cell .sp-diff .dl.picked { background: var(--k-raise); }
 body.look-cell .dbar { height: 48px; padding: 0 14px 0 16px; border-bottom-color: var(--k-line); font: 400 13px/1.4 var(--sans); }

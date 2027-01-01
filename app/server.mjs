@@ -172,11 +172,6 @@ import { registerMemoryRoutes } from "./routes/memories.mjs";
 import { createChatLeft } from "./lib/chat-left.mjs";
 import { talkInTail, transcriptMessages } from "./lib/transcript-tail.mjs";
 import { createLocalMemories } from "./lib/local-memories.mjs";
-import { createScopeJudge, JUDGE_TIMEOUT_MS } from "./lib/memory-judge.mjs";
-import { createMemoryAudit } from "./lib/memory-audit.mjs";
-import { createTeamMemoryClient, createTeamSender, readTeamFolder } from "./lib/team-memory.mjs";
-import { TEAM_MEMORY_DIR } from "../server/team-memory-rules.mjs";
-import { PULL_EVERY_MS, materializeTeamMemory } from "../server/team-memory.mjs";
 import { asTheSystemWritesIt, HOME, HIVE_HOME, SANDBOX, HIVE_ENV_CONFIG, NS, AWS_PROFILE, CLUSTER, RELEASE_REPO, releaseRepoOfBuild, HUB_FOLDER, REPO_FOLDER, POD_HUB, serverIsWanted, urlServerIsWanted, sshHostAsked, clusterIsWanted, HUB, DEV, POD, STS, ENV_FILE, POKERS, DEPLOYMENT_DIR, EXTENSIONS_REPO, readHiveEnvConfig, loadConfig, withHub, SHIPPED_DEPLOYMENTS } from "./lib/env.mjs";
 import { commitInCheckout, createReleaseHome } from "./lib/release-home.mjs";
 import { measureShots, sweepShots } from "./lib/shots-sweep.mjs";
@@ -8247,56 +8242,8 @@ registerResourceRoutes(on, {
 });
 registerProjectRoutes(on, { hubFolder: () => HUB_FOLDER, hubProjects: () => hubProjects(HUB), projectBranches: (project) => projectBranches(HUB, project, gitIn) });
 registerUsageRoutes(on, { invalidateUsage: () => { usageCache = { ...usageCache, at: 0 }; }, readUsage, readClaudeLimits, tightestAccount });
-async function judgeScopes(args, input) {
-  const dir = await mkdtemp(join(tmpdir(), "hive-memory-judge-"));
-  try {
-    return await shr(...viaBash(theClaude(), args), { timeout: JUDGE_TIMEOUT_MS, maxBuffer: 16 << 20, cwd: dir, own: true, input });
-  } finally {
-    await rm(dir, { recursive: true, force: true }).catch(() => {});
-  }
-}
-async function judgeScopesWithAgy(args) {
-  const dir = await mkdtemp(join(tmpdir(), "hive-memory-judge-"));
-  try {
-    return await shr(...viaBash("agy", args), { timeout: JUDGE_TIMEOUT_MS, maxBuffer: 16 << 20, cwd: dir, own: true });
-  } finally {
-    await rm(dir, { recursive: true, force: true }).catch(() => {});
-  }
-}
-const teamMemory = createTeamMemoryClient({ server: () => serverFor() });
-const TEAM_MEMORY_HERE = join(HIVE_HOME, "team-memory");
-let teamMemoryFollowed = null;
-async function writeTeamMemoryHere() {
-  const said = await teamMemory.state();
-  if (said.state !== "ok") return said.state;
-  materializeTeamMemory(TEAM_MEMORY_HERE, said);
-  return "ok";
-}
-async function followTeamMemory() {
-  const server = await serverFor().catch(() => null);
-  if (!server?.stream || teamMemoryFollowed?.stream === server.stream) return;
-  teamMemoryFollowed?.listen.stop();
-  teamMemoryFollowed = {
-    stream: server.stream,
-    listen: server.stream.follow("team-memory", (envelope) => {
-      if (envelope?.kind === "team-memory") writeTeamMemoryHere().catch(() => {});
-    })
-  };
-}
-function keepTeamMemoryHere() {
-  followTeamMemory().catch(() => {});
-  writeTeamMemoryHere().catch((wrong) => console.log(`hive: the team memory was not written to ${TEAM_MEMORY_HERE} — ${wrong.message}`));
-}
 const localMemories = createLocalMemories({ projectsRoot: join(HOME, ".claude", "projects"), dataDir: join(HIVE_HOME, "memories"), home: HOME });
-registerMemoryRoutes(on, {
-  bodyOf: body,
-  local: localMemories,
-  team: teamMemory,
-  send: createTeamSender({ team: teamMemory, audit: createMemoryAudit({ run: judgeScopes, fallbackRun: judgeScopesWithAgy }) }),
-  judge: createScopeJudge({ run: judgeScopes, fallbackRun: judgeScopesWithAgy }),
-  hubFolder: () => (HUB ? readTeamFolder(join(HUB, TEAM_MEMORY_DIR)) : null),
-  changed: () => writeTeamMemoryHere()
-});
+registerMemoryRoutes(on, { bodyOf: body, local: localMemories });
 registerHistoryRoutes(on, { isSeatName, paneHistory, readImage });
 registerAttachmentRoutes(on, { isSeatName, shotsDirOf, assetsDir: join(HUB, ".hive/assets"), cloudReach, slug, readAttachment });
 registerMediaRoutes(on, { readAttachment, posterOf: createPosters() });
@@ -9110,8 +9057,6 @@ if (!SANDBOX) otherMacs.start().catch((wrong) => console.error(`screen: ${wrong.
 if (!SANDBOX) { slackBridge.tick().catch(() => {}); setInterval(() => { slackBridge.tick().catch(() => {}); }, 5000); }
 recallOwed();
 followTeamNotes().catch(() => {});
-keepTeamMemoryHere();
-setInterval(keepTeamMemoryHere, PULL_EVERY_MS);
 setInterval(() => { followTeamNotes().catch(() => {}); }, 30000);
 setInterval(() => { drainOutHere().catch(() => {}); }, 2000);
 setInterval(() => { collectAnswers().catch(() => {}); }, 5000);

@@ -300,7 +300,7 @@ function threadPreamble() {
   const home = childEnv.HOME || homedir();
   return combineSystemPrompts(
     seatPreamble(name, side),
-    buildCodexMemoryPrompt(cwd, { home, teamMemoryDir: join(base, "team-memory") }),
+    buildCodexMemoryPrompt(cwd, { home }),
   );
 }
 

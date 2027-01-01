@@ -1,0 +1,22 @@
+<style>
+.card{position:absolute;left:32px;top:30px;width:300px;box-sizing:border-box;padding:14px 16px 8px;border-radius:14px;background:var(--paper);color:var(--pen);box-shadow:0 16px 34px rgba(0,0,0,.36);animation:card 6s infinite both var(--spring)}
+.card p{margin:0 0 6px;font-size:11.5px;font-weight:700}
+.row{position:relative;height:36px;border-top:1px solid rgba(0,0,0,.1);font-size:11px;font-weight:500;line-height:36px;white-space:nowrap}
+.row b{position:absolute;right:0;top:7px;height:22px;padding:0 9px;border-radius:11px;background:rgba(0,0,0,.08);font-size:10px;font-weight:600;line-height:22px}
+.row.off span{animation:fade 6s infinite both}
+.row.off b{animation:leaves 6s infinite both}
+.row.off b+b{animation-name:comes}
+.row.off i{position:absolute;right:76px;top:0;font-size:10px;font-style:normal;opacity:.6;animation:comes 6s infinite both}
+.hand{position:absolute;left:286px;top:116px;width:18px;height:18px;animation:hand 6s infinite both var(--out)}
+.stays{position:absolute;left:0;right:0;top:172px;display:flex;align-items:center;justify-content:center;gap:7px;color:#fff;font-size:11px;font-weight:550;animation:stays 6s infinite both var(--spring)}
+.stays svg{width:15px;height:15px;fill:none;stroke:var(--dot);stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+@keyframes card{0%,4%{opacity:0;transform:translateY(14px) scale(.96)}14%,94%{opacity:1;transform:none}99%,100%{opacity:0;transform:none}}
+@keyframes hand{0%,18%{opacity:0;transform:translate(30px,46px)}24%{opacity:1}40%{opacity:1;transform:none}44%{opacity:1;transform:scale(.8)}48%{opacity:1;transform:none}60%,100%{opacity:0;transform:translate(26px,40px)}}
+@keyframes fade{0%,45%{opacity:1}52%,94%{opacity:.4}99%,100%{opacity:1}}
+@keyframes leaves{0%,45%{opacity:1;transform:none}50%,99%{opacity:0;transform:scale(.9)}100%{opacity:1;transform:none}}
+@keyframes comes{0%,48%{opacity:0;transform:translateY(4px)}55%,94%{opacity:1;transform:none}99%,100%{opacity:0;transform:none}}
+@keyframes stays{0%,58%{opacity:0;transform:translateY(8px)}70%,94%{opacity:1;transform:none}99%,100%{opacity:0;transform:none}}
+</style>
+<div class="card"><p>{{head}}</p><div class="row"><span>{{one}}</span><b>{{drop}}</b></div><div class="row off"><span>{{two}}</span><i>{{gone}}</i><b>{{drop}}</b><b>{{undo}}</b></div></div>
+<svg class="hand" viewBox="0 0 24 24"><path d="M4 3 20 11 13 13.2 10.4 20Z" fill="#fff" stroke="#17181a" stroke-width="1.6" stroke-linejoin="round"/></svg>
+<div class="stays"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg>{{stays}}</div>
