@@ -28,7 +28,6 @@ export const HEADLINE = {
   "allowed-signers": "the server cannot verify the commits it signs",
   credential: "the Claude credential on the server will not do",
   flags: "the Claude flags on the server are not the ones this hive expects",
-  memory: "the team memory is not reachable from the server",
   "cloud-sessions": "the sessions only live on the server's volume",
   "remote-control": "the remote control is not up",
   repos: "the server is missing repos this workspace declares",

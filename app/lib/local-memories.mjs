@@ -2,7 +2,7 @@ import { randomBytes } from "node:crypto";
 import { lstat, mkdir, open, readdir, readFile, realpath, stat, unlink, writeFile } from "node:fs/promises";
 import { join, relative, sep } from "node:path";
 import { linksIn } from "../assets/memory-links.mjs";
-import { MEMORY_INDEX, SCOPES, indexEntryOf, isMemoryFile, readMemory, withScope, withoutIndexLine } from "./memory-files.mjs";
+import { MEMORY_INDEX, indexEntryOf, isMemoryFile, readMemory, withoutIndexLine } from "./memory-files.mjs";
 import { claudeProjectSlug } from "../../server/engine/claude-projects.mjs";
 import { renameOver } from "../../server/engine/rename-over.mjs";
 
@@ -170,7 +170,6 @@ export function createLocalMemories({ projectsRoot, dataDir, home = "", now = ()
           hook: entry?.hook || "",
           description: memory.description,
           type: memory.type,
-          scope: memory.scope,
           broken: memory.broken,
           listed: !!entry,
           text: memory.body.slice(0, SEARCH_ROOM),
@@ -201,33 +200,11 @@ export function createLocalMemories({ projectsRoot, dataDir, home = "", now = ()
         const raw = await readOrNull(at.path);
         if (raw === null) { out[id] = { gone: true }; continue; }
         const entry = indexEntryOf((await readOrNull(at.index)) ?? "", at.file);
-        out[id] = { gone: false, scope: readMemory(at.file, raw).scope, title: entry?.title || "" };
+        out[id] = { gone: false, title: entry?.title || "" };
       } catch { out[id] = { gone: true }; }
     }
     return out;
   }
-
-  const setScope = (id, scope) => exclusive(async () => {
-    if (!SCOPES.includes(scope)) throw new MemoryError(400, "unknown scope");
-    const at = await where(id);
-    const before = await readOrNull(at.path);
-    if (before === null) throw new MemoryError(404, "no such memory");
-    let after;
-    try { after = withScope(before, scope); } catch { throw new MemoryError(422, "the memory has no frontmatter"); }
-    return commit(`scope ${scope}: ${at.file}`, [{ path: at.path, before, after }]);
-  });
-
-  const setScopes = (pairs) => exclusive(async () => {
-    const changes = [];
-    for (const { id, scope } of pairs) {
-      if (!SCOPES.includes(scope)) throw new MemoryError(400, "unknown scope");
-      const at = await where(id);
-      const before = await readOrNull(at.path);
-      if (before === null) continue;
-      try { changes.push({ path: at.path, before, after: withScope(before, scope) }); } catch {}
-    }
-    return commit(`scope of ${changes.length} memories`, changes);
-  });
 
   const remove = (id) => exclusive(async () => {
     const at = await where(id);
@@ -251,5 +228,5 @@ export function createLocalMemories({ projectsRoot, dataDir, home = "", now = ()
     return undone;
   });
 
-  return { folders, list, one, statuses, setScope, setScopes, remove, undo, where };
+  return { folders, list, one, statuses, remove, undo, where };
 }

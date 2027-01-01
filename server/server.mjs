@@ -43,7 +43,6 @@ import { ROUTES as REMOTE_APP } from "./remote-app/protocol.mjs";
 import { rawOfSsh } from "./sync/crypto.mjs";
 import { execFileOf, setUpRex } from "./rex-launcher.mjs";
 import { createScreen, screenPathOf } from "./screen.mjs";
-import { PULL_EVERY_MS, createTeamMemory, createTeamMemoryRelay, materializeTeamMemory } from "./team-memory.mjs";
 import { renameOverSync } from "./engine/rename-over.mjs";
 
 const windowAsked = (query) => { const asked = String(query?.get("window") || ""); return asked === "tail" || asked === "turns" ? asked : "all"; };
@@ -85,19 +84,13 @@ const SEAT_PATH = /^\/api\/sessions\/[^/]+(\/[a-z]+)?$/;
 const GUEST_READS = new Set(["/api/me", "/api/board", "/api/sessions"]);
 const ONLY_THIS_SERVER_SAYS = new Set(["event", "seat-born", "panel", "revoked"]);
 const GUEST_WRITES = new Set(["/api/peer-panel", "/api/peer-say", "/api/peer-note"]);
-const GUEST_TRADES = new Set(["/api/peer-team-memory"]);
 
 export function guestMay(method, path) {
   if (SEAT_PATH.test(path)) return true;
   if (GUEST_READS.has(path)) return method === "GET";
   if (GUEST_WRITES.has(path)) return method === "POST";
-  if (GUEST_TRADES.has(path)) return method === "GET" || method === "POST";
   return false;
 }
-
-export const TEAM_MEMORY_STATUS = { ok: 200, blocked: 422, exists: 409, changed: 409, gone: 404, rate: 429, bad: 400 };
-
-export const TEAM_MEMORY_STIR_MS = 300;
 
 export function readBody(request, { ceiling = BODY_CEILING } = {}) {
   return new Promise((resolve, reject) => {
@@ -208,52 +201,6 @@ export function createBroker({ home, stateDir, now = () => Date.now(), log = () 
 
   const hub = createHub({ now });
 
-  const teamMemoryOut = join(stateHome, "team-memory");
-  let teamMemoryStirring = null;
-  const teamMemory = createTeamMemory({
-    dir: join(base, "team-memory-log"),
-    identity: me,
-    name: () => myName() || devOfHost(hostname()),
-    refused: (fingerprint) => !!roster.all.devices.find((one) => one.fingerprint === fingerprint)?.revokedAt,
-    now,
-    log,
-    onChange: ({ entries, via }) => {
-      if (!via && entries.length) teamMemoryRelay.push(entries).catch(() => {});
-      stirTeamMemory();
-    }
-  });
-  const teamMemoryRelay = createTeamMemoryRelay({ memory: teamMemory, peers, log });
-
-  function writeTeamMemoryDown() {
-    try {
-      materializeTeamMemory(teamMemoryOut, teamMemory.state());
-    } catch (wrong) {
-      log(`team memory: could not write ${teamMemoryOut} — ${wrong.message}`);
-    }
-  }
-
-  function stirTeamMemory() {
-    if (teamMemoryStirring) return;
-    teamMemoryStirring = setTimeout(() => {
-      teamMemoryStirring = null;
-      writeTeamMemoryDown();
-      const online = new Set(hub.online);
-      const envelope = envelopeOf({ kind: "team-memory", from: me.fingerprint, at: now() });
-      for (const one of roster.owners()) if (online.has(one.fingerprint)) hub.deliver(one.fingerprint, envelope);
-    }, TEAM_MEMORY_STIR_MS);
-    teamMemoryStirring.unref?.();
-  }
-
-  let teamMemoryPulling = null;
-  function keepTeamMemoryInStep({ every = PULL_EVERY_MS } = {}) {
-    if (teamMemoryPulling) return teamMemoryPulling;
-    writeTeamMemoryDown();
-    const pull = () => teamMemoryRelay.pullAll().catch((wrong) => log(`team memory: the catch-up stumbled — ${wrong.message}`));
-    setImmediate(pull);
-    teamMemoryPulling = setInterval(pull, every);
-    teamMemoryPulling.unref?.();
-    return teamMemoryPulling;
-  }
   const guard = createGuard({ roster, audience: me.fingerprint, now });
   const whoIs = (fingerprint) => {
     const known = fingerprint ? roster.find(fingerprint) : null;
@@ -770,42 +717,6 @@ export function createBroker({ home, stateDir, now = () => Date.now(), log = () 
       return asJson(done);
     }
 
-    if (path === "/api/peer-team-memory") {
-      if (!peers.find(device.fingerprint)) return asJson({ error: "only a paired server trades team memory" }, 403);
-      if (method === "GET") {
-        let heads = {};
-        try { heads = JSON.parse(query?.get("heads") || "{}"); } catch {}
-        return asJson({ ...teamMemory.since(heads), heads: teamMemory.heads() });
-      }
-      let asked = {};
-      try { asked = JSON.parse(body.toString("utf8") || "{}"); } catch { return asJson({ error: "unreadable body" }, 400); }
-      const took = teamMemory.accept(asked.entries, { via: device.fingerprint });
-      if (took.gaps) teamMemoryRelay.pullFrom(device.fingerprint).catch(() => {});
-      return asJson({ accepted: took.accepted.length, refused: took.refused.length, gaps: took.gaps });
-    }
-
-    if (path === "/api/team-memory" && method === "GET") return asJson(teamMemory.state());
-
-    if (path === "/api/team-memory/history" && method === "GET") {
-      return asJson({ history: teamMemory.history(Number(query?.get("limit")) || undefined) });
-    }
-
-    if (path.startsWith("/api/team-memory/") && method === "POST") {
-      let asked = {};
-      try { asked = JSON.parse(body.toString("utf8") || "{}"); } catch { return asJson({ error: "unreadable body" }, 400); }
-      const leaf = path.slice("/api/team-memory/".length);
-      const said = leaf === "put" ? teamMemory.put({ file: asked.file, raw: asked.raw, section: asked.section, title: asked.title, hook: asked.hook, audit: asked.audit, fresh: !!asked.fresh })
-        : leaf === "delete" ? teamMemory.remove(asked.file)
-        : leaf === "undo" ? teamMemory.undo(asked.id)
-        : leaf === "import" ? teamMemory.importFolder({ files: asked.files, index: asked.index })
-        : leaf === "forget-author" ? teamMemory.forgetAuthor(asked.fingerprint)
-        : null;
-      if (!said) return asJson({ error: "no such route" }, 404);
-      if (said.state === "ok") log(`team memory: ${leaf} by ${device.name}${said.entry ? ` (${said.entry.file})` : ""}`);
-      const { entries: _entries, ...answer } = said;
-      return asJson(answer, TEAM_MEMORY_STATUS[said.state] || 400);
-    }
-
     if (path === "/api/peer-note" && method === "POST") {
       let asked = {};
       try { asked = JSON.parse(body.toString("utf8") || "{}"); } catch { return asJson({ error: "unreadable body" }, 400); }
@@ -1090,7 +1001,7 @@ export function createBroker({ home, stateDir, now = () => Date.now(), log = () 
     });
   }
 
-  return { http, hub, roster, guard, sessions, seats, peers, grants, sync, teamMemory, teamMemoryRelay, keepTeamMemoryInStep, followSeatsForThePhone, get phoneRunner() { return phoneRunner; }, identity: me, home: base, stateDir: stateHome, get publicUrl() { return myUrl(); }, answer };
+  return { http, hub, roster, guard, sessions, seats, peers, grants, sync, followSeatsForThePhone, get phoneRunner() { return phoneRunner; }, identity: me, home: base, stateDir: stateHome, get publicUrl() { return myUrl(); }, answer };
 }
 
 export function doorOf(env = process.env) {
@@ -1173,7 +1084,6 @@ if (runAsCli) {
     if (door.kind === "port") writeDoorFile(process.env.HIVE_BROKER_DOOR_FILE, { port: door.port, fingerprint: broker.identity.fingerprint });
     console.log(`server: state in ${broker.home}`);
     broker.followSeatsForThePhone().catch((wrong) => console.log(`sync: the phone will not see this pod's chats — ${wrong.message}`));
-    broker.keepTeamMemoryInStep();
     if (!seatWindowsWanted()) return;
     keepTheSeatsWrittenDown(broker);
     const back = await broker.seats.restore().catch((wrong) => ({ restored: [], skipped: [], error: String(wrong?.message || wrong) }));

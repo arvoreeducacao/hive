@@ -981,7 +981,7 @@ test("antigravity driver: injects fallback memories when no plugin exists and ta
   const existingPath = join(memDir, "existing.md");
   const createdPath = join(memDir, "created-now.md");
   writeFileSync(join(memDir, "MEMORY.md"), "- [Existing](existing.md) — already saved\n");
-  writeFileSync(existingPath, "---\nname: existing\ndescription: \"old\"\nmetadata:\n  scope: personal\n---\n\nOld.\n");
+  writeFileSync(existingPath, "---\nname: existing\ndescription: \"old\"\nmetadata:\n  type: project\n---\n\nOld.\n");
 
   const fakeAgy = join(binDir, "agy");
   writeFileSync(fakeAgy, `#!${process.execPath}
@@ -1007,10 +1007,10 @@ createInterface({ input: process.stdin }).on("line", (line) => {
   }
   if (msg.method === "session/prompt") {
     notify({ sessionUpdate: "tool_call", toolCallId: "w-new", name: "write_file", status: "in_progress", rawInput: { Path: createdPath, Overwrite: true } });
-    writeFileSync(createdPath, "---\\nname: created-now\\ndescription: \\"brand new\\"\\nmetadata:\\n  scope: team\\n---\\n\\nBody.\\n");
+    writeFileSync(createdPath, "---\\nname: created-now\\ndescription: \\"brand new\\"\\nmetadata:\\n  type: project\\n---\\n\\nBody.\\n");
     notify({ sessionUpdate: "tool_call_update", toolCallId: "w-new", status: "completed", rawOutput: {} });
     notify({ sessionUpdate: "tool_call", toolCallId: "w-old", name: "write_file", status: "in_progress", rawInput: { Path: existingPath, Overwrite: true } });
-    writeFileSync(existingPath, "---\\nname: existing\\ndescription: \\"updated\\"\\nmetadata:\\n  scope: personal\\n---\\n\\nUpdated.\\n");
+    writeFileSync(existingPath, "---\\nname: existing\\ndescription: \\"updated\\"\\nmetadata:\\n  type: project\\n---\\n\\nUpdated.\\n");
     notify({ sessionUpdate: "tool_call_update", toolCallId: "w-old", status: "completed", rawOutput: {} });
     notify({ sessionUpdate: "agent_message_chunk", content: { type: "text", text: "saved" } });
     return send({ jsonrpc: "2.0", id: msg.id, result: { stopReason: "end_turn" } });
@@ -1057,7 +1057,7 @@ createInterface({ input: process.stdin }).on("line", (line) => {
     const editedEvent = events.find((ev) => ev.type === "user" && ev.message?.content?.some((b) => b.tool_use_id === "w-old"));
     assert.deepEqual(createdEvent?.tool_use_result, {
       type: "create",
-      memory: { file: "created-now.md", name: "created-now", description: "brand new", scope: "team" },
+      memory: { file: "created-now.md", name: "created-now", description: "brand new" },
     });
     assert.equal(editedEvent?.tool_use_result, undefined);
 

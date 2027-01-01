@@ -4,7 +4,6 @@ import { mkdtempSync, mkdirSync, readFileSync, existsSync, symlinkSync, writeFil
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createLocalMemories, memoryIdOfPath, projectLabel } from "../lib/local-memories.mjs";
-import { readMemory } from "../lib/memory-files.mjs";
 
 const raw = (name) => `---\nname: ${name}\ndescription: "sobre ${name}"\nmetadata:\n  type: project\n---\n\nCorpo de ${name}.\n`;
 
@@ -28,7 +27,7 @@ test("every memory folder is listed once, a worktree's symlink to the hub folder
   const { local } = place();
   const { projects, memories } = await local.list();
   assert.deepEqual(projects.map((one) => [one.id, one.label, one.count]), [["-Users-ana-hub", "~/hub", 2]]);
-  assert.deepEqual(memories.map((one) => [one.id, one.title, one.hook, one.scope]), [["-Users-ana-hub/a.md", "A", "gancho de a", ""], ["-Users-ana-hub/b.md", "B", "gancho de b", ""]]);
+  assert.deepEqual(memories.map((one) => [one.id, one.title, one.hook]), [["-Users-ana-hub/a.md", "A", "gancho de a"], ["-Users-ana-hub/b.md", "B", "gancho de b"]]);
 });
 
 test("a memory says which ones it points at and which chat wrote it", async () => {
@@ -39,27 +38,18 @@ test("a memory says which ones it points at and which chat wrote it", async () =
   assert.deepEqual(said, { "a.md": [[], ""], "b.md": [[], ""], "c.md": [["a", "b"], "chat-1"] });
 });
 
-test("the status of a memory carries its scope and its index title, and a missing one is gone", async () => {
+test("the status of a memory carries its index title, and a missing one is gone", async () => {
   const { local } = place();
   assert.deepEqual(await local.statuses(["-Users-ana-hub/a.md", "-Users-ana-hub/nope.md"]), {
-    "-Users-ana-hub/a.md": { gone: false, scope: "", title: "A" },
+    "-Users-ana-hub/a.md": { gone: false, title: "A" },
     "-Users-ana-hub/nope.md": { gone: true }
   });
 });
 
-test("changing the scope writes the frontmatter, and undo puts the file back as it was", async () => {
-  const { local, hub } = place();
-  const entry = await local.setScope("-Users-ana-hub/a.md", "team");
-  assert.equal(readMemory("a.md", readFileSync(join(hub, "a.md"), "utf8")).scope, "team");
-  await local.undo(entry.id);
-  assert.equal(readFileSync(join(hub, "a.md"), "utf8"), raw("a"));
-  await assert.rejects(local.undo(entry.id), /already undone/);
-});
-
 test("a memory reached through the worktree's symlink is the same file", async () => {
   const { local, hub } = place();
-  await local.setScope("-Users-ana-hub-wt/b.md", "personal");
-  assert.equal(readMemory("b.md", readFileSync(join(hub, "b.md"), "utf8")).scope, "personal");
+  await local.remove("-Users-ana-hub-wt/b.md");
+  assert.equal(existsSync(join(hub, "b.md")), false);
 });
 
 test("deleting removes the file and its line in the local index at once, and undo brings both back", async () => {
@@ -71,19 +61,20 @@ test("deleting removes the file and its line in the local index at once, and und
   await local.undo(entry.id);
   assert.equal(readFileSync(join(hub, "a.md"), "utf8"), raw("a"));
   assert.equal(readFileSync(join(hub, "MEMORY.md"), "utf8"), index);
+  await assert.rejects(local.undo(entry.id), /already undone/);
 });
 
 test("a file changed behind the panel's back is not overwritten by an undo", async () => {
   const { local, hub } = place();
-  const entry = await local.setScope("-Users-ana-hub/a.md", "team");
+  const entry = await local.remove("-Users-ana-hub/a.md");
   writeFileSync(join(hub, "a.md"), raw("a-editada"));
   await assert.rejects(local.undo(entry.id), /changed outside/);
 });
 
 test("ids and paths outside the memory folders are refused", async () => {
   const { local, projects } = place();
-  await assert.rejects(local.setScope("../a.md", "team"), /no such memory/);
-  await assert.rejects(local.setScope("-Users-ana-hub/MEMORY.md", "team"), /no such memory/);
+  await assert.rejects(local.remove("../a.md"), /no such memory/);
+  await assert.rejects(local.remove("-Users-ana-hub/MEMORY.md"), /no such memory/);
   await assert.rejects(local.remove("-Users-ana-nothing/a.md"), /no such memory/);
   assert.equal(memoryIdOfPath(join(projects, "-Users-ana-hub", "memory", "a.md"), projects), "-Users-ana-hub/a.md");
   assert.equal(memoryIdOfPath(join(projects, "-Users-ana-hub", "memory", "MEMORY.md"), projects), "");

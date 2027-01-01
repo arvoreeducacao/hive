@@ -1,0 +1,14 @@
+{
+  "order": 7,
+  "title": { "en": "Your memories stay with you", "pt-BR": "Suas memórias ficam com você" },
+  "text": { "en": "The Hive no longer sends memories to the team. What a chat learns shows on a card, and you delete what you do not want.", "pt-BR": "O Hive não manda mais memória para o time. O que um chat aprende aparece num cartão, e você apaga o que não quiser." },
+  "words": {
+    "head": { "en": "2 new memories", "pt-BR": "2 memórias novas" },
+    "one": { "en": "Invoices go out on Fridays", "pt-BR": "As notas saem às sextas" },
+    "two": { "en": "Short answers", "pt-BR": "Respostas curtas" },
+    "drop": { "en": "Delete", "pt-BR": "Apagar" },
+    "gone": { "en": "deleted", "pt-BR": "apagada" },
+    "undo": { "en": "Undo", "pt-BR": "Desfazer" },
+    "stays": { "en": "Only on this computer", "pt-BR": "Só neste computador" }
+  }
+}

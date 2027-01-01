@@ -7,7 +7,7 @@ import { keyHint } from "./leader-key.js";
 import { lucide } from "./lucide.js";
 import { watchSelection } from "./cell-select.js";
 import { closeHistory, historyOnScreen, openHistory, openHistoryAt } from "./history.js";
-import { closeMemories, memoriesOnScreen, openMemories, openMemoryAt, openTeamMemoryAt } from "./memories.js";
+import { closeMemories, memoriesOnScreen, openMemories, openMemoryAt } from "./memories.js";
 import { alertsHover, alertsShown, pressAlerts } from "./alerts-card.js";
 import { newsHover, newsWaiting, pressNews, updateWaits } from "./news-card.js";
 import { closePrs, openPrs, paintPrs, prsOnScreen } from "./thread.js";
@@ -133,7 +133,6 @@ function openPull({ key, url }) {
 
 const WAYS = {
   memory: ({ id }) => { leavePlaces("memories"); openMemoryAt(id); },
-  team: ({ file }) => { leavePlaces("memories"); openTeamMemoryAt(file); },
   chat: ({ key }) => { leavePlaces("history"); openHistoryAt(key); },
   pr: openPull
 };

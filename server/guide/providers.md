@@ -278,7 +278,7 @@ A chat can run any command its CLI can run, on everything the machine reaches.
 - One `codex app-server` per chat. `~/.codex/config.toml` is not changed. Question cards work through Codex's `request_user_input`, a feature Codex marks as experimental. If a Codex release drops it, the model asks in plain text.
 - Sign in with `codex login`: a ChatGPT account (the screen shows its plan) or an API key (the screen shows "api key").
 - Plan limits are shown. The autocompact ceiling is passed to Codex, which compacts by itself.
-- Personal memories (`~/.claude/projects/*/memory`) and the team memory index are passed in `developerInstructions` on thread start and resume, and new memories saved via file edits or shell show the same end-of-turn memory card.
+- The index of your memories (`~/.claude/projects/*/memory`) is passed in `developerInstructions` on thread start and resume, and new memories saved via file edits or shell show the same end-of-turn memory card.
 
 ## Kimi
 
