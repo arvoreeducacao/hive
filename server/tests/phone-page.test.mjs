@@ -174,10 +174,10 @@ test("the push opens a line whose key this phone never held, with the copy seale
   assert.equal(other.shown[0].body, "terminou o turno", "another phone opened a line sealed for this one");
 });
 
-function stageNewChat({ pictures = [], prompt = "fix the login", ask = async () => ({ picture: "phone-1.jpg" }) } = {}) {
+function stageNewChat({ pictures = [], files = [], prompt = "fix the login", ask = async () => ({ picture: "phone-1.jpg" }) } = {}) {
   const app = readFileSync(join(HERE, "phone", "app.js"), "utf8");
   const handler = app.match(/\$\("draftCompose"\)\.onsubmit = async \(event\) => \{[\s\S]*?\n\};\n/)[0];
-  const functions = ["async function sendAhead", "function forgetBirth", "function giveUpBirth"].map((head) => app.slice(app.indexOf(`${head}(`)).match(/^[\s\S]*?\n\}\n/)[0]).join("\n");
+  const functions = ["async function sendAhead", "async function sendFileAhead", "async function sendFilesAhead", "function forgetBirth", "function giveUpBirth"].map((head) => app.slice(app.indexOf(`${head}(`)).match(/^[\s\S]*?\n\}\n/)[0]).join("\n");
   const element = () => ({ value: "", disabled: false, hidden: false, style: {} });
   const elements = { draftTyped: { ...element(), value: prompt } };
   const asked = [];
@@ -203,19 +203,21 @@ function stageNewChat({ pictures = [], prompt = "fix the login", ask = async () 
     draftTrouble: (trouble) => notes.push(trouble.title),
     keepMission: (text) => kept.push(text),
     paintBirth: () => painted.push(sandbox.born.failed?.kind || "opening"),
-    showBeingBorn(text, sending) { sandbox.born = { text, pictures: [...sending] }; sandbox.shown = ":opening"; },
+    showBeingBorn(text, sending, papers) { sandbox.born = { text, pictures: [...sending], files: [...papers] }; sandbox.shown = ":opening"; },
     whereAmI: () => ({ screen: "seat" }),
     land: (state) => screens.push(state.screen),
     show() {},
     withoutMotion: (change) => change(),
     restDraft() { elements.draftSend.disabled = false; elements.draftTyped.disabled = false; },
     PICTURE_WAIT_MS: 1000,
+    FILE_PIECE_BYTES: 2,
     URL: { revokeObjectURL: (one) => dropped.push(one) },
     setTimeout, clearTimeout,
   };
   createContext(sandbox);
-  runInContext(`var pendingBirth = null;\nvar born = null;\nvar shown = "";\nvar warmed = "";\nvar DRAFT_BOX = { tray: "draftTray", pictures: [] };\n${functions}\n${handler}`, sandbox);
+  runInContext(`var pendingBirth = null;\nvar born = null;\nvar shown = "";\nvar warmed = "";\nvar DRAFT_BOX = { tray: "draftTray", pictures: [], files: [] };\n${functions}\n${handler}`, sandbox);
   sandbox.DRAFT_BOX.pictures.push(...pictures);
+  sandbox.DRAFT_BOX.files.push(...files);
   const submit = sandbox.$("draftCompose").onsubmit;
   return { asked, dropped, kept, notes, painted, screens, sandbox, tap: () => submit({ preventDefault() {} }), rest: () => clearTimeout(sandbox.pendingBirth?.timer) };
 }
@@ -239,6 +241,27 @@ test("the pictures of a new chat reach the computer before the chat is asked for
   it.sandbox.giveUpBirth(new Error("no room"));
   assert.deepEqual([it.sandbox.DRAFT_BOX.pictures.length, it.dropped.length], [2, 0], "a chat that did not open gives the pictures back whole");
   assert.deepEqual([it.sandbox.born.failed.raw, it.painted.at(-1), it.screens.length], ["no room", "failed", 0], "the message stays on the screen where it was sent, with what went wrong under it");
+  it.rest();
+});
+
+test("a file shared with a new chat reaches the computer in pieces, one after the other, and comes back if the chat did not open", async () => {
+  const sent = [];
+  const held = {};
+  const ask = async (mac, kind, { name, attachment, from, data }) => {
+    const id = attachment || `phone-${name}`;
+    assert.equal(held[id] || 0, from, "a piece went out before the one behind it");
+    held[id] = from + Buffer.from(data, "base64url").length;
+    sent.push([kind, id, from]);
+    return { attachment: id };
+  };
+  const files = [new File(["abc"], "plan.pdf"), new File(["d"], "list.csv")];
+  const it = stageNewChat({ files, prompt: "", ask });
+  await it.tap();
+  assert.deepEqual(sent, [["attachment", "phone-plan.pdf", 0], ["attachment", "phone-plan.pdf", 2], ["attachment", "phone-list.csv", 0]]);
+  assert.deepEqual([...it.asked[0].attachments], ["phone-plan.pdf", "phone-list.csv"], "a chat opens from files alone, in the order they came");
+  assert.equal(it.sandbox.DRAFT_BOX.files.length, 0);
+  it.sandbox.giveUpBirth(new Error("no room"));
+  assert.equal(it.sandbox.DRAFT_BOX.files.length, 2);
   it.rest();
 });
 
@@ -302,7 +325,7 @@ function stageScreenChange() {
     whereAmI: () => ({ screen: "draft" }), fitMission() {}, draftTrouble: () => painted.push(["draft"])
   };
   createContext(sandbox);
-  runInContext(`var pendingBirth = null;\nvar born = null;\nvar shown = "";\nvar whereWanted = "local";\nvar DRAFT_BOX = { tray: "draftTray", pictures: [] };\n${functions}`, sandbox);
+  runInContext(`var pendingBirth = null;\nvar born = null;\nvar shown = "";\nvar whereWanted = "local";\nvar DRAFT_BOX = { tray: "draftTray", pictures: [], files: [] };\n${functions}`, sandbox);
   return { painted, sandbox, turn: () => change() };
 }
 

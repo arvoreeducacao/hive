@@ -327,10 +327,19 @@ test("a chat asked for from the phone is opened by the bridge with the desktop's
     assert.deepEqual(opened.at(-1).images, sent.map((one) => join(pictureDir, one)), "a chat may open from pictures alone");
     assert.equal(opened[0].images, undefined);
 
+    const { attachment } = await phone.ask(it.mac.fingerprint, "attachment", { name: "plan.pdf", data: "AQID" });
+    const read = await phone.askBirth(it.mac.fingerprint, { prompt: "read this", where: "local", attachments: [attachment] });
+    await waitFor(() => heard.some((one) => one.kind === "birth-done" && one.id === read.id));
+    assert.equal(opened.at(-1).prompt, `read this\n\n@${join(pictureDir, attachment)}`);
+
+    const gone = await phone.askBirth(it.mac.fingerprint, { prompt: "read this", where: "local", attachments: ["../../.ssh/id_ed25519"] });
+    await waitFor(() => heard.some((one) => one.kind === "birth-done" && one.id === gone.id));
+    assert.match(heard.find((one) => one.kind === "birth-done" && one.id === gone.id).error, /did not reach the computer/);
+
     const lost = await phone.askBirth(it.mac.fingerprint, { prompt: "olha", where: "local", pictures: ["../../.ssh/id_ed25519"] });
     await waitFor(() => heard.some((one) => one.kind === "birth-done" && one.id === lost.id));
     assert.match(heard.find((one) => one.kind === "birth-done" && one.id === lost.id).error, /did not reach the computer/);
-    assert.equal(opened.length, 2, "a chat opened without the picture it was asked about");
+    assert.equal(opened.length, 3, "a chat opened without the picture it was asked about");
     phone.stream?.stop();
   } finally {
     bridge.stop();
