@@ -2,7 +2,8 @@ import { linkApp } from "/phone/app-link.mjs";
 import { OLD_FOR_FILES, filesOf, leftFilesBehind, splitAttached } from "/phone/attached.mjs";
 import { receiveShared } from "/phone/shared.mjs";
 import { createRecents, recentChats } from "/phone/recents.mjs";
-import { catalogIn, isAsleep, modelRow } from "/phone/models.mjs";
+import { SETTLES_MS, createKeyboard, createPlace, isField } from "/phone/keyboard.mjs";
+import { catalogIn, modelRow, modelsFrom } from "/phone/models.mjs";
 import { fromStdB64, toB64 } from "/phone/crypto.mjs";
 import { Device } from "/phone/device.mjs";
 import { avatarFor, avatarSvg, parseAvatar } from "/phone/avatar.mjs";
@@ -94,6 +95,7 @@ const LOOK_KEY = "hive-phone-look";
 const DRESS_KEY = "hive-phone-dress";
 const SCROLL_KEY = "hive-phone-scroll";
 const MISSION_KEY = "hive-phone-mission";
+const KEYBOARD_KEY = "hive-phone-keyboard";
 const HOMES = new Map([["fleet", "fleet"], ["others", "othersScreen"]]);
 const PUSHED = new Set(["othersScreen", "seatScreen", "boardScreen", "settingsScreen", "draftScreen", "pageScreen", "fileScreen"]);
 const OVER_SEAT = ["boardScreen", "fileScreen"];
@@ -117,7 +119,6 @@ const SWIPE_EDGE = 32;
 const SWIPE_DONE = 90;
 const SHEET_DONE = 110;
 const UNDER = { fleet: { shift: 28, fade: 0.5 }, othersScreen: { shift: 28, fade: 0.5 }, seatScreen: { shift: 24, fade: 0.2 } };
-const KEYBOARD_FLOOR = 80;
 const GROWTH_WINDOW_MS = 3000;
 const GROWTH_STEPS = 12;
 const PAGE_SOURCES_KEPT = 24;
@@ -1031,14 +1032,21 @@ async function catalogOf(seatId, refresh = false) {
   return held;
 }
 
+const runsOnTheMac = (seatId) => device.seats.get(seatId)?.runnerKind === "mac";
+
+function modelsAtHand(seatId, on) {
+  const kept = catalogs.get(seatId);
+  if (kept?.models.length) return kept;
+  return runsOnTheMac(seatId) && providers.data ? modelsFrom(providers.data, on.agent) : null;
+}
+
 async function modelsOf(seatId, on) {
-  try { return await catalogOf(seatId); }
-  catch (wrong) {
-    if (!isAsleep(wrong) || device.seats.get(seatId)?.runnerKind !== "mac") throw wrong;
-    const said = await providerList();
-    const agent = on.agent || said.defaultAgent || "claude";
-    return { models: said.models?.[agent] || [], current: {}, agent };
-  }
+  const known = runsOnTheMac(seatId) ? modelsFrom(await providerList().catch(() => null), on.agent) : null;
+  return known || catalogOf(seatId);
+}
+
+function readyTheModels() {
+  if (runsOnTheMac(shown)) providerList().catch(() => {});
 }
 
 async function providerList() {
@@ -1053,17 +1061,24 @@ async function providerList() {
   return providers.job;
 }
 
+let typedBefore = null;
+
 function openSheet(id) {
+  typedBefore = keyboard?.up && isField(document.activeElement) ? document.activeElement : null;
   document.activeElement?.blur?.();
   $(id).classList.add("on");
   $(id).querySelector(".sheet").focus({ preventScroll: true });
 }
 
 function closeSheet(id) {
+  const field = $(id).classList.contains("on") ? typedBefore : null;
   $(id).classList.remove("on");
+  typedBefore = null;
+  field?.focus({ preventScroll: true });
 }
 
 function closeSheets() {
+  typedBefore = null;
   for (const one of document.querySelectorAll(".sheetWrap.on")) one.classList.remove("on");
 }
 
@@ -1102,7 +1117,7 @@ function openKids() {
   if (!kids.length) return;
   $("pickerTitle").textContent = kidsSaid(kids);
   $("pickerMeta").textContent = device.replica.get(shown)?.title || shown;
-  $("pickerList").replaceChildren(...kids.map((one) => kidRow(one, { hint: one.summary.line.text || "", onPick: () => { closePicker(); openSeat(one.seat.id); } })));
+  $("pickerList").replaceChildren(...kids.map((one) => kidRow(one, { hint: one.summary.line.text || "", onPick: () => { closeSheets(); openSeat(one.seat.id); } })));
   openSheet("picker");
 }
 
@@ -1137,7 +1152,7 @@ function paintAbout() {
     const said = document.createElement("div");
     said.className = "grp2 up";
     said.textContent = kidsSaid(kids);
-    rows.push(said, ...kids.map((one) => kidRow(one, { onPick: () => { closeSheet("about"); openSeat(one.seat.id); } })));
+    rows.push(said, ...kids.map((one) => kidRow(one, { onPick: () => { closeSheets(); openSeat(one.seat.id); } })));
   }
   $("aboutList").replaceChildren(...rows);
   $("aboutSealed").textContent = whoReads(seat);
@@ -1183,8 +1198,11 @@ function openPicker({ title, meta = "", items, current, none, onPick }) {
   if (!$("picker").classList.contains("on")) openSheet("picker");
 }
 
-function pickerWaiting(title, text) {
+const ROWS_EXPECTED = { model: 8, effort: 5, account: 2 };
+
+function pickerWaiting(title, text, kind) {
   openPicker({ title, items: [], none: text, onPick: () => {} });
+  $("pickerList").firstChild.style.minHeight = `min(${ROWS_EXPECTED[kind] * 56}px, 56vh)`;
 }
 
 async function pickForSeat(kind) {
@@ -1192,7 +1210,8 @@ async function pickForSeat(kind) {
   const seatId = shown;
   const on = runsOn(device.replica.get(seatId));
   const titles = { model: t("which model"), effort: t("how hard should it think"), account: t("which login") };
-  pickerWaiting(titles[kind], kind === "account" ? t("asking the computer what it can run…") : t("asking the chat what it can run…"));
+  const ready = kind === "account" ? null : modelsAtHand(seatId, on);
+  if (!ready) pickerWaiting(titles[kind], kind === "account" || runsOnTheMac(seatId) ? t("asking the computer what it can run…") : t("asking the chat what it can run…"), kind);
   try {
     if (kind === "account") {
       const [known, said] = await Promise.all([catalogOf(seatId).catch(() => null), providerList()]);
@@ -1203,8 +1222,9 @@ async function pickForSeat(kind) {
       openPicker({ title: titles.account, meta: found?.label || agent, items: accounts, current: on.account || known?.current?.account || "", none: t("no login on the computer for this agent"), onPick: (account) => switchSeat(seatId, { op: "setAccount", account }, account) });
       return;
     }
-    const known = await modelsOf(seatId, on);
-    if (shown !== seatId) return;
+    const known = ready || await modelsOf(seatId, on);
+    if (ready) readyTheModels();
+    if (shown !== seatId || (!ready && !$("picker").classList.contains("on"))) return;
     const model = on.model || known.current?.model || "";
     const row = modelRow(known.models, model);
     if (kind === "model") {
@@ -1253,7 +1273,7 @@ async function pickForDraft(kind) {
     if (repo !== null) { draftPick.repo = repo.trim(); paintDraftPills(providers.data); }
     return;
   }
-  pickerWaiting(kind === "model" ? t("which model") : t("which login"), t("asking the computer what it can run…"));
+  pickerWaiting(kind === "model" ? t("which model") : t("which login"), t("asking the computer what it can run…"), kind);
   try {
     const said = await providerList();
     const agent = draftAgent(said);
@@ -2197,6 +2217,8 @@ function followScroll() {
   const thread = $("thread");
   paintToBottom();
   bringEarlier();
+  if (place.moved()) return;
+  place.scrolled(shown);
   if (Date.now() > handOnThread) { if (stick) toTheEnd(); return; }
   stick = thread.scrollHeight - thread.scrollTop - thread.clientHeight < 80;
 }
@@ -3958,8 +3980,14 @@ function wireVoice(box) {
   strip.querySelector(".vagain").onclick = dictation.again;
 }
 
+let composeTall = 0;
+const place = createPlace({ thread: $("thread"), foot: () => $("compose").offsetHeight, sticks: () => stick, toTheEnd });
+
 function fitCompose() {
-  document.documentElement.style.setProperty("--compose-h", `${$("compose").offsetHeight}px`);
+  const tall = $("compose").offsetHeight;
+  if (tall !== composeTall) document.documentElement.style.setProperty("--compose-h", `${tall}px`);
+  composeTall = tall;
+  if (shown) place.resized(shown);
 }
 
 async function peopleList() {
@@ -4435,7 +4463,7 @@ $("thread").addEventListener("touchmove", (event) => {
 }, { passive: true });
 $("dropReply").onclick = () => { tap(); replyTo(""); };
 $("toBottom").onclick = () => { stick = true; $("thread").scrollTo({ top: $("thread").scrollHeight, behavior: "smooth" }); };
-new ResizeObserver(() => requestAnimationFrame(() => { if (shown && stick) toTheEnd(); })).observe($("thread"));
+new ResizeObserver(fitCompose).observe($("thread"), { box: "border-box" });
 
 $("stop").onclick = async () => {
   if (!shown) return;
@@ -4736,19 +4764,33 @@ $("peekBtn").onclick = async () => {
   peek.classList.add("on");
 };
 
-if (window.visualViewport) {
-  const root = document.documentElement;
-  const fitKeyboard = () => {
-    const view = window.visualViewport;
-    const typing = view.scale < 1.01 && root.clientHeight - view.height > KEYBOARD_FLOOR;
+let keyboardTall = {};
+try { keyboardTall = JSON.parse(localStorage.getItem(KEYBOARD_KEY) || "{}"); } catch {}
+
+const keyboard = window.visualViewport ? createKeyboard({
+  recall: (full) => keyboardTall[full] || 0,
+  remember: (full, tall) => {
+    if (keyboardTall[full] === tall) return;
+    keyboardTall[full] = tall;
+    try { localStorage.setItem(KEYBOARD_KEY, JSON.stringify(keyboardTall)); } catch {}
+  },
+  measure: () => { const view = window.visualViewport; return { full: document.documentElement.clientHeight, height: view.height, top: view.offsetTop, scale: view.scale }; },
+  onRoom: ({ typing, height, top }) => {
+    const root = document.documentElement;
     root.classList.toggle("typing", typing);
-    root.style.setProperty("--view-h", typing ? `${Math.round(view.height)}px` : "100%");
-    root.style.setProperty("--view-top", typing ? `${Math.round(view.offsetTop)}px` : "0px");
+    root.style.setProperty("--view-h", typing ? `${height}px` : "100%");
+    root.style.setProperty("--view-top", `${top}px`);
     if (cellOn() && $("draftScreen").classList.contains("on")) fitMission();
-  };
-  window.visualViewport.addEventListener("resize", fitKeyboard);
-  window.visualViewport.addEventListener("scroll", fitKeyboard);
+  }
+}) : null;
+if (keyboard) {
+  window.visualViewport.addEventListener("resize", keyboard.fit);
+  window.visualViewport.addEventListener("scroll", keyboard.fit);
+  const settle = () => setTimeout(keyboard.fit, SETTLES_MS + 50);
+  document.addEventListener("focusin", (event) => { if (isField(event.target) && keyboard.comes()) settle(); });
+  document.addEventListener("focusout", () => queueMicrotask(() => { if (!isField(document.activeElement) && keyboard.leaves()) settle(); }));
 }
+$("typed").addEventListener("focus", readyTheModels);
 for (const field of systemSwipesBack(navigator) ? [$("typed"), $("draftTyped")] : []) {
   const spot = ({ clientX, clientY }) => ({ x: clientX, y: clientY, at: Date.now() });
   let down = null;
@@ -4759,7 +4801,7 @@ for (const field of systemSwipesBack(navigator) ? [$("typed"), $("draftTyped")] 
     field.focus({ preventScroll: true });
   });
 }
-new ResizeObserver(() => requestAnimationFrame(fitCompose)).observe($("compose"));
+new ResizeObserver(fitCompose).observe($("compose"));
 
 const cameBack = () => {
   if (!device?.paired) return;

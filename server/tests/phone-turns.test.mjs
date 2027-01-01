@@ -73,10 +73,12 @@ test("the next turn keeps its own time and its own fold", () => {
   assert.equal(new Set(nodes.map((node) => node.key)).size, nodes.length);
 });
 
-test("what I sent from the phone shows until it lands, and controls never show", () => {
+test("what I sent from the phone shows until it lands, and controls never show, not even when the chat refuses one", () => {
   const intent = (value, more = {}) => ({ lane: "intents", by: "me", seq: (seq += 1), at: AT, intent: value, ...more });
-  const nodes = threadNodes([intent({ type: "say", text: "waiting" }), intent({ type: "say", text: "landed" }, { landed: true }), intent({ type: "control", op: "catalog" }), event({ type: "intent-done", n: 1, ok: false, error: "asleep" })]);
-  assert.deepEqual(shape(nodes), ["waiting", "refused"]);
+  const nodes = threadNodes([intent({ type: "say", text: "waiting" }), intent({ type: "say", text: "landed" }, { landed: true }), intent({ type: "control", op: "catalog" }, { n: 1 }), event({ type: "intent-done", n: 1, ok: false, error: "no" }), intent({ type: "interrupt" }, { n: 2 }), event({ type: "intent-done", n: 2, ok: false, error: "no" })]);
+  assert.deepEqual(shape(nodes), ["waiting", undefined, "refused"]);
+  const late = threadNodes([event({ type: "intent-done", n: 7, ok: false, error: "this chat is asleep and has not remembered its catalog yet; a message wakes it and it answers then" })]);
+  assert.deepEqual(late, [], "the order it answers may be older than what the phone keeps");
 });
 
 test("a message the chat refused carries the reason itself, and leaves once it is sent again", () => {

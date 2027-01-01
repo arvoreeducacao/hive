@@ -37,6 +37,7 @@ test("the page takes the whole screen of the app around it, and no header sits u
   assert.match(page, /\n  \.bar \{ position: absolute; top: var\(--head\);/);
   assert.match(sheet, /#boardScreen \.bar \{[^}]*margin-top: var\(--head\);/);
   assert.doesNotMatch(page.match(/\n  body \{[^}]*\}/)[0], /safe-area-inset-top/);
+  assert.match(page, /html\.in-app \.edge \{ display: block;[^}]*height: 4px;[^}]*opacity: 0;/, "the app around the page reads its color at the top, and a light card under the header is not that color");
 });
 
 test("the phone's face, markdown, WebRTC shield and ear are the desktop's own, to the byte", () => {

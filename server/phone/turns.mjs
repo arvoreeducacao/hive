@@ -1,5 +1,6 @@
 import { callsIn } from "./calls.mjs";
 import { isLimitNote, isSpent, limitOf, tookOver } from "./limits.mjs";
+import { isAsleep } from "./models.mjs";
 import { sameTrouble } from "./trouble.mjs";
 
 const UNSEEN = new Set(["system", "commands", "question-closed", "intent-done"]);
@@ -60,6 +61,8 @@ function saysRefused(rows) {
   return new Map(rows.filter((one) => one.lane === "intents" && one.intent?.type === "say" && why.has(one.n)).map((one) => [one.n, why.get(one.n)]));
 }
 
+const ordersIn = (rows) => new Set(rows.filter((one) => one.lane === "intents" && one.intent?.type === "control").map((one) => one.n));
+
 function dropTheErrorSaid(turn, error) {
   const last = turn.nodes.at(-1);
   if (last && isSaid(last) && sameTrouble(last.row.value.text, error)) turn.nodes.pop();
@@ -70,6 +73,7 @@ export function threadNodes(rows, { gapBefore = false, more = false, working = f
   const answeredHere = new Set(rows.filter((one) => one.intent?.type === "answer").map((one) => one.intent.id));
   const replaced = askedAgain(rows);
   const refused = saysRefused(rows);
+  const orders = ordersIn(rows);
   const calls = callsIn(rows);
   const nodes = beginningOf({ more, gapBefore });
   let turn = { from: 0, nodes: [] };
@@ -102,7 +106,7 @@ export function threadNodes(rows, { gapBefore = false, more = false, working = f
       continue;
     }
     if (type === "intent-done" && row.value.ok === false) {
-      if (refused.has(row.value.n)) continue;
+      if (refused.has(row.value.n) || orders.has(row.value.n) || isAsleep(row.value.error)) continue;
       steps = null;
       turn.nodes.push({ key: `e-${row.seq}`, kind: "refused", error: row.value.error });
       continue;
