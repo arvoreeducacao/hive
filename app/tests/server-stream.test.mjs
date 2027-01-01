@@ -171,3 +171,21 @@ test("reasonOf prefers the sentence the server wrote", () => {
   assert.equal(reasonOf("{not json", 401), "{not json");
   assert.equal(reasonOf("x".repeat(500), 401).length, 200);
 });
+
+test("only the server this stream belongs to tells what happened in a chat", () => {
+  const sock = new EventEmitter();
+  sock.close = () => {};
+  sock.terminate = () => {};
+  const heard = [];
+  const stream = attachServerStream({ audience: "SHA256:mine", open: () => sock });
+  stream.follow("my-chat", (envelope) => heard.push(envelope.body.event.seq));
+  const say = (from, seq) => sock.emit("message", JSON.stringify({ kind: "event", from, body: { session: "my-chat", event: { seq } } }));
+  try {
+    say("SHA256:a-guest", 900000);
+    say("", 900001);
+    say("SHA256:mine", 1);
+    assert.deepEqual(heard, [1]);
+  } finally {
+    stream.stop();
+  }
+});

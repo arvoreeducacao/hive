@@ -22,6 +22,10 @@ A chat that was already open before your server and your computer had this
 version keeps its short name there. The name leaves with it, a week after you
 close the chat.
 
+The server cannot type into it either. It can ask this computer to open a new
+chat, which is how a cloud chat hands work to the computer, and the computer only
+accepts that while **my other computers** is on. It starts off.
+
 **A chat that runs in the cloud.** It runs on the server, so the server has the
 conversation, as any machine has the work it runs. Whoever administers that
 machine can read it.

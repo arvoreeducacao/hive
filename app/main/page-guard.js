@@ -1,5 +1,5 @@
 const PAGES_PARTITION = "hive-pages";
-const PAGE_DOCUMENT = "about:srcdoc";
+const PAGE_DOCUMENT = /^about:srcdoc(?:[?#]|$)/;
 const PAGE_ORIGIN = "null";
 const QUIET_SCHEMES = new Set(["data:", "blob:", "about:"]);
 const OPEN_SCHEMES = new Set(["https:", "wss:"]);
@@ -49,7 +49,7 @@ function pageMayNotReach(rawUrl) {
 function insidePage(frame) {
   try {
     for (let at = frame; at; at = at.parent) {
-      if (at.url === PAGE_DOCUMENT && at.origin === PAGE_ORIGIN) return true;
+      if (at.origin === PAGE_ORIGIN && PAGE_DOCUMENT.test(String(at.url || ""))) return true;
     }
   } catch {}
   return false;

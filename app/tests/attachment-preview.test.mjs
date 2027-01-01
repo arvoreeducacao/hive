@@ -5,6 +5,7 @@ import { zipOf } from "./zip-fixture.mjs";
 
 await views();
 const { closeAttachmentPreview, openAttachmentPreview, previewOpen } = await app("attachment-preview");
+const { PAGE_POLICY } = await app("page-dress");
 
 const settle = () => new Promise((go) => setTimeout(go, 30));
 
@@ -44,7 +45,11 @@ test("html renders in a sandbox that cannot reach the app", async () => {
   openAttachmentPreview({ fileName: "pagina.html", type: "text/html", blob: blobOf("<h1>oi</h1>", "text/html") });
   await settle();
   const frame = scrim().querySelector("iframe");
-  assert.equal(frame.getAttribute("sandbox"), "allow-scripts allow-forms allow-popups allow-downloads");
+  assert.equal(frame.getAttribute("sandbox"), "allow-scripts allow-popups");
+  assert.equal(frame.getAttribute("csp"), PAGE_POLICY);
+  const source = frame.getAttribute("srcdoc");
+  assert.ok(source.includes(`content="${PAGE_POLICY}"`), "the file runs with no policy of its own");
+  assert.ok(source.indexOf("Content-Security-Policy") < source.indexOf("<h1>oi</h1>"), "the policy has to come before the file");
   closeAttachmentPreview();
 });
 

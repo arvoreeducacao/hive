@@ -10,6 +10,7 @@ const { readDeath, REVIVALS } = require("./main/revive.js");
 const relay = require("./main/relay.js");
 const entry = require("./main/entry.js");
 const pageGuard = require("./main/page-guard.js");
+const { WORD_ENV, mintWord, signalIn } = require("./main/shell-word.js");
 const { linkOf, deliverLink, LINK_WAIT } = require("./main/deeplink.js");
 const passkey = require("./main/passkey.js");
 const { createSecretFill } = require("./main/secret-fill.js");
@@ -104,6 +105,7 @@ let githubToken = "";
 let menuSaid = null;
 let settingsKey = null;
 let lastLines = "";
+const shellWord = mintWord();
 let firstRound = true;
 let pageNotices = false;
 let serverBroke = false;
@@ -341,7 +343,7 @@ function speakingUtf8(env) {
 function serverEnv() {
   const bundle = appImageOf(process.env) || bundleOf(process.execPath) || rpmInstallOf(process.execPath) || installedExeOf(process.execPath);
   const inherited = process.env.GH_TOKEN || process.env.GITHUB_TOKEN;
-  const env = speakingUtf8({ ...process.env, HIVE_SOCK: SOCK, HIVE_APP_SHIPPED: HERE, ...(bundle ? { HIVE_APP_BUNDLE: bundle } : {}), ...bashLent(), ...(githubToken && !inherited ? { GH_TOKEN: githubToken } : {}) });
+  const env = speakingUtf8({ ...process.env, HIVE_SOCK: SOCK, HIVE_APP_SHIPPED: HERE, [WORD_ENV]: shellWord, ...(bundle ? { HIVE_APP_BUNDLE: bundle } : {}), ...bashLent(), ...(githubToken && !inherited ? { GH_TOKEN: githubToken } : {}) });
   if (!IS_WINDOWS) return { ...env, PATH: wholePath() };
   for (const key of Object.keys(env)) {
     if (/^path$/i.test(key)) delete env[key];
@@ -465,13 +467,14 @@ function swapBundle(from) {
 function keepOutput(chunk) {
   lastLines = (lastLines + chunk).slice(-3000);
   process.stdout.write(chunk);
-  const staged = /hive: update staged (.+)/.exec(chunk);
-  if (staged) return swapBundle(staged[1].trim());
-  if (chunk.includes("hive: js update applied")) {
+  const signal = signalIn(chunk, shellWord);
+  if (!signal) return;
+  if (signal.kind === "staged") return swapBundle(signal.path);
+  if (signal.kind === "js-applied") {
     try { server?.kill(); } catch {}
     return;
   }
-  if (chunk.includes("hive: update applied")) {
+  if (signal.kind === "applied") {
     quitting = true;
     try { server?.kill(); } catch {}
     app.relaunch();

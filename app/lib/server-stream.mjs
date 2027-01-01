@@ -15,15 +15,17 @@ export function streamUrlOf({ url, socket, identity, audience }) {
   return `${String(url).replace(/^http/, "ws").replace(/\/+$/, "")}/stream?${query}`;
 }
 
+const onOneLine = (text) => String(text).replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]+/g, " ").trim().slice(0, REASON_CEILING);
+
 export function reasonOf(said, status) {
   const bare = String(said || "").trim();
   if (bare.startsWith("{")) {
     try {
       const parsed = JSON.parse(bare);
-      if (parsed?.error) return String(parsed.error).slice(0, REASON_CEILING);
+      if (parsed?.error) return onOneLine(parsed.error);
     } catch {}
   }
-  if (bare && !bare.startsWith("<")) return bare.slice(0, REASON_CEILING);
+  if (bare && !bare.startsWith("<")) return onOneLine(bare);
   return `the door answered ${status} and said nothing else`;
 }
 
@@ -92,6 +94,7 @@ export function attachServerStream({
     mine.on("message", (raw) => {
       let envelope = null;
       try { envelope = JSON.parse(String(raw)); } catch { return; }
+      if (envelope?.kind === "event" && audience && envelope.from !== audience) return;
       const name = envelope?.body?.session;
       if (name && watchers.has(name)) for (const cb of watchers.get(name)) cb(envelope);
       if (!name) for (const held of watchers.values()) for (const cb of held) cb(envelope);

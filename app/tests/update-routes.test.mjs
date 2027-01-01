@@ -26,7 +26,7 @@ function updateHarness(overrides = {}) {
     join: path.join,
     appBundle: "",
     schedule: (fn, wait) => { calls.push(["schedule", wait]); fn(); },
-    log: (line) => { logs.push(line); },
+    tellShell: (...said) => { logs.push(said); },
     ...overrides
   };
   registerUpdateRoutes((method, routePath, handler) => routes.push({ method, path: routePath, handler }), dependencies);
@@ -70,7 +70,7 @@ test("checkout updates pull and install with the original arguments", async () =
     ["shr", "npm", ["install", "--no-audit", "--no-fund"], { timeout: 240000, cwd: "/repo/app" }]
   ]);
   assert.ok(hive.calls.some(([kind]) => kind === "reset"));
-  assert.deepEqual(hive.logs, ["hive: update applied — restart me"]);
+  assert.deepEqual(hive.logs, [["applied"]]);
 });
 
 test("packaged checkout updates build the platform recipe and return the manual location", async () => {

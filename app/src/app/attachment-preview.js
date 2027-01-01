@@ -6,6 +6,7 @@ import { ArchiveError, folderListing, readArchive, readEntry } from "./zip-previ
 import { lift, originOf, putDown, resize } from "./cell-lift.js";
 import { toast } from "./composer-toast.js";
 import { mediaSrc } from "./media-face.js";
+import { PAGE_POLICY, fencedFile } from "./page-dress.js";
 
 const HIGHLIGHT_LINES = 5000;
 
@@ -114,7 +115,7 @@ async function bodyHtml(view) {
     return `<pre class="cp-pv-code${view.wrap ? " wrap" : ""}"><code>${await codeHtml(view.text, view.fileName)}</code></pre>`;
   }
   if (kind === "markdown") return `<div class="cp-pv-md md">${renderMarkdown(withoutFrontMatter(view.text))}</div>`;
-  if (kind === "html") return `<iframe class="cp-pv-frame" sandbox="allow-scripts allow-forms allow-popups allow-downloads" srcdoc="${esc(view.text)}" title="${esc(view.fileName)}"></iframe>`;
+  if (kind === "html") return `<iframe class="cp-pv-frame" sandbox="allow-scripts allow-popups" csp="${esc(PAGE_POLICY)}" referrerpolicy="no-referrer" srcdoc="${esc(fencedFile(view.text))}" title="${esc(view.fileName)}"></iframe>`;
   if (kind === "table") {
     const table = previewTable(view.text, view.fileName, view.type);
     const meta = `<p class="cp-pv-meta">${esc(phrase("{rows} rows · {columns} columns · {size}", { rows: table.total.toLocaleString(), columns: Math.min(table.columns, TABLE_COLUMNS).toLocaleString(), size: formatAttachmentSize(view.size) }))}</p>`;

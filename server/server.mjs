@@ -83,6 +83,7 @@ export function devOfHost(host) {
 
 const SEAT_PATH = /^\/api\/sessions\/[^/]+(\/[a-z]+)?$/;
 const GUEST_READS = new Set(["/api/me", "/api/board", "/api/sessions"]);
+const ONLY_THIS_SERVER_SAYS = new Set(["event", "seat-born", "panel", "revoked"]);
 const GUEST_WRITES = new Set(["/api/peer-panel", "/api/peer-say", "/api/peer-note"]);
 const GUEST_TRADES = new Set(["/api/peer-team-memory"]);
 
@@ -754,7 +755,8 @@ export function createBroker({ home, stateDir, now = () => Date.now(), log = () 
       let asked = {};
       try { asked = JSON.parse(body.toString("utf8") || "{}"); } catch { return asJson({ error: "unreadable body" }, 400); }
       const to = String(asked.to || "");
-      const kind = asked.kind || "say";
+      const kind = String(asked.kind || "say");
+      if (ONLY_THIS_SERVER_SAYS.has(kind)) return asJson({ error: "a paired server does not send that kind of message" }, 403);
       if (!to) {
         const owners = roster.owners();
         if (!owners.length) return asJson({ ok: false, error: "nobody here keeps notes" }, 404);

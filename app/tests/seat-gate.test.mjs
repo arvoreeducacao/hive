@@ -32,10 +32,6 @@ test("the switches are read before a seat note is served, never from a stale cop
     "the relay serves on whatever the switches happened to be at boot");
 });
 
-test("opening a chat and reading the shelf answer to the same switch", () => {
-  assert.match(server, /mine: \(who\) => \(mine\.kinds\.has\(who\) \? deviceMayReachSeats\(who\) : who === serverKey\(\)\)/);
-});
-
 test("my other machines starts off, like the phone and unlike the team", () => {
   assert.match(server, /machines: cleanFlag\(raw\.machines, "machines", tilde\(CONFIG_FILE\), problems, false\)/);
   assert.match(server, /share: cleanFlag\(raw\.share, "share", tilde\(CONFIG_FILE\), problems\)/);
@@ -53,8 +49,10 @@ test("reading a seat costs the same as typing in it: the keyboard has to be lent
   assert.match(allow, /lent\.with === who/, "the lend stopped being what opens a seat to somebody else");
 });
 
-test("the door the server itself knocks on stays open, or the phone loses its pictures", () => {
-  const allow = block("allow: (who, seat)");
-  assert.match(allow, /who === serverKey\(\)\)\s*return true/,
-    "/api/image stamps the ask with the broker's own key, and the broker is on nobody's roster");
+test("the server never reads or types into a chat of this computer", () => {
+  assert.doesNotMatch(block("allow: (who, seat)").slice(0, 500), /serverKey/, "the server opens the chats of the computer again");
+});
+
+test("the server opens a chat on this computer only with the switch on, and one in the cloud always", () => {
+  assert.match(server, /mine: \(who, mission\) => deviceMayReachSeats\(who\) \|\| \(who === serverKey\(\) && \(mission\?\.where === "cloud" \|\| switches\.machines\)\)/);
 });

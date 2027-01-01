@@ -17,7 +17,7 @@ export function registerUpdateRoutes(on, context) {
     join,
     appBundle,
     schedule,
-    log
+    tellShell
   } = context;
 
   on(null, "/api/update", async (req, res, url, json) => json(await checkUpdate(!!url.searchParams.get("force"))));
@@ -40,7 +40,7 @@ export function registerUpdateRoutes(on, context) {
     const install = await shr(...viaBash("npm", ["install", "--no-audit", "--no-fund"]), { timeout: 240000, cwd: appDir });
     resetUpdateCache();
     if (!packaged) {
-      schedule(() => log("hive: update applied — restart me"), 400);
+      schedule(() => tellShell("applied"), 400);
       return json({ ok: true });
     }
     if (!install.ok) return json({ error: `npm install failed in ${appDir}: ${install.error.slice(0, 200)}` }, 500);
@@ -53,7 +53,7 @@ export function registerUpdateRoutes(on, context) {
     if (!fresh || !appBundle) {
       return json({ ok: true, note: `the new version is built in ${distDir} — quit the app and put it in place of yours` });
     }
-    schedule(() => log(`hive: update staged ${fresh}`), 400);
+    schedule(() => tellShell("staged", fresh), 400);
     return json({ ok: true });
   });
 }

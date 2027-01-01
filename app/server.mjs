@@ -1,3 +1,4 @@
+import { tellShell } from "./lib/shell-signal.mjs";
 import { END_OLD_AUTOPUSH } from "./lib/old-autopush.mjs";
 import { UNREAD, WORKTREE_STATS, createGoneReader, createPullHeads, readWorktreeStats } from "./lib/unpushed.mjs";
 import { createGate, whyItStaysHere } from "../server/open-repository.mjs";
@@ -6549,7 +6550,7 @@ function theRelay() {
   relay = createRelay({
     desk,
     sendTo: (who, kind, body) => { sayToPeer(who, kind, body).catch(() => {}); },
-    mine: (who) => (mine.kinds.has(who) ? deviceMayReachSeats(who) : who === serverKey()),
+    mine: (who, mission) => deviceMayReachSeats(who) || (who === serverKey() && (mission?.where === "cloud" || switches.machines)),
     openSeat: async (mission) => {
       const asked = { ...mission, structured: true };
       delete asked.anon;
@@ -6563,7 +6564,6 @@ function theRelay() {
         .catch(() => {});
     },
     allow: (who, seat) => {
-      if (who === serverKey()) return true;
       if (anonymousSeat("local", seat)) return false;
       if (mine.kinds.has(who)) return deviceMayReachSeats(who);
       const lent = keyboards.get(seat);
@@ -7301,7 +7301,7 @@ function stageAppImage(file) {
     updatePhase = { step: "", done: 0, total: 0 };
     return { ok: true, note: `the new version is at ${file} — quit the app and put it in place of yours` };
   }
-  setTimeout(() => console.log(`hive: update staged ${file}`), 400);
+  setTimeout(() => tellShell("staged", file), 400);
   return { ok: true };
 }
 
@@ -7318,7 +7318,7 @@ function stageRpm(file) {
     updatePhase = { step: "", done: 0, total: 0 };
     return { ok: true, note: `the new version is at ${file} — install it with sudo rpm -U --replacepkgs --oldpackage` };
   }
-  setTimeout(() => console.log(`hive: update staged ${file}`), 400);
+  setTimeout(() => tellShell("staged", file), 400);
   return { ok: true };
 }
 
@@ -7335,7 +7335,7 @@ function stageInstaller(file) {
     updatePhase = { step: "", done: 0, total: 0 };
     return { ok: true, note: `the new version is at ${file} — quit the app and run it` };
   }
-  setTimeout(() => console.log(`hive: update staged ${file}`), 400);
+  setTimeout(() => tellShell("staged", file), 400);
   return { ok: true };
 }
 
@@ -7380,7 +7380,7 @@ async function applyPack(state) {
   await shr(...inBash(sweepJsScript({ home: HIVE_HOME, keep: [basename(into), "current.json"] })), { timeout: 30000 });
   updateCache = { at: 0, data: null, running: false, remoteSha: "" };
   updatePhase = { step: "restarting", done: 0, total: 0 };
-  setTimeout(() => console.log("hive: js update applied"), 400);
+  setTimeout(() => tellShell("js-applied"), 400);
   return { ok: true };
 }
 
@@ -7431,7 +7431,7 @@ async function applyPublished(state) {
     updatePhase = { step: "", done: 0, total: 0 };
     return { ok: true, note: `the new version is in ${unpacked} — quit the app and put it in place of yours` };
   }
-  setTimeout(() => console.log(`hive: update staged ${fresh}`), 400);
+  setTimeout(() => tellShell("staged", fresh), 400);
   return { ok: true };
 }
 
@@ -8719,7 +8719,7 @@ const chatLeft = createChatLeft({
   errands: () => readErrands(HIVE_HOME)
 });
 registerArchiveRoutes(on, { scanHistory, searchArchive, closestChats, knownChat, chatLeft, previewSession, runSessionSync, configureSessionSync, bodyOf: body, localSyncState, existsSync, syncEngine, getSyncSuggestion: () => syncSuggestion, syncStatus, bringLocal, reviveSession });
-registerUpdateRoutes(on, { checkUpdate, getUpdatePhase: () => updatePhase, applyPublished, repo: REPO, shr, viaBash, appDir: APP_DIR, releaseTeam: RELEASE_TEAM, resetUpdateCache: () => { updateCache = { at: 0, data: null, running: false }; }, packaged: PACKAGED, platform: process.platform, builtBundle, existsSync, readdirSync, join, appBundle: process.env.HIVE_APP_BUNDLE, schedule: setTimeout, log: console.log });
+registerUpdateRoutes(on, { checkUpdate, getUpdatePhase: () => updatePhase, applyPublished, repo: REPO, shr, viaBash, appDir: APP_DIR, releaseTeam: RELEASE_TEAM, resetUpdateCache: () => { updateCache = { at: 0, data: null, running: false }; }, packaged: PACKAGED, platform: process.platform, builtBundle, existsSync, readdirSync, join, appBundle: process.env.HIVE_APP_BUNDLE, schedule: setTimeout, tellShell });
 registerDoctorRoutes(on, { doctor, bodyOf: body, HIVE_HOME });
 registerOnboardingRoutes(on, { bodyOf: body, invalidateOnboarding, onboardingState, onboardingAction, noteTourFeedback, entranceNow, entranceAct });
 registerTeamRoutes(on, {

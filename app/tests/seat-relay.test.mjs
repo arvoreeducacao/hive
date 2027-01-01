@@ -188,7 +188,7 @@ test("only your own devices open a chat on your machine", async () => {
   const said = await it.relay.take(ESTRANHO, "seat-born", { id: "new chat-4", mission: { prompt: "x" } });
   assert.equal(said.ok, false);
   assert.equal(opened, 0, "somebody else's machine opened a chat here");
-  assert.match(it.handed[0][1].error, /your own devices/);
+  assert.match(it.handed[0][1].error, /my other computers/);
 });
 
 test("an ask with no id opens nothing", async () => {
@@ -221,4 +221,13 @@ test("what the phone used to ask through the relay is no longer a note about a s
     assert.equal(SEAT_KINDS.has(kind), false, `${kind} still travels through the relay`);
     assert.equal((await it.relay.take(CELULAR, kind, {})).ok, false);
   }
+});
+
+test("what somebody asks from elsewhere carries the mission, never files or settings of this computer", async () => {
+  const asked = [];
+  const heard = [];
+  const it = birthBench({ mine: (who, mission) => { heard.push(mission); return true; }, openSeat: async (mission) => { asked.push(mission); return { id: "n1", name: "x" }; } });
+  await it.relay.take(CELULAR, "seat-born", { id: "new chat-5", mission: { prompt: "x", where: "cloud", repo: "app", images: ["/home/ana/.ssh/id_ed25519"], anon: true, cwd: "/", structured: false } });
+  assert.deepEqual(asked, [{ prompt: "x", where: "cloud", repo: "app" }]);
+  assert.deepEqual(heard, asked, "the door has to know where the chat would run");
 });
