@@ -12,11 +12,12 @@ body.look-cell .cell-lines .tl-step-said { min-width: 0; font: 500 14px/1.5 var(
 body.look-cell .cell-lines .tl-step-said > * { margin: 0; }
 body.look-cell .cell-lines .tl-step-said > * + * { margin-top: 6px; }
 body.look-cell .cell-lines .tl-step > .tl-time { opacity: 1; font: 400 12.5px/1.5 var(--sans); font-variant-numeric: tabular-nums; color: var(--k-ink-2); }
-body.look-cell .cell-lines.steps > :is(.tl-work, .tl-group, .tl-live, .sv-tool, .tl-sub, .tl-status) { margin-left: 30px; }
+body.look-cell .cell-lines.steps > :is(.tl-work, .tl-group, .tl-live, .sv-tool, .sv-mcp-app, .tl-sub, .tl-status) { margin-left: 30px; }
+body.look-cell .cell-lines.steps > .tl-sub { width: calc(100% - 30px); }
 .cell-lines .tl-shots { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 4px 0 8px 30px; }
 .cell-lines .tl-shots img { height: 84px; max-width: 168px; object-fit: cover; border-radius: 10px; border: 1px solid var(--k-line); cursor: zoom-in; }
 .cell-lines .tl-shots-more { font: 400 13px/1.5 var(--sans); color: var(--k-ink-2); }
-body.look-cell .cell-lines :is(.tl-line, .sv-tool > summary) { box-sizing: border-box; display: flex; align-items: center; gap: 12px; width: auto; height: auto; min-height: 34px; margin: 0 -10px; padding: 5px 10px; border-radius: 10px; background: none; font: 400 14px/1.5 var(--sans); color: var(--k-ink-2); cursor: pointer; transition: background var(--k-fast), color var(--k-fast); }
+body.look-cell .cell-lines :is(.tl-line, .sv-tool > summary) { box-sizing: border-box; display: flex; align-items: center; gap: 12px; width: calc(100% + 20px); height: auto; min-height: 34px; margin: 0 -10px; padding: 5px 10px; border-radius: 10px; background: none; font: 400 14px/1.5 var(--sans); color: var(--k-ink-2); cursor: pointer; transition: background var(--k-fast), color var(--k-fast); }
 body.look-cell .cell-lines :is(.tl-line, .sv-tool > summary):hover { background: var(--k-soft); color: var(--k-ink); }
 body.look-cell .cell-lines .sv-tool:is([open], .running) > summary:not(:hover) { background: none; }
 body.look-cell .cell-lines :is(.tl-line, .tl-live-btn, .sv-tool > summary):focus-visible { outline: 2px solid var(--k-ink); outline-offset: -2px; }

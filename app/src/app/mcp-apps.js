@@ -13,7 +13,20 @@ const APP_DEFAULT_HEIGHT = 320;
 const APP_MAX_PENDING = 8;
 const APP_ARGUMENTS_SHOWN = 600;
 
+const MCP_BLOCKS = new Set(["text", "image", "audio", "resource", "resource_link"]);
+const SAVED_PICTURE = /^\[Image: source: [^\n]+\]$/;
+
 const isObject = (value) => !!value && typeof value === "object" && !Array.isArray(value);
+
+function mcpBlock(block) {
+  if (!isObject(block) || !MCP_BLOCKS.has(block.type)) return [];
+  if (block.type === "text") return SAVED_PICTURE.test(String(block.text).trim()) ? [] : [block];
+  if (!isObject(block.source)) return [block];
+  const { type, data, media_type: mimeType } = block.source;
+  return type === "base64" && data && mimeType ? [{ type: block.type, data, mimeType }] : [];
+}
+
+const mcpResult = (result) => (Array.isArray(result?.content) ? { ...result, content: result.content.flatMap(mcpBlock) } : result);
 
 const clampHeight = (raw) => {
   const height = Number(raw);
@@ -42,7 +55,7 @@ function createAppHost({ hostContext, toolCall, post, callTool, readResource, op
     if (!initialized || toolCallSent) return;
     toolCallSent = true;
     notify("ui/notifications/tool-input", { arguments: isObject(toolCall?.arguments) ? toolCall.arguments : {} });
-    if (toolCall?.result) notify("ui/notifications/tool-result", toolCall.result);
+    if (toolCall?.result) notify("ui/notifications/tool-result", mcpResult(toolCall.result));
   };
   const requests = {
     "ui/initialize": (id, params) => {
@@ -309,7 +322,7 @@ async function svMcpApp(e, ev) {
   const anchor = e.tools?.get(ev.tool_use_id);
   const toolRow = anchor?.kind === "tool" ? anchor : null;
   if (toolRow) toolRow.keep = true;
-  svConvAppendAfter(e, toolRow, card);
+  svConvAppendAfter(e, toolRow, card, { app: true });
   try {
     const [meta, html] = await Promise.all([fetchApp(e, app.id, "meta"), fetchApp(e, app.id)]);
     return mountApp(e, card, meta, html);

@@ -6,7 +6,8 @@ const st = await state();
 await views();
 const { svToolCard, svToolResult } = await app("subagents-dock");
 const { getStructured } = await app("chat-stretches");
-const { svConvSeed } = await app("conversation-model");
+const { svConvSay, svConvSeed, svConvShown } = await app("conversation-model");
+const { workSteps } = await app("work-steps");
 const { svEvent } = await app("chat-and-panes");
 const { createAppHost } = await app("mcp-apps");
 const { appPolicy } = await app("page-dress");
@@ -78,6 +79,22 @@ test("the host answers initialize, then hands the app the tool's input and resul
   assert.deepEqual(posted[2].params.structuredContent, { rows: [1] });
 });
 
+test("the pictures of a result reach the app as MCP pictures, and what only the agent reads stays out", async () => {
+  const content = [
+    { type: "image", source: { type: "base64", media_type: "image/webp", data: "AAAA" } },
+    { type: "text", text: "[Image: source: /Users/someone/tool-results/one.webp]" },
+    { type: "image", data: "BBBB", mimeType: "image/png" },
+    { type: "document", source: { type: "base64", media_type: "application/pdf", data: "CCCC" } },
+    { type: "text", text: "two screens" }
+  ];
+  const { host, posted } = hostFor({ toolCall: { arguments: {}, result: { content, structuredContent: { screens: [1, 2] } } } });
+  host.receive({ jsonrpc: "2.0", method: "ui/notifications/initialized", params: {} });
+  assert.deepEqual(posted.at(-1).params, {
+    content: [{ type: "image", data: "AAAA", mimeType: "image/webp" }, { type: "image", data: "BBBB", mimeType: "image/png" }, { type: "text", text: "two screens" }],
+    structuredContent: { screens: [1, 2] }
+  });
+});
+
 test("the host refuses what the protocol does not allow and what it does not know", async () => {
   const { host, posted } = hostFor();
   host.receive({ jsonrpc: "2.0", id: 2, method: "ui/update-model-context", params: {} });
@@ -130,6 +147,22 @@ test("the app lands under its tool call, sandboxed away from the app and held to
   assert.equal(frame.getAttribute("referrerpolicy"), "no-referrer");
   assert.ok(frame.srcdoc.indexOf("<p>app</p>") > frame.srcdoc.indexOf("MutationObserver"), "the shield runs before the app");
   assert.match(card.querySelector(".sv-mcp-app-server").textContent, /metabase/);
+});
+
+test("in the conversation look the app stays out of the conversation and goes with the work, under its call", async () => {
+  document.body.classList.add("look-cell");
+  try {
+    const e = seatOf("apps-cell", () => ({ ok: true, data: {} }));
+    const { card } = await appOnScreen(e);
+    assert.equal(card, null, "the conversation holds only messages");
+    assert.equal(svConvShown(e.conv).some((one) => one.app), false);
+    const rows = workSteps(e.conv.blocks.map(svConvSay), { say: (text) => text });
+    const at = rows.findIndex((row) => row.block?.app);
+    assert.ok(at > 0, "the work has the call, then its app");
+    assert.match(rows[at].block.el.querySelector(".sv-mcp-app-server").textContent, /metabase/);
+  } finally {
+    document.body.classList.remove("look-cell");
+  }
 });
 
 test("the app learns its tool as a whole MCP tool, input schema included, so a strict app accepts the host context", async () => {

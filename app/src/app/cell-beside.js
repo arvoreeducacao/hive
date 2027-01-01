@@ -236,7 +236,7 @@ function entryOf(s) {
 function workRows(e, { expanded, users }, whole) {
   const look = svConvLook(e);
   if (!look || !e.conv) return [];
-  const blocks = e.conv.blocks.filter((one) => one.kind !== "node" && !one.takenBack && !one.echoed).map(svConvSay);
+  const blocks = e.conv.blocks.filter((one) => (one.kind !== "node" || one.app) && !one.takenBack && !one.echoed).map(svConvSay);
   return workSteps(blocks, { ...look, unfolded: ALWAYS, expanded, users }, whole);
 }
 

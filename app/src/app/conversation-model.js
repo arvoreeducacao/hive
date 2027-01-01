@@ -79,7 +79,7 @@ const QUIET_TRIES = 3;
 
 const passes = (one) => one.kind === "retry" && (one.state === "recovered" || (one.state === "retrying" && one.attempt <= QUIET_TRIES));
 
-const leavesNoLine = (one) => !!one.takenBack || (cellOn() ? one.kind === "aside" || !!one.echoed || passes(one) : one.kind === "stopped");
+const leavesNoLine = (one) => !!one.takenBack || (cellOn() ? one.kind === "aside" || !!one.app || !!one.echoed || passes(one) : one.kind === "stopped");
 
 const onlyLines = (blocks) => (blocks.some(leavesNoLine) ? blocks.filter((one) => !leavesNoLine(one)) : blocks);
 
@@ -416,10 +416,10 @@ function svConvAppend(e, el) {
   return svConvPush(e, { key: svConvKey(e), kind: "node", el });
 }
 
-function svConvAppendAfter(e, anchor, el) {
+function svConvAppendAfter(e, anchor, el, more = {}) {
   const at = anchor ? e.conv.blocks.indexOf(anchor) : -1;
-  if (at < 0) return svConvAppend(e, el);
-  const block = { key: svConvKey(e), kind: "node", el };
+  const block = { key: svConvKey(e), kind: "node", el, ...more };
+  if (at < 0) return svConvPush(e, block);
   e.conv.blocks.splice(at + 1, 0, block);
   svConvShow(e);
   return block;

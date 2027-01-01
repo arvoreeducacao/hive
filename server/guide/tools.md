@@ -430,13 +430,13 @@ A chat can show a finished HTML page (a chart, a diagram, a mockup, a table) ins
 
 ## MCP apps in a Claude chat
 
-An MCP tool can come with an app: a `ui://` page its server declares in the tool's `_meta.ui.resourceUri` (the MCP Apps standard). When a Claude chat calls such a tool, the Hive reads the page from the server and shows it in the conversation right below the call.
+An MCP tool can come with an app: a `ui://` page its server declares in the tool's `_meta.ui.resourceUri` (the MCP Apps standard). When a Claude chat calls such a tool, the Hive reads the page from the server and shows it right below the call: in the conversation, or in the "Work" tab when the Conversation look is on, where the conversation holds only messages.
 
 - The app runs in a sandboxed frame with no origin of its own, under the same frame shield as `html_render`. It reaches only the `https` and `wss` domains its server declared, and none of this machine or its network.
 - The app can call tools of its own server and read its resources. A tool not marked read-only waits for the person to allow it ("Allow <server> to run <tool>?"), and so does a message the app wants to post in the chat. Links open only from a click inside the app.
 - The button in the corner, or a request from the app after a click inside it, opens the app full screen; the same button or Esc brings it back.
 - Using the app needs the chat's agent running: a chat that went to sleep wakes when the app calls a tool. Other agents show these calls as ordinary tool calls. An MCP server reached only through the hub's `mcp_call` shows no app.
-- Do not describe the app in the reply; the person sees it.
+- Do not describe the app in the reply; the person sees it. In the Conversation look they see it only if they open the "Work" tab, so send what they asked for in the message itself.
 
 ## Attachments and pictures in a chat
 
