@@ -1,0 +1,27 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+
+import { isAsleep, modelRow } from "../phone/models.mjs";
+import { answerWhileAsleep } from "../engine/seat-memory.mjs";
+
+const MODELS = [
+  { value: "default", resolved: "claude-opus-5", isDefault: true },
+  { value: "opus", resolved: "claude-opus-5", isDefault: false },
+  { value: "haiku", resolved: "claude-haiku-4-5", isDefault: false }
+];
+
+test("the model a chat says it runs finds its row by the name of the row or by the model behind it", () => {
+  assert.equal(modelRow(MODELS, "haiku").value, "haiku");
+  assert.equal(modelRow(MODELS, "claude-haiku-4-5").value, "haiku");
+  assert.equal(modelRow(MODELS, "claude-opus-5").value, "opus", "the row with a name of its own comes before the default of the account");
+  assert.equal(modelRow([MODELS[0]], "claude-opus-5").value, "default");
+  assert.equal(modelRow(MODELS, "").value, "default");
+  assert.equal(modelRow(MODELS, "gone"), null);
+  assert.equal(modelRow([], ""), null);
+});
+
+test("the phone knows the answer of a chat that sleeps from any other refusal", () => {
+  const said = answerWhileAsleep({ type: "control", op: "catalog" }, new Map());
+  assert.equal(isAsleep(new Error(said.error)), true);
+  assert.equal(isAsleep(new Error("the chat did not answer in time")), false);
+});
