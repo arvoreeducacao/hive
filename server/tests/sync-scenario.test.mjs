@@ -423,7 +423,7 @@ test("a stream that goes quiet is hung up and dialed again, and a wake dials at 
   rmSync(dataDir, { recursive: true, force: true });
 });
 
-test("a phone asks the Mac for a page and the answer, far bigger than an envelope, comes back sealed", async () => {
+test("a phone asks the Mac and the answer, far bigger than an envelope, comes back sealed", async () => {
   const dataDir = mkdtempSync(join(tmpdir(), "hive-sync-"));
   const pod = newIdentity("pod");
   const macIdentity = newIdentity("mac");
@@ -437,29 +437,29 @@ test("a phone asks the Mac for a page and the answer, far bigger than an envelop
   await phone.sync();
   await ana.sync();
 
-  await assert.rejects(() => ana.ask(mac.fingerprint, "shelf", { slug: "x" }), /only your own devices/);
+  await assert.rejects(() => ana.ask(mac.fingerprint, "files", { q: "x" }), /only your own devices/);
   await assert.rejects(() => phone.ask(mac.fingerprint, "coffee", {}), /not something a device can be asked/);
   await assert.rejects(() => phone.ask(mac.fingerprint, "people", {}, { timeoutMs: 200 }), /not listening/);
 
-  const html = `<h1>Celular do Hive</h1>${"<p>uma linha da página publicada na estante</p>".repeat(40000)}`;
+  const long = "one line of a very long answer\n".repeat(40000);
   const macHeard = [];
   mac.listen((note) => {
     macHeard.push(note);
-    if (note.kind === "ask") mac.answerAsk({ id: note.id, from: note.from }, note.ask === "shelf" ? { html, slug: note.payload.slug } : { error: "no such thing" });
+    if (note.kind === "ask") mac.answerAsk({ id: note.id, from: note.from }, note.ask === "files" ? { long, q: note.payload.q } : { error: "no such thing" });
   });
   const phoneHeard = [];
   phone.listen((note) => phoneHeard.push(note));
   await waitFor(() => macHeard.some((one) => one.kind === "caught-up") && phoneHeard.some((one) => one.kind === "caught-up"));
 
-  const page = await phone.ask(mac.fingerprint, "shelf", { slug: "celular-do-hive", tab: "telas", v: 2 });
-  assert.equal(page.slug, "celular-do-hive");
-  assert.equal(page.html.length, html.length, "the whole page came through");
-  assert.ok(html.length > 1024 * 1024, "the page is bigger than a megabyte");
-  await assert.rejects(() => phone.ask(mac.fingerprint, "files", { q: "x" }), /no such thing/);
+  const said = await phone.ask(mac.fingerprint, "files", { q: "a-very-private-question" });
+  assert.equal(said.q, "a-very-private-question");
+  assert.equal(said.long.length, long.length, "the whole answer came through");
+  assert.ok(long.length > 1024 * 1024, "the answer is bigger than a megabyte");
+  await assert.rejects(() => phone.ask(mac.fingerprint, "providers", {}), /no such thing/);
 
   const kept = readdirSync(join(dataDir, "asks")).map((one) => readFileSync(join(dataDir, "asks", one), "utf8")).join("");
-  assert.equal(kept.includes("uma linha da página"), false, "the broker holds the page in the clear");
-  assert.equal(readFileSync(join(dataDir, "state.json"), "utf8").includes("celular-do-hive"), false, "the ask leaked into the state");
+  assert.equal(kept.includes("one line of a very long answer"), false, "the broker holds the answer in the clear");
+  assert.equal(readFileSync(join(dataDir, "state.json"), "utf8").includes("a-very-private-question"), false, "the ask leaked into the state");
   assert.equal(phone.asks.size, 0, "answered asks are forgotten by the phone");
 
   phone.stream?.stop();

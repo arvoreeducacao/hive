@@ -182,9 +182,7 @@ test("the route that serves a page only answers to a key it could have written",
     artifactKey: (name, path) => `${name}:${path}`,
     ARTIFACT_HOME: "/hive/artifacts",
     readFileSync: (path) => { read.push(path); return Buffer.from("<title>Kept</title>"); },
-    join,
-    TABS: ["documento", "telas", "plano", "lente"],
-    getDev: () => "rita"
+    join
   });
   const ask = async (key) => {
     const answers = [];

@@ -238,21 +238,9 @@ test("reset clears explicit shortcut ownership before restoring defaults", () =>
   assert.equal(whichAction(ev("KeyL", { ctrl: true, shift: true })).action, "plane");
 });
 
-test("the shelf answers a shortcut out of the box, direct and after the leader", () => {
-  assert.deepEqual(apply({}), []);
-  assert.equal(whichAction(ev("KeyE", { ctrl: true, shift: true })).action, "shelf");
-  apply({ leader: "on" });
-  assert.equal(whichChord(ev("KeyE")).action, "shelf");
-});
-
-test("the shelf rebinds and unbinds like any other command", () => {
+test("a saved key for the retired shelf is skipped without a word and answers nothing", () => {
   assert.deepEqual(apply({ shelf: "ctrl+alt+e" }), []);
-  assert.equal(whichAction(ev("KeyE", { ctrl: true, alt: true })).action, "shelf");
-  assert.equal(whichAction(ev("KeyE", { ctrl: true, shift: true })), null);
-  assert.deepEqual(overrides(), { shelf: "ctrl+alt+e" });
-  assert.deepEqual(apply({ shelf: "off" }), []);
   assert.equal(whichAction(ev("KeyE", { ctrl: true, alt: true })), null);
-  assert.deepEqual(overrides(), { shelf: "off" });
 });
 
 test("shift is the case of a letter, so the leader tells A from a", () => {
