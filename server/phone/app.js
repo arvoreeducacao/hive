@@ -2,7 +2,7 @@ import { linkApp } from "/phone/app-link.mjs";
 import { OLD_FOR_FILES, filesOf, leftFilesBehind, splitAttached } from "/phone/attached.mjs";
 import { receiveShared } from "/phone/shared.mjs";
 import { createRecents, recentChats } from "/phone/recents.mjs";
-import { isAsleep, modelRow } from "/phone/models.mjs";
+import { catalogIn, isAsleep, modelRow } from "/phone/models.mjs";
 import { fromStdB64, toB64 } from "/phone/crypto.mjs";
 import { Device } from "/phone/device.mjs";
 import { avatarFor, avatarSvg, parseAvatar } from "/phone/avatar.mjs";
@@ -1031,7 +1031,7 @@ async function catalogOf(seatId, refresh = false) {
   const known = catalogs.get(seatId);
   if (known && !refresh && Date.now() - known.at < 5 * 60 * 1000) return known;
   const reply = await control(seatId, { op: "catalog", ...(refresh ? { refresh: true } : {}) }, 30000);
-  const held = { at: Date.now(), models: reply.models || [], current: reply.current || {}, agent: reply.agent || "" };
+  const held = { at: Date.now(), ...catalogIn(reply) };
   catalogs.set(seatId, held);
   return held;
 }

@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-import { isAsleep, modelRow } from "../phone/models.mjs";
+import { catalogIn, isAsleep, modelRow } from "../phone/models.mjs";
 import { answerWhileAsleep } from "../engine/seat-memory.mjs";
 
 const MODELS = [
@@ -24,4 +24,13 @@ test("the phone knows the answer of a chat that sleeps from any other refusal", 
   const said = answerWhileAsleep({ type: "control", op: "catalog" }, new Map());
   assert.equal(isAsleep(new Error(said.error)), true);
   assert.equal(isAsleep(new Error("the chat did not answer in time")), false);
+});
+
+test("the list opens whether the computer already takes the answer of the chat out of its wrapper or not", () => {
+  const current = { model: "claude-haiku-4-5", effort: "low" };
+  const fresh = { models: [{ value: "haiku", label: "Haiku", efforts: ["low"] }], current, agent: "claude" };
+  const wrapped = { data: { models: [{ value: "haiku", label: "Haiku", efforts: [{ value: "low", label: "low" }] }], current, agent: "claude" } };
+  assert.deepEqual(catalogIn(fresh), fresh);
+  assert.deepEqual(catalogIn(wrapped), fresh);
+  assert.deepEqual(catalogIn({ error: "the reply was too big to carry" }), { models: [], current: {}, agent: "" });
 });
