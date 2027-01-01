@@ -193,3 +193,9 @@ test("the code block header carries the icon of its language, or of the file it 
   assert.match(renderMarkdown('```text title="Dockerfile"\nFROM x\n```'), /data-glyph="box"/);
   assert.match(renderMarkdown('```text title="notes.unknownext"\nx\n```'), /<span class="md-codetitle"><svg class="md-i" viewBox/, "an unknown file keeps the file icon");
 });
+
+test("an old link to a shelf page reads as its name, since there is no page to open", () => {
+  const html = renderMarkdown("See [the **launch** plan](hive://shelf/launch-plan?tab=document&v=2).");
+  assert.doesNotMatch(html, /hive:|\]\(|<a /);
+  assert.match(html, /See the <(strong|b)>launch<\/\1> plan\./);
+});
