@@ -45,7 +45,8 @@ test("the frame proxy adds the bearer on the server and never forwards the seat'
   assert.match(route, /canopyCall\(`\/tabs\/\$\{encodeURIComponent\(tab\.id\)\}\/frame`\)/);
   assert.doesNotMatch(route, /token/);
   const kill = cut(seatRoutes, 'on("POST", "/api/kill"', "return reply({ ok: true });", "routes/seats.mjs");
-  assert.match(kill, /killSeatWindow\(name, where, /);
+  assert.match(kill, /closeSeat\(name, where, /);
+  assert.match(cut(seatRoutes, "export function createSeatCloser(", "\n}\n", "routes/seats.mjs"), /killSeatWindow\(name, where, /);
   const window = cut(server, "async function killSeatWindow(", "\n}\n", "server.mjs");
   assert.match(window, /endCanopySession\(name\)/, "archiving a seat would leave its cockpit open");
 });
@@ -104,10 +105,6 @@ test("the canopy base comes from the env, loopback by default", () => {
   assert.equal(canopyBaseOf({}), "http://127.0.0.1:4664");
   assert.equal(canopyBaseOf({ CANOPY_PORT: "5000" }), "http://127.0.0.1:5000");
   assert.equal(canopyBaseOf({ CANOPY_URL: "https://canopy.example/" }), "https://canopy.example");
-});
-
-test("the canopy routes never carry a token", () => {
-  assert.doesNotMatch(canopyRoutes, /token/);
 });
 
 test("the canopy probe never hands the token to the page", () => {

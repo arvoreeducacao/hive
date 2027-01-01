@@ -57,7 +57,7 @@ test("the console route queues a console op", () => {
 });
 
 test("the result route carries value and lines back, not only image", () => {
-  const r = cut(browserRoutes, '"/api/browser/result"', "\n  });\n}", "routes/browser.mjs");
+  const r = cut(browserRoutes, '"/api/browser/result"', "\n  });\n", "routes/browser.mjs");
   assert.match(r, /asked\.value !== undefined/);
   assert.match(r, /asked\.lines !== undefined/);
 });

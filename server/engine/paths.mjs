@@ -54,6 +54,10 @@ export function seatSockPath(base, name, platform = process.platform) {
   return join(base, "sock", `${name}.sock`);
 }
 
+export function spareSockPath(base, id) {
+  return join(base, "spare", `${id}.sock`);
+}
+
 export function isSeatNamedPipe(path) {
   return String(path).startsWith("\\\\.\\pipe\\");
 }

@@ -1,6 +1,10 @@
 export const SEAT_KINDS = new Set(["seat-open", "seat-command", "seat-close", "seat-born"]);
 export const EVENTS_PER_ENVELOPE = 40;
 
+const ASKED_FROM_AFAR = ["prompt", "name", "title", "errand", "where", "repo", "model", "effort", "agent", "account", "by", "ceiling"];
+
+export const missionFromAfar = (mission) => Object.fromEntries(ASKED_FROM_AFAR.filter((key) => mission?.[key] !== undefined).map((key) => [key, mission[key]]));
+
 export function createRelay({ desk, sendTo, allow = () => true, mine = () => true, openSeat = null, handBirth = () => {} } = {}) {
   const held = new Map();
   const keyOf = (who, seat) => `${who}\n${seat}`;
@@ -71,12 +75,14 @@ export function createRelay({ desk, sendTo, allow = () => true, mine = () => tru
       handBirth(id, { error: "this machine cannot open a chat" });
       return { ok: false, error: "this machine cannot open a chat" };
     }
-    if (!mine(who)) {
-      handBirth(id, { error: "only your own devices open a chat here" });
-      return { ok: false, error: "only your own devices open a chat here" };
+    const asked = missionFromAfar(mission);
+    if (!mine(who, asked)) {
+      const error = "this computer does not open chats asked from elsewhere — turn on \"my other computers\" in its settings first";
+      handBirth(id, { error });
+      return { ok: false, error };
     }
     try {
-      const made = await openSeat(mission || {});
+      const made = await openSeat(asked);
       handBirth(id, made.error ? { error: made.error } : { born: made.id || "", name: made.name || "" });
       return { ok: !made.error };
     } catch (wrong) {

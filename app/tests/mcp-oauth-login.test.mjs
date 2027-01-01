@@ -125,7 +125,7 @@ test("runRemoteMcpOAuthLogin completes PKCE flow via loopback callback, saves 06
 
   writeFileSync(join(hub, ".mcp.json"), JSON.stringify({
     mcpServers: {
-      "team-drive": { type: "http", url: `${baseUrl}/mcp` },
+      "desk-drive": { type: "http", url: `${baseUrl}/mcp` },
     },
   }));
 
@@ -134,7 +134,7 @@ test("runRemoteMcpOAuthLogin completes PKCE flow via loopback callback, saves 06
   let callbackStatus = 0;
 
   await runRemoteMcpOAuthLogin({
-    serverName: "team-drive",
+    serverName: "desk-drive",
     hub,
     stateDir,
     job,
@@ -164,13 +164,13 @@ test("runRemoteMcpOAuthLogin completes PKCE flow via loopback callback, saves 06
   assert.equal(expectedChallenge, authParams.get("code_challenge"));
 
   const store = createOAuthGrantStore(stateDir);
-  const grant = store.read("team-drive");
+  const grant = store.read("desk-drive");
   assert.equal(grant.access_token, accessToken);
   assert.equal(grant.refresh_token, refreshToken);
   assert.equal(grant.needs_auth, false);
-  assert.equal(statSync(store.grantPath("team-drive")).mode & 0o777, 0o600);
+  assert.equal(statSync(store.grantPath("desk-drive")).mode & 0o777, 0o600);
 
-  assert.deepEqual(gwMock.reloadPosts, [{ auth: `Bearer ${gatewayToken}`, body: { remote: "team-drive" } }]);
+  assert.deepEqual(gwMock.reloadPosts, [{ auth: `Bearer ${gatewayToken}`, body: { remote: "desk-drive" } }]);
 });
 
 test("runRemoteMcpOAuthLogin rejects mismatched state and completes via job.completeRedirect", async (t) => {
@@ -191,7 +191,7 @@ test("runRemoteMcpOAuthLogin rejects mismatched state and completes via job.comp
 
   writeFileSync(join(hub, ".mcp.json"), JSON.stringify({
     mcpServers: {
-      notes: { type: "http", url: `${baseUrl}/mcp` },
+      leaf: { type: "http", url: `${baseUrl}/mcp` },
     },
   }));
 
@@ -199,7 +199,7 @@ test("runRemoteMcpOAuthLogin rejects mismatched state and completes via job.comp
   let mismatchError = null;
 
   await runRemoteMcpOAuthLogin({
-    serverName: "notes",
+    serverName: "leaf",
     hub,
     stateDir,
     job,
@@ -237,7 +237,7 @@ test("runRemoteMcpOAuthLogin returns HTTP 400 and fails without storing a grant 
 
   writeFileSync(join(hub, ".mcp.json"), JSON.stringify({
     mcpServers: {
-      "team-drive": { type: "http", url: `${baseUrl}/mcp` },
+      "desk-drive": { type: "http", url: `${baseUrl}/mcp` },
     },
   }));
 
@@ -248,7 +248,7 @@ test("runRemoteMcpOAuthLogin returns HTTP 400 and fails without storing a grant 
 
   await assert.rejects(
     runRemoteMcpOAuthLogin({
-      serverName: "team-drive",
+      serverName: "desk-drive",
       hub,
       stateDir,
       job,
@@ -272,5 +272,5 @@ test("runRemoteMcpOAuthLogin returns HTTP 400 and fails without storing a grant 
   assert.match(callbackBody, /Sign-in was not completed/);
   assert.equal(job.state, "failed");
   assert.match(job.error, /OAuth sign-in refused: User denied/);
-  assert.equal(createOAuthGrantStore(stateDir).read("team-drive"), null);
+  assert.equal(createOAuthGrantStore(stateDir).read("desk-drive"), null);
 });

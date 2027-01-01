@@ -33,23 +33,17 @@ test("every dockerfile a workflow builds exists", () => {
   assert.deepEqual(missing, [], missing.join("\n"));
 });
 
-const OPEN_FLOWS = ["ci.yml"];
-
-const testGlobsOf = (name) => textOf(name).split("\n")
-  .filter((line) => line.includes("node --test"))
-  .flatMap((line) => line.split(/\s+/).filter((word) => word.includes("tests/") && word.includes("*")));
-
-const topFolderOf = (glob) => glob.split("/")[0];
-
 test("every test glob a workflow runs matches at least one file", () => {
   const missing = [];
   for (const name of flows()) {
-    for (const glob of testGlobsOf(name)) {
-      if (!OPEN_FLOWS.includes(name) && !existsSync(join(REPO, topFolderOf(glob)))) continue;
-      const dir = join(REPO, dirname(glob));
-      const tail = glob.slice(glob.lastIndexOf("/") + 1).replace("*", "");
-      const found = existsSync(dir) && readdirSync(dir).some((file) => file.endsWith(tail));
-      if (!found) missing.push(`${name}: ${glob} matches nothing`);
+    for (const line of textOf(name).split("\n")) {
+      if (!line.includes("node --test")) continue;
+      for (const glob of line.split(/\s+/).filter((word) => word.includes("tests/") && word.includes("*"))) {
+        const dir = join(REPO, dirname(glob));
+        const tail = glob.slice(glob.lastIndexOf("/") + 1).replace("*", "");
+        const found = existsSync(dir) && readdirSync(dir).some((file) => file.endsWith(tail));
+        if (!found) missing.push(`${name}: ${glob} matches nothing`);
+      }
     }
   }
   assert.deepEqual(missing, [], missing.join("\n"));
@@ -193,8 +187,12 @@ test("a test that opens a stream or a server releases it even when it fails", ()
 });
 
 test("a job that needs a tool the lean runner lacks says which image has it", () => {
-  const LEAN = new Set(["arc-runner-set", "arc-deploy-set", "arc-runner-set-amd64"]);
-  const ABSENT = ["aws", "kubectl", "helm", "make", "node-gyp"];
+  const BARE = ["aws", "kubectl", "helm", "make", "node-gyp"];
+  const ABSENT_ON = {
+    "arc-runner-set": BARE,
+    "arc-runner-set-amd64": BARE,
+    "arc-deploy-set": ["make", "node-gyp"],
+  };
   const wrong = [];
   for (const name of flows()) {
     const lines = textOf(name).split("\n");
@@ -207,9 +205,10 @@ test("a job that needs a tool the lean runner lacks says which image has it", ()
       const on = line.match(/runs-on:\s*(\S+)/);
       if (on) { runner = on[1].replace(/["']/g, ""); continue; }
       if (/^\s*container:/.test(line)) { boxed = true; continue; }
-      if (!LEAN.has(runner) || boxed) continue;
+      const absent = ABSENT_ON[runner];
+      if (!absent || boxed) continue;
       if (/docker\s+run/.test(line)) continue;
-      for (const tool of ABSENT) {
+      for (const tool of absent) {
         if (new RegExp(`(^|[\\s|;&(])${tool}\\s`).test(line)) {
           wrong.push(`${name} / ${job}: runs "${tool}" on ${runner}, which does not have it, and the job declares no container`);
         }

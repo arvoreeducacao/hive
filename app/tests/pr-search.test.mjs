@@ -37,13 +37,14 @@ test("a picked pr is inked by its state and goes out as its link, a chat handle 
   assert.match(outboundPrPicks(said, new Set([4242])), /#4242x/);
 });
 
-function harness({ remote = "git@github.com:acme/app.git", listed = [], viewed = null, seats = [{ name: "seat", where: "local", cwd: "/w/app", prs: [] }] } = {}) {
+function harness({ remote = "git@github.com:acme/app.git", nameNow = "", listed = [], viewed = null, seats = [{ name: "seat", where: "local", cwd: "/w/app", prs: [] }] } = {}) {
   const calls = [];
   const routes = [];
   registerPrSearchRoutes((method, path, handler) => routes.push({ method, path, handler }), {
     sh: async (cmd, args) => { calls.push([cmd, ...args]); return args.includes("get-url") ? `${remote}\n` : ""; },
     shr: async (cmd, args) => {
       calls.push([cmd, ...args]);
+      if (args[1] === "graphql") return { ok: !!nameNow, out: JSON.stringify({ data: { r0: nameNow ? { nameWithOwner: nameNow } : null } }) };
       if (args[1] === "view") return viewed ? { ok: true, out: JSON.stringify(viewed) } : { ok: false, out: "" };
       return { ok: true, out: JSON.stringify(listed) };
     },
@@ -64,9 +65,18 @@ test("the search reads the pull requests of the chat's own repository", async ()
   const said = await h.call("/api/prs/search?name=seat&where=local&q=fix");
   assert.equal(said.repo, "acme/app");
   assert.deepEqual(said.prs.map((one) => [one.number, one.state, one.author]), [[3, "merged", "bo"]]);
-  const listing = h.calls.find((one) => one[0] === "gh");
+  const listing = h.calls.find((one) => one[1] === "pr");
   assert.deepEqual(listing.slice(0, 4), ["gh", "pr", "list", "-R"]);
   assert.ok(listing.includes("--search") && listing.includes("fix"));
+});
+
+test("a checkout with the old address of a renamed repository searches by the name it has now", async () => {
+  const h = harness({ nameNow: "Acme/Web", listed: [{ number: 3, title: "A" }] });
+  const said = await h.call("/api/prs/search?name=seat&where=local&q=fix");
+  assert.equal(said.repo, "acme/web");
+  assert.equal(h.calls.find((one) => one[1] === "pr")[4], "acme/web");
+  await h.call("/api/prs/search?name=seat&where=local&q=login");
+  assert.equal(h.calls.filter((one) => one[2] === "graphql").length, 1);
 });
 
 test("an old number outside the recent list is looked up on its own and comes first", async () => {

@@ -139,9 +139,10 @@ export function createVaultStore({ readOne = readVaultRef, readMany = null, log 
 
   const unknown = (ref) => !values.has(ref) && !pending.has(ref);
 
-  async function read(wanted, { also = [], quiet = false, fresh = false } = {}) {
+  async function read(wanted, { also = [], quiet = false, fresh = false, asks = true } = {}) {
     const needed = wanted.filter((ref) => (fresh ? !pending.has(ref) : unknown(ref)));
     if (needed.length) {
+      if (!asks) throw new Error("1Password was not opened since the hub started, and nobody is here to open it");
       if (quiet && refusal) throw refusal;
       schedule([...new Set([...needed, ...also.filter(unknown)])]);
     }

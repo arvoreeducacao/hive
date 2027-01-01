@@ -67,10 +67,14 @@ test("the seed is the first message cut at fifty, as T3 Code shows it before the
 });
 
 test("with no title from the model, the seat holds the person's words, not the link pasted ahead of them", () => {
-  assert.equal(titleFallback("https://acme.slack.com/archives/D0000000000/p1700000000000000\n\nExplica ai"), "Explica ai");
+  assert.equal(titleFallback("https://acme.slack.com/archives/D0EXAMPLE01/p1792688768454829\n\nExplica ai"), "Explica ai");
   assert.equal(titleFallback("olha https://example.com/x isso aqui"), "olha isso aqui");
   assert.equal(titleFallback("https://www.braspress.com/area-do-cliente/"), "https://www.braspress.com/area-do-cliente/");
   assert.equal(titleFallback("\n  conserta o card\nsegunda linha"), "conserta o card");
+  assert.equal(titleFallback("@/tmp/files/plan.pdf @\"/tmp/my files/cart.mp4\" [Image #1] do the same"), "do the same");
+  assert.equal(titleFallback("@/tmp/files/plan.pdf @/tmp/files/cart.mp4"), "plan.pdf");
+  assert.equal(titleFallback("@\"/tmp/my files/the plan.pdf\""), "the plan.pdf");
+  assert.equal(titleFallback("read @app/server.mjs"), "read @app/server.mjs");
 });
 
 test("only two GitHub PRs or issues are looked up", () => {

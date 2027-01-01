@@ -26,6 +26,10 @@ test("italic, strike and inline code close themselves mid-word", () => {
   assert.equal(liveMarkdown("roda `npm te").join(""), "<p>roda <code>npm te</code></p>");
 });
 
+test("a file still being written into the message is held back until its address ends", () => {
+  for (const half of ["see ![the scr", "see ![the screen](/tmp/on", "see ![the screen](</tmp/my li", "see ![the screen](</tmp/my list.png>"]) assert.equal(liveMarkdown(half).join(""), "<p>see </p>", half);
+});
+
 test("a marker with nothing after it yet is held back, not shown raw", () => {
   assert.equal(liveMarkdown("um **").join(""), "<p>um </p>");
   assert.equal(liveMarkdown("um `").join(""), "<p>um </p>");
@@ -123,7 +127,7 @@ test("a table that grows a rule after its head is never sealed halfway", () => {
 
 test("the seat paints the stream through the live render, only the open block re-parsed", () => {
   const cut = page.slice(page.indexOf("function svConvDraftPaint"), page.indexOf("function svConvDraftDrop"));
-  assert.match(cut, /draft\.held = liveStep\(draft\.held, draft\.pending\)/);
+  assert.match(cut, /draft\.held = liveStep\(draft\.held, draft\.pending\.slice\(0, due\)\)/);
   assert.match(page, /held: liveStart\(\)/);
   assert.match(page, /requestAnimationFrame\(\(\) => svConvDraftPaint\(e\)\)/);
   assert.ok(!/e\.draft\.textContent \+=/.test(page), "o rascunho ainda está sendo escrito como texto puro");

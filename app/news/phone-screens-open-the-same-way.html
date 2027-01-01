@@ -1,0 +1,22 @@
+<style>
+.phone{position:absolute;left:92px;top:14px;width:180px;height:198px;border-radius:26px 26px 0 0;overflow:hidden;background:var(--paper);color:var(--pen);box-shadow:0 14px 34px rgba(0,0,0,.28)}
+.list,.new{position:absolute;inset:0;padding:16px 14px;background:var(--paper)}
+.list{animation:under 6s infinite both}
+.list h4{margin:0 0 10px;font-size:19px;font-weight:600;letter-spacing:-.02em}
+.row{display:grid;grid-template-columns:9px 1fr;gap:0 9px;align-items:center;padding:8px 0;font-size:11.5px;font-weight:500;border-bottom:1px solid rgba(29,26,22,.1)}
+.row i{width:9px;height:9px;border-radius:50%;border:2px solid var(--mist)}
+.row u{grid-column:2;height:5px;width:74%;margin-top:4px;border-radius:3px;background:rgba(29,26,22,.12)}
+.plus{position:absolute;right:14px;bottom:14px;display:grid;place-items:center;width:34px;height:34px;border-radius:50%;background:var(--pen);color:var(--paper);font-size:20px;line-height:1;animation:press 6s infinite both}
+.new{box-shadow:0 0 24px rgba(0,0,0,.28);animation:slide 6s infinite both}
+.top{display:flex;align-items:center;gap:8px;font-size:12px;font-weight:600}
+.top svg{width:12px;height:12px}
+.ask{position:absolute;left:14px;right:14px;bottom:62px;font-size:16px;font-weight:600;line-height:1.25;letter-spacing:-.02em}
+.box{position:absolute;left:9px;right:9px;bottom:12px;display:flex;align-items:center;justify-content:space-between;height:38px;padding:0 5px 0 13px;border-radius:19px;background:#fff;font-size:11px;box-shadow:0 0 0 1px rgba(29,26,22,.1)}
+.box span{opacity:.6;white-space:nowrap}
+.box b{flex:none;display:grid;place-items:center;width:28px;height:28px;border-radius:50%;background:var(--pen)}
+.box svg{width:13px;height:13px}
+@keyframes slide{0%,18%{transform:translateX(118%);animation-timing-function:var(--out)}32%,86%{transform:none;animation-timing-function:var(--out)}96%,100%{transform:translateX(118%)}}
+@keyframes under{0%,18%{transform:none;opacity:1;animation-timing-function:var(--out)}32%,86%{transform:translateX(-24%);opacity:.5;animation-timing-function:var(--out)}96%,100%{transform:none;opacity:1}}
+@keyframes press{0%,11%{transform:none}15%{transform:scale(.86)}20%,100%{transform:none}}
+</style>
+<div class="phone"><div class="list"><h4>{{chats}}</h4><div class="row"><i></i><span>{{one}}</span><u></u></div><div class="row"><i></i><span>{{two}}</span><u></u></div><div class="row"><i></i><span>{{three}}</span><u></u></div><div class="plus">+</div></div><div class="new"><div class="top"><svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2L4 6l4 4"/></svg><span>{{new}}</span></div><div class="ask">{{ask}}</div><div class="box"><span>{{write}}</span><b><svg viewBox="0 0 24 24" fill="none" stroke="#F4F2EE" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"/></svg></b></div></div></div>

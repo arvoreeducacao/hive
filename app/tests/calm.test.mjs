@@ -101,7 +101,7 @@ const leanBackground = (surface) => {
 };
 
 test("lean paints every blurred surface on a solid panel, so nothing shows through", () => {
-  const surfaces = [".menu", "#btrade", ".sv-menu", ".box", ".pal-sheet", ".relpop", "#plane-hud", ".plink-menu", ".pbar", "#plane-said", "#plane-map", ".sv-queue", ".sv-suggest::before", ".sv-jump", ".w-bar"];
+  const surfaces = [".menu", "#btrade", ".sv-menu", ".box", ".pal-sheet", ".relpop", "#plane-hud", ".plink-menu", ".pbar", "#plane-said", "#plane-map", ".sv-queue", ".sv-suggest::before", ".sv-jump"];
   for (const one of surfaces) {
     const background = leanBackground(one);
     assert.match(background || "", /^var\(--(panel|panel-2|well)\)$/, `${one} stays see-through under lean: ${background}`);
@@ -220,4 +220,27 @@ test("the choice is cached for the boot and adopted live from the file", () => {
   restore();
   assert.match(source("boot"), /const c = localStorage\.getItem\(CALM_KEY\); if \(c !== null\) st\.calmOn = c !== "full";/);
   assert.match(source("brand-face"), /\n {4}adoptCalm\(r\);\n/);
+});
+
+test("the conversation look moves until the person asks it to be still", () => {
+  const was = globalThis.matchMedia;
+  globalThis.matchMedia = () => ({ matches: false, addEventListener() {}, removeEventListener() {} });
+  const restore = asleepFetch();
+  setCalm(true, true);
+  adoptCalm({ has: {}, config: {} });
+  document.body.classList.add("look-cell");
+  document.dispatchEvent(new window.CustomEvent("hive:look", { detail: "cell" }));
+  assert.equal(calmly(), false);
+  assert.equal(document.body.classList.contains("no-motion"), false);
+  assert.equal(document.getElementById("f-visual").value, "full");
+  globalThis.matchMedia = (q) => ({ matches: q === "(prefers-reduced-motion: reduce)", addEventListener() {}, removeEventListener() {} });
+  document.dispatchEvent(new window.CustomEvent("hive:look", { detail: "cell" }));
+  assert.equal(document.body.classList.contains("no-motion"), true, "a system that asks for less motion is heard");
+  globalThis.matchMedia = () => ({ matches: false, addEventListener() {}, removeEventListener() {} });
+  setCalm(true);
+  assert.equal(calmly(), true, "lean picked by hand still wins");
+  assert.equal(document.body.classList.contains("no-motion"), true);
+  document.body.classList.remove("look-cell");
+  restore();
+  globalThis.matchMedia = was;
 });

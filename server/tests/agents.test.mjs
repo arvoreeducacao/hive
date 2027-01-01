@@ -79,17 +79,32 @@ test("codex: resume args carry the session and first turn does not", () => {
 });
 
 test("codex: the seat name reaches the hive mcp, which codex never inherits from the environment", () => {
-  const args = agents.codex.turnArgs({ text: "hi", seat: "orca", base: "/Users/dev/.hive" });
+  const args = agents.codex.turnArgs({ text: "hi", seat: "orca", base: "/Users/jonas/.hive" });
   const at = args.indexOf("-c");
   assert.ok(at > 0);
   const peer = peerEntry();
   assert.equal(
     args[at + 1],
-    `mcp_servers.hive={command=${JSON.stringify(process.execPath)},args=[${JSON.stringify(peer)}],env={HIVE_SEAT="orca",HIVE_STATE_DIR="/Users/dev/.hive"}}`,
+    `mcp_servers.hive={command=${JSON.stringify(process.execPath)},args=[${JSON.stringify(peer)}],env={HIVE_SEAT="orca",HIVE_SIDE="local",HIVE_STATE_DIR="/Users/jonas/.hive"}}`,
   );
   assert.doesNotMatch(args[at + 1], /command="hive"/, "a seat must not need the command line installed to see the others");
   assert.equal(args.at(-1), "hi");
   assert.ok(!agents.codex.turnArgs({ text: "hi" }).includes("-c"));
+
+  const viaGateway = agents.codex.turnArgs({
+    text: "hi",
+    seat: "orca",
+    side: "local",
+    base: "/Users/jonas/.hive",
+    gateway: { ok: true, peer: true, port: 4671, token: "gw-tok" },
+    env: {},
+  });
+  const gwArg = viaGateway[viaGateway.indexOf("-c") + 1];
+  assert.equal(
+    gwArg,
+    'mcp_servers.hive={url="http://127.0.0.1:4671/mcp/hive",bearer_token_env_var="HIVE_MCP_GATEWAY_TOKEN",http_headers={"X-Hive-Seat"="orca","X-Hive-Side"="local","X-Hive-State-Dir"="/Users/jonas/.hive"}}',
+  );
+  assert.ok(!viaGateway.some((a) => a.includes("gw-tok")));
 });
 
 const OPENCODE_TURN = [
@@ -257,7 +272,7 @@ const CLAUDE_ROWS = [
   { value: "haiku", resolved: "claude-haiku-4-5-20251001", label: "Haiku", isDefault: false },
 ];
 
-test("claude: the picker keeps only the newest generation of each family", () => {
+test("claude: older generations stay in the list, folded away as legacy", () => {
   const rows = [
     { value: "default", displayName: "Default (recommended)", resolvedModel: "claude-opus-5-5" },
     { value: "opus", displayName: "Opus 5.5", resolvedModel: "claude-opus-5-5" },
@@ -271,7 +286,10 @@ test("claude: the picker keeps only the newest generation of each family", () =>
     { value: "claude-sonnet-4-6", displayName: "Sonnet 4.6", resolvedModel: "claude-sonnet-4-6" },
     { value: "custom-model", displayName: "Custom" },
   ];
-  assert.deepEqual(normalizeClaudeModels(rows).map((m) => m.label), ["Default (recommended)", "Opus 5.5", "Fable 5.1", "Sonnet 5.5", "Haiku 4.5", "Custom"]);
+  const models = normalizeClaudeModels(rows);
+  assert.equal(models.length, rows.length);
+  assert.deepEqual(models.filter((m) => !m.legacy).map((m) => m.label), ["Default (recommended)", "Opus 5.5", "Sonnet 5.5", "Custom"]);
+  assert.deepEqual(models.filter((m) => m.legacy).map((m) => m.label), ["Fable 5.1", "Haiku 4.5", "Sonnet 5", "Opus 5", "Fable 5", "Opus 4.8", "Sonnet 4.6"]);
 });
 
 const CLI_ROWS = [
@@ -281,12 +299,12 @@ const CLI_ROWS = [
   { value: "haiku", displayName: "Haiku 5.5", resolvedModel: "claude-haiku-5-5" },
 ];
 
-test("claude: a model the hub names joins the list before the CLI lists it, and replaces the older generation", () => {
+test("claude: a model the hub names joins the list before the CLI lists it", () => {
   const rows = withHubClaudeModels(CLI_ROWS, ["claude-opus-5-6", "claude-sonnet-5-6"]);
   const opus = rows.find((m) => m.value === "claude-opus-5-6");
   assert.deepEqual(opus, { value: "claude-opus-5-6", resolvedModel: "claude-opus-5-6", displayName: "Opus 5.6", description: "For complex work and everyday tasks", supportedEffortLevels: ["low", "medium", "high", "xhigh", "max"], supportsFastMode: false });
   assert.deepEqual(rows.find((m) => m.value === "claude-sonnet-5-6").supportedEffortLevels, ["low", "medium", "high"]);
-  assert.deepEqual(normalizeClaudeModels(rows).map((m) => m.label), ["Default (recommended)", "Haiku 5.5", "Opus 5.6", "Sonnet 5.6"]);
+  assert.deepEqual(normalizeClaudeModels(rows).filter((m) => !m.legacy).map((m) => m.label), ["Default (recommended)", "Opus 5.5", "Sonnet 5.5", "Haiku 5.5", "Opus 5.6", "Sonnet 5.6"]);
 });
 
 test("claude: a model the CLI already lists is not added twice", () => {

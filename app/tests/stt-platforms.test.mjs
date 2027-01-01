@@ -38,6 +38,11 @@ test("the ffi library ships a binary for each of those machines, so npm ci picks
   for (const key of SHIPPED) {
     assert.ok(koffi.optionalDependencies[`@koromix/koffi-${key}`], `koffi has no prebuilt for ${key}`);
   }
+  const jobs = readFileSync(join(HERE, "../.github/workflows/release.yml"), "utf8").split(/^(?= {2}[a-z]+:\n)/m);
+  for (const system of ["mac", "linux", "windows"]) {
+    const job = jobs.find((one) => one.startsWith(`  ${system}:\n`)) || "";
+    assert.match(job, /npm ci/, `the ${system} job does not install on its own runner, so it would carry another machine's binary`);
+  }
 });
 
 test("a signed mac app is allowed to hear the microphone", () => {

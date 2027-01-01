@@ -1,12 +1,13 @@
 import { phrase } from "./core.js";
 import { svConvKey, svConvPush, svConvShow } from "./conversation-model.js";
-import { sendProposal } from "./memories.js";
+import { teamSay } from "./memories.js";
 
 const MEMORY_PATH = /[\\/]\.claude[\\/]projects[\\/]([^\\/]+)[\\/]memory[\\/]([^\\/]+\.md)$/;
 const WRITE_TOOL = /^(?:write|write_file|write_to_file)$/i;
 const CREATED = /^\s*(?:File created successfully|Created file\.?|Successfully created)/i;
 const FENCE = "---";
 const SCOPES = ["team", "personal"];
+const AUDIT_SILENT = "audit did not answer";
 
 function frontOf(content) {
   const lines = String(content || "").replace(/\r\n/g, "\n").split("\n");
@@ -69,11 +70,31 @@ function resultText(content) {
   return (Array.isArray(content) ? content : []).filter((one) => one?.type === "text").map((one) => one.text).join("\n");
 }
 
+function recordCreated(turn, entry) {
+  const at = turn.created.findIndex((one) => one.id === entry.id);
+  if (at >= 0) turn.created[at] = entry;
+  else turn.created.push(entry);
+}
+
 function sawToolResult(turn, block, result) {
-  if (block?.type !== "tool_result" || !turn.pending.has(block.tool_use_id)) return;
+  if (block?.type !== "tool_result") return;
   const memory = turn.pending.get(block.tool_use_id);
   turn.pending.delete(block.tool_use_id);
   if (block.is_error) return;
+  if (result?.type === "create" && Array.isArray(result.memories) && result.memories.length) {
+    for (const one of result.memories) {
+      if (!one || typeof one.id !== "string" || !one.id || typeof one.file !== "string" || !one.file) continue;
+      recordCreated(turn, {
+        id: one.id,
+        file: one.file,
+        name: String(one.name || one.file.replace(/\.md$/, "")).slice(0, 200),
+        description: String(one.description || "").replace(/\s+/g, " ").slice(0, 300),
+        scope: SCOPES.includes(one.scope) ? one.scope : ""
+      });
+    }
+    return;
+  }
+  if (!memory) return;
   if (memory.requireCreateResult ? result?.type !== "create" : !createdByWrite(resultText(block.content), result)) return;
   const { requireCreateResult: _unused, ...entry } = memory;
   const fromDisk = result?.memory && typeof result.memory === "object" ? result.memory : null;
@@ -82,9 +103,7 @@ function sawToolResult(turn, block, result) {
     if (typeof fromDisk.description === "string" && fromDisk.description) entry.description = fromDisk.description.replace(/\s+/g, " ").slice(0, 300);
     if (SCOPES.includes(fromDisk.scope)) entry.scope = fromDisk.scope;
   }
-  const at = turn.created.findIndex((one) => one.id === entry.id);
-  if (at >= 0) turn.created[at] = entry;
-  else turn.created.push(entry);
+  recordCreated(turn, entry);
 }
 
 function endTurn(turn) {
@@ -104,7 +123,7 @@ const readable = (name) => {
 const shownName = (memory) => memory.title || readable(memory.name);
 
 function itemModel(memory) {
-  return { key: memory.id, ...memory, shown: shownName(memory), gone: false, busy: false, sorting: false, proposing: false, proposed: null, reason: "", entry: "", error: "" };
+  return { key: memory.id, ...memory, shown: shownName(memory), gone: false, busy: false, sorting: false, sending: false, sent: null, held: "", reason: "", entry: "", error: "" };
 }
 
 function memoryTurnBlock(e, memories) {
@@ -112,11 +131,15 @@ function memoryTurnBlock(e, memories) {
     key: svConvKey(e),
     kind: "memturn",
     head: memories.length === 1 ? phrase("1 new memory") : phrase("{n} new memories", { n: memories.length }),
-    foot: phrase("The AI sorts each memory. Personal stays on this machine. Team goes to a pull request and reaches everyone when a teammate approves. Switch the scope to change its mind."),
+    foot: phrase("The AI suggests a scope for each memory. Personal stays on this machine. Team reaches every agent of the team only when you send it, after an audit for secrets and planted instructions."),
     scopeSay: phrase("who reads this memory"),
     scopes: [{ scope: "personal", say: phrase("Personal") }, { scope: "team", say: phrase("Team") }],
-    proposeSay: phrase("propose to the team"),
-    proposingSay: phrase("proposing…"),
+    teamReady: true,
+    noServerSay: phrase("Team memory needs a Hive server. Until one is set up, every memory stays on this machine."),
+    sendSay: phrase("send to the team"),
+    sendingSay: phrase("checking and sending…"),
+    forceSay: phrase("send anyway"),
+    sentSay: phrase("on the team"),
     sortingSay: phrase("the AI is deciding whether this is for the team…"),
     dropSay: phrase("Delete"),
     undoSay: phrase("Undo"),
@@ -148,12 +171,12 @@ async function post(path, body) {
 async function refreshTurnBlock(e, block) {
   const said = await post("/api/memories/mine/status", { ids: block.items.map((one) => one.id) });
   if (!said.ok || !said.body?.memories) return;
+  block.teamReady = said.body.team !== "no-server";
   block.items = block.items.filter((one) => !said.body.memories[one.id]?.gone);
   for (const one of block.items) {
     const seen = said.body.memories[one.id];
     if (seen && typeof seen.scope === "string") one.scope = seen.scope;
     if (seen && typeof seen.title === "string" && seen.title) { one.title = seen.title; one.shown = seen.title; }
-    if (seen?.proposed?.number) markProposed(one, seen.proposed);
   }
   if (!block.items.length) {
     const at = e.conv.blocks.indexOf(block);
@@ -188,26 +211,26 @@ async function memoryTurnScope(e, shown, item, wanted) {
   one.busy = true;
   one.error = "";
   one.reason = "";
+  one.held = "";
   svConvShow(e);
-  if (one.proposed) {
-    const said = await post("/api/memories/mine/withdraw", { id: one.id });
+  if (one.sent) {
+    const said = await post("/api/memories/mine/take-back", { id: one.id, file: one.sent.file, entry: one.sent.entry });
     one.busy = false;
-    if (said.ok) { one.scope = scope; one.proposed = null; one.proposedSay = ""; } else one.error = withdrawFailedSay(said.body);
+    if (said.ok) { one.scope = scope; one.sent = null; } else one.error = takeBackFailedSay(said.body);
     svConvShow(e);
     return;
   }
   const said = await post("/api/memories/mine/scope", { id: one.id, scope });
   one.busy = false;
-  if (!said.ok) { one.error = failedSay(); svConvShow(e); return; }
-  one.scope = scope;
+  if (said.ok) one.scope = scope;
+  else one.error = failedSay();
   svConvShow(e);
-  if (scope === "team") await proposeItem(e, one);
 }
 
-const withdrawFailedSay = (body) => (body?.why ? phrase("the pull request did not close: {why}", { why: String(body.why) }) : phrase("the pull request did not close — close it in the memories panel"));
+const takeBackFailedSay = (body) => phrase("it did not leave the team: {why}", { why: teamSay({ body }) });
 
 async function memoryTurnSort(e, block) {
-  const items = block.items.filter((one) => !one.gone && !one.proposed && !one.busy);
+  const items = block.items.filter((one) => !one.gone && !one.sent && !one.busy);
   if (!items.length) return;
   for (const one of items) { one.busy = true; one.sorting = true; }
   svConvShow(e);
@@ -232,7 +255,6 @@ async function memoryTurnSort(e, block) {
     one.reason = String(verdicts.get(one.id).reason || "");
   }
   svConvShow(e);
-  for (const one of sorted) if (one.scope === "team" && !one.gone) await proposeItem(e, one);
 }
 
 async function memoryTurnDrop(e, shown, item) {
@@ -258,28 +280,31 @@ async function memoryTurnUndo(e, shown, item) {
   svConvShow(e);
 }
 
-function markProposed(one, pr) {
-  one.proposed = { number: pr.number, url: pr.url || "" };
-  one.proposedSay = phrase("proposed in PR #{n} ↗", { n: pr.number });
-}
+const heldSay = (reason) => phrase("the audit held it: {reason}", { reason: reason === AUDIT_SILENT ? phrase("audit did not answer") : String(reason || "") });
 
-async function memoryTurnPropose(e, shown, item) {
+async function memoryTurnSend(e, shown, item, force = false) {
   const one = heldItem(e, shown, item);
-  if (one) await proposeItem(e, one);
-}
-
-async function proposeItem(e, one) {
-  if (one.busy || one.proposed || one.scope !== "team") return;
+  const block = e.conv?.blocks.find((held) => held.key === shown.key && held.kind === "memturn");
+  if (!one || !block || one.busy || one.sent || one.scope !== "team") return;
   one.busy = true;
-  one.proposing = true;
+  one.sending = true;
   one.error = "";
   svConvShow(e);
-  const sent = await sendProposal([{ id: one.id, title: one.title, name: one.name, description: one.description }]);
+  const said = await post("/api/memories/mine/send", { id: one.id, force });
   one.busy = false;
-  one.proposing = false;
-  if (sent.pr) markProposed(one, sent.pr);
-  else one.error = sent.problems ? sent.problems.join(" · ") : sent.down;
+  one.sending = false;
+  const state = said.body?.state;
+  if (state === "ok") {
+    one.sent = { file: String(said.body.file || ""), entry: String(said.body.entry || "") };
+    if (said.body.localKept) one.error = phrase("“{name}” is on the team, but its personal copy is still on this machine. Delete it in the memories panel.", { name: one.title || one.name });
+    one.held = "";
+  } else if (state === "held") {
+    one.held = heldSay(said.body.reason);
+  } else {
+    if (state === "no-server") block.teamReady = false;
+    one.error = phrase("it did not go to the team: {why}", { why: teamSay(said) });
+  }
   svConvShow(e);
 }
 
-export { createdByWrite, endTurn, freshTurn, memoryTurnBlock, memoryTurnDrop, memoryTurnEnded, memoryTurnPropose, memoryTurnSaw, memoryTurnScope, memoryTurnSort, memoryTurnUndo, memoryWriteOf, sawToolResult, sawToolUse };
+export { createdByWrite, endTurn, freshTurn, memoryTurnBlock, memoryTurnDrop, memoryTurnEnded, memoryTurnSaw, memoryTurnScope, memoryTurnSend, memoryTurnSort, memoryTurnUndo, memoryWriteOf, sawToolResult, sawToolUse };

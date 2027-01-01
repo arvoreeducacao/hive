@@ -5,6 +5,8 @@ import { app, dom, state, views } from "./dom.mjs";
 const st = await state();
 await views();
 const { mediaItems, mediaReference } = await app("media-menu");
+const { cardHtml } = await app("media-card");
+const { mediaItem } = await app("media-face");
 
 const img = (src, attrs = {}) => {
   const el = document.createElement("img");
@@ -29,6 +31,24 @@ test("a picture from the web is known by its url, a video has no copy image", ()
   const video = document.createElement("video");
   video.setAttribute("src", "/api/attachment?path=%2Ftmp%2Fclip.mp4&name=x");
   assert.deepEqual(mediaItems(mediaReference(video, { origin: "http://localhost", sessions: [] }), { canCopyImage: true }).map((one) => one.act), ["copy-path", "save"]);
+});
+
+test("the card of a file is the file: its own path to copy and the whole of it to save, not its thumbnail", () => {
+  const hold = document.createElement("div");
+  hold.innerHTML = cardHtml(mediaItem("/Users/me/app/docs/tour.mov", { seat: "seat" })) + cardHtml(mediaItem("/tmp/plan.pdf", { seat: "seat" }));
+  const [video, pdf] = [...hold.children].map((one) => mediaReference(one, { origin: "http://localhost", sessions: [{ name: "seat", cwd: "/Users/me/app" }] }));
+  assert.equal(video.src, "/api/attachment?path=%2FUsers%2Fme%2Fapp%2Fdocs%2Ftour.mov&where=local&name=seat");
+  assert.deepEqual(mediaItems(video, { canCopyImage: true }).map((one) => one.label), ["Copy full path", "Copy relative path", "Save video"]);
+  assert.equal(pdf.name, "plan.pdf");
+  assert.deepEqual(mediaItems(pdf, { canCopyImage: true }).map((one) => one.label), ["Copy full path", "Save file"]);
+});
+
+test("the first page of a PDF shown in an answer is the PDF too", () => {
+  const shown = Object.assign(document.createElement("button"), { className: "ms-open" });
+  Object.assign(shown.dataset, { path: "/tmp/plan.pdf", name: "plan.pdf", where: "local", seat: "seat" });
+  const reference = mediaReference(shown, { origin: "http://localhost", sessions: [] });
+  assert.equal(reference.kind, "file");
+  assert.equal(reference.src, "/api/attachment?path=%2Ftmp%2Fplan.pdf&where=local&name=seat");
 });
 
 test("copy image is offered but off where the clipboard cannot take pictures", () => {

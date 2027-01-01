@@ -34,12 +34,12 @@ When in doubt, answer personal.
 
 Answer one verdict per memory, with the id exactly as given. reason: one short sentence in the language the memory is written in.`;
 
-export function judgeArgs({ model = "" } = {}) {
+export function headlessArgs({ schema, system, model = "" }) {
   const args = [
     "-p",
     "--output-format", "json",
-    "--json-schema", JSON.stringify(SCOPE_SCHEMA),
-    "--system-prompt", SCOPE_PROMPT,
+    "--json-schema", JSON.stringify(schema),
+    "--system-prompt", system,
     "--tools", "",
     "--strict-mcp-config",
     "--setting-sources", "",
@@ -50,17 +50,21 @@ export function judgeArgs({ model = "" } = {}) {
   return args;
 }
 
-export function agyJudgeArgs({ prompt = "", model = "" } = {}) {
+export function agyHeadlessArgs({ schema, prompt = "", model = "", timeoutMs = JUDGE_TIMEOUT_MS }) {
   const args = [
     "-p", String(prompt || ""),
     "--output-format", "json",
-    "--json-schema", JSON.stringify(SCOPE_SCHEMA),
+    "--json-schema", JSON.stringify(schema),
     "--disable-slash-commands",
-    "--print-timeout", `${Math.ceil(JUDGE_TIMEOUT_MS / 1000)}s`
+    "--print-timeout", `${Math.ceil(timeoutMs / 1000)}s`
   ];
   if (model) args.push("--model", model);
   return args;
 }
+
+export const judgeArgs = ({ model = "" } = {}) => headlessArgs({ schema: SCOPE_SCHEMA, system: SCOPE_PROMPT, model });
+
+export const agyJudgeArgs = ({ prompt = "", model = "" } = {}) => agyHeadlessArgs({ schema: SCOPE_SCHEMA, prompt, model });
 
 export function judgePrompt(memories) {
   return memories.map((one) => [
@@ -74,26 +78,27 @@ export function judgePrompt(memories) {
   ].join("\n")).join("\n\n");
 }
 
-function verdictsFromEnvelope(envelope) {
-  if (Array.isArray(envelope?.structured_output?.verdicts)) return envelope.structured_output.verdicts;
-  if (typeof envelope?.response === "string") {
-    try {
-      const parsed = JSON.parse(envelope.response);
-      if (Array.isArray(parsed?.verdicts)) return parsed.verdicts;
-    } catch {}
-  }
-  return null;
-}
-
-export function readVerdicts(stdout, ids) {
+export function structuredOf(stdout, wanted) {
   let envelope;
   try { envelope = JSON.parse(String(stdout || "")); } catch { return { error: "the judge did not answer in JSON" }; }
   if (envelope?.is_error) return { error: String(envelope.result || "the judge answered with an error").slice(0, 300) };
   if (envelope?.status && envelope.status !== "SUCCESS") {
     return { error: String(envelope.error || envelope.response || "the judge answered with an error").slice(0, 300) };
   }
-  const verdicts = verdictsFromEnvelope(envelope);
-  if (!Array.isArray(verdicts)) return { error: "the judge did not answer in the expected shape" };
+  if (wanted(envelope?.structured_output)) return { value: envelope.structured_output };
+  if (typeof envelope?.response === "string") {
+    try {
+      const parsed = JSON.parse(envelope.response);
+      if (wanted(parsed)) return { value: parsed };
+    } catch {}
+  }
+  return { error: "the judge did not answer in the expected shape" };
+}
+
+export function readVerdicts(stdout, ids) {
+  const read = structuredOf(stdout, (value) => Array.isArray(value?.verdicts));
+  if (read.error) return { error: read.error };
+  const verdicts = read.value.verdicts;
   const wanted = new Set(ids);
   const out = new Map();
   for (const one of verdicts) {

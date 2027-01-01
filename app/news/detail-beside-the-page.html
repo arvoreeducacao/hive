@@ -1,0 +1,28 @@
+<style>
+.side{position:absolute;left:16px;top:34px;width:70px;color:#fff;font-size:9.5px;font-weight:500}
+.side div{height:24px;padding:0 8px;border-radius:8px;line-height:24px;white-space:nowrap}
+.side div:first-child{background:rgba(255,255,255,.16)}
+.leaf{position:absolute;top:22px;height:168px;box-sizing:border-box;padding:14px;border-radius:15px;background:var(--paper);color:var(--pen);box-shadow:0 18px 22px -10px rgba(0,0,0,.4)}
+.text{left:92px;width:138px;animation:text 6s infinite both var(--out)}
+.text b{display:block;margin-bottom:12px;font-size:12.5px;font-weight:700}
+.text i{display:block;height:5px;margin-bottom:8px;border-radius:3px;background:#DAD4C7}
+.near{left:237px;width:112px;padding:13px 11px;animation:near 6s infinite both var(--spring)}
+.near small{display:block;margin-bottom:5px;font-size:9px;color:#6B665C}
+.near p{height:25px;margin:0 -5px;padding:0 5px;border-radius:7px;font-size:10px;font-weight:600;line-height:25px;white-space:nowrap}
+.near p+p{border-radius:0;box-shadow:inset 0 1px #E2DCCF}
+.near p+small{margin-top:14px}
+.near .r1{animation:row 6s infinite both var(--out)}
+.near .r2{animation:row2 6s infinite both var(--out)}
+.near .r3{animation:row3 6s infinite both var(--out)}
+.ptr{position:absolute;left:326px;top:150px;width:20px;filter:drop-shadow(0 2px 3px rgba(0,0,0,.5));animation:ptr 6s infinite both var(--out)}
+@keyframes text{0%,12%{width:257px}28%,94%{width:138px}100%{width:257px}}
+@keyframes near{0%,14%{opacity:0;transform:translateX(34px)}30%,94%{opacity:1;transform:none}100%{opacity:0;transform:translateX(34px)}}
+@keyframes row{0%,28%{opacity:0;transform:translateY(6px)}36%,100%{opacity:1;transform:none}}
+@keyframes row2{0%,32%{opacity:0;transform:translateY(6px)}40%,100%{opacity:1;transform:none}}
+@keyframes row3{0%,38%{opacity:0;transform:translateY(6px);background:transparent}46%,60%{opacity:1;transform:none;background:transparent}65%,100%{opacity:1;transform:none;background:#E6E1D7}}
+@keyframes ptr{0%,44%{opacity:0;transform:translate(20px,52px)}62%,94%{opacity:1;transform:none}100%{opacity:0;transform:none}}
+</style>
+<div class="side"><div>{{one}}</div><div>{{two}}</div><div>{{three}}</div></div>
+<div class="leaf text"><b>{{one}}</b><i></i><i style="width:92%"></i><i style="width:97%"></i><i style="width:58%"></i><i style="margin-top:16px"></i><i style="width:88%"></i><i style="width:40%"></i></div>
+<div class="leaf near"><small>{{linked}}</small><p class="r1">{{seat}}</p><p class="r2">{{bags}}</p><small>{{from}}</small><p class="r3">{{chat}}</p></div>
+<svg class="ptr" viewBox="0 0 24 24"><path d="M5 2.5 19.5 12l-6.6 1.3L9.4 19.6z" fill="#fff" stroke="#111" stroke-width="1.6" stroke-linejoin="round"/></svg>

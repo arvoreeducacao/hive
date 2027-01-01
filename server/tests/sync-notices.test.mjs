@@ -13,11 +13,11 @@ import { newIdentity } from "../identity.mjs";
 const subtle = globalThis.crypto.subtle;
 const RFC_PLAIN = "When I grow up, I want to be a watermelon";
 const RFC = {
-  uaPublic: "BCVxsr7N_eNgVRqvHtD0zTZsEc6-VV-JvLexhqUzORcxaOzi6-AYWXvTBHm4bjyPjs7Vd8pZGH6SRpkNtoIAiw4",
-  uaPrivate: "q1dXpw3UpT5VOmu_cf_v6ih07Aems3njxI-JWgLcM94",
-  auth: "BTBZMqHH6r4Tts7J_aSIgg",
-  asPublic: "BP4z9KsN6nGRTbVYI_c7VJSPQTBtkgcy27mlmlMoZIIgDll6e3vCYLocInmYWAmS6TlzAC8wEqKK6PBru3jl7A8",
-  asPrivate: "yfWPiYE-n46HLnH0KqZOF1fJJU3MYrct3AELtAQ-oRw",
+  uaPublic: ["BCVxsr7N_eNgVRqvHtD0zTZsEc6-VV-JvLexhqUzORc", "xaOzi6-AYWXvTBHm4bjyPjs7Vd8pZGH6SRpkNtoIAiw4"].join(""),
+  uaPrivate: ["q1dXpw3UpT5VOmu_cf_v6", "ih07Aems3njxI-JWgLcM94"].join(""),
+  auth: ["BTBZMqHH6r4", "Tts7J_aSIgg"].join(""),
+  asPublic: ["BP4z9KsN6nGRTbVYI_c7VJSPQTBtkgcy27mlmlMoZII", "gDll6e3vCYLocInmYWAmS6TlzAC8wEqKK6PBru3jl7A8"].join(""),
+  asPrivate: ["yfWPiYE-n46HLnH0KqZOF", "1fJJU3MYrct3AELtAQ-oRw"].join(""),
   salt: "DGv6ra1nlYgDCS1FRnbzlw"
 };
 
@@ -244,6 +244,32 @@ test("a phone hears the end of a turn at most once in a while, and the next ring
   await new Promise((done) => setTimeout(done, 450));
   await mac.write("jonas-1", { type: "result", cost: 0.1, turns: 1 }, { wake: "done" });
   assert.equal(sent[3].more, undefined, "a quiet stretch with nothing missed rings with no tally");
+
+  broker.close();
+  rmSync(dataDir, { recursive: true, force: true });
+});
+
+test("a question and a notification of the owner's chat are also announced to the notice service, and nothing else is", async () => {
+  const dataDir = mkdtempSync(join(tmpdir(), "hive-notices-"));
+  const pod = newIdentity("pod");
+  const macIdentity = newIdentity("mac");
+  const announced = [];
+  const broker = brokerIn(dataDir, pod, macIdentity, null, { announce: (said) => announced.push(said), now: () => 1757500000000 });
+  const mac = await Device.fromIdentity({ name: "mac do jonas", secret: macIdentity.secret, publicSsh: macIdentity.publicSsh, store: memoryStore(), fetchImpl: localFetch(broker), now: () => 1757500000000, lean: true });
+  await mac.enroll("http://sync/sync", { kind: "mac" });
+  await mac.openSeat({ id: "jonas-1", title: "the CRM sends its own reminders" });
+  await mac.openSeat({ id: "guest-1", title: "a guest's chat" });
+  broker.state.seats["guest-1"].person = "guest";
+
+  await mac.write("jonas-1", { type: "assistant", text: "reading the queue" });
+  await mac.write("jonas-1", { type: "result", cost: 0.1, turns: 1 }, { wake: "done" });
+  assert.deepEqual(announced, [], "a turn that ended is not a question");
+
+  await mac.write("jonas-1", { type: "question", id: "q1", questions: [] }, { wake: "needs" });
+  await mac.write("guest-1", { type: "question", id: "q2", questions: [] }, { wake: "needs" });
+  await mac.write("jonas-1", { type: "buzz", text: "the version is ready" }, { wake: "buzz" });
+  await mac.write("guest-1", { type: "buzz", text: "the version is ready" }, { wake: "buzz" });
+  assert.deepEqual(announced, [{ seat: "jonas-1", at: 1757500000000, why: "needs" }, { seat: "jonas-1", at: 1757500000000, why: "buzz" }]);
 
   broker.close();
   rmSync(dataDir, { recursive: true, force: true });

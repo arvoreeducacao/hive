@@ -1,0 +1,13 @@
+<style>
+.msg{position:absolute;left:48px;top:14px;width:268px;padding:12px 14px;border-radius:18px 18px 18px 5px;background:var(--paper);color:var(--pen);font-size:12.5px;line-height:20px;box-shadow:0 14px 34px rgba(0,0,0,.3);animation:msg 6s infinite both var(--out)}
+.slot{height:116px;overflow:hidden;animation:slot 6s infinite both var(--out)}
+.pict{display:block;width:100%;height:100px;margin:8px 0;border-radius:11px;transform-origin:50% 0;animation:pict 6s infinite both var(--spring)}
+.sprout{transform-box:fill-box;transform-origin:50% 100%;animation:sprout 6s infinite both var(--spring)}
+.next{height:20px;overflow:hidden;animation:next 6s infinite both var(--out)}
+@keyframes msg{0%{opacity:0;transform:translateY(86px)}9%,20%{opacity:1;transform:translateY(68px)}34%,95%{opacity:1;transform:none}100%{opacity:0;transform:none}}
+@keyframes slot{0%,20%{height:0}34%,100%{height:116px}}
+@keyframes pict{0%,21%{opacity:0;transform:scale(.86)}36%,100%{opacity:1;transform:none}}
+@keyframes sprout{0%,36%{transform:scale(0)}48%,100%{transform:none}}
+@keyframes next{0%,50%{height:0;opacity:0}58%,100%{height:20px;opacity:1}}
+</style>
+<div class="msg"><div>{{ready}}</div><div class="slot"><svg class="pict" viewBox="0 0 240 100" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><path fill="#BFD6DC" d="M0 0h240v100H0z"/><circle cx="196" cy="24" r="12" fill="var(--sun)"/><path fill="#8FB08A" d="M0 52q60-22 122-4t118-8v60H0z"/><path fill="#A9683A" d="M26 66h84l-8 24H14zM130 66h84l12 24h-88z"/><g class="sprout" fill="none" stroke="#2F6B46" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><path d="M42 74V60M42 66q-8 0-9-8 9 0 9 8M42 63q8 0 9-8-9 0-9 8M70 76V60M70 67q-8 0-9-8 9 0 9 8M70 64q8 0 9-8-9 0-9 8M98 74V60M98 66q-8 0-9-8 9 0 9 8M98 63q8 0 9-8-9 0-9 8M146 74V60M146 66q-8 0-9-8 9 0 9 8M146 63q8 0 9-8-9 0-9 8M174 76V60M174 67q-8 0-9-8 9 0 9 8M174 64q8 0 9-8-9 0-9 8M202 74V60M202 66q-8 0-9-8 9 0 9 8M202 63q8 0 9-8-9 0-9 8"/></g></svg></div><div class="next">{{next}}</div></div>

@@ -1,9 +1,11 @@
+import { firstWordsOf } from "./cell-opening.js";
+import { cellOn } from "./cell-on.js";
 import { setFocusMode } from "./seat-layout.js";
 import { hideUntilItEnds, hideUntilItWorks, menuKeys, menuMove, menuShow, menuStop, prOfChat, seatMenuRows, threadsOfChat } from "./seat-menu.js";
-import { blockNumber, labelOf, ofBlock } from "./blocks.js";
+import { blockNumber, labelOf, ofBlock, seatName } from "./blocks.js";
 import { codeOf, keyLabel, modsMatch, saveConfig, whichAction } from "./brand-face.js";
 import { setAnswered, setSound } from "./chimes-and-notices.js";
-import { $, ACTIONS, ACTION_SAID, DIGIT_ACTIONS, IS_MAC, LABEL, LANGUAGES, esc, phrase, raycastOn, solidMounts, st, stateColor, svgIcon } from "./core.js";
+import { $, ACTIONS, ACTION_SAID, DIGIT_ACTIONS, IS_MAC, LABEL, LANGUAGES, actionHidden, esc, phrase, raycastOn, solidMounts, st, stateColor, svgIcon } from "./core.js";
 import { openChatFind } from "./chat-find.js";
 import { baseName, fileKey, openInEditor } from "./files-editor.js";
 import { closeTile, goTo, goToBlock, releaseKeyboard } from "./focus-navigation.js";
@@ -24,7 +26,9 @@ import { focusAfterPalette } from "./composer-focus.js";
 import { hudCopied } from "./hud.js";
 import { pullTeam } from "./team.js";
 import { toClipboard } from "./terminal-history.js";
-import { openHelp, openThemes, restoreDefaultTheme, run, setTheme, showPrefPane, themeChoices, THEME_RESCUE_KEY } from "./themes.js";
+import { channelPaletteRows } from "./tour.js";
+import { openHelp, openThemes, paneTitle, restoreDefaultTheme, run, setTheme, showPrefPane, themeChoices, THEME_RESCUE_KEY } from "./themes.js";
+import { paneHome, panesAt, paneSays, reachSetting, shownHere } from "./settings-cell.js";
 import { homeless } from "./tool-face.js";
 import { openPrs, openShell } from "./thread.js";
 import { openResPop } from "./resources.js";
@@ -83,6 +87,8 @@ let palMessageTimer = null;
 let palMessageSeq = 0;
 
 const RECENT_CHATS = 12;
+
+const CELL_RECENT = 5;
 
 const CHATS_FOUND = 20;
 
@@ -349,7 +355,7 @@ let palPreviewSolid = null;
 function palPreviewViewModel() {
   if (!WIDE_MODES.has(st.palMode) && raycastOn()) return palDetailModel();
   if (!WIDE_MODES.has(st.palMode)) return { mode: "off", note: "", lines: [] };
-  if (st.palPrev.loading) return { mode: "note", note: phrase("reading…"), lines: [] };
+  if (st.palPrev.loading) return { mode: "note", note: phrase("reading…"), waiting: cellOn(), lines: [] };
   if (st.palPrev.error) return { mode: "note", note: st.palPrev.error, lines: [] };
   if (!st.palPrev.lines.length) return { mode: "note", note: phrase("the preview shows up here"), lines: [] };
   const from = st.palPrev.from || 1;
@@ -429,7 +435,7 @@ function chatSubject(s, opens) {
   return {
     key: s.name,
     seat: s,
-    title: s.naming ? phrase("new chat") : s.title || s.name,
+    title: seatName({ ...s, kind: "session" }),
     branch: tree?.branch || "",
     project: tree?.repo || String(s.cwd || "").split("/").filter(Boolean).pop() || "",
     where: s.where === "cloud" ? phrase("remote") : "",
@@ -473,7 +479,7 @@ function chatRow(subject, { current, now, query, rc }) {
       goTo(s.name);
     }
   };
-  if (rc) Object.assign(row, { state: s.state, seat: s, badge: bi >= 0 ? `b${blockNumber(bi)}` : "", verb: "Go to the seat" });
+  if (rc) Object.assign(row, { state: s.state, seat: s, badge: bi >= 0 ? `b${blockNumber(bi)}` : "", verb: cellOn() ? "Open" : "Go to the seat" });
   return row;
 }
 
@@ -527,7 +533,7 @@ function chatMarkRows(seat) {
   if (!seat?.name || seat.anon) return [];
   const key = seat.name;
   const section = seatSection(key);
-  const ctx = seat.title || key;
+  const ctx = firstWordsOf(seat) || seat.title || key;
   const search = "chat conversa";
   return [
     section === "settled"
@@ -545,7 +551,7 @@ function chatMarkRows(seat) {
 function snoozeModeRows(q) {
   const key = st.palSnoozeFor;
   const seat = st.data.sessions.find((one) => one.name === key);
-  const head = { sec: seat ? phrase("snooze “{title}”", { title: seat.title || key }) : phrase("snooze") };
+  const head = { sec: seat ? phrase("snooze “{title}”", { title: firstWordsOf(seat) || seat.title || key }) : phrase("snooze") };
   if (!seat) return [head, { id: "snooze:none", icon: "i-alarm", quiet: true, name: phrase("No results"), go: () => {} }];
   const rows = snoozeRows([key]).filter((one) => !one.sep).map((one, at) => ({ id: `snooze:${at}`, icon: one.icon, name: one.label, ctx: one.note || "", go: (opts) => one.go(opts) }));
   const found = rankRows(rows, searchWords(q));
@@ -558,9 +564,9 @@ function rootActionRows() {
     { id: "root:new", action: "new", icon: "i-bolt", name: phrase("new chat"), ctx: phrase("an empty seat: pick the provider and the model, the first message opens it"), key: keyHint("new"), go: () => askNewChat() },
     { id: "mode:file", action: "openFile", icon: "i-file", name: phrase("open file…"), ctx: phrase("search by path in every repo — {what}", { what: st.palFiles.total ? phrase("{n} files indexed", { n: st.palFiles.total.toLocaleString() }) : phrase("this machine and the server") }), key: keyHint("openFile"), stay: true, go: () => setPalMode("file") },
     { id: "mode:code", action: "searchCode", icon: "i-mag", name: phrase("search code…"), ctx: phrase("a real grep in the repos, on both sides"), key: keyHint("searchCode"), stay: true, go: () => setPalMode("code") },
-    ...(current ? [{ id: "root:find", action: "find", icon: "i-mag", name: phrase("find in the current chat"), ctx: current.title || current.name, key: keyHint("find"), go: () => run("find") }] : []),
+    ...(current ? [{ id: "root:find", action: "find", icon: "i-mag", name: phrase("find in the current chat"), ctx: seatName({ ...current, kind: "session" }), key: keyHint("find"), go: () => run("find") }] : []),
     ...chatMarkRows(current),
-    { id: "root:theme", icon: "i-image", name: phrase("change theme…"), ctx: phrase("the colours of the app and the terminals"), search: "theme tema cores colors appearance aparência", stay: true, go: () => setPalMode("theme") },
+    { id: "root:theme", icon: "i-image", name: phrase("change theme…"), ctx: phrase("the colours of the app and the terminals"), search: "theme tema cores colors appearance aparência", stay: true, go: () => { $("pal-q").value = ""; setPalMode("theme"); } },
     { id: "root:prs", icon: "i-pr", name: phrase("open pull requests"), ctx: phrase("ci, diff, review and merge"), go: () => openPrs() },
     { id: "root:usage", action: "usage", icon: "i-chart", name: phrase("usage and concurrency"), ctx: phrase("how many chats you really hold at once"), key: keyHint("usage"), go: () => run("usage") },
     { id: "root:settings", action: "help", icon: "i-keys", name: phrase("shortcuts and settings"), ctx: phrase("rebind anything, the fonts, the leader key"), key: keyHint("help"), go: () => run("help") },
@@ -572,13 +578,13 @@ const KEYMAP_LEFT_OUT = new Set(["palette", ...DIGIT_ACTIONS]);
 
 function keymapRows(covered) {
   return ACTIONS
-    .filter(([action]) => !covered.has(action) && !KEYMAP_LEFT_OUT.has(action))
+    .filter(([action]) => !covered.has(action) && !KEYMAP_LEFT_OUT.has(action) && !actionHidden(action))
     .map(([action, said]) => ({ id: `key:${action}`, action, icon: "i-keys", name: phrase(said || ACTION_SAID[action] || action, { limit: st.LIMIT }), search: action, key: keyHint(action), go: () => run(action) }));
 }
 
 function allActionRows() {
   const root = rootActionRows();
-  const listed = palActions().map((a, i) => ({ id: `action:${i}`, ...a }));
+  const listed = palActions().map((a, i) => ({ id: `action:${i}`, ...a })).filter((a) => !actionHidden(a.action));
   const seen = new Set(root.map((r) => r.action).filter(Boolean));
   const rest = listed.filter((r) => !r.action || !seen.has(r.action));
   for (const r of rest) if (r.action) seen.add(r.action);
@@ -586,6 +592,7 @@ function allActionRows() {
 }
 
 function settingSection(id) {
+  if (cellOn()) return paneSays(id) || paneTitle(id);
   const tab = $("pref-nav")?.querySelector(`button[data-pane="${CSS.escape(id)}"]`);
   return tab && !tab.hidden ? tab.textContent.replace(/\s+/g, " ").trim() : "";
 }
@@ -597,6 +604,7 @@ function openSection(pane) {
 
 function openSetting(pane, el) {
   openSection(pane);
+  reachSetting(el);
   requestAnimationFrame(() => {
     const control = (el?.htmlFor && document.getElementById(el.htmlFor)) || el?.parentElement?.querySelector("input, select, textarea, button") || null;
     (control || el)?.scrollIntoView?.({ block: "center" });
@@ -615,9 +623,9 @@ function settingRows() {
     const section = settingSection(id);
     if (!section) continue;
     const where = phrase("Settings · {section}", { section });
-    rows.push({ id: `set:${id}`, icon: "i-keys", name: where, search: id, verb: "Open", go: () => openSection(id) });
+    if (paneHome(id) === id) rows.push({ id: `set:${id}`, icon: "i-keys", name: where, search: panesAt(id).map((one) => `${one} ${paneTitle(one)}`).join(" "), verb: "Open", go: () => openSection(id) });
     const seen = new Set([section.toLowerCase()]);
-    for (const el of pane.querySelectorAll(SETTING_TITLES)) {
+    for (const el of [...pane.querySelectorAll(SETTING_TITLES)].filter(shownHere)) {
       const said = String(el.dataset?.settingTitle || el.textContent || "").replace(/\s+/g, " ").trim();
       if (!said || said.length > 90 || seen.has(said.toLowerCase())) continue;
       seen.add(said.toLowerCase());
@@ -681,7 +689,7 @@ function palModel(q) {
     ];
   });
   if (rc) for (const r of env) { delete r.dot; if (r.icon === "i-bolt") r.icon = "i-warn"; }
-  if (!onlyActions) section(rc ? (st.alerts.count === 1 ? phrase("environment · 1 warning") : phrase("environment · {n} warnings", { n: st.alerts.count })) : `environment · ${st.alerts.count} ${st.alerts.count === 1 ? "warning" : "warnings"}`, ranked(env));
+  if (!onlyActions && !(cellOn() && !words.length)) section(rc ? (st.alerts.count === 1 ? phrase("environment · 1 warning") : phrase("environment · {n} warnings", { n: st.alerts.count })) : `environment · ${st.alerts.count} ${st.alerts.count === 1 ? "warning" : "warnings"}`, ranked(env));
 
   if (onlyActions) {
     section(phrase("actions"), ranked(allActionRows()));
@@ -695,8 +703,10 @@ function palModel(q) {
   const shape = { current, now, query, rc };
 
   if (!words.length) {
+    const recent = recentThreads(subjects, current, cellOn() ? CELL_RECENT : RECENT_CHATS).map((one) => chatRow(one, shape));
+    if (cellOn()) section(phrase("recent chats"), recent);
     section(phrase("actions"), rootActionRows());
-    section(phrase("recent chats"), recentThreads(subjects, current, RECENT_CHATS).map((one) => chatRow(one, shape)));
+    if (!cellOn()) section(phrase("recent chats"), recent);
     return rows;
   }
 
@@ -767,11 +777,11 @@ function palActions() {
     { action: "term", icon: "i-term", name: phrase("new terminal"), ctx: phrase("a plain shell in a seat, on your machine"), key: keyHint("term"), go: () => openShell("local") },
     { icon: "i-term", name: phrase("new terminal on the server"), ctx: phrase("a plain remote shell"), go: () => openShell("cloud") },
     ...(Array.isArray(st.data?.hosts) ? st.data.hosts : []).map((one) => ({ icon: "i-term", name: phrase("new terminal on {host}", { host: one.label }), ctx: phrase("a plain shell on that host, in the folder its chats open in"), search: `terminal shell ssh host remote remoto ${one.id}`, go: () => openShell("cloud", one.id) })),
-    { icon: "i-grid", name: phrase("workspace"), ctx: phrase("the repos, skills and MCPs the hive.json declares"), go: () => openWorkspace() },
+    ...(cellOn() ? [] : [{ icon: "i-grid", name: phrase("workspace"), ctx: phrase("the repos, skills and MCPs the hive.json declares"), go: () => openWorkspace() }]),
     ...(canArrange() ? [{ action: "arrange", icon: "i-grid", name: phrase("the floors"), ctx: phrase("every block at once — carry a seat from one block to another"), key: keyHint("arrange"), go: () => openArrange() }] : []),
     { icon: "i-plug", name: phrase("connect an agent from outside"), ctx: phrase("copies the command that gives a Claude Code outside the hive these tools — it can read the chats"), search: "mcp external agent agente externo conectar", go: () => copyExternalMcp("read") },
     { icon: "i-plug", name: phrase("connect an agent from outside that can talk"), ctx: phrase("the same, but it can also message and ask the chats"), search: "mcp external agent agente externo conectar operate", go: () => copyExternalMcp("operate") },
-    { action: "dim", icon: "i-grid", name: st.dimOn ? phrase("stop dimming the other seats") : phrase("dim the other seats while you type"),
+    { action: "dim", icon: "i-grid", name: st.dimOn ? phrase("stop fading the other chats") : phrase("fade the other chats while you type"),
       ctx: phrase("while the keyboard is inside a seat"), key: keyHint("dim"), go: () => setPref("dim", !st.dimOn) },
     { action: "focusMode", icon: "i-grid", name: st.focusMode ? phrase("leave focus mode") : phrase("focus mode"),
       ctx: phrase("the chat in focus in the middle of the screen, the others of the block beside it"),
@@ -790,9 +800,7 @@ function palActions() {
     { action: "extensions", icon: "i-plug", name: phrase("extensions"), ctx: phrase("what this hive runs on top of the hive"), search: "extensions extensões plugins hooks", key: keyHint("extensions"), go: () => run("extensions") },
     { action: "usage", icon: "i-chart", name: phrase("usage and concurrency"), ctx: phrase("how many chats you really hold at once"), key: keyHint("usage"), go: () => run("usage") },
     { action: "memories", icon: "i-book", name: phrase("memories"), ctx: phrase("your memories and the team's"), search: "memory memories memória memórias time team escopo scope proposta", key: keyHint("memories"), go: () => run("memories") },
-    { action: "meetings", icon: "i-mic", name: phrase("meetings"), ctx: phrase("record a conversation, read the notes, see what the team recorded"), search: "meetings meeting reunião reuniões call gravar transcrição resumo notes record", key: keyHint("meetings"), go: () => run("meetings") },
     { action: "shelf", icon: "i-book", name: phrase("the shelf"), ctx: phrase("every page this team published"), search: "shelf estante pages páginas rfc", key: keyHint("shelf"), go: () => run("shelf") },
-    { action: "day", icon: "i-list", name: phrase("your day"), ctx: phrase("what you asked for, and what came back"), search: "day errands", key: keyHint("day"), go: () => run("day") },
     { icon: "i-memory", name: phrase("memory on this machine"), ctx: phrase("what each chat holds, and what can be freed without losing work"), search: "memory memória ram swap free liberar dormir sleep", go: () => openResPop("memory") },
     { icon: "i-disk", name: phrase("disk on this machine"), ctx: phrase("how much room is left"), search: "disk disco espaço space storage", go: () => openResPop("disk") },
     { action: "worktrees", icon: "i-tree", name: phrase("the worktrees on this machine"), ctx: phrase("what every repo is holding, how old and how many gigabytes"), search: "worktree worktrees disk disco espaço", key: keyHint("worktrees"), go: () => openWorktrees() },
@@ -803,7 +811,8 @@ function palActions() {
     { icon: "i-clock", name: phrase("archived chats"), ctx: phrase("every archived chat, to search and bring back"), search: "archived archieved arquivados arquivadas parked reviver", go: () => openArchived() },
     { action: "history", icon: "i-clock", name: phrase("revive from history"), ctx: phrase("reopens an archived chat with its whole context"), key: keyHint("history"), go: () => run("history") },
     { action: "kill", icon: "i-close", name: phrase("kill this chat"), ctx: phrase("the window closes and whatever runs in it stops — the transcript stays in history"), search: "kill close matar fechar encerrar assento", key: keyHint("kill"), go: () => run("kill") },
-    { action: "threads", icon: "i-hash", name: phrase("the Slack thread of the focused seat"), ctx: phrase("where the mission came from"), key: keyHint("threads"), go: () => run("threads") },
+    { action: "reopenChat", icon: "i-clock", name: phrase("reopen the last closed chat"), ctx: phrase("it comes back with its whole conversation — again brings the one before"), search: "reopen undo close restore reabrir desfazer fechar último ultimo fechado voltar", key: keyHint("reopenChat"), go: () => run("reopenChat") },
+    { action: "threads", icon: "i-slack", name: phrase("the Slack thread of the focused seat"), ctx: phrase("where the mission came from"), key: keyHint("threads"), go: () => run("threads") },
     { action: "sound", icon: "i-sound", name: st.sound ? phrase("no chime when it needs you") : phrase("chime when it needs you"), ctx: phrase("the chime the moment a seat stops and needs you"), key: keyHint("sound"), go: () => setSound(!st.sound) },
     { action: "answered", icon: "i-answered", name: st.answeredAlert ? phrase("no notice when it answers") : phrase("notify when it answers"), ctx: phrase("a desktop notice and its own chime when a seat finishes answering"), key: keyHint("answered"), go: () => setAnswered(!st.answeredAlert) },
     { action: "alerts", icon: "i-grid", name: st.alerts.hidden ? phrase("show the environment line") : phrase("hide the environment line"), ctx: phrase("the one line under the top bar"), key: keyHint("alerts"), go: () => window.hiveAlertsToggle?.() },
@@ -815,6 +824,7 @@ function palActions() {
     { icon: "i-reload", name: phrase("back to the default theme"), ctx: phrase("one theme, without the theme's css"), search: "theme tema padrão default reset socorro rescue css", key: keyLabel(THEME_RESCUE_KEY), go: () => restoreDefaultTheme() },
     ...promptLinkPaletteRows(),
     ...promptSuggestionRows(),
+    ...channelPaletteRows(),
     ...LANGUAGES.map((one) => ({
       icon: "i-globe",
       name: one.name,
@@ -823,7 +833,7 @@ function palActions() {
       search: "language idioma linguagem english inglês português portugues portuguese",
       go: () => setLanguage(one.id)
     })),
-    ...PET_SWITCH.map((one) => ({
+    ...(cellOn() ? [] : PET_SWITCH).map((one) => ({
       icon: "i-heart",
       name: phrase(one.name),
       on: one.on === (st.petChoice !== PET_OFF),
@@ -1021,7 +1031,7 @@ function seatDetailModel(s) {
     mode: "seat", note: "", lines: [],
     icon: agentIcon(s),
     state: s.state,
-    name: s.naming ? phrase("new chat") : s.title || s.name,
+    name: seatName({ ...s, kind: "session" }),
     where: [s.where, bi >= 0 ? phrase("block {n}", { n: blockNumber(bi) }) : "", seat >= 0 ? phrase("seat {n}", { n: seat + 1 }) : ""].filter(Boolean).join(" · "),
     say: String(s.now || s.summary || s.description || "").slice(0, 360),
     keys: [],

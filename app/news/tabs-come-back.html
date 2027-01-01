@@ -1,0 +1,22 @@
+<style>
+.win{position:relative;width:298px;height:160px;border-radius:12px;background:var(--paper);color:var(--pen);box-shadow:0 14px 34px rgba(0,0,0,.36);overflow:hidden}
+.tabs{overflow:hidden;display:flex;align-items:flex-end;gap:3px;height:30px;padding:0 8px;background:#D9D4CB}
+.tab{display:flex;align-items:center;gap:5px;width:66px;height:23px;padding:0 7px;border-radius:7px 7px 0 0;background:#EAE6DF;font-size:9.5px;font-weight:600;color:#4b463e;white-space:nowrap;animation:tab 6s infinite both}
+.tab:first-child{background:var(--paper)}
+.tab::before{content:"";flex:none;width:8px;height:8px;border-radius:3px;background:var(--c)}
+.tab:nth-child(2){animation-name:tab2}.tab:nth-child(3){animation-name:tab3}.tab:nth-child(4){animation-name:tab4}
+.body{position:relative;display:grid;grid-template-columns:78px 1fr;gap:12px;padding:16px;animation:body 6s infinite both var(--out)}
+.body>i{height:88px;border-radius:9px;background:linear-gradient(160deg,var(--sun),var(--clay))}
+.body div i{display:block;height:7px;margin:0 0 9px;border-radius:4px;background:#D5CFC4}
+.body div i:first-child{height:12px;width:70%;background:#8B857B}
+.veil{position:absolute;inset:0;z-index:3;display:grid;place-items:center;background:#17181a;color:#fff;animation:veil 6s infinite both}
+.veil svg{width:42px;animation:seal 6s infinite both var(--out)}
+@keyframes veil{0%,20%{opacity:1}28%,100%{opacity:0}}
+@keyframes seal{0%{transform:scale(.7) rotate(-120deg)}16%{transform:none}28%,100%{transform:scale(1.4)}}
+@keyframes tab{0%,28%{transform:translateY(26px)}33%{transform:translateY(-3px)}36%,100%{transform:none}}
+@keyframes tab2{0%,33%{transform:translateY(26px)}38%{transform:translateY(-3px)}41%,100%{transform:none}}
+@keyframes tab3{0%,38%{transform:translateY(26px)}43%{transform:translateY(-3px)}46%,100%{transform:none}}
+@keyframes tab4{0%,43%{transform:translateY(26px)}48%{transform:translateY(-3px)}51%,100%{transform:none}}
+@keyframes body{0%,46%{opacity:0;transform:translateY(8px)}56%,100%{opacity:1;transform:none}}
+</style>
+<div class="win"><div class="veil"><svg viewBox="8 6 88 88"><path d="M83.8 49.3L83.8 39.9Q83.8 30.5 75.1 25.5L58.7 16Q50 11 41.3 16L24.9 25.5Q16.2 30.5 16.2 40.5L16.2 59.5Q16.2 69.5 24.9 74.5L41.3 84Q50 89 58.2 84.3L66.3 79.6" fill="none" stroke="currentColor" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/><circle cx="81.6" cy="70.6" r="10" fill="#F05A35"/></svg></div><div class="tabs"><span class="tab" style="--c:#D48D3D">{{shop}}</span><span class="tab" style="--c:#5DBB80">{{calendar}}</span><span class="tab" style="--c:#7FA3B3">{{map}}</span><span class="tab" style="--c:#F05A35">{{videos}}</span></div><div class="body"><i></i><div><i></i><i></i><i style="width:90%"></i><i style="width:78%"></i><i style="width:56%"></i></div></div></div>

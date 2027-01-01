@@ -1,5 +1,6 @@
 import { HIVE_SERVER, failedLabel, isOrchestration, orchestrationKey, orchestrationLabel, orchestrationPriority } from "./orchestration-summary.js";
 import { clockOptions } from "./clock-format.js";
+import { liveThoughtLine, programOf } from "../../../server/sync/doing-said.mjs";
 
 const SLOT = /\{(\w+)\}/g;
 
@@ -53,6 +54,8 @@ const isWork = (b) => (isTool(b) && !b.keep) || b.kind === "think";
 
 const isSaid = (b) => b.kind === "said";
 
+const isSent = (b) => isSaid(b) && b.told !== undefined;
+
 const isStopped = (b) => b.kind === "meta" && /(^|\s)sv-stopped(\s|$)/.test(b.cls || "");
 
 const FOLDABLE = new Set(["tool", "think", "said", "memsave"]);
@@ -71,6 +74,17 @@ function toolAction(b) {
   if (b.face === "web") return /^(webfetch|websearch)$/.test(name) ? "search" : "browser";
   if (b.face === "agent") return "agent";
   return "other";
+}
+
+const STEP_OF_TOOL = { todowrite: "Plan", toolsearch: "Tool search", webfetch: "Web page", skill: "Skill", askuserquestion: "Question" };
+const STEP_OF_ACTION = { command: "Command", read: "File", edit: "Change", "code-search": "Code search", search: "Web search", browser: "Browser", agent: "Agent" };
+
+function plainStep(b, say = fillIn) {
+  if (b.prInput) return b.name;
+  const known = STEP_OF_TOOL[String(b.tool || "").toLowerCase()] || STEP_OF_ACTION[toolAction(b)];
+  if (known) return say(known);
+  const words = String(b.name || "").replace(/_+/g, " ").trim();
+  return words.charAt(0).toUpperCase() + words.slice(1);
 }
 
 const sourceOf = (b) => (isTool(b) && b.face === "mcp" && b.server && b.server !== HIVE_SERVER ? b.server : "");
@@ -152,48 +166,15 @@ const iconOf = (kind) => ICONS[kind] || "hammer";
 
 const entryIcon = (b) => iconOf(sourceOf(b) ? "other" : toolAction(b));
 
-const CD_PREFIX = /^\s*cd\s+(?:'[^']*'|"[^"]*"|[^\s;&|]+)\s*&&\s*/;
-
-const WRAPPERS = new Set(["sudo", "time", "env", "nohup", "exec", "command", "builtin"]);
-
-const SUBCOMMANDS = new Set(["npm", "pnpm", "yarn", "bun", "npx", "bunx", "pnpx", "git", "gh", "cargo", "go", "docker", "kubectl", "make", "uv", "pip", "deno", "vp", "brew", "swift", "xcodebuild", "terraform", "aws"]);
-
-function programOf(command) {
-  let text = String(command || "").trim();
-  while (CD_PREFIX.test(text)) text = text.replace(CD_PREFIX, "");
-  const tokens = text.split(/\s+/).filter(Boolean);
-  let at = 0;
-  while (at < tokens.length && (/^[A-Za-z_][A-Za-z0-9_]*=/.test(tokens[at]) || WRAPPERS.has(tokens[at]))) at++;
-  if (!tokens[at]) return "";
-  const program = tokens[at].replace(/^["']|["']$/g, "").split("/").pop();
-  const next = tokens[at + 1] || "";
-  if (!SUBCOMMANDS.has(program) || !/^[a-z][\w:.-]*$/i.test(next)) return program;
-  const third = tokens[at + 2] || "";
-  return (next === "run" || next === "exec") && /^[a-z][\w:.-]*$/i.test(third) ? `${program} ${next} ${third}` : `${program} ${next}`;
-}
-
-function liveLabel(b, active, say = fillIn) {
+function liveLabel(b, active, say = fillIn, plain = false) {
   if (b.kind === "think") return active ? say("Thinking…") : say("Thought");
+  if (plain && b.why) return b.why;
   if (b.face === "run") {
     const program = programOf(b.cmd || b.arg) || say("command");
     if (b.running) return say("Running {program}", { program });
     return b.stat === "bad" ? say("Failed {program}", { program }) : say("Ran {program}", { program });
   }
-  return [b.name, b.arg].filter(Boolean).join(" ");
-}
-
-function liveThoughtLine(markdown) {
-  const heading = /^\s*\*\*([^*\r\n]+)\*\*[ \t]*\r?(?:\n|$)/.exec(markdown)?.[1];
-  const text = (heading ?? String(markdown || ""))
-    .replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1")
-    .replace(/^[ \t]*(?:#{1,6}|[-*+]|\d+\.)[ \t]+/gm, "")
-    .replace(/`+|\*\*|~~/g, "")
-    .replace(/(^|[^\w*])[*_]([^*_\n]+)[*_](?![\w*])/g, "$1$2")
-    .replace(/\s+/g, " ")
-    .trim();
-  if (heading !== undefined) return text;
-  const end = /[.?!]["'”’)]?(?=\s)/.exec(text);
-  return end ? text.slice(0, end.index + end[0].length) : text;
+  return [plain ? plainStep(b, say) : b.name, b.arg].filter(Boolean).join(" ");
 }
 
 function thoughtTail(text) {
@@ -290,8 +271,22 @@ function sendersOf(blocks) {
   return senders;
 }
 
+function slackThreadsOf(blocks) {
+  const threads = new Map();
+  let last = { place: "", link: "" };
+  for (const { key, slack } of blocks) {
+    if (!slack) continue;
+    if (slack.link || slack.place || slack.direct) last = { place: slack.place, link: slack.link || last.link };
+    threads.set(key, last);
+  }
+  return threads;
+}
+
+const HIVE_PREAMBLE = /^\(the hive, for [^)]*\)$/;
+
 function gistOf(text) {
-  const line = String(text ?? "").split("\n").map((one) => one.trim()).find(Boolean) || "";
+  const lines = String(text ?? "").split("\n").map((one) => one.trim()).filter(Boolean);
+  const line = (HIVE_PREAMBLE.test(lines[0] || "") && lines[1]) || lines[0] || "";
   return line.replace(/^>\s*/, "").slice(0, 240);
 }
 
@@ -307,7 +302,8 @@ function lastSaids(blocks) {
       if (last) kept.add(last);
       last = null;
     }
-    if (isSaid(b)) last = b;
+    if (isSent(b)) kept.add(b);
+    else if (isSaid(b) && !b.aside) last = b;
   }
   if (last) kept.add(last);
   return kept;
@@ -348,11 +344,14 @@ function deriveTimelineRows(blocks, look = null) {
   const turns = firstAsk < 0 ? [] : turnsOf(blocks.slice(firstAsk), inTurn);
   const files = turns.length && look.turnFiles ? look.turnFiles(turns.map((turn) => Number(turn.ask.at) || 0)) : new Map();
   const senders = sendersOf(blocks);
+  const slackThreads = slackThreadsOf(blocks);
 
   const bubbleRow = (b) => {
     if (b.wake) return { kind: "block", key: b.key, block: b, derived: true, steer: steer(b), wake: b.wake };
+    if (b.park) return { kind: "block", key: b.key, block: b, derived: true, steer: steer(b), park: b.park, hidden: !!look.keepsSaid && !look.steps };
+    if (b.slack) return { kind: "block", key: b.key, block: b, derived: true, steer: steer(b), slack: { ...b.slack, ...slackThreads.get(b.key), long: shouldCollapseUserMessage(b.text) } };
     const sender = senders.get(b.key);
-    if (sender) return { kind: "block", key: b.key, block: b, derived: true, steer: steer(b), from: { name: sender.name, seat: sender.seat || sender.name, says: sender.says }, gist: gistOf(b.text), open: users.has(b.key), long: false, toggle: "" };
+    if (sender) return { kind: "block", key: b.key, block: b, derived: true, steer: steer(b), from: { name: sender.name, seat: sender.seat || sender.name, says: sender.says, ...(sender.person ? { person: sender.person } : {}) }, gist: gistOf(b.text), open: users.has(b.key), long: false, toggle: "" };
     const long = shouldCollapseUserMessage(b.text ?? "");
     const open = long && users.has(b.key);
     const steered = steer(b);
@@ -364,7 +363,7 @@ function deriveTimelineRows(blocks, look = null) {
   const pushGroup = (items, diffs) => {
     if (!items.length) return;
     const group = `g:${items[0].key}`;
-    if (items.length === 1 && isTool(items[0])) {
+    if (items.length === 1 && isTool(items[0]) && !(look.steps && items[0].shots?.length)) {
       rows.push({ kind: "block", key: items[0].key, block: items[0], derived: true, work: true, diff: diffs?.get(items[0].key) || null });
       return;
     }
@@ -372,6 +371,7 @@ function deriveTimelineRows(blocks, look = null) {
     const last = items.findLast(isTool);
     rows.push({ kind: "work-toggle", key: `wt:${group}`, group, summary: summarizeWork(items, say), icon: iconOf(summaryKind(items)), bad: last?.stat === "bad", open, at: timeOf(items[0]) || "", count: items.length });
     if (open) rows.push({ kind: "work-group", key: `wg:${group}`, group, items: items.map((b) => ({ key: b.key, block: b, derived: true, work: true, diff: diffs?.get(b.key) || null })) });
+    if (look.steps) pushShots(rows, group, items);
   };
 
   const pushEntries = (entries, extra = {}) => {
@@ -383,7 +383,7 @@ function deriveTimelineRows(blocks, look = null) {
       flush();
       if (b.kind === "bubble") rows.push(bubbleRow(b));
       else if (isTool(b)) rows.push({ kind: "block", key: b.key, block: b, derived: true, work: true, diff: extra.diffs?.get(b.key) || null });
-      else rows.push({ kind: "block", key: b.key, block: b, derived: true, meta: b === extra.terminal, files: b === extra.terminal ? extra.files || "" : "" });
+      else rows.push({ kind: "block", key: b.key, block: b, derived: true, meta: b === extra.terminal });
     }
     flush();
   };
@@ -396,7 +396,8 @@ function deriveTimelineRows(blocks, look = null) {
     const segments = segmentsOf(turn.entries, inTurn);
     const all = turn.entries.filter((b) => !(b.kind === "bubble" && inTurn(b)));
     if (active) return activeTurn(turn, segments, look, rows, { say, expanded, pushEntries, quiet: look.tools === "zen" });
-    const terminal = all.findLast((b) => isSaid(b) && !b.streaming) || null;
+    const answers = all.filter((b) => isSaid(b) && !b.streaming);
+    const terminal = answers.findLast(isSent) || answers.findLast((b) => !b.aside) || answers.at(-1) || null;
     const stopped = all.findLast(isStopped) || null;
     const checkpoint = terminal ? files.get(index) || null : null;
     const diffs = new Map();
@@ -406,9 +407,9 @@ function deriveTimelineRows(blocks, look = null) {
         if (file) diffs.set(b.key, { n: checkpoint.n, file, label: say("Open diff") });
       }
     }
-    const hides = (b) => b !== terminal && foldable(b) && !(isTool(b) && b.keep);
+    const hides = (b) => b !== terminal && !isSent(b) && foldable(b) && !(isTool(b) && b.keep) && !(look.keepsSaid && isSaid(b));
     const folds = look.tools !== "zen" && (terminal || stopped) && all.some((b) => hides(b) && !isStopped(b));
-    const extra = { terminal, files: checkpoint?.html || "", diffs };
+    const extra = { terminal, diffs };
     segments.forEach((segment, at) => {
       if (segment.steer) rows.push(bubbleRow(segment.steer));
       const hidden = folds ? segment.entries.filter(hides) : [];
@@ -437,13 +438,18 @@ function deriveTimelineRows(blocks, look = null) {
     });
   });
 
-  if (look.busy && !turns.length && firstAsk < 0 && look.since) rows.push({ kind: "working", key: "tl:working", t0: look.since });
+  if (look.busy && !turns.length && firstAsk < 0 && look.since) rows.push({ kind: "working", key: "tl:working", t0: look.since, ...(look.writing ? { writing: true } : {}), ...(look.net ? { net: look.net } : {}) });
   for (const line of look.status || []) rows.push({ kind: "status", key: `st:${line.id}`, ...line });
   return rows;
 }
 
+function pushShots(rows, group, items) {
+  const shots = items.flatMap((b) => b.shots || []);
+  if (shots.length) rows.push({ kind: "step-shots", key: `sh:${group}`, shots });
+}
+
 function activeTurn(turn, segments, look, rows, { say, expanded, pushEntries, quiet = false }) {
-  rows.push({ kind: "working", key: "tl:working", t0: Math.max(Number(look.since) || 0, Number(turn.ask.at) || 0) });
+  rows.push({ kind: "working", key: "tl:working", t0: Math.max(Number(look.since) || 0, Number(turn.ask.at) || 0), ...(look.writing ? { writing: true } : {}), ...(look.net ? { net: look.net } : {}) });
   const entries = [];
   segments.forEach((segment) => {
     if (segment.steer) entries.push(segment.steer);
@@ -465,13 +471,14 @@ function activeTurn(turn, segments, look, rows, { say, expanded, pushEntries, qu
   const failed = !!latest && !latest.running && latest.stat === "bad";
   if (latest && !failed) {
     const active = tools.some((b) => b.running) || latest.stat === "ok" || !latest.stat;
-    rows.push({ kind: "work-live", key: "tl:live", group, label: liveLabel(latest, active, say), icon: entryIcon(latest), favicon: latest.favicon || "", thought: line, active, open, count: tail.length });
+    rows.push({ kind: "work-live", key: "tl:live", group, label: liveLabel(latest, active, say, look.plain), icon: entryIcon(latest), favicon: latest.favicon || "", thought: line, active, open, count: tail.length });
   } else {
     const streaming = entries.at(-1)?.kind === "said" && entries.at(-1).streaming;
     const retrying = entries.at(-1)?.kind === "retry" && entries.at(-1).state === "retrying";
     if (!look.waiting && !retrying && (!streaming || thinking || tail.length)) rows.push({ kind: "thinking", key: "tl:live", group: tail.length ? group : "", label: say("Thinking…"), thought: line, open, count: tail.length, failed });
   }
   if (open) rows.push({ kind: "work-group", key: `wg:${group}`, group, items: tail.map((b) => ({ key: b.key, block: b, derived: true, work: true, diff: null })) });
+  if (look.steps) pushShots(rows, group, tail);
 }
 
 const ANSI = /\u001b\[([0-9;?]*)([A-Za-z])|\u001b\][^\u0007\u001b]*(?:\u0007|\u001b\\)|\u001b[()][A-Za-z0-9]|\u001b[=>78DEHMc]/g;
@@ -572,4 +579,4 @@ function commandResult(text, failed) {
   return { exit: failed ? null : 0, out: said };
 }
 
-export { ansiSpans, clockOf, commandResult, fullTimeOf, deriveTimelineRows, gistOf, visibleBlocks, entryIcon, iconOf, lastTurnAt, legacyRows, liveFor, liveLabel, liveThoughtLine, programOf, shouldCollapseUserMessage, summarizeWork, summaryKind, thoughtTail, toolAction, workedFor, workingSays };
+export { ansiSpans, clockOf, commandResult, fullTimeOf, deriveTimelineRows, gistOf, visibleBlocks, entryIcon, iconOf, lastTurnAt, legacyRows, liveFor, liveLabel, liveThoughtLine, plainStep, programOf, shouldCollapseUserMessage, summarizeWork, summaryKind, thoughtTail, toolAction, workedFor, workingSays };

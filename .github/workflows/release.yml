@@ -15,6 +15,14 @@ jobs:
     name: the commit passed ci
     runs-on: ubuntu-latest
     steps:
+      - name: a repository that builds its releases somewhere else never publishes one from here
+        env:
+          BUILT_BY: ${{ vars.RELEASES_ARE_BUILT_ELSEWHERE }}
+        run: |
+          if [ -n "$BUILT_BY" ]; then
+            echo "the releases of $GITHUB_REPOSITORY are not built here: $BUILT_BY" >&2
+            exit 1
+          fi
       - name: a release only goes out of a commit whose ci run is green
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -38,6 +46,12 @@ jobs:
           node-version: "22"
       - run: npm ci --no-audit --no-fund
         working-directory: app
+      - run: npm ci --no-audit --no-fund --omit=dev
+        working-directory: server
+      - name: node, git, gh and tmux, for a computer that has none of them
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: node infra/scripts/carry-tools.mjs
       - name: build the zip and the dmg, signed only when the secrets carry a certificate
         working-directory: app
         env:
@@ -113,6 +127,12 @@ jobs:
         run: sudo apt-get update -qq && sudo apt-get install --no-install-recommends -qq -y rpm fakeroot tmux
       - run: npm ci --no-audit --no-fund
         working-directory: app
+      - run: npm ci --no-audit --no-fund --omit=dev
+        working-directory: server
+      - name: node, git, gh and tmux, for a computer that has none of them
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: node infra/scripts/carry-tools.mjs
       - run: npm run package-release-linux
         working-directory: app
       - uses: actions/upload-artifact@v4
@@ -138,6 +158,12 @@ jobs:
           node-version: "22"
       - run: npm ci --no-audit --no-fund
         working-directory: app
+      - run: npm ci --no-audit --no-fund --omit=dev
+        working-directory: server
+      - name: node, git, gh and tmux, for a computer that has none of them
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: node infra/scripts/carry-tools.mjs
       - run: npm run package-release-win
         working-directory: app
       - uses: actions/upload-artifact@v4

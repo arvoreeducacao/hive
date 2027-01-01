@@ -180,21 +180,21 @@ test("the picker adds a custom model that the list then shows, and refuses a dup
 
 test("the pin in the picker keeps this chat's model for new chats in its project", () => {
   localStorage.removeItem("hive.projectModels");
-  st.data = { sessions: [{ name: "pin-seat", where: "local", trees: [{ repo: "wiki", path: "/hub/wiki" }] }] };
+  st.data = { sessions: [{ name: "pin-seat", where: "local", trees: [{ repo: "leaf", path: "/hub/leaf" }] }] };
   const e = getStructured({ name: "pin-seat", where: "local" });
   document.body.appendChild(e.host);
   e.agent = "claude";
   e.model = "opus";
   e.catalog = [OPUS, SONNET];
-  assert.equal(seatProject(e), "wiki");
+  assert.equal(seatProject(e), "leaf");
   openSeatPicker(e, "model");
   const pin = e.host.querySelector(".sv-menu .cp-pin");
-  assert.equal(pin.getAttribute("aria-label"), "New chats in wiki", "the pin is an icon that names its project in the tooltip");
+  assert.equal(pin.getAttribute("aria-label"), "New chats in leaf", "the pin is an icon that names its project in the tooltip");
   pin.click();
-  assert.deepEqual(memory.projectPinOf("wiki"), { agent: "claude", model: "opus", fast: false });
+  assert.deepEqual(memory.projectPinOf("leaf"), { agent: "claude", model: "opus", fast: false });
   assert.equal(e.host.querySelector(".sv-menu .cp-pin").getAttribute("aria-pressed"), "true");
   e.host.querySelector(".sv-menu .cp-pin").click();
-  assert.equal(memory.projectPinOf("wiki"), null);
+  assert.equal(memory.projectPinOf("leaf"), null);
   closeSeatPicker(e);
   e.host.remove();
 });

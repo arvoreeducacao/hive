@@ -7,10 +7,17 @@ import { openProviders } from "./providers.js";
 import { closePrs, prsOnScreen } from "./thread.js";
 import { closeWorktrees, worktreesOnScreen } from "./worktrees.js";
 import { clockOptions } from "./clock-format.js";
+import { cellOn } from "./cell-on.js";
+import { measurePicked, stepChat, usageChatActions } from "./usage-chats.js";
+import { usagePageModel } from "./usage-page.js";
 
 st.usage = null;
 
 st.usageAsked = false;
+
+st.usageFailed = "";
+
+st.usageReading = false;
 
 st.usagePick = "";
 
@@ -19,6 +26,8 @@ st.usageQuery = "";
 st.limitsAt = 0;
 
 st.usageCostPeriod = "30d";
+
+const READ_AGAIN_AFTER_MS = 3_600_000;
 
 const WEEKDAYS = ["mon", "", "wed", "", "fri", "", "sun"];
 
@@ -53,10 +62,15 @@ async function pullUsage() {
     const r = await fetch("/api/usage");
     const d = await r.json();
     if (d.totals) st.usage = d;
+    st.usageFailed = d.totals || d.computing ? "" : String(d.error || "");
+    st.usageReading = !!d.computing;
     if (usageOnScreen()) paintUsage(d);
+    if (usageOnScreen() && st.usagePick === "m:chats") measurePicked();
     if (d.computing && usageOnScreen()) setTimeout(pullUsage, 5000);
   } catch {
-    if (usageOnScreen()) sayUsageTrouble(phrase("could not reach the server"));
+    st.usageReading = false;
+    st.usageFailed = phrase("could not reach the server");
+    if (usageOnScreen()) sayUsageTrouble(st.usageFailed);
   }
 }
 
@@ -69,6 +83,7 @@ const INSIGHT_TEXT = {
 };
 
 function paintUsage(raw) {
+  if (cellOn()) return usageSolid.show(usagePageModel());
   if (raycastOn()) return usageSolid.show(usageWindowModel(raw));
   usageSolid.show(usageViewModel(raw));
 }
@@ -161,7 +176,7 @@ function usageViewModel(raw) {
   if (!st.usage) {
     return {
       top: null, title, limits: limitsBox,
-      note: raw?.error || phrase("reading the Claude Code transcripts — takes about ten seconds the first time.")
+      note: raw?.error || phrase("reading the Claude Code transcripts — takes up to a minute the first time.")
     };
   }
   const t = st.usage.totals;
@@ -230,6 +245,7 @@ function usageViewModel(raw) {
 }
 
 function sayUsageTrouble(said) {
+  if (cellOn()) return usageSolid.show(usagePageModel());
   if (raycastOn()) return usageSolid.show({ ...usageChrome({ error: said }), raycast: true, trouble: true, note: said, top: null, title: "", limits: null });
   usageSolid.show({ trouble: true, note: said, top: null, title: "", limits: null });
 }
@@ -240,14 +256,14 @@ const accountKey = (row) => `acc:${row.provider || "claude"}/${row.account}`;
 
 const PROVIDER_ICONS = ["claude", "codex", "kimi", "kiro", "cursor", "gemini", "antigravity", "opencode"];
 
-function weekOf(row) {
+function weekLimitOf(row) {
   const limits = limitsShown(row);
-  const week = limits.find((one) => one.kind === "weekly_all") || limits.find((one) => one.kind === "monthly");
-  if (week) return week.percent;
   const weeks = limits.filter((one) => one.kind === "weekly");
-  if (weeks.length) return Math.max(...weeks.map((one) => one.percent));
-  return limits[0] ? limits[0].percent : null;
+  return limits.find((one) => one.kind === "weekly_all") || limits.find((one) => one.kind === "monthly")
+    || weeks.reduce((most, one) => (most && most.percent >= one.percent ? most : one), null) || limits[0] || null;
 }
+
+const weekOf = (row) => weekLimitOf(row)?.percent ?? null;
 
 function accountRowModel(row) {
   const share = row.signedIn === false || row.error ? null : weekOf(row);
@@ -300,9 +316,11 @@ const costSeriesOf = (cost) => costByModel(cost.days).filter((one) => one.usd > 
 
 const slotOf = (series, name) => (series.includes(name) ? series.indexOf(name) : COST_SERIES);
 
+const dayOf = (date) => new Date(`${date}T12:00:00`).toLocaleDateString(undefined, { day: "2-digit", month: "2-digit" });
+
 function costAxisLabel(bucket, hourly) {
   if (hourly) return String(new Date(bucket.at).getHours()).padStart(2, "0");
-  return new Date(`${bucket.date}T12:00:00`).toLocaleDateString(undefined, { day: "2-digit", month: "2-digit" });
+  return dayOf(bucket.date);
 }
 
 function costChartModel(buckets, series, hourly) {
@@ -315,7 +333,7 @@ function costChartModel(buckets, series, hourly) {
       ...series.map((name, slot) => ({ slot, name, usd: bucket.models[name]?.usd || 0 })),
       { slot: COST_SERIES, name: phrase("other"), usd: Object.entries(bucket.models).filter(([name]) => !series.includes(name)).reduce((sum, [, one]) => sum + one.usd, 0) }
     ].filter((part) => part.usd > 0);
-    const when = hourly ? `${costAxisLabel(bucket, true)}h` : bucket.date;
+    const when = hourly ? `${costAxisLabel(bucket, true)}h` : dayOf(bucket.date);
     return {
       key: hourly ? bucket.at : bucket.date,
       height: top ? Math.max(totals[at] > 0 ? 1 : 0, Math.round((totals[at] / top) * 100)) : 0,
@@ -343,7 +361,7 @@ function costViewModel(cost, key) {
   return {
     periodsSay: phrase("Period"),
     periods: cost.periods.map((one) => ({ key: one.key, say: costPeriodSay(one), on: one.key === period.key })),
-    since: cost.since && firstDay && cost.since > firstDay ? phrase("history from {date}", { date: cost.since }) : "",
+    since: cost.since && firstDay && cost.since > firstDay ? phrase("history from {date}", { date: dayOf(cost.since) }) : "",
     tiles: [
       { key: "usd", label: phrase("estimated cost"), value: dollars(total.usd), sub: phrase("as on the API, not the invoice") },
       { key: "tokens", label: phrase("tokens"), value: shortTokens(tokens), sub: phrase("{percent}% read from cache", { percent: tokens ? Math.round((total.cache_read / tokens) * 100) : 0 }) },
@@ -365,21 +383,26 @@ function costViewModel(cost, key) {
   };
 }
 
-function costRowSub(cost) {
-  if (!cost?.periods?.length) return "";
+function costPicked(cost) {
+  if (!cost?.periods?.length) return null;
   const period = costPeriodOf(cost, st.usageCostPeriod);
-  const total = costTotalOf(costByModel(costBucketsOf(cost, period)));
-  return phrase("{cost} in {period}", { cost: dollars(total.usd), period: costPeriodSay(period) });
+  return { period, spent: dollars(costTotalOf(costByModel(costBucketsOf(cost, period))).usd) };
+}
+
+function costRowSub(cost) {
+  const picked = costPicked(cost);
+  return picked ? phrase("{cost} in {period}", { cost: picked.spent, period: costPeriodSay(picked.period) }) : "";
 }
 
 function machineRowsModel() {
   const u = st.usage;
   return [
-    { key: "m:cost", kind: "cost", icon: "i-coin", name: phrase("Cost and tokens"), sub: costRowSub(u?.cost) },
+    cellOn() ? { key: "m:chats", kind: "chats", icon: "i-chart", name: phrase("Heaviest chats"), sub: "" } : null,
+    { key: "m:cost", kind: "cost", icon: "i-coin", name: phrase("Cost and tokens"), sub: costRowSub(u?.cost), spent: costPicked(u?.cost)?.spent || "" },
     { key: "m:atOnce", kind: "atOnce", icon: "i-flow", name: phrase("Concurrency"), sub: u ? phrase("peak of {n}", { n: u.concurrency.peak }) : "" },
     { key: "m:hours", kind: "hours", icon: "i-clock", name: phrase("Hour of the day"), sub: u ? phrase("peak at {hour}h", { hour: String(localHour([...u.hour_of_day].sort((a, b) => b.active_minutes - a.active_minutes)[0]?.hour_utc ?? 0)).padStart(2, "0") }) : "" },
     { key: "m:days", kind: "days", icon: "i-cal", name: phrase("Day by day"), sub: u ? phrase("{n} of {m} days", { n: u.totals.active_days, m: u.window.calendar_days }) : "" }
-  ].map((row) => ({ ...row, off: false, share: null, hot: false, pct: "", hint: row.name }));
+  ].filter(Boolean).map((row) => ({ ...row, off: false, share: null, hot: false, pct: "", hint: row.name }));
 }
 
 function usageListModel() {
@@ -447,7 +470,7 @@ function usageChrome(raw) {
       ? { icon: "i-warn", warn: true, head: phrase("The usage did not load"), say: phrase("The server did not answer while reading this machine."), detail: raw.error, copySay: phrase("copy") }
       : { icon: "i-chart", head: phrase("Nothing to show"), say: st.usageQuery ? phrase("No provider or account by that name.") : phrase("No account answered yet.") },
     stats: usageStatsModel(),
-    waitHint: phrase("Takes about ten seconds the first time. The plan limits arrive before."),
+    waitHint: phrase("Takes up to a minute the first time. The plan limits arrive before."),
     bar: footModel(panelOf("usage"), { icon: "i-chart", title: phrase("Usage"), trail: [picked?.name || ""] })
   };
 }
@@ -471,10 +494,12 @@ function usageWindowModel(raw) {
 }
 
 function recomputeUsage() {
-  st.usage = null;
+  if (!cellOn()) st.usage = null;
+  st.usageReading = true;
+  st.usageFailed = "";
   paintUsage({ computing: true });
   pullLimits(true);
-  fetch("/api/usage?force=1").then(() => setTimeout(pullUsage, 1500));
+  fetch("/api/usage?force=1").then(() => setTimeout(pullUsage, 1500), pullUsage);
 }
 
 const usageRows = () => usageListModel().flatMap((section) => section.rows);
@@ -483,9 +508,11 @@ function pickUsage(key) {
   st.usagePick = key;
   paintUsage({});
   $("usage").querySelector(`[data-key="${CSS.escape(key)}"]`)?.scrollIntoView({ block: "nearest" });
+  if (key === "m:chats") measurePicked();
 }
 
 function stepUsage(step) {
+  if (cellOn() && stepChat(step)) return;
   const rows = usageRows();
   if (!rows.length) return;
   const at = rows.findIndex((row) => row.key === st.usagePick);
@@ -514,20 +541,19 @@ solidMounts.push((hive) => {
   usageSolid = hive.mountUsage($("usage"), {
     actions: {
       close: () => closeUsage(),
-      recompute: () => {
-        st.usage = null;
-        paintUsage({ computing: true });
-        pullLimits(true);
-        fetch("/api/usage?force=1").then(() => setTimeout(pullUsage, 1500));
-      },
+      recompute: () => recomputeUsage(),
+      signIn: (provider) => { closeUsage(); openProviders(provider); },
       pick: (key) => { pickUsage(key); $("usage").querySelector("[data-pw-search]")?.focus(); },
       period: (key) => { st.usageCostPeriod = key; paintUsage({}); },
       search: (text) => { st.usageQuery = text; paintUsage({}); },
+      chats: usageChatActions,
       act: (key) => runAction(panelOf("usage"), key),
       more: () => openActions(panelOf("usage"))
     }
   });
 });
+
+const usageIsOld = (now = Date.now()) => now - Date.parse(st.usage?.generated_at || "") > READ_AGAIN_AFTER_MS;
 
 function openUsage() {
   screenOpens();
@@ -539,7 +565,7 @@ function openUsage() {
   paintUsage({ computing: !st.usage });
   if (raycastOn()) $("usage").querySelector("[data-pw-search]")?.focus();
   pullLimits();
-  if (!st.usageAsked || !st.usage) { st.usageAsked = true; pullUsage(); }
+  if (!st.usageAsked || !st.usage || usageIsOld()) { st.usageAsked = true; pullUsage(); }
 }
 
 function openUsageAt(key) {
@@ -553,11 +579,15 @@ function closeUsage() {
   $("usage").hidden = true;
 }
 
-followRaycast((on) => {
-  $("usage").classList.toggle("pw", on);
+function dressUsage() {
+  $("usage").classList.toggle("pw", raycastOn() && !cellOn());
   if (usageSolid && usageOnScreen()) paintUsage({});
-});
+}
+
+followRaycast(dressUsage);
+
+document.addEventListener("hive:look", dressUsage);
 
 $("btn-usage").addEventListener("click", () => (usageOnScreen() ? closeUsage() : openUsage()));
 
-export { accountRowModel, costViewModel, dollars, machineRowsModel, pickUsage, recomputeUsage, stepUsage, usageActions, usageDetailModel, usageListModel, usageStatsModel, usageWindowModel, INSIGHT_TEXT, WEEKDAYS, closeUsage, insightsPanelModel, limitBlockModel, limitsPanelModel, localHour, number, openUsage, openUsageAt, paintUsage, pullUsage, sayUsageTrouble, shortTokens, usageBarsModel, usageOnScreen, usageSolid, usageViewModel, usageWeeksModel };
+export { accountKey, accountRowModel, weekLimitOf, costViewModel, dollars, machineRowsModel, pickUsage, recomputeUsage, stepUsage, usageActions, usageDetailModel, usageListModel, usageStatsModel, usageWindowModel, INSIGHT_TEXT, WEEKDAYS, closeUsage, insightsPanelModel, limitBlockModel, limitsPanelModel, localHour, number, openUsage, openUsageAt, paintUsage, percentOf, pullUsage, sayUsageTrouble, shortTokens, usageBarsModel, usageOnScreen, usageSolid, usageViewModel, usageWeeksModel };

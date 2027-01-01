@@ -1,25 +1,13 @@
-import { open, readdir, readFile, stat, unlink, writeFile } from "node:fs/promises";
+import { open, readdir, readFile, rm, stat, unlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import { foldedPath, unfoldedPath } from "./chat-fold.mjs";
 import { sayTextOf } from "./own-history.mjs";
-
-export const DIARY_DAYS_DEFAULT = 30;
-export const DIARY_DAYS_OFF = 0;
-export const DIARY_DAYS_RANGE = [1, 365];
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const SYNCED_SESSION = /([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\.jsonl(?:\.part-0001)?$/;
 const FIRST_SAY_WINDOW = 262144;
 const REBUILT_FROM_TRANSCRIPT = new Set(["claude"]);
 const REBUILT_FROM_OWN_HISTORY = new Set(["codex"]);
-
-export function cleanDiaryDays(raw, where, problems) {
-  if (raw === undefined || raw === null || raw === "") return DIARY_DAYS_DEFAULT;
-  if (raw === DIARY_DAYS_OFF || raw === false) return DIARY_DAYS_OFF;
-  const [low, high] = DIARY_DAYS_RANGE;
-  if (typeof raw === "number" && Number.isInteger(raw) && raw >= low && raw <= high) return raw;
-  problems.push(`${where}: pruneDiariesAfterDays should be 0 to never prune, or a whole number of days from ${low} to ${high}`);
-  return DIARY_DAYS_DEFAULT;
-}
 
 export function syncedSessionIds(listing) {
   const ids = new Set();
@@ -32,7 +20,7 @@ export function syncedSessionIds(listing) {
 
 export const agentOf = (meta) => String(meta?.agent || "claude");
 
-export function diariesToPrune({ diaries, open: openSeats, metaOf, synced, days, now }) {
+export function diariesToPrune({ diaries, open: openSeats, metaOf, synced, here = new Set(), days, now }) {
   if (!days) return [];
   const cutoff = now - days * DAY_MS;
   return (diaries || []).filter(({ name, touchedAt }) => {
@@ -42,7 +30,8 @@ export function diariesToPrune({ diaries, open: openSeats, metaOf, synced, days,
     if (!meta) return false;
     const agent = agentOf(meta);
     if (REBUILT_FROM_OWN_HISTORY.has(agent)) return true;
-    return REBUILT_FROM_TRANSCRIPT.has(agent) && synced.has(String(meta.session_id || ""));
+    const id = String(meta.session_id || "");
+    return REBUILT_FROM_TRANSCRIPT.has(agent) && (synced.has(id) || here.has(id));
   });
 }
 
@@ -65,9 +54,9 @@ export async function readDiaries(eventsDir) {
   let names = [];
   try { names = await readdir(eventsDir); } catch { return []; }
   const diaries = [];
-  for (const file of names.filter((one) => one.endsWith(".ndjson"))) {
+  for (const file of names.filter((one) => unfoldedPath(one).endsWith(".ndjson"))) {
     try {
-      diaries.push({ name: file.slice(0, -".ndjson".length), touchedAt: (await stat(join(eventsDir, file))).mtimeMs });
+      diaries.push({ name: unfoldedPath(file).slice(0, -".ndjson".length), touchedAt: (await stat(join(eventsDir, file))).mtimeMs });
     } catch {}
   }
   return diaries;
@@ -84,6 +73,7 @@ export async function pruneDiary({ eventsDir, indexDir = "", sessionsDir, name, 
     const kept = { ...meta, updated: meta.updated || new Date(touchedAt).toISOString(), ...(said ? { said } : {}) };
     await writeFile(join(sessionsDir, `${name}.json`), JSON.stringify(kept, null, 2));
   }
-  await unlink(diary);
+  await rm(foldedPath(diary), { force: true });
+  await rm(diary, { force: true });
   if (indexDir) await unlink(join(indexDir, `${name}.json`)).catch(() => {});
 }

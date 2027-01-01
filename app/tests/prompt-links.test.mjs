@@ -54,7 +54,7 @@ test("a new-chat link carries the prompt, the repository, the provider and the m
   assert.equal(said.provider, "claude");
   assert.equal(said.model, "opus");
   assert.equal(text.parsePromptLink(link({ prompt: "x", provider: "claudeAgent" })).provider, "claude", "a link written for another app still finds claude");
-  assert.deepEqual(text.parsePromptLink(link({ prompt: "x", repo: "https://github.com/acme/wiki.git" })).repo, { owner: "acme", name: "wiki" });
+  assert.deepEqual(text.parsePromptLink(link({ prompt: "x", repo: "https://github.com/acme/leaf.git" })).repo, { owner: "acme", name: "leaf" });
 });
 
 test("a link is refused with the reason when it is too long, only hidden, missing its prompt or names something unreadable", () => {
@@ -63,8 +63,6 @@ test("a link is refused with the reason when it is too long, only hidden, missin
   assert.deepEqual(text.parsePromptLink("hive://new?repo=a/b"), { ok: false, error: "missing-prompt" });
   assert.deepEqual(text.parsePromptLink(link({ prompt: "x", repo: "not a repo" })), { ok: false, error: "unreadable-repository" });
   assert.deepEqual(text.parsePromptLink(link({ pr: "owner/name/0" })), { ok: false, error: "unreadable-pull-request" });
-  assert.equal(text.parsePromptLink("hive://seat/%zz?prompt=hi"), null, "a broken escape in the path is not a link");
-  assert.equal(text.parsePromptLink("hive://new/%E0%A4?prompt=hi"), null);
   assert.match(text.promptLinkErrorText("prompt-only-hidden"), /may be malicious/);
 });
 

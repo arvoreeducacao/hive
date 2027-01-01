@@ -35,6 +35,13 @@ test("the work of a settled turn folds behind one line that says how long it too
   assert.equal(open[2].work, true, "a lone call is a row of its own, not a group");
 });
 
+test("in the conversation look every message of a settled turn stays, and only the work folds", () => {
+  const turn = [ask("arruma o build", 1000), tool("read", "Read", "a.js"), said("achei", 5000), tool("run", "Bash", "npm test"), said("pronto", 39000)];
+  const out = rows.deriveTimelineRows(turn, look({ keepsSaid: true }));
+  assert.deepEqual(kinds(out), ["bubble", "turn-fold", "said", "said"]);
+  assert.deepEqual(out.filter((one) => one.block?.kind === "said").map((one) => one.block.parts[0]), ["<p>achei</p>", "<p>pronto</p>"]);
+});
+
 test("a turn the person stopped folds under the line that says when, and the stop line does not repeat", () => {
   const out = rows.deriveTimelineRows([ask("faz", 1000), tool("run", "Bash", "sleep 9"), said("comecei", 4000), meta("sv-meta sv-stopped", "You stopped after 12s")], look());
   assert.deepEqual(kinds(out), ["bubble", "turn-fold", "said"]);
@@ -106,20 +113,19 @@ test("a long message from the person folds after 600 visible characters or 8 lin
   assert.deepEqual([open.open, open.toggle], [true, "Show less"]);
 });
 
-test("the files a settled turn changed hang on its answer, its edits open the diff, and the turn at work gets none", () => {
+test("a settled turn's edits open its diff, the answer carries no changed-files card, and the turn at work gets none", () => {
   const edit = tool("write", "Edit", "a.js", { edit: { file: "/private/w/app/a.js", path: "a.js" } });
   const blocks = [ask("um", 1000), edit, said("feito", 3000), ask("dois", 9000), said("indo", 9500)];
   const asked = [];
   const turnFiles = (asks) => {
     asked.push(asks);
-    return new Map([[0, { n: 3, html: "<b>3 files</b>", pathOf: (file) => (file.endsWith("/app/a.js") ? "app/a.js" : "") }], [1, { n: 4, html: "<b>other</b>", pathOf: () => "" }]]);
+    return new Map([[0, { n: 3, pathOf: (file) => (file.endsWith("/app/a.js") ? "app/a.js" : "") }], [1, { n: 4, pathOf: () => "" }]]);
   };
   const out = rows.deriveTimelineRows(blocks, look({ busy: true, turnFiles, unfolded: new Set([`f:${blocks[0].key}`]) }));
   assert.deepEqual(asked, [[1000, 9000]]);
   const answer = out.find((one) => one.block?.parts?.[0] === "<p>feito</p>");
-  assert.equal(answer.files, "<b>3 files</b>");
+  assert.equal(answer.files, undefined);
   assert.deepEqual(out.find((one) => one.key === edit.key).diff, { n: 3, file: "app/a.js", label: "Open diff" });
-  assert.equal(out.some((one) => one.files === "<b>other</b>"), false);
 });
 
 test("the end of the timeline carries the chat's present, after everything else", () => {
@@ -213,7 +219,7 @@ test("a live run, event by event: thinking streams into the live line, the tool 
   card.dispatchEvent(new Event("toggle"));
   assert.equal(card.querySelector(".tl-cmd-line").textContent, "cd app && npm test");
   assert.equal(card.querySelector(".tl-cmd-out .ansi-fg-1").textContent, "1 failing");
-  assert.equal(card.querySelector(".tl-cmd-exit").textContent, "exit 1");
+  assert.equal(card.querySelector(".tl-cmd-exit").textContent, "Ended with error 1");
 });
 
 test("the provider retrying shows as a line that turns into recovered when the answer comes", () => {
@@ -225,7 +231,7 @@ test("the provider retrying shows as a line that turns into recovered when the a
   const line = () => e.scroll.querySelector(".tl-retry");
   model.svConvFlush(e);
   assert.equal(e.scroll.querySelectorAll(".tl-retry").length, 1, "one line, updated in place");
-  assert.equal(line().textContent, "Retrying (2/10) in 1.5s· 529");
+  assert.equal(line().textContent, "Trying again in 1.5s · 2 of 10· the model has too many requests now");
   assert.equal(line().dataset.state, "retrying");
   svEvent(e, answer(26, "oi!"));
   model.svConvFlush(e);
@@ -245,7 +251,7 @@ test("an api retry with no delay omits 'in 0ms', hides the duplicate thinking li
   svEvent(e, ev(29, { type: "system", subtype: "api_retry", attempt: 2, error: reason }));
   assert.deepEqual(painted(e), ["bubble", "working", "retry"], "the active retry replaces Thinking… instead of stacking both");
   const line = e.scroll.querySelector(".tl-retry");
-  assert.equal(line.textContent, `Retrying (2)· ${reason}`);
+  assert.equal(line.textContent, "Trying again· the model service failed");
   assert.equal(line.querySelector(".tl-why").getAttribute("title"), reason);
   svEvent(e, toolUse(29, "t-r", "Bash", { command: "ls" }));
   assert.deepEqual(painted(e), ["bubble", "working", "retry", "work-live"]);

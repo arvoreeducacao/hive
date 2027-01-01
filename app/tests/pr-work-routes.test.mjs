@@ -29,6 +29,7 @@ function harness({
   facts = pr(),
   projects = ["api-acme"],
   originOf = (name) => `https://github.com/acme/${name}.git\n`,
+  renamed = {},
   porcelain = () => "",
   branches = [],
   dirty = "",
@@ -71,6 +72,16 @@ function harness({
   const gh = async (args, opts = {}) => {
     ghCalls.push({ args, opts });
     if (args[1] === "view") return view || ok(JSON.stringify(facts));
+    if (args[1] === "graphql") {
+      const { variables } = JSON.parse(opts.input);
+      const count = Object.keys(variables).length / 2;
+      const data = {};
+      for (let index = 0; index < count; index++) {
+        const repo = `${variables[`owner${index}`]}/${variables[`name${index}`]}`;
+        data[`r${index}`] = { nameWithOwner: renamed[repo] || repo };
+      }
+      return ok(JSON.stringify({ data }));
+    }
     if (args[1] === "checkout") return fail.checkout ? no("error: your local changes would be overwritten\nfailed to run git: exit status 1\n") : ok();
     return ok();
   };
@@ -223,11 +234,12 @@ test("a branch checked out in the hub's own checkout opens the chat there", asyn
   assert.equal(hive.chats[0].tree, join(hive.hub, "api-acme"));
 });
 
-test("a worktree whose folder is gone is pruned and the branch gets a new one", async () => {
+test("a worktree whose folder is gone is let go on its own and the branch gets a new one", async () => {
   const hive = harness({ branches: ["feat/login"], porcelain: (hub) => `worktree ${hub}/.worktrees/api-acme/gone\nHEAD 2\nbranch refs/heads/feat/login\n` });
   const said = await hive.call({ key: URL_12, intent: "work", place: "worktree" });
   assert.equal(said.value.cwd, join(hive.hub, ".worktrees", "api-acme", "pr-12"));
-  assert.ok(hive.gitLines().includes("<hub>/api-acme: worktree prune"));
+  assert.ok(hive.gitLines().includes("<hub>/api-acme: worktree remove --force <hub>/.worktrees/api-acme/gone"));
+  assert.ok(!hive.gitLines().some((line) => line.includes("worktree prune")));
   assert.ok(hive.gitLines().includes("<hub>/api-acme: worktree add <hub>/.worktrees/api-acme/pr-12 feat/login"));
 });
 
@@ -299,6 +311,27 @@ test("a repo the hub does not have is refused before any git", async () => {
     assert.deepEqual(said, { status: 409, value: { error: "api-acme is not in the hub; clone acme/api-acme into the hub first" } });
   }
   assert.equal(hive.gitCalls.length, 0);
+  assert.equal(hive.chats.length, 0);
+});
+
+test("a PR of a renamed repo opens in the folder that still has the old name", async () => {
+  const renamed = { "acme/api-acme": "acme/acme-api" };
+  const key = "https://github.com/acme/acme-api/pull/12";
+  const inWorktree = harness({ projects: ["leaf", "api-acme"], renamed });
+  const said = await inWorktree.call({ key, intent: "work", place: "worktree" });
+  assert.equal(said.status, 202);
+  assert.equal(said.value.cwd, join(inWorktree.hub, ".worktrees", "api-acme", "pr-12"));
+  assert.equal(inWorktree.chats[0].project, "api-acme");
+  const here = harness({ projects: ["leaf", "api-acme"], renamed });
+  assert.equal((await here.call({ key, intent: "work", place: "here" })).value.cwd, join(here.hub, "api-acme"));
+  const explained = harness({ projects: ["leaf", "api-acme"], renamed });
+  assert.equal((await explained.call({ key, intent: "explain" })).value.cwd, join(explained.hub, "api-acme"));
+});
+
+test("a PR of a repo that no folder of the hub was cloned from is refused", async () => {
+  const hive = harness({ projects: ["leaf"] });
+  const said = await hive.call({ key: URL_12, intent: "work", place: "worktree" });
+  assert.deepEqual(said, { status: 409, value: { error: "api-acme is not in the hub; clone acme/api-acme into the hub first" } });
   assert.equal(hive.chats.length, 0);
 });
 

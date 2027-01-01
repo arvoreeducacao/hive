@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert";
 import { mkdtemp, mkdir, writeFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 
 import { extract } from "../extract-metrics.mjs";
 import { localDate } from "../cost-history.mjs";
@@ -191,4 +191,137 @@ test("the last 24 hours come by the hour, and an older reply stays out of them",
   } finally {
     await rm(root, { recursive: true, force: true });
   }
+});
+
+const WEEK_NOW = Date.parse("2026-11-30T15:30:00Z");
+const DAYS_AGO = (days, clock = "12:00:00.000Z") => `${new Date(WEEK_NOW - days * 86_400_000).toISOString().slice(0, 10)}T${clock}`;
+
+const typed = (at, entrypoint = "sdk-ts") => line({ type: "user", entrypoint, promptSource: "typed", origin: { kind: "human" }, timestamp: at, message: { role: "user", content: "go on" } });
+
+function answer({ id, at, model = "claude-opus-5-5", side = false, input = 0, output = 0, cacheRead = 0, cacheWrite = 0 }) {
+  return line({ type: "assistant", isSidechain: side, requestId: `req_${id}`, timestamp: at, message: { id: `msg_${id}`, model, role: "assistant", usage: { input_tokens: input, output_tokens: output, cache_read_input_tokens: cacheRead, cache_creation_input_tokens: cacheWrite } } });
+}
+
+async function weekOf(files, hive = null) {
+  const root = await mkdtemp(join(tmpdir(), "hive-week-"));
+  for (const [path, lines] of Object.entries(files)) {
+    const file = join(root, "projects", "-home-me-work", path);
+    await mkdir(dirname(file), { recursive: true });
+    await writeFile(file, lines.join("\n"));
+  }
+  for (const [path, body] of Object.entries(hive || {})) {
+    const file = join(root, "hive", path);
+    await mkdir(dirname(file), { recursive: true });
+    await writeFile(file, body);
+  }
+  try {
+    return (await extract({ root: join(root, "projects"), hiveRoot: hive ? join(root, "hive") : null, now: WEEK_NOW })).chats;
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+}
+
+const near = (actual, expected, say) => assert.ok(Math.abs(actual - expected) < 1e-6, `${say || "value"}: ${actual} is not ${expected}`);
+
+test("the week of a chat counts a streamed reply once, day by day, and leaves older replies out", async () => {
+  const chats = await weekOf({
+    "one.jsonl": [
+      typed(DAYS_AGO(9)),
+      answer({ id: "old", at: DAYS_AGO(9), output: 1_000_000 }),
+      answer({ id: "a", at: DAYS_AGO(2), output: 100_000 }),
+      answer({ id: "a", at: DAYS_AGO(2, "12:00:05.000Z"), output: 1_000_000 }),
+      answer({ id: "b", at: DAYS_AGO(0), output: 500_000 })
+    ]
+  });
+  assert.equal(chats.days.length, 7);
+  assert.equal(chats.days.at(-1), localDate(WEEK_NOW));
+  assert.equal(chats.rows.length, 1);
+  const [one] = chats.rows;
+  near(one.usd, 30);
+  assert.deepEqual(one.days, [0, 0, 0, 0, 20, 0, 10]);
+  assert.equal(one.last, DAYS_AGO(0));
+});
+
+test("what the helpers of a chat spend, nested ones included, falls on the chat that opened them", async () => {
+  const chats = await weekOf({
+    "lead.jsonl": [typed(DAYS_AGO(1)), answer({ id: "a", at: DAYS_AGO(1), output: 100_000 }), answer({ id: "side", at: DAYS_AGO(1), output: 50_000, side: true })],
+    "lead/subagents/agent-1.jsonl": [answer({ id: "h1", at: DAYS_AGO(1), output: 200_000, side: true })],
+    "lead/subagents/workflows/wf_1/agent-2.jsonl": [answer({ id: "h2", at: DAYS_AGO(0), output: 300_000, side: true }), answer({ id: "h1", at: DAYS_AGO(0), output: 200_000, side: true })]
+  });
+  assert.equal(chats.rows.length, 1);
+  const [lead] = chats.rows;
+  assert.equal(lead.session, "lead");
+  near(lead.helpers_usd, 11, "helpers");
+  near(lead.reply_usd, 2, "replies");
+  near(lead.usd, 13, "all");
+});
+
+test("reading the conversation again is told apart from what is new, a lost cache and a summary included", async () => {
+  const chats = await weekOf({
+    "long.jsonl": [
+      typed(DAYS_AGO(1)),
+      answer({ id: "a", at: DAYS_AGO(1, "10:00:00.000Z"), cacheWrite: 100_000 }),
+      answer({ id: "b", at: DAYS_AGO(1, "10:01:00.000Z"), cacheRead: 100_000, cacheWrite: 20_000, output: 10_000 }),
+      answer({ id: "c", at: DAYS_AGO(1, "14:00:00.000Z"), cacheWrite: 160_000 }),
+      line({ type: "system", subtype: "compact_boundary", timestamp: DAYS_AGO(1, "14:10:00.000Z") }),
+      answer({ id: "d", at: DAYS_AGO(1, "14:11:00.000Z"), cacheWrite: 30_000, output: 1_000 })
+    ]
+  });
+  const [long] = chats.rows;
+  near(long.reread_usd, 0.02 + 0.6, "read again");
+  near(long.reply_usd, 0.5 + 0.1 + 0.2 + 0.2 + 0.15 + 0.02, "new");
+  near(long.reread_usd + long.reply_usd, long.usd, "all");
+  assert.equal(long.context, 31_000);
+});
+
+test("a reply copied into a second chat is spent once, by the chat that had it first", async () => {
+  const chats = await weekOf({
+    "a-copy.jsonl": [typed(DAYS_AGO(1)), answer({ id: "later", at: DAYS_AGO(1), output: 10_000 }), answer({ id: "shared", at: DAYS_AGO(1), output: 100_000 })],
+    "z-first.jsonl": [typed(DAYS_AGO(3)), answer({ id: "early", at: DAYS_AGO(3), output: 50_000 }), answer({ id: "shared", at: DAYS_AGO(1), output: 100_000 })]
+  });
+  assert.deepEqual(chats.rows.map((row) => row.session), ["z-first", "a-copy"]);
+  near(chats.rows[0].usd, 3);
+  near(chats.rows[1].usd, 0.2);
+});
+
+test("a chat takes its name and its size from the hive, then the name given to it, and headless runs stay out of the list", async () => {
+  const chats = await weekOf({
+    "in-hive.jsonl": [typed(DAYS_AGO(1)), line({ type: "ai-title", aiTitle: "Guess" }), answer({ id: "a", at: DAYS_AGO(1), output: 300_000 })],
+    "named.jsonl": [typed(DAYS_AGO(1), "cli"), line({ type: "ai-title", aiTitle: "Guess" }), line({ type: "custom-title", customTitle: "Seleção do inverno" }), answer({ id: "b", at: DAYS_AGO(1), output: 200_000 })],
+    "guessed.jsonl": [typed(DAYS_AGO(1), "cli"), line({ type: "ai-title", aiTitle: "Páginas" }), answer({ id: "c", at: DAYS_AGO(1), output: 100_000 })],
+    "headless.jsonl": [line({ type: "user", entrypoint: "sdk-cli", timestamp: DAYS_AGO(1), message: { role: "user", content: "title it" } }), answer({ id: "d", at: DAYS_AGO(1), output: 400_000 })]
+  }, { "sessions/seat-one.json": JSON.stringify({ session_id: "in-hive", title: "Winter list", cwd: "/home/me/hub", idle_compact: { tokens: 412_000 } }) });
+  assert.deepEqual(chats.rows.map((row) => row.title), ["Winter list", "Seleção do inverno", "Páginas"]);
+  assert.deepEqual(chats.rows.map((row) => row.seat), ["seat-one", "", ""]);
+  assert.equal(chats.rows[0].context, 412_000);
+  assert.equal(chats.rows[0].cwd, "/home/me/hub");
+});
+
+test("an agent that reports no spend is named apart, and one that does joins the list", async () => {
+  const turn = (usage) => [
+    JSON.stringify({ ts: DAYS_AGO(1), type: "user", subtype: "say", message: { role: "user", content: [] } }),
+    JSON.stringify({ ts: DAYS_AGO(1), type: "result", subtype: "success", usage })
+  ].join("\n");
+  const chats = await weekOf({}, {
+    "sessions/quiet.json": JSON.stringify({ agent: "cursor", session_id: "s-quiet", title: "Winter menu", model: "auto" }),
+    "events/quiet.ndjson": turn({ input_tokens: 0, output_tokens: 0 }),
+    "sessions/loud.json": JSON.stringify({ agent: "codex", session_id: "s-loud", title: "Spring menu", model: "gpt-5" }),
+    "events/loud.ndjson": turn({ input_tokens: 1_000_000, output_tokens: 100_000, cache_read_input_tokens: 2_000_000 })
+  });
+  assert.deepEqual(chats.rows.map((row) => [row.title, row.agent]), [["Spring menu", "codex"]]);
+  near(chats.rows[0].reread_usd, 0.25);
+  near(chats.rows[0].reply_usd, 2.25);
+  assert.deepEqual(chats.silent.map((row) => [row.title, row.agent, row.seat]), [["Winter menu", "cursor", "quiet"]]);
+});
+
+test("a tool result that quotes a transcript is not taken for a reply", async () => {
+  const quoted = JSON.parse(answer({ id: "quoted", at: DAYS_AGO(1), output: 900_000 }));
+  const chats = await weekOf({
+    "reader.jsonl": [
+      typed(DAYS_AGO(1)),
+      line({ type: "user", timestamp: DAYS_AGO(1), message: { role: "user", content: [{ type: "tool_result", tool_use_id: "t1", content: "read" }] }, toolUseResult: quoted }),
+      answer({ id: "a", at: DAYS_AGO(1), output: 100_000 })
+    ]
+  });
+  near(chats.rows[0].usd, 2);
 });

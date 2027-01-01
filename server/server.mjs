@@ -8,19 +8,19 @@ import { hostname } from "node:os";
 import { WebSocketServer } from "ws";
 
 import { createGuard, fingerprintOf, newIdentity } from "./identity.mjs";
-import { createBrokerClient } from "./client.mjs";
+import { createBrokerClient, scriptOf } from "./client.mjs";
+import { createAccessPass } from "./access-pass.mjs";
 import { createRosterStore, fromAllowedSigners, publicView } from "./roster.mjs";
 import { createHub, envelopeOf } from "./hub.mjs";
 import { createSessions, isSeatName, seatWindowSession, seatWindowsWanted } from "./sessions.mjs";
 import { HUB_SERVER } from "./gateway/mcp-gateway.mjs";
 import { createSeats } from "./seats.mjs";
 import { createRun } from "./run.mjs";
-import { keepPushing, rootsOf } from "./autopush.mjs";
 import { createFiles } from "./files.mjs";
 import { createTerminals, readFrame } from "./terminal.mjs";
 import { prepareWorktree } from "./worktree.mjs";
 import { createFolders } from "./folders.mjs";
-import { hubDir, workspaceRoot } from "./engine/paths.mjs";
+import { workspaceRoot } from "./engine/paths.mjs";
 import { warmClaudeBinary } from "./engine/claude-binary.mjs";
 import { createPeers } from "./peers.mjs";
 import { linkOf, openInvite, readLink, redeemInvite, peerOf, sameToken } from "./invites.mjs";
@@ -31,27 +31,34 @@ import { fleetOf } from "./fleet.mjs";
 import { BIRTH_REPLY_MS, BIRTH_WAIT_MS, createAsked, onItsWay } from "./asked.mjs";
 import { createSyncBroker } from "./sync/broker.mjs";
 import { createNotices } from "./sync/notices.mjs";
+import { createLiveService } from "./sync/live-service.mjs";
+import { createNoticeService } from "./sync/notice-service.mjs";
 import { Device } from "./sync/device.mjs";
+import { LINK_PIECE_CEILING } from "./sync/link-relay.mjs";
 import { isSyncPath, localFetch, serveSync } from "./sync/mount.mjs";
 import { createRunner } from "./sync/runner.mjs";
 import { fileStore } from "./sync/store.mjs";
+import { createRemoteApp } from "./remote-app/door.mjs";
+import { ROUTES as REMOTE_APP } from "./remote-app/protocol.mjs";
 import { rawOfSsh } from "./sync/crypto.mjs";
 import { execFileOf, setUpRex } from "./rex-launcher.mjs";
 import { createScreen, screenPathOf } from "./screen.mjs";
+import { PULL_EVERY_MS, createTeamMemory, createTeamMemoryRelay, materializeTeamMemory } from "./team-memory.mjs";
 import { renameOverSync } from "./engine/rename-over.mjs";
 
 const windowAsked = (query) => { const asked = String(query?.get("window") || ""); return asked === "tail" || asked === "turns" ? asked : "all"; };
 
 export const BODY_CEILING = 1 << 20;
+const SERVER_VERSION = JSON.parse(readFileSync(new URL("./package.json", import.meta.url), "utf8")).version;
 export const OPEN_ROUTES = new Set(["/health", "/api/broker", "/api/invites/redeem"]);
 
 export function refusalLine({ method, path, who, error }) {
   return `server: refused ${who} on ${String(method || "GET").toUpperCase()} ${path} — ${error}`;
 }
 
-export function refusalHead({ status, error }) {
+export function refusalHead({ status, error, extra = {} }) {
   const code = Number(status) || 401;
-  const body = JSON.stringify({ error: String(error || STATUS_CODES[code] || "refused") });
+  const body = JSON.stringify({ error: String(error || STATUS_CODES[code] || "refused"), ...extra });
   return [
     `HTTP/1.1 ${code} ${STATUS_CODES[code] || "Unauthorized"}`,
     "content-type: application/json",
@@ -62,6 +69,7 @@ export function refusalHead({ status, error }) {
   ].join("\r\n");
 }
 
+export const LINK_PATH = "/sync/link";
 export const TURNING = new Set(["result", "assistant", "system"]);
 export const FLEET_STIR_MS = 400;
 export const PHONE_KINDS = new Set(["mac", "pod"]);
@@ -75,14 +83,21 @@ export function devOfHost(host) {
 
 const SEAT_PATH = /^\/api\/sessions\/[^/]+(\/[a-z]+)?$/;
 const GUEST_READS = new Set(["/api/me", "/api/board", "/api/sessions"]);
+const ONLY_THIS_SERVER_SAYS = new Set(["event", "seat-born", "panel", "revoked"]);
 const GUEST_WRITES = new Set(["/api/peer-panel", "/api/peer-say", "/api/peer-note"]);
+const GUEST_TRADES = new Set(["/api/peer-team-memory"]);
 
 export function guestMay(method, path) {
   if (SEAT_PATH.test(path)) return true;
   if (GUEST_READS.has(path)) return method === "GET";
   if (GUEST_WRITES.has(path)) return method === "POST";
+  if (GUEST_TRADES.has(path)) return method === "GET" || method === "POST";
   return false;
 }
+
+export const TEAM_MEMORY_STATUS = { ok: 200, blocked: 422, exists: 409, changed: 409, gone: 404, rate: 429, bad: 400 };
+
+export const TEAM_MEMORY_STIR_MS = 300;
 
 export function readBody(request, { ceiling = BODY_CEILING } = {}) {
   return new Promise((resolve, reject) => {
@@ -167,9 +182,14 @@ export function createBroker({ home, stateDir, now = () => Date.now(), log = () 
     now
   });
 
+  const accessPass = createAccessPass({ ownUrl: myUrl });
+  const toOtherServers = accessPass.fetchThrough(fetchImpl);
+
   const peerWatchers = new Map();
   const peers = createPeers({
     identity: me,
+    fetchImpl: toOtherServers,
+    streamHeaders: accessPass.headersFor,
     read: () => (existsSync(peersFile) ? readFileSync(peersFile, "utf8") : ""),
     write: (text) => { writeFileSync(peersFile, text); try { chmodSync(peersFile, 0o600); } catch {} },
     now,
@@ -187,6 +207,53 @@ export function createBroker({ home, stateDir, now = () => Date.now(), log = () 
   const seatsSeen = new Map();
 
   const hub = createHub({ now });
+
+  const teamMemoryOut = join(stateHome, "team-memory");
+  let teamMemoryStirring = null;
+  const teamMemory = createTeamMemory({
+    dir: join(base, "team-memory-log"),
+    identity: me,
+    name: () => myName() || devOfHost(hostname()),
+    refused: (fingerprint) => !!roster.all.devices.find((one) => one.fingerprint === fingerprint)?.revokedAt,
+    now,
+    log,
+    onChange: ({ entries, via }) => {
+      if (!via && entries.length) teamMemoryRelay.push(entries).catch(() => {});
+      stirTeamMemory();
+    }
+  });
+  const teamMemoryRelay = createTeamMemoryRelay({ memory: teamMemory, peers, log });
+
+  function writeTeamMemoryDown() {
+    try {
+      materializeTeamMemory(teamMemoryOut, teamMemory.state());
+    } catch (wrong) {
+      log(`team memory: could not write ${teamMemoryOut} — ${wrong.message}`);
+    }
+  }
+
+  function stirTeamMemory() {
+    if (teamMemoryStirring) return;
+    teamMemoryStirring = setTimeout(() => {
+      teamMemoryStirring = null;
+      writeTeamMemoryDown();
+      const online = new Set(hub.online);
+      const envelope = envelopeOf({ kind: "team-memory", from: me.fingerprint, at: now() });
+      for (const one of roster.owners()) if (online.has(one.fingerprint)) hub.deliver(one.fingerprint, envelope);
+    }, TEAM_MEMORY_STIR_MS);
+    teamMemoryStirring.unref?.();
+  }
+
+  let teamMemoryPulling = null;
+  function keepTeamMemoryInStep({ every = PULL_EVERY_MS } = {}) {
+    if (teamMemoryPulling) return teamMemoryPulling;
+    writeTeamMemoryDown();
+    const pull = () => teamMemoryRelay.pullAll().catch((wrong) => log(`team memory: the catch-up stumbled — ${wrong.message}`));
+    setImmediate(pull);
+    teamMemoryPulling = setInterval(pull, every);
+    teamMemoryPulling.unref?.();
+    return teamMemoryPulling;
+  }
   const guard = createGuard({ roster, audience: me.fingerprint, now });
   const whoIs = (fingerprint) => {
     const known = fingerprint ? roster.find(fingerprint) : null;
@@ -242,6 +309,8 @@ export function createBroker({ home, stateDir, now = () => Date.now(), log = () 
     dataDir: join(base, "sync"),
     audience: me.fingerprint,
     notices: createNotices({ dir: join(base, "sync"), subject: myUrl(), log }),
+    announce: createNoticeService({ url: process.env.HIVE_NOTICE_URL, tokenFile: process.env.HIVE_NOTICE_TOKEN_FILE, ownUrl: myUrl, language: process.env.HIVE_NOTICE_LANGUAGE, log }),
+    deliverLive: createLiveService({ noticeUrl: process.env.HIVE_NOTICE_URL, tokenFile: process.env.HIVE_NOTICE_TOKEN_FILE, log }),
     owner: devOfHost(hostname()) || myName() || "owner",
     now,
     log,
@@ -252,16 +321,19 @@ export function createBroker({ home, stateDir, now = () => Date.now(), log = () 
       return { signer: rawOfSsh(known.publicSsh), name: known.name, kind: known.kind };
     }
   });
+  const remoteApp = createRemoteApp({ dir: join(base, "sync", "apps"), sync, audience: me.fingerprint, ownUrl: myUrl, version: SERVER_VERSION, log });
   let phoneRunner = null;
   async function followSeatsForThePhone() {
     if (phoneRunner || !phone) return phoneRunner;
     const device = await Device.fromIdentity({ name: myName() || "pod", secret: me.secret, publicSsh: me.publicSsh, store: fileStore(join(base, "sync", "pod-device")), fetchImpl: localFetch(sync), lean: true });
     await device.enroll("http://sync/sync", { kind: "pod" });
+    await device.keepOnly(Object.values(sync.state.seats).filter((seat) => seat.runner === me.fingerprint).map((seat) => seat.id));
     phoneRunner = createRunner({
       device,
       base: stateHome,
       seats: async () => (await sessions.list()).filter((one) => one.alive).map((one) => ({ name: one.name, title: one.title || one.name })),
       say: (seat, cmd) => sessions.command(seat, cmd),
+      language: () => process.env.HIVE_NOTICE_LANGUAGE || "en",
       log
     });
     await phoneRunner.start();
@@ -416,7 +488,7 @@ export function createBroker({ home, stateDir, now = () => Date.now(), log = () 
       if (device.kind === "peer") return asJson({ error: "a server that came in by invite does not run scripts here" }, 403);
       let asked = {};
       try { asked = JSON.parse(body.toString("utf8") || "{}"); } catch { return asJson({ error: "unreadable body" }, 400); }
-      const said = await runner.run(asked);
+      const said = await runner.run({ ...asked, script: scriptOf(asked) });
       return said.error ? asJson(said, 400) : asJson(said);
     }
 
@@ -650,7 +722,7 @@ export function createBroker({ home, stateDir, now = () => Date.now(), log = () 
       if (read.error) return asJson(read, 400);
       if (read.fingerprint === me.fingerprint) return asJson({ error: "that invite is this server's own" }, 400);
 
-      const theirs = createBrokerClient({ url: read.url, identity: me, audience: read.fingerprint, fetchImpl });
+      const theirs = createBrokerClient({ url: read.url, identity: me, audience: read.fingerprint, fetchImpl: toOtherServers });
       let said = null;
       try {
         said = await theirs.post("/api/invites/redeem", { token: read.token, key: me.publicSsh, url: myUrl(), name: myName() });
@@ -683,7 +755,8 @@ export function createBroker({ home, stateDir, now = () => Date.now(), log = () 
       let asked = {};
       try { asked = JSON.parse(body.toString("utf8") || "{}"); } catch { return asJson({ error: "unreadable body" }, 400); }
       const to = String(asked.to || "");
-      const kind = asked.kind || "say";
+      const kind = String(asked.kind || "say");
+      if (ONLY_THIS_SERVER_SAYS.has(kind)) return asJson({ error: "a paired server does not send that kind of message" }, 403);
       if (!to) {
         const owners = roster.owners();
         if (!owners.length) return asJson({ ok: false, error: "nobody here keeps notes" }, 404);
@@ -695,6 +768,42 @@ export function createBroker({ home, stateDir, now = () => Date.now(), log = () 
       if (!roster.find(to)) return asJson({ error: "nobody here has that key" }, 404);
       const done = hub.deliver(to, envelopeOf({ kind, from: device.fingerprint, to, body: asked.body ?? null, at: now() }));
       return asJson(done);
+    }
+
+    if (path === "/api/peer-team-memory") {
+      if (!peers.find(device.fingerprint)) return asJson({ error: "only a paired server trades team memory" }, 403);
+      if (method === "GET") {
+        let heads = {};
+        try { heads = JSON.parse(query?.get("heads") || "{}"); } catch {}
+        return asJson({ ...teamMemory.since(heads), heads: teamMemory.heads() });
+      }
+      let asked = {};
+      try { asked = JSON.parse(body.toString("utf8") || "{}"); } catch { return asJson({ error: "unreadable body" }, 400); }
+      const took = teamMemory.accept(asked.entries, { via: device.fingerprint });
+      if (took.gaps) teamMemoryRelay.pullFrom(device.fingerprint).catch(() => {});
+      return asJson({ accepted: took.accepted.length, refused: took.refused.length, gaps: took.gaps });
+    }
+
+    if (path === "/api/team-memory" && method === "GET") return asJson(teamMemory.state());
+
+    if (path === "/api/team-memory/history" && method === "GET") {
+      return asJson({ history: teamMemory.history(Number(query?.get("limit")) || undefined) });
+    }
+
+    if (path.startsWith("/api/team-memory/") && method === "POST") {
+      let asked = {};
+      try { asked = JSON.parse(body.toString("utf8") || "{}"); } catch { return asJson({ error: "unreadable body" }, 400); }
+      const leaf = path.slice("/api/team-memory/".length);
+      const said = leaf === "put" ? teamMemory.put({ file: asked.file, raw: asked.raw, section: asked.section, title: asked.title, hook: asked.hook, audit: asked.audit, fresh: !!asked.fresh })
+        : leaf === "delete" ? teamMemory.remove(asked.file)
+        : leaf === "undo" ? teamMemory.undo(asked.id)
+        : leaf === "import" ? teamMemory.importFolder({ files: asked.files, index: asked.index })
+        : leaf === "forget-author" ? teamMemory.forgetAuthor(asked.fingerprint)
+        : null;
+      if (!said) return asJson({ error: "no such route" }, 404);
+      if (said.state === "ok") log(`team memory: ${leaf} by ${device.name}${said.entry ? ` (${said.entry.file})` : ""}`);
+      const { entries: _entries, ...answer } = said;
+      return asJson(answer, TEAM_MEMORY_STATUS[said.state] || 400);
     }
 
     if (path === "/api/peer-note" && method === "POST") {
@@ -849,6 +958,7 @@ export function createBroker({ home, stateDir, now = () => Date.now(), log = () 
     const url = new URL(request.url, "http://broker");
     if (screenPathOf(url.pathname)) return theScreen.serve(request, response, url.pathname, url.search);
     if (isSyncPath(url.pathname)) return serveSync(sync, request, response, url, { log });
+    if (remoteApp.takes(request, url.pathname)) return remoteApp.serve(request, response, url.pathname);
     let body = Buffer.alloc(0);
     try {
       if (request.method !== "GET" && request.method !== "HEAD") body = await readBody(request);
@@ -869,7 +979,10 @@ export function createBroker({ home, stateDir, now = () => Date.now(), log = () 
     response.end(out.body);
   });
 
+  http.on("close", () => remoteApp.close());
+
   const sockets = new WebSocketServer({ noServer: true });
+  const linkSockets = new WebSocketServer({ noServer: true, maxPayload: LINK_PIECE_CEILING, perMessageDeflate: false });
 
   const AUTH_PARAMS = ["key", "at", "nonce", "signature"];
 
@@ -883,7 +996,9 @@ export function createBroker({ home, stateDir, now = () => Date.now(), log = () 
   http.on("upgrade", (request, socket, head) => {
     const url = new URL(request.url, "http://broker");
     if (url.pathname === "/terminal") { openTerminal(request, socket, head, url); return; }
+    if (url.pathname === LINK_PATH) { openLink(request, socket, head, url); return; }
     if (screenPathOf(url.pathname)) { theScreen.upgrade(request, socket, head, url.pathname); return; }
+    if (url.pathname === REMOTE_APP.socket) { remoteApp.upgrade(request, socket, head, url); return; }
     if (url.pathname !== "/stream") { socket.destroy(); return; }
     const verdict = guard.check({
       method: "GET",
@@ -908,6 +1023,17 @@ export function createBroker({ home, stateDir, now = () => Date.now(), log = () 
       live.on("error", () => hub.leave(handle));
     });
   });
+
+  async function openLink(request, socket, head, url) {
+    socket.on("error", () => {});
+    const ticket = await sync.admitLink({ query: url.search.slice(1), headers: request.headers }).catch(() => ({ ok: false, status: 500, error: "the server stumbled on that one" }));
+    if (!ticket.ok) {
+      socket.once("finish", () => socket.destroy());
+      socket.end(refusalHead(ticket));
+      return;
+    }
+    linkSockets.handleUpgrade(request, socket, head, (live) => sync.joinLink(live, ticket));
+  }
 
   function openTerminal(request, socket, head, url) {
     const verdict = guard.check({
@@ -964,7 +1090,7 @@ export function createBroker({ home, stateDir, now = () => Date.now(), log = () 
     });
   }
 
-  return { http, hub, roster, guard, sessions, seats, peers, grants, sync, followSeatsForThePhone, get phoneRunner() { return phoneRunner; }, identity: me, home: base, stateDir: stateHome, get publicUrl() { return myUrl(); }, answer };
+  return { http, hub, roster, guard, sessions, seats, peers, grants, sync, teamMemory, teamMemoryRelay, keepTeamMemoryInStep, followSeatsForThePhone, get phoneRunner() { return phoneRunner; }, identity: me, home: base, stateDir: stateHome, get publicUrl() { return myUrl(); }, answer };
 }
 
 export function doorOf(env = process.env) {
@@ -1047,13 +1173,9 @@ if (runAsCli) {
     if (door.kind === "port") writeDoorFile(process.env.HIVE_BROKER_DOOR_FILE, { port: door.port, fingerprint: broker.identity.fingerprint });
     console.log(`server: state in ${broker.home}`);
     broker.followSeatsForThePhone().catch((wrong) => console.log(`sync: the phone will not see this pod's chats — ${wrong.message}`));
+    broker.keepTeamMemoryInStep();
     if (!seatWindowsWanted()) return;
     keepTheSeatsWrittenDown(broker);
-    keepPushing({
-      roots: rootsOf({ hub: hubDir(), workspace: workspaceRoot() }),
-      state: join(broker.stateDir, "autopush-state"),
-      say: (line) => console.log(`autopush: ${line}`)
-    });
     const back = await broker.seats.restore().catch((wrong) => ({ restored: [], skipped: [], error: String(wrong?.message || wrong) }));
     if (back.error) console.log(`server: the seats could not be brought back — ${back.error}`);
     else console.log(`server: ${back.restored.length} seat(s) back, ${back.skipped.length} left behind`);

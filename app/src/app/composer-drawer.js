@@ -1,3 +1,4 @@
+import { settleNotices } from "./cell-notice.js";
 import { wireLinks } from "./chat-and-panes.js";
 import { IS_MAC, esc, phrase } from "./core.js";
 import { askActive, askBanner, confirmAsk, foldAsk, goToStep, pickOption, stepAsk } from "./composer-ask.js";
@@ -33,7 +34,7 @@ function stashMenuHtml(e, entries) {
         + `<span class="cp-ba">${pics ? `<span class="cp-stash-pics">${pics}</span>` : ""}<time class="cp-stash-at">${esc(phrase("{when} ago", { when: ago(new Date(entry.at).toISOString()) }))}</time>`
         + `<button type="button" class="cp-bx" data-act="stash-drop" data-id="${esc(entry.id)}" aria-label="${esc(phrase("Delete stashed prompt"))}">${composerIcon("x")}</button></span></li>`;
     }).join("")
-    : `<li class="cp-brow"><span class="cp-bi"></span><span class="cp-bc cp-bmuted">${esc(phrase("Nothing stashed yet."))} ${esc(phrase("Press {keys} with a prompt in the composer to stash it.", { keys: stashKeys }))}</span></li>`;
+    : `<li class="cp-brow"><span class="cp-bi"></span><span class="cp-bc cp-bmuted">${esc(phrase("Nothing kept yet."))} ${esc(phrase("Press {keys} with a text in the field to keep it.", { keys: stashKeys }))}</span></li>`;
   return `<section class="cp-ban cp-stash"><button type="button" class="cp-brow" data-act="stash-close" aria-label="${esc(phrase("Close stash"))}" aria-expanded="true">`
     + `<span class="cp-bi">${composerIcon("bookmark")}</span><span class="cp-bc cp-bmuted">${esc(phrase("Stash"))}</span>`
     + `<span class="cp-ba"><span class="cp-bcount">${entries.length}</span><span class="cp-bfold open">${composerIcon("chevronDown")}</span></span></button>`
@@ -75,7 +76,7 @@ function paintDrawer(e) {
   const html = composerLive(e) ? drawerHtml(e) : "";
   if (drawer.dataset.h === html) return;
   drawer.dataset.h = html;
-  drawer.innerHTML = html;
+  settleNotices(e, drawer, () => { drawer.innerHTML = html; });
   for (const md of drawer.querySelectorAll(".cp-ask-q")) wireLinks(e.name, md);
 }
 
@@ -124,7 +125,7 @@ function stashBox(e) {
     return toggleStash(e);
   }
   const kept = stashPrompt(box);
-  if (!kept.ok) return void e.box.warn(phrase("the stash is full on this machine — nothing was stashed"));
+  if (!kept.ok) return void e.box.warn(phrase("There is no more room for kept texts. Nothing was kept"));
   e.stashPulse = (e.stashPulse || 0) + 1;
   e.box.restore({ text: "" });
   paintComposer(e);

@@ -402,6 +402,8 @@ async function openWith(s, id, view = card) {
   repaint();
 }
 
+const openPreferred = (s) => openWith(s, preferredOpener()?.id);
+
 async function stopServer(s, pid, view = card) {
   view.trouble = "";
   let said = null;
@@ -526,4 +528,4 @@ const copyRowsOf = (s) => [
   branchOf(s) ? { label: phrase("Copy branch"), note: branchOf(s), go: () => toClipboard(branchOf(s)) } : null
 ].filter(Boolean);
 
-export { DETAIL_ITEMS, branchOf, closeCard, copyRowsOf, itemOn as detailsItemOn, pathOf, resetDetailsItems, setDetailsItem, toggleCard };
+export { DETAIL_ITEMS, branchOf, changesOf, closeCard, copyRowsOf, itemOn as detailsItemOn, openPreferred, pathOf, preferredOpener, resetDetailsItems, setDetailsItem, toggleCard };

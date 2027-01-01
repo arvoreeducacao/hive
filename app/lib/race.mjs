@@ -1,7 +1,5 @@
 import { slug } from "./naming.mjs";
 
-export { raceOf } from "./errands.mjs";
-
 export const RACE_MAX = 4;
 
 export function raceCount(asked) {

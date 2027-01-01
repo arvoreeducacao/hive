@@ -1,5 +1,8 @@
+import { standBeside } from "./beside-mark.js";
+import { widen } from "./cell-motion.js";
+import { cellOn } from "./cell-on.js";
 import { render } from "./arrange.js";
-import { activeItems } from "./blocks.js";
+import { activeItems, itemOf } from "./blocks.js";
 import { IS_MAC, esc, phrase, st } from "./core.js";
 import { keyHint } from "./leader-key.js";
 import { lucide } from "./lucide.js";
@@ -9,8 +12,10 @@ import { paneShownFor } from "./plane.js";
 import { ART_WEBVIEW } from "./subagents-dock.js";
 import { openPrSide, prSideAct, prSideDraft, prSideHtml, prSideKey, prSideKeys, prSideTyped } from "./pr-side.js";
 import { openTile } from "./focus-navigation.js";
+import { openMenuRows } from "./seat-menu.js";
 import { prOf as prOfLink } from "./context-chips.js";
 import { movedTabs, pickedRange, steppedTabs } from "./side-panel-picks.js";
+import { markEdges, softenEdges, wholeIn } from "./soft-edges.js";
 
 const STATE_KEY = "hive.sidePanel";
 const MAX_KEY = "hive.sidePanel.max";
@@ -71,6 +76,7 @@ function cleanState(raw) {
 const panel = {
   byName: cleanState(readJson(STATE_KEY, {})),
   max: readJson(MAX_KEY, false) === true,
+  maxOn: "",
   width: Number(readJson(WIDTH_KEY, 0)) || 0,
   lastWeb: "",
   closingWeb: "",
@@ -88,12 +94,16 @@ function stateOf(name, create = false) {
 }
 
 function save() {
-  const names = Object.keys(panel.byName);
+  const names = Object.keys(panel.byName).filter((name) => !isDraft(name));
   for (const old of names.slice(0, Math.max(0, names.length - NAMES_KEPT))) delete panel.byName[old];
-  try { localStorage.setItem(STATE_KEY, JSON.stringify(panel.byName)); } catch {}
+  try { localStorage.setItem(STATE_KEY, JSON.stringify(Object.fromEntries(names.slice(-NAMES_KEPT).map((name) => [name, panel.byName[name]])))); } catch {}
 }
 
-const seatOf = (name) => (st.data?.sessions || []).find((one) => one.name === name) || null;
+const isDraft = (name) => String(name || "").startsWith("draft:");
+
+const sessionOf = (name) => (st.data?.sessions || []).find((one) => one.name === name) || null;
+
+const seatOf = (name) => (isDraft(name) ? itemOf(name) : sessionOf(name));
 
 const prsOfSeat = (s) => (st.prs || []).filter((p) => p.session === s?.name && !p.error);
 
@@ -120,12 +130,25 @@ const pagesOf = (id, seat) => {
   return def.pages(seat) || [];
 };
 
+const isPinned = (id) => !!surfaces.get(id)?.pinned?.();
+
+function keepPinned(state, s) {
+  const pins = surfaceList().filter((def) => def.pinned);
+  if (!pins.length) return;
+  const kept = pins.filter((def) => def.pinned() && surfaceReady(def.id, s)).map((def) => def.id);
+  const rest = state.tabs.filter((id) => !surfaces.get(id)?.pinned);
+  state.tabs = [...kept, ...rest];
+  if (surfaces.get(state.active)?.pinned && !kept.includes(state.active)) state.active = rest[0] || null;
+  if (!state.active && kept.length && cellOn()) state.active = kept[0];
+}
+
 const activePageOf = (name, id) => pagesOf(id, seatOf(name)).find((one) => one.on)?.page || "";
 
 const surfaceList = () => [...surfaces.values()].sort((a, b) => a.order - b.order);
 
 const surfaceReady = (id, s) => {
   const def = surfaces.get(id);
+  if (s?.kind === "draft" && id !== WEB_ID) return false;
   return !!def && !!s && (typeof def.ready !== "function" || def.ready(s));
 };
 
@@ -163,6 +186,13 @@ function addTab(s, id) {
   s.closed = s.closed.filter((one) => one !== id);
 }
 
+function offerTab(name) {
+  const s = stateOf(name);
+  if (!s?.open || s.tabs.includes(WEB_ID)) return;
+  s.tabs.push(WEB_ID);
+  save();
+}
+
 function dropTab(s, id) {
   const at = s.tabs.indexOf(id);
   if (at < 0) return;
@@ -171,64 +201,77 @@ function dropTab(s, id) {
   if (s.active === id) s.active = s.tabs[Math.min(at, s.tabs.length - 1)] || null;
 }
 
-function syncWeb(name) {
+function shutTab(name, s, id) {
+  dropTab(s, id);
+  surfaces.get(id)?.shut?.(name);
+}
+
+function dropClosedTab(name, id, ours) {
   const s = stateOf(name);
-  const now = st.webChat || "";
-  const was = panel.lastWeb;
-  panel.lastWeb = now;
-  if (was === name && now !== name) {
-    const ours = panel.closingWeb === name || st.deviceChat === name;
+  if (ours || st.open !== name || !s?.tabs.includes(id)) return;
+  dropTab(s, id);
+  save();
+}
+
+function noticeClosedPanes() {
+  const web = st.webChat || "";
+  const wasWeb = panel.lastWeb;
+  const device = st.deviceChat || "";
+  const wasDevice = panel.lastDevice;
+  panel.lastWeb = web;
+  panel.lastDevice = device;
+  if (wasWeb && wasWeb !== web) {
+    const ours = panel.closingWeb === wasWeb || device === wasWeb;
     panel.closingWeb = "";
-    if (!ours && s?.tabs.includes(WEB_ID) && st.open === name) {
-      dropTab(s, WEB_ID);
-      save();
-    }
+    dropClosedTab(wasWeb, WEB_ID, ours);
   }
-  if (now === name && was !== name && !webWanted(name)) {
-    const mine = stateOf(name, true);
-    addTab(mine, WEB_ID);
-    mine.open = true;
-    save();
-    return;
+  if (wasDevice && wasDevice !== device) {
+    const ours = panel.closingDevice === wasDevice || web === wasDevice;
+    panel.closingDevice = "";
+    dropClosedTab(wasDevice, DEVICE_ID, ours);
   }
-  if (webWanted(name) && ART_WEBVIEW && now !== name) {
+}
+
+function adoptTab(name, id) {
+  const s = stateOf(name, true);
+  if (s.open && s.active === id) return;
+  addTab(s, id);
+  s.open = true;
+  save();
+}
+
+function syncPanes(name) {
+  noticeClosedPanes();
+  if (st.webChat === name) return adoptTab(name, WEB_ID);
+  if (st.deviceChat === name) return adoptTab(name, DEVICE_ID);
+  if (webWanted(name) && ART_WEBVIEW) {
     st.webChat = name;
     panel.lastWeb = name;
     queueMicrotask(render);
+  } else if (deviceWanted(name)) {
+    st.deviceChat = name;
+    panel.lastDevice = name;
+    queueMicrotask(render);
   }
+}
+
+function movePanel(from, to = "") {
+  const kept = panel.byName[from];
+  panel.nodes.get(from)?.remove();
+  panel.nodes.delete(from);
+  scrims.get(from)?.remove();
+  scrims.delete(from);
+  delete panel.byName[from];
+  if (panel.lastWeb === from) panel.lastWeb = to;
+  if (!kept || !to) return;
+  panel.byName[to] = kept;
+  save();
 }
 
 function releaseWeb(name) {
   if (st.webChat !== name) return;
   panel.closingWeb = name;
   st.webChat = null;
-}
-
-function syncDevice(name) {
-  const s = stateOf(name);
-  const now = st.deviceChat || "";
-  const was = panel.lastDevice;
-  panel.lastDevice = now;
-  if (was === name && now !== name) {
-    const ours = panel.closingDevice === name || st.webChat === name;
-    panel.closingDevice = "";
-    if (!ours && s?.tabs.includes(DEVICE_ID) && st.open === name) {
-      dropTab(s, DEVICE_ID);
-      save();
-    }
-  }
-  if (now === name && was !== name && !deviceWanted(name)) {
-    const mine = stateOf(name, true);
-    addTab(mine, DEVICE_ID);
-    mine.open = true;
-    save();
-    return;
-  }
-  if (deviceWanted(name) && now !== name) {
-    st.deviceChat = name;
-    panel.lastDevice = name;
-    queueMicrotask(render);
-  }
 }
 
 function releaseDevice(name) {
@@ -278,14 +321,14 @@ function tabHtml(id, active, reachable, picked) {
     face = said?.face || `<span class="sp-ti">${lucide(def.icon)}</span>`;
     status = said?.status || "";
   }
-  return oneTabHtml({ id, on, reachable, picked, label, title, face, status });
+  return oneTabHtml({ id, on, reachable, picked, label, title, face, status, pin: isPinned(id) });
 }
 
-function oneTabHtml({ id, page = "", on, reachable, picked, label, title, face, status }) {
+function oneTabHtml({ id, page = "", on, reachable, picked, label, title, face, status, pin = false }) {
   const dot = status === "busy" || status === "live" ? '<i class="sp-dot" aria-hidden="true"></i>' : "";
   const statusCls = status === "busy" ? " sp-live sp-busy" : status === "live" ? " sp-live" : "";
   const pageAttr = page ? ` data-page="${esc(page)}"` : "";
-  return `<div class="sp-tab${on ? " on" : ""}${picked ? " picked" : ""}${statusCls}" data-tab="${esc(id)}"${pageAttr}><button type="button" role="tab" class="sp-tb" data-act="sp-tab" data-tab="${esc(id)}"${pageAttr} aria-selected="${on}" tabindex="${reachable ? 0 : -1}" title="${esc(title)}">${face}<span class="sp-tl">${esc(label)}</span>${dot}</button><button type="button" class="sp-tx" data-act="sp-close" data-tab="${esc(id)}"${pageAttr} tabindex="-1" aria-label="${esc(phrase("Close tab"))}" title="${esc(phrase("Close tab"))}">${lucide("x")}</button></div>`;
+  return `<div class="sp-tab${pin ? " sp-pin" : ""}${on ? " on" : ""}${picked ? " picked" : ""}${statusCls}" data-tab="${esc(id)}"${pageAttr}><button type="button" role="tab" class="sp-tb" data-act="sp-tab" data-tab="${esc(id)}"${pageAttr} aria-selected="${on}" tabindex="${reachable ? 0 : -1}" title="${esc(title)}">${face}<span class="sp-tl">${esc(label)}</span>${dot}</button><button type="button" class="sp-tx" data-act="sp-close" data-tab="${esc(id)}"${pageAttr} tabindex="-1" aria-label="${esc(phrase("Close tab"))}" title="${esc(phrase("Close tab"))}">${lucide("x")}</button></div>`;
 }
 
 function pagesHtml(id, def, pages, on, reachable, picked) {
@@ -304,10 +347,10 @@ function pagesHtml(id, def, pages, on, reachable, picked) {
 }
 
 function launcherHtml(s) {
-  const rows = surfaceList().filter((def) => def.launcher !== false).map((def) => {
+  const rows = surfaceList().filter((def) => (typeof def.launcher === "function" ? def.launcher() : def.launcher !== false)).map((def) => {
     const ready = surfaceReady(def.id, s);
     const letter = def.letter ? `<kbd>${esc(def.letter.toUpperCase())}</kbd>` : "";
-    const why = !ready && typeof def.whyNot === "function" ? def.whyNot(s) : "";
+    const why = ready ? "" : s.kind === "draft" && def.id !== WEB_ID ? phrase("Send the first message to open this") : def.whyNot?.(s) || "";
     const meta = ready && typeof def.launcherMeta === "function" ? def.launcherMeta(s) : null;
     const badge = meta?.text
       ? `<span class="sp-meta${meta.status ? ` ${esc(meta.status)}` : ""}">${meta.status ? '<i class="sp-dot" aria-hidden="true"></i>' : ""}<span class="sp-meta-t">${esc(meta.text)}</span></span>`
@@ -322,7 +365,22 @@ function launcherHtml(s) {
     ? `<button type="button" class="sp-li" data-act="sp-open-pr" data-pr="${esc(pr.key)}" data-letter="p">${lucide("prArrow")}<span>${esc(phrase("Pull request"))}</span><kbd>P</kbd></button>`
     : `<div class="sp-li off" data-letter="p" aria-disabled="true" title="${esc(phrase("This chat has no pull request yet"))}">${lucide("prArrow")}<span>${esc(phrase("Pull request"))}</span><kbd>P</kbd></div>`);
   const extras = surfaceList().map((def) => (typeof def.launcherExtra === "function" ? def.launcherExtra(s, () => render()) : "")).join("");
-  return `<div class="sp-launch-in"><h3>${esc(phrase("Open a surface"))}</h3><div class="sp-list">${rows.join("")}</div>${extras}</div>`;
+  return `<div class="sp-launch-in"><h3>${esc(phrase(cellOn() ? "What to open beside" : "Open a surface"))}</h3><div class="sp-list">${rows.join("")}</div>${extras}</div>`;
+}
+
+function moveWhole(home, node) {
+  delete node.querySelector(".sp-tabs").dataset.reach;
+  if (node.isConnected && typeof home.moveBefore === "function" && !node.querySelector("webview")) {
+    home.moveBefore(node, null);
+    showControlsAgain(node);
+  } else home.appendChild(node);
+}
+
+function showControlsAgain(node) {
+  for (const media of node.querySelectorAll("video[controls], audio[controls]")) {
+    media.controls = false;
+    media.controls = true;
+  }
 }
 
 function mount(el, name, sheet) {
@@ -330,7 +388,7 @@ function mount(el, name, sheet) {
   const home = sheet ? document.body : el;
   if (node && node.parentElement === home) return node;
   if (node) {
-    home.appendChild(node);
+    moveWhole(home, node);
     return node;
   }
   node = document.createElement("section");
@@ -345,6 +403,7 @@ function mount(el, name, sheet) {
   node.querySelector(".sp-grip").addEventListener("dblclick", () => keepWidth(node, 0));
   node.addEventListener("click", (event) => clicked(event, name));
   node.querySelector(".sp-tabs").addEventListener("pointerdown", (event) => dragTabs(event, name));
+  softenEdges(node.querySelector(".sp-tabs"));
   node.addEventListener("auxclick", (event) => {
     if (event.button !== 1) return;
     const tab = event.target.closest?.(".sp-tab");
@@ -417,25 +476,27 @@ function paneOf(node, kind) {
   return pane;
 }
 
-function paintMaxButton(node) {
+const maxed = (name) => panel.max && (!cellOn() || !name || panel.maxOn === name);
+
+function paintMaxButton(node, name) {
+  const on = maxed(name);
   const button = node.querySelector('[data-act="sp-max"]');
-  const said = panel.max ? phrase("Restore the panel") : phrase("Maximize the panel");
-  const html = lucide(panel.max ? "minimize" : "maximize");
+  const said = on ? phrase("Restore the panel") : phrase("Maximize the panel");
+  const html = lucide(on ? "minimize" : "maximize");
   if (button.dataset.h !== html) { button.innerHTML = html; button.dataset.h = html; }
-  button.setAttribute("aria-pressed", String(panel.max));
+  button.setAttribute("aria-pressed", String(on));
   button.setAttribute("aria-label", said);
   button.title = withKey(said, "sidePanelMax");
 }
 
 function paintSidePanelOfChat(el, s) {
   const name = s.name;
-  syncWeb(name);
-  syncDevice(name);
+  syncPanes(name);
   const shown = panelShown(name);
   const sheet = shown && sheetWanted(el);
   const node = shown ? mount(el, name, sheet) : panel.nodes.get(name);
   el.classList.toggle("sp-on", shown);
-  el.classList.toggle("sp-max", shown && panel.max && !sheet);
+  el.classList.toggle("sp-max", shown && maxed(name) && !sheet);
   if (!node) return;
   node.hidden = !shown;
   node.classList.toggle("sp-sheet", sheet);
@@ -448,10 +509,11 @@ function paintSidePanelOfChat(el, s) {
   }
   paintScrim(el, sheet, name);
   if (!shown) return;
-  if (!sheet) el.classList.add("arting");
+  if (!sheet) standBeside(el);
   applyWidth(node);
   const state = stateOf(name);
   for (const id of [...state.tabs]) if (!knownTab(id)) dropTab(state, id);
+  keepPinned(state, s);
   const kind = kindOf(state.active);
   const body = node.querySelector(".sp-body");
   body.dataset.kind = kind;
@@ -461,14 +523,25 @@ function paintSidePanelOfChat(el, s) {
   const picked = pickedOf(name);
   if (!picked.length && panel.pick?.name === name) panel.pick = null;
   const tabsHtml = state.tabs.map((id) => tabHtml(id, state.active, id === reach, picked.includes(id))).join("");
-  if (tabs.dataset.h !== tabsHtml) { tabs.innerHTML = tabsHtml; tabs.dataset.h = tabsHtml; }
+  const reached = () => tabs.querySelector(`.sp-tb[data-tab="${CSS.escape(reach || "")}"]`)?.closest(".sp-tab");
+  let bring = !!reach && tabs.dataset.reach !== reach;
+  if (tabs.dataset.h !== tabsHtml) {
+    const from = tabs.scrollLeft;
+    bring ||= wholeIn(tabs, reached());
+    tabs.innerHTML = tabsHtml;
+    tabs.dataset.h = tabsHtml;
+    tabs.scrollLeft = from;
+  }
+  if (reach) tabs.dataset.reach = reach;
+  if (bring) reached()?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+  markEdges(tabs);
   const pickedSaid = picked.length ? phrase("{n} tabs selected", { n: picked.length }) : "";
   const live = node.querySelector(".sp-picked");
   if (live.textContent !== pickedSaid) live.textContent = pickedSaid;
-  paintMaxButton(node);
+  paintMaxButton(node, name);
   const launch = node.querySelector(".sp-launch");
   launch.hidden = !!state.active;
-  if (!state.active) {
+  if (!state.active && !chooser?.page(launch, name)) {
     const html = launcherHtml(s);
     if (launch.dataset.h !== html) { launch.innerHTML = html; launch.dataset.h = html; }
   }
@@ -503,6 +576,14 @@ function keptScrolls(host) {
 
 function giveBackScrolls(host, kept) {
   for (const el of host.querySelectorAll("[data-keep-scroll]")) if (kept.has(el.dataset.keepScroll)) el.scrollTop = kept.get(el.dataset.keepScroll);
+}
+
+const foldsOf = (host) => [...host.querySelectorAll(".tp-md details")].map((one) => [one.querySelector("summary")?.textContent || "", one]);
+
+const keptFolds = (host) => new Map(foldsOf(host).map(([name, one]) => [name, one.open]));
+
+function giveBackFolds(host, kept) {
+  for (const [name, one] of foldsOf(host)) if (kept.has(name)) one.open = kept.get(name);
 }
 
 const FOCUS_HOMES = { "pr-pick": ".tp-qi.here", "pr-switch": ".tp-prc.on" };
@@ -554,11 +635,13 @@ function paintPrPane(pane, key, name) {
   const kept = mainHost.querySelector(".tp-body")?.scrollTop || 0;
   if (mainHost.dataset.h !== main) {
     const scrolls = keptScrolls(mainHost);
+    const folds = keptFolds(mainHost);
     const spot = focusSpotOf(mainHost);
     const typing = document.activeElement?.matches?.(".tt-text, .dr-text") ? document.activeElement : null;
     const caret = typing ? [typing.selectionStart, typing.selectionEnd] : null;
     mainHost.innerHTML = main;
     mainHost.dataset.h = main;
+    giveBackFolds(mainHost, folds);
     const now = mainHost.querySelector(".tp-body");
     if (now) now.scrollTop = kept;
     giveBackScrolls(mainHost, scrolls);
@@ -576,7 +659,7 @@ function paintPrPane(pane, key, name) {
 
 function focusLauncher(name) {
   const node = panel.nodes.get(name);
-  (node?.querySelector(".sp-li:not(.off)") || node?.querySelector(".sp-launch"))?.focus();
+  (node?.querySelector(".sp-launch .bn-field input") || node?.querySelector(".sp-li:not(.off)") || node?.querySelector(".sp-launch"))?.focus();
 }
 
 function focusActiveTab(name) {
@@ -699,7 +782,7 @@ function toggleSidePanel(name = targetName()) {
   const node = panel.nodes.get(name);
   const leaving = s.open && !!node?.contains(document.activeElement);
   s.open = !(s.open && panelShown(name));
-  if (!s.open) { releaseWeb(name); releaseDevice(name); }
+  if (!s.open) { releaseWeb(name); releaseDevice(name); panel.maxOn = ""; }
   if (s.open) {
     closeOtherPanes(name);
     bringUp(name);
@@ -744,7 +827,7 @@ function toggleSurface(id, name = targetName()) {
 }
 
 function openPrTab(name, key) {
-  if (!name || !key || !seatOf(name)) return false;
+  if (!name || !key || !sessionOf(name)) return false;
   return activate(name, prTabOf(key));
 }
 
@@ -759,23 +842,24 @@ function switchPrTab(name, key) {
 
 function openKindedTab(name, kind, key) {
   const def = tabKinds.get(kind);
-  if (!name || !key || !def || !seatOf(name)) return false;
+  if (!name || !key || !def || !sessionOf(name)) return false;
   return activate(name, `${def.prefix}${key}`);
 }
 
 const kindedTabOn = (name, kind, key) => panelShown(name) && stateOf(name)?.active === `${tabKinds.get(kind)?.prefix}${key}`;
 
-const sidePanelMaxed = () => panel.max;
+const sidePanelMaxed = maxed;
 
 function closeTab(name, id, page = "") {
   const s = stateOf(name);
   if (!s) return;
+  if (isPinned(id)) return void toggleSidePanel(name);
   if (page && pagesOf(id, seatOf(name)).length > 1) {
     surfaces.get(id).closePage(seatOf(name), page);
     requestAnimationFrame(() => focusActiveTab(name));
     return;
   }
-  dropTab(s, id);
+  shutTab(name, s, id);
   if (s.active !== WEB_ID) releaseWeb(name);
   if (s.active !== DEVICE_ID) releaseDevice(name);
   save();
@@ -792,7 +876,7 @@ function closeTabs(name, which, id) {
       : which === "all" ? [...s.tabs]
         : which === "picked" ? pickedOf(name) : [id];
   if (which === "picked") panel.pick = null;
-  for (const one of doomed) dropTab(s, one);
+  for (const one of doomed) shutTab(name, s, one);
   if (which !== "all" && s.tabs.includes(id)) s.active = id;
   if (s.active !== WEB_ID) releaseWeb(name);
   if (s.active !== DEVICE_ID) releaseDevice(name);
@@ -808,7 +892,37 @@ function reopenTab(name) {
   return activate(name, back);
 }
 
+const MENU_ICONS = { globe: "i-globe", smartphone: "i-phone", terminal: "i-term", files: "i-folder", diff: "i-doc" };
+
+function besideRows(name) {
+  const s = seatOf(name);
+  if (!s) return [];
+  const rows = surfaceList()
+    .filter((def) => (typeof def.launcher === "function" ? def.launcher() : def.launcher !== false) && surfaceReady(def.id, s))
+    .map((def) => ({ id: def.id, icon: MENU_ICONS[def.icon] || "i-file", lucide: def.icon, label: phrase(def.label), go: () => openSurface(name, def.id) }));
+  const pr = prsOfSeat(s)[0];
+  if (pr) rows.push({ id: "pr", icon: "i-pr", lucide: "prArrow", label: phrase("Pull request"), go: () => openPrTab(name, pr.key) });
+  return rows;
+}
+
+let chooser = null;
+
+function onOfferBeside(made) {
+  chooser = made;
+}
+
+function offerBeside(name) {
+  const button = panel.nodes.get(name)?.querySelector(".sp-add");
+  if (chooser?.offer(name, button)) return true;
+  const at = button?.getBoundingClientRect();
+  const rows = besideRows(name);
+  if (!at || !rows.length) return false;
+  openMenuRows("", rows, at.left, at.bottom + 6);
+  return true;
+}
+
 function newTab(name) {
+  if (cellOn() && panelShown(name) && offerBeside(name)) return;
   const s = stateOf(name, true);
   if (!s) return;
   s.active = null;
@@ -822,22 +936,29 @@ function newTab(name) {
   requestAnimationFrame(() => focusLauncher(name));
 }
 
-function keepMax(max) {
+function keepMax(max, name) {
   panel.max = max;
+  panel.maxOn = max ? name : "";
   try { localStorage.setItem(MAX_KEY, JSON.stringify(max)); } catch {}
+}
+
+function focusAfterMax(name) {
+  const node = panel.nodes.get(name);
+  const box = cellOn() && !maxed(name) ? node?.closest(".tile")?.querySelector(".sv-composer textarea") : null;
+  (box || node?.querySelector('[data-act="sp-max"]'))?.focus({ preventScroll: true });
 }
 
 function toggleMax(name = targetName()) {
   if (!name || !seatOf(name)) return false;
   if (!panelShown(name)) {
-    keepMax(true);
+    keepMax(true, name);
     toggleSidePanel(name);
     if (stateOf(name)?.active) requestAnimationFrame(() => panel.nodes.get(name)?.querySelector('[data-act="sp-max"]')?.focus({ preventScroll: true }));
     return true;
   }
-  keepMax(!panel.max);
-  render();
-  requestAnimationFrame(() => panel.nodes.get(name)?.querySelector('[data-act="sp-max"]')?.focus({ preventScroll: true }));
+  keepMax(!maxed(name), name);
+  widen(panel.nodes.get(name), render);
+  requestAnimationFrame(() => focusAfterMax(name));
   return true;
 }
 
@@ -995,7 +1116,8 @@ function keysInside(event, name) {
   if (!node) return;
   if (tabKeys(event, node)) return;
   if (launcherKey(event, node)) return;
-  if (prKeys(event, name)) event.preventDefault();
+  const active = stateOf(name)?.active;
+  if (prKeys(event, name) || (tabKinds.get(kindOf(active)) || surfaces.get(active))?.keys?.(event, name)) event.preventDefault();
 }
 
 function inPanelOf(el) {
@@ -1025,7 +1147,7 @@ function tabChords(event, name) {
     return true;
   }
   if (!event.shiftKey && event.code === "KeyT") { newTab(name); return true; }
-  if (event.shiftKey && event.code === "KeyT") return reopenTab(name) || true;
+  if (event.shiftKey && event.code === "KeyT") return reopenTab(name);
   return false;
 }
 
@@ -1078,6 +1200,8 @@ const plainKey = (event) => !event.metaKey && !event.ctrlKey && !event.altKey &&
 
 const OWN_CONTROLS = ".chat-bar, .chat-ctl";
 
+const playerTakes = (el, event) => el.matches("video, audio") && (event.key === " " || event.key.startsWith("Arrow"));
+
 window.addEventListener("keydown", (event) => {
   if (sidePanelKeys(event)) {
     event.preventDefault();
@@ -1089,7 +1213,7 @@ window.addEventListener("keydown", (event) => {
   const name = inPanelOf(el);
   if (name) {
     keysInside(event, name);
-    event.stopPropagation();
+    if (!playerTakes(el, event)) event.stopPropagation();
   } else if (el?.closest?.(OWN_CONTROLS) && (event.key === "Enter" || event.key === " ")) event.stopPropagation();
 }, true);
 
@@ -1138,4 +1262,4 @@ registerSurface({
   whyNot: () => phrase("Anonymous chats have no device")
 });
 
-export { DEVICE_ID, DIFF_ID, WEB_ID, panelShown as sidePanelShown, closeTab, closeTabs, kindedTabOn, openKindedTab, registerTabKind, sidePanelMaxed, keyFromPage, sidePanelDeviceHost, sidePanelDevicePane, sidePanelHoldsDevice, sidePanelHoldsWeb, openPrTab, openSurface, paintSidePanelOfChat, registerSurface, reopenTab, sidePanelKeys, sidePanelOpenFor, sidePanelToggleHtml, sidePanelWebHost, toggleMax, toggleSidePanel, toggleSurface };
+export { DEVICE_ID, DIFF_ID, WEB_ID, besideRows, newTab as newTabBeside, offerTab as offerTabBeside, onOfferBeside, panelShown as sidePanelShown, closeTab, closeTabs, kindedTabOn, openKindedTab, registerTabKind, sidePanelMaxed, keyFromPage, movePanel, sidePanelDeviceHost, sidePanelDevicePane, sidePanelHoldsDevice, sidePanelHoldsWeb, openPrTab, openSurface, paintSidePanelOfChat, registerSurface, reopenTab, sidePanelKeys, sidePanelOpenFor, sidePanelToggleHtml, sidePanelWebHost, toggleMax, toggleSidePanel, toggleSurface };

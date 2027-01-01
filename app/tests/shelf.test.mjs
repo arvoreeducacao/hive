@@ -1,13 +1,13 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
   SHELF_KEPT, canonicalLabel, commitLine, pageFile, pickVersion,
   askedTab, readMeta, readPage, shelfIndex, shelve, slugOf, stateOfLabel, tabOf, TABS,
   keepThumb, pngThumbFile, readThumb, thumbFile, thumbQueue, thumbsOf,
-  TELAS_TAKE_PROPOSALS, keepProposalThumb, labelError, pageLabel, proposalOf, proposalThumbFile, readProposalThumb, shelveProposal
+  TELAS_TAKE_PROPOSALS, labelError, metaFile, pageLabel, proposalOf, proposalThumbFile, readProposalThumb, shelveProposal
 } from "../lib/shelf.mjs";
 
 function sandbox() {
@@ -147,13 +147,14 @@ test("the same bytes republished move the label instead of inventing a version",
   } finally { gone(); }
 });
 
+const DRIVE = "https://desk.example.com/drive/i";
+
 const proposal = (home, over = {}) => shelveProposal({
   home, slug: "atividade-com-etapas", title: "Uma atividade, N etapas", owner: "jonas",
-  proposal: "https://screenbook.example.com/reader/?proposal=etapas", screens: { "lista-de-etapas": 3 },
-  at: 1_700_000_200_000, ...over
+  proposal: `${DRIVE}/prop_etapas01`, at: 1_700_000_200_000, ...over
 });
 
-test("the telas tab does not take html: it points at the screenbook instead", () => {
+test("the telas tab does not take html: it points at the Drive instead", () => {
   const { home, gone } = sandbox();
   try {
     page(home);
@@ -163,7 +164,7 @@ test("the telas tab does not take html: it points at the screenbook instead", ()
   } finally { gone(); }
 });
 
-test("a proposal is the telas tab of the same page, pinned to the versions it drew", () => {
+test("a proposal is the telas tab of the same page, a link to the Drive with no screens pinned", () => {
   const { home, gone } = sandbox();
   try {
     page(home);
@@ -173,7 +174,7 @@ test("a proposal is the telas tab of the same page, pinned to the versions it dr
     assert.deepEqual(Object.keys(meta.tabs).sort(), ["documento", "telas"]);
     assert.deepEqual(meta.tabs.telas, {
       kind: "link",
-      proposals: [{ url: "https://screenbook.example.com/reader/?proposal=etapas", product: "reader", id: "etapas", screens: { "lista-de-etapas": 3 }, at: 1_700_000_200_000 }]
+      proposals: [{ url: `${DRIVE}/prop_etapas01`, product: "drive", id: "prop_etapas01", at: 1_700_000_200_000 }]
     });
     assert.equal(meta.tabs.documento.versions.length, 1, "the document stays as it was");
     assert.equal(meta.label, "in-review", "a proposal published without a label leaves the page where it was");
@@ -181,16 +182,17 @@ test("a proposal is the telas tab of the same page, pinned to the versions it dr
   } finally { gone(); }
 });
 
-test("reading the telas tab gives the list of proposals, newest first, each opening the screenbook", () => {
+test("reading the telas tab gives the list of proposals, newest first, each opening the Drive", () => {
   const { home, gone } = sandbox();
   try {
     proposal(home);
-    proposal(home, { proposal: "https://screenbook.example.com/studio/?proposal=capa", screens: {}, at: 1_700_000_400_000 });
+    proposal(home, { proposal: `${DRIVE}/prop_capa0001`, at: 1_700_000_400_000 });
     const read = readPage(home, "atividade-com-etapas", "telas", 0);
     assert.equal(read.tab, "telas");
     assert.equal(read.version.n, 2);
-    assert.ok(read.html.indexOf("studio / capa") < read.html.indexOf("reader / etapas"));
-    assert.match(read.html, /href="https:\/\/screenbook\.example\.com\/reader\/\?proposal=etapas" target="_blank"/);
+    assert.ok(read.html.indexOf("drive / prop_capa0001") < read.html.indexOf("drive / prop_etapas01"));
+    assert.match(read.html, /href="https:\/\/desk\.example\.com\/drive\/i\/prop_etapas01" target="_blank"/);
+    assert.match(read.html, /moram no Drive/);
   } finally { gone(); }
 });
 
@@ -198,20 +200,27 @@ test("the same proposal published again is updated in place, and a new one joins
   const { home, gone } = sandbox();
   try {
     proposal(home);
-    proposal(home, { screens: { "lista-de-etapas": 4 }, at: 1_700_000_300_000 });
-    proposal(home, { proposal: "https://screenbook.example.com/studio/?proposal=etapas", screens: {}, at: 1_700_000_400_000 });
+    proposal(home, { proposal: `${DRIVE}/prop_etapas01?tab=screens#top`, at: 1_700_000_300_000 });
+    proposal(home, { proposal: `${DRIVE}/prop_outra01`, at: 1_700_000_400_000 });
     const listed = readMeta(home, "atividade-com-etapas").tabs.telas.proposals;
-    assert.deepEqual(listed.map((one) => `${one.product}/${one.id}`), ["reader/etapas", "studio/etapas"]);
-    assert.deepEqual(listed[0].screens, { "lista-de-etapas": 4 });
+    assert.deepEqual(listed.map((one) => one.id), ["prop_etapas01", "prop_outra01"]);
+    assert.equal(listed[0].at, 1_700_000_300_000);
   } finally { gone(); }
 });
 
-test("a proposal published again while the store is out keeps the versions it had pinned", () => {
+test("a page from before the Drive still lists its Screenbook proposals with the screens they pinned, and keeps its picture", () => {
   const { home, gone } = sandbox();
   try {
+    const old = { url: "https://screenbook.example.com/leitura/?proposal=etapas", product: "leitura", id: "etapas", screens: { "lista-de-etapas": 3 }, at: 1_700_000_100_000 };
+    mkdirSync(join(home, "a", "atividade-com-etapas"), { recursive: true });
+    writeFileSync(metaFile(home, "atividade-com-etapas"), JSON.stringify({ slug: "atividade-com-etapas", title: "Uma atividade, N etapas", at: old.at, tabs: { telas: { kind: "link", proposals: [old] } } }));
+    writeFileSync(proposalThumbFile(home, "atividade-com-etapas", "leitura", "etapas"), WEBP);
+    const read = readPage(home, "atividade-com-etapas", "telas", 0);
+    assert.match(read.html, /leitura \/ etapas<\/a>: 1 tela</);
+    assert.deepEqual(shelfIndex(home).pages[0].thumbs, { telas: "proposal" });
+    assert.deepEqual(readProposalThumb(home, "atividade-com-etapas").data, WEBP);
     proposal(home);
-    proposal(home, { screens: undefined, at: 1_700_000_300_000 });
-    assert.deepEqual(readMeta(home, "atividade-com-etapas").tabs.telas.proposals[0].screens, { "lista-de-etapas": 3 });
+    assert.deepEqual(readMeta(home, "atividade-com-etapas").tabs.telas.proposals.map((one) => one.product), ["leitura", "drive"]);
   } finally { gone(); }
 });
 
@@ -221,17 +230,20 @@ test("a page that only has proposals opens on their list whatever tab is asked",
     proposal(home);
     const read = readPage(home, "atividade-com-etapas", "documento", 0);
     assert.equal(read.tab, "telas");
-    assert.match(read.html, /reader \/ etapas/);
+    assert.match(read.html, /drive \/ prop_etapas01/);
   } finally { gone(); }
 });
 
-test("a proposal link has to name a product and a proposal", () => {
-  assert.deepEqual(proposalOf("https://screenbook.example.com/sales/?proposal=paused-cadence&x=1"),
-    { url: "https://screenbook.example.com/sales/?proposal=paused-cadence", product: "sales", id: "paused-cadence" });
-  assert.ok(proposalOf("http://screenbook.example.com/sales/?proposal=a").error);
-  assert.ok(proposalOf("https://screenbook.example.com/?proposal=a").error);
-  assert.ok(proposalOf("https://screenbook.example.com/sales/").error);
-  assert.ok(proposalOf("https://screenbook.example.com/sales/?proposal=../x").error);
+test("a proposal link is a design or Screens proposal in the Drive, and nothing else", () => {
+  assert.deepEqual(proposalOf("https://desk.example.com/drive/i/prop_Paused-01?tab=screens#a"),
+    { url: "https://desk.example.com/drive/i/prop_Paused-01", product: "drive", id: "prop_Paused-01" });
+  assert.ok(proposalOf("http://desk.example.com/drive/i/prop_paused01").error);
+  assert.ok(proposalOf("https://desk.example.com/drive/i/short").error);
+  assert.ok(proposalOf(`https://desk.example.com/drive/i/${"a".repeat(65)}`).error);
+  assert.ok(proposalOf("https://desk.example.com/drive/i/prop.paused").error);
+  assert.ok(proposalOf("https://desk.example.com/drive/i/prop_paused01/extra").error);
+  assert.ok(proposalOf("https://desk.example.com/drive/f/prop_paused01").error);
+  assert.match(proposalOf("https://screenbook.example.com/crm/?proposal=paused-cadence").error, /design or a Screens proposal in the company Drive/);
   assert.ok(proposalOf("nada").error);
 });
 
@@ -424,18 +436,4 @@ test("the thumbnail queue hands out one page at a time, never twice, and forgets
   assert.deepEqual(queue.next().map((job) => job.id), ["job-2"]);
   clock = 5000;
   assert.deepEqual(queue.next(), [], "with no window to take it, the job is dropped and the page waits for the backfill");
-});
-
-test("the picture of a proposal waits in the queue as a png until the window shrinks it", () => {
-  let ids = 0;
-  const queue = thumbQueue({ now: () => 0, newId: () => `job-${++ids}` });
-  assert.equal(queue.wantPicture({ slug: "galeria", product: "reader", id: "etapas", picture: Buffer.from("not a png") }), null);
-  assert.equal(queue.wantPicture({ slug: "galeria", product: "reader", id: "etapas", picture: PNG }), "job-1");
-  const newer = Buffer.concat([PNG, Buffer.from("v2")]);
-  assert.equal(queue.wantPicture({ slug: "galeria", product: "reader", id: "etapas", picture: newer }), "job-1", "the same proposal again swaps the picture, not the job");
-  assert.deepEqual(queue.next(), [{ id: "job-1", kind: "proposal", slug: "galeria", tab: "telas" }], "the window gets no bytes, only the id to fetch them by");
-  assert.deepEqual(queue.picture("job-1"), newer);
-  assert.equal(queue.picture("nope"), null);
-  assert.equal(queue.take("job-1").proposal, "etapas");
-  assert.equal(queue.picture("job-1"), null);
 });

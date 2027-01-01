@@ -8,6 +8,7 @@ import { SEAT_TAG } from "../engine/leftovers.mjs";
 export const DEFAULT_PORT = 4671;
 export const HUB_SERVER = "hub";
 export const PEER_SERVER = "hive";
+export const GATEWAY_TOKEN_ENV = "HIVE_MCP_GATEWAY_TOKEN";
 export const hubUrl = (port = DEFAULT_PORT) => `http://127.0.0.1:${port}/mcp/${HUB_SERVER}`;
 export const peerUrl = (port = DEFAULT_PORT) => `http://127.0.0.1:${port}/mcp/${PEER_SERVER}`;
 export function gatewayEntries({ servers = [], port, hub = true } = {}) {
@@ -124,7 +125,8 @@ export async function ensureGateway({
   let current = await healthy(port, fetchImpl);
   let replaced = "";
   const stale = current ? staleGateway(current, script, statImpl) : "";
-  if (current && stale && existsSync(script)) {
+  const canStartAnother = [script, servers, modules].every((needed) => existsSync(needed));
+  if (current && stale && canStartAnother) {
     const pid = Number(current.pid) || pidOfPortImpl(port);
     if (!pid) return { ok: false, adopted: true, port, reason: `gateway velho na ${port} (${stale}) e sem pid para derrubar — mate o processo que escuta a porta` };
     try { killImpl(pid); } catch {}

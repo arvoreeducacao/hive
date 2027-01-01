@@ -13,7 +13,7 @@ import {
 } from "../lib/pr-review.mjs";
 import { createPrReviewDomain } from "../routes/pr-review.mjs";
 
-const ME = "jonasc";
+const ME = "juno";
 const NOW = Date.parse("2026-11-30T12:00:00Z");
 const KEY = "acme/hive#1477";
 const PR_ID = "PR_kwDOAbc9";
@@ -39,7 +39,7 @@ function rawThread(id, path, line) {
     diffSide: "RIGHT",
     isResolved: false,
     isOutdated: false,
-    comments: { nodes: [{ id: `${id}-c`, author: { login: "marina-lima" }, body: "why here?", createdAt: "2026-11-30T11:00:00Z", reactionGroups: [group("EYES", 1, true)] }] }
+    comments: { nodes: [{ id: `${id}-c`, author: { login: "marina-souza" }, body: "why here?", createdAt: "2026-11-30T11:00:00Z", reactionGroups: [group("EYES", 1, true)] }] }
   };
 }
 
@@ -103,7 +103,7 @@ test("the review threads come with the viewer's login, every comment and its rea
         side: "RIGHT",
         isResolved: false,
         isOutdated: false,
-        comments: [{ id: `${THREAD}-c`, author: "marina-lima", body: "why here?", createdAt: "2026-11-30T11:00:00Z", reactions: [{ content: "EYES", count: 1, mine: true }] }],
+        comments: [{ id: `${THREAD}-c`, author: "marina-souza", body: "why here?", createdAt: "2026-11-30T11:00:00Z", reactions: [{ content: "EYES", count: 1, mine: true }] }],
         moreComments: false
       }]
     }

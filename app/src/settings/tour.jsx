@@ -20,7 +20,7 @@ function TourPop(props) {
       </div>
       <div class="row">
         <Show when={props.model.back}><button class="btn" data-tour="back">{props.model.back}</button></Show>
-        <button class="skip" data-tour="end">{props.model.skip}</button>
+        <Show when={props.model.skip}><button class="skip" data-tour="end">{props.model.skip}</button></Show>
         <button class="go" data-tour="next">{props.model.next}</button>
       </div>
     </Show>

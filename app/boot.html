@@ -4,103 +4,108 @@
 <meta charset="utf-8">
 <title>Hive</title>
 <style>
+  @font-face { font-family: Figtree; font-style: normal; font-weight: 300 900; font-display: block; src: url("assets/fonts/figtree-normal-latin.woff2") format("woff2"); }
   :root {
     color-scheme: dark;
-    --bg: #0C0C0C; --line: #262626; --line-2: #3A3A3A;
-    --txt: #EDEBE7; --txt-2: #9C988F; --txt-3: #6E6A63;
-    --green: #4EA96F; --terra: #CD694A;
-    --sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif;
-    --mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, monospace;
+    --ink: #EDEBE7; --ink-2: #A6A099; --void: #0E0F0E; --sheet: #141414; --raise: #2A2A2A; --line: rgb(237 235 231 / .08); --line-2: rgb(237 235 231 / .15); --dot: #F05A35; --bad: #E5776B;
+    --sky: linear-gradient(180deg, #2C3C46 0%, #30363A 34%, #4A3822 66%, #20170D 100%);
+    --glow-a: #E2A04A; --glow-b: #C67B31; --glow-c: #7FA3B3;
+    --face: Figtree, -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif;
+    --code: ui-monospace, "SF Mono", SFMono-Regular, Menlo, monospace;
+    --out: cubic-bezier(.2, .8, .2, 1);
+  }
+  :root[data-tone="light"] {
+    color-scheme: light;
+    --ink: #1D1A16; --ink-2: #5D584F; --void: #ECEAE4; --sheet: #FAF9F6; --raise: #E4E1DA; --line: rgb(29 26 22 / .08); --line-2: rgb(29 26 22 / .15); --dot: #D8431F; --bad: #B93E32;
+    --sky: linear-gradient(180deg, #BFD4DE 0%, #D5DCDB 34%, #F0D6A9 68%, #E8B878 100%);
   }
   * { box-sizing: border-box; }
   html, body { height: 100%; }
-  body {
-    margin: 0; background: var(--bg); color: var(--txt); font-family: var(--sans); font-size: 14px;
-    -webkit-font-smoothing: antialiased; -webkit-app-region: drag;
-    display: grid; place-items: center; user-select: none;
-  }
-  main { width: 320px; }
-  .brand { font-size: 15px; letter-spacing: .02em; }
-  .brand span { font-family: var(--mono); font-size: 11px; color: var(--txt-3); margin-left: 8px; }
-  ol { list-style: none; margin: 22px 0 0; padding: 0; display: grid; gap: 12px; }
-  li { display: flex; align-items: center; gap: 10px; font-size: 13px; color: var(--txt-3); }
-  li .mk { font-family: var(--mono); font-size: 11px; width: 14px; color: var(--txt-3); }
-  li.done { color: var(--txt-2); }
-  li.done .mk { color: var(--green); }
-  li.now { color: var(--txt); }
-  li.now .mk { color: var(--txt-2); }
-  li.failed { color: var(--terra); }
-  li.failed .mk { color: var(--terra); }
-  .bar { margin-top: 3px; height: 2px; background: var(--line); border-radius: 2px; overflow: hidden; }
-  .bar i { display: block; height: 100%; width: 40%; background: var(--line-2); border-radius: 2px; animation: slide 1.4s ease-in-out infinite; }
-  @keyframes slide { 0% { transform: translateX(-100%); } 100% { transform: translateX(250%); } }
-  .elapsed { font-family: var(--mono); font-size: 10px; color: var(--txt-3); margin-left: auto; }
-  .warn { margin-top: 20px; font-size: 12px; line-height: 1.6; color: var(--terra); font-family: var(--mono); }
-  .warn b { display: block; color: var(--txt-2); font-weight: 400; margin-top: 6px; }
+  body { display: grid; grid-template: minmax(0, 1fr) / 300px minmax(0, 1fr); margin: 0; background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--void) 30%, transparent) 300px, var(--void) 470px), var(--sky), var(--void); color: var(--ink); font: 400 15px/1.5 var(--face); -webkit-font-smoothing: antialiased; -webkit-app-region: drag; user-select: none; overflow: hidden; }
+  main { position: relative; grid-column: 2; display: flex; min-width: 0; min-height: 0; margin: 10px 10px 10px 0; border: 1px solid var(--line); border-radius: 22px; background: var(--sheet); overflow: hidden; }
+  .dusk, .hush { position: absolute; inset: 0; pointer-events: none; }
+  .dusk { opacity: .6; background: color-mix(in srgb, var(--ink) 12%, transparent); -webkit-mask: radial-gradient(circle, #000 1.5px, transparent 2px) 0 0 / 6px 6px; mask: radial-gradient(circle, #000 1.5px, transparent 2px) 0 0 / 6px 6px; }
+  .dusk::after { content: ""; position: absolute; inset: 0; background: radial-gradient(32% 26% at 20% 82%, color-mix(in srgb, var(--glow-a) 68%, #fff), transparent 72%), radial-gradient(24% 28% at 46% 84%, color-mix(in srgb, var(--glow-a), var(--glow-b)), transparent 74%), radial-gradient(30% 22% at 84% 80%, color-mix(in srgb, var(--glow-a) 80%, #fff), transparent 72%), radial-gradient(34% 24% at 26% 14%, var(--glow-c), transparent 74%), radial-gradient(30% 22% at 74% 10%, color-mix(in srgb, var(--glow-c) 66%, #fff), transparent 74%); }
+  .hush { background: radial-gradient(56% 50% at 50% 48%, color-mix(in srgb, var(--sheet) 96%, transparent) 34%, transparent); }
+  section { position: relative; display: flex; flex-direction: column; align-items: center; gap: 24px; width: min(560px, calc(100% - 48px)); margin: auto; padding-bottom: 30px; }
+  .seal { display: block; width: 52px; height: 52px; }
+  .seal circle { fill: var(--dot); }
+  h1 { margin: -6px 0 0; font: 600 32px/1.2 var(--face); letter-spacing: -.02em; text-align: center; text-wrap: balance; }
+  .says { display: flex; align-items: center; justify-content: center; gap: 12px; min-height: 56px; margin: 0; color: var(--ink-2); text-align: center; }
+  .says::before { content: ""; flex: none; width: 14px; height: 14px; border: 2px solid var(--line-2); border-top-color: var(--ink); border-radius: 50%; animation: turn 900ms linear infinite; }
+  .failed .says { min-height: 0; margin-top: -12px; }
+  .failed .says::before { width: 7px; height: 7px; border: 0; background: var(--bad); animation: none; }
+  .slot { min-height: 21px; margin-top: -14px; }
+  .does { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+  button { height: 44px; margin: 0; padding: 0 20px; border: 0; border-radius: 22px; background: var(--raise); color: var(--ink); font: 500 15px/1 var(--face); cursor: pointer; -webkit-app-region: no-drag; }
+  button.main { background: var(--ink); color: var(--void); }
+  button.txt { padding: 0 12px; background: none; color: var(--ink-2); }
+  button.txt:hover { color: var(--ink); }
+  button:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+  .error { display: flex; flex-direction: column; gap: 10px; width: 100%; }
+  pre { max-height: 200px; margin: 0; padding: 14px 16px; border: 1px solid var(--line-2); border-radius: 14px; background: var(--void); color: var(--ink-2); font: 400 12px/1.5 var(--code); white-space: pre-wrap; overflow-wrap: anywhere; overflow-y: auto; user-select: text; -webkit-app-region: no-drag; }
+  .error button { align-self: flex-end; height: 32px; padding: 0 14px; font-size: 13px; }
+  h1 { min-height: 38px; }
+  [hidden] { display: none !important; }
+  @keyframes turn { to { transform: rotate(360deg); } }
+  @media (max-width: 1000px) { body { grid-template-columns: 220px minmax(0, 1fr); } }
+  @media (prefers-reduced-motion: reduce) { .says::before { animation-duration: 3s; } }
 </style>
 </head>
 <body>
 <main>
-  <div class="brand">Hive<span>starting</span></div>
-  <ol id="steps"></ol>
-  <div class="bar" id="bar"><i></i></div>
-  <div class="warn" id="warn" hidden></div>
+  <div class="dusk" aria-hidden="true"></div>
+  <div class="hush" aria-hidden="true"></div>
+  <section id="stage">
+    <svg class="seal" viewBox="8 6 88 88" role="img" aria-label="Hive"><path d="M83.8 49.3L83.8 39.9Q83.8 30.5 75.1 25.5L58.7 16Q50 11 41.3 16L24.9 25.5Q16.2 30.5 16.2 40.5L16.2 59.5Q16.2 69.5 24.9 74.5L41.3 84Q50 89 58.2 84.3L66.3 79.6" fill="none" stroke="currentColor" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/><circle cx="81.6" cy="68.2" r="11"/></svg>
+    <h1 id="title"></h1>
+    <p class="says" id="says" role="status"></p>
+    <div class="does" id="does" hidden>
+      <button type="button" class="main" id="again"></button>
+      <button type="button" class="txt" id="see" aria-expanded="false" aria-controls="error"></button>
+    </div>
+    <div class="error" id="error" hidden>
+      <pre id="details" tabindex="0"></pre>
+      <button type="button" id="copy"></button>
+    </div>
+    <div class="slot" id="slot"></div>
+  </section>
 </main>
 <script>
-  const MARKS = { done: "ok", now: ">", waiting: "", failed: "x" };
-  let view = { steps: [], error: "" };
-  let since = Date.now();
-  let current = "";
-
-  function paint() {
-    const list = document.getElementById("steps");
-    list.textContent = "";
-    for (const s of view.steps) {
-      const li = document.createElement("li");
-      li.className = s.situation;
-      const mk = document.createElement("span");
-      mk.className = "mk";
-      mk.textContent = MARKS[s.situation] || "";
-      const name = document.createElement("span");
-      name.textContent = s.label;
-      li.append(mk, name);
-      if (s.situation === "now") {
-        const t = document.createElement("span");
-        t.className = "elapsed";
-        t.id = "elapsed";
-        li.append(t);
-      }
-      list.append(li);
-    }
-    const failed = Boolean(view.error);
-    document.getElementById("bar").hidden = failed || !view.steps.some((s) => s.situation === "now");
-    const warn = document.getElementById("warn");
-    warn.hidden = !failed;
-    if (failed) {
-      warn.textContent = view.error;
-      const hint = document.createElement("b");
-      hint.textContent = "quit the app, sort it out and open it again";
-      warn.append(hint);
-    }
-    count();
-  }
-
-  function count() {
-    const target = document.getElementById("elapsed");
-    if (!target) return;
-    const s = Math.floor((Date.now() - since) / 1000);
-    target.textContent = s >= 3 ? `${s}s` : "";
-  }
+  const at = (id) => document.getElementById(id);
+  const asked = new URLSearchParams(location.search).get("tone");
+  const light = asked === "light" || (asked === "system" && matchMedia("(prefers-color-scheme: light)").matches);
+  document.documentElement.dataset.tone = light ? "light" : "dark";
+  let view = null;
 
   window.hiveBoot = function (next) {
-    view = next || view;
-    const now = (view.steps.find((s) => s.situation === "now") || {}).name || "";
-    if (now !== current) { current = now; since = Date.now(); }
-    paint();
+    const broke = next.failed && !view?.failed;
+    view = next;
+    document.documentElement.lang = view.language;
+    at("stage").classList.toggle("failed", view.failed);
+    at("title").textContent = view.title;
+    at("says").textContent = view.says;
+    at("again").textContent = view.again;
+    at("see").textContent = view.see;
+    at("copy").textContent = view.copy;
+    at("details").textContent = view.details;
+    at("does").hidden = !view.failed;
+    at("see").hidden = !view.details;
+    at("slot").hidden = view.failed;
+    if (broke) at("again").focus();
   };
 
-  setInterval(count, 1000);
-  paint();
+  at("again").addEventListener("click", () => { at("again").disabled = true; window.hiveBootAgain?.(); });
+  at("see").addEventListener("click", () => {
+    const open = at("error").hidden;
+    at("error").hidden = !open;
+    at("see").setAttribute("aria-expanded", String(open));
+  });
+  at("copy").addEventListener("click", async () => {
+    await navigator.clipboard.writeText(view.details).catch(() => {});
+    at("copy").textContent = view.copied;
+    setTimeout(() => { at("copy").textContent = view.copy; }, 1600);
+  });
 </script>
 </body>
 </html>

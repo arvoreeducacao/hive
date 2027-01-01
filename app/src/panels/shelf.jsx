@@ -1,5 +1,6 @@
 import { For, Show, createEffect, createSignal, on, onCleanup } from "solid-js";
 import { mountView } from "../view.jsx";
+import { ShelfPage } from "./shelf-page.jsx";
 import { Empty, FootParts, Icon, Loading } from "./window.jsx";
 
 function Filters(props) {
@@ -354,8 +355,10 @@ function ShelfScreen(props) {
   const m = () => props.model;
   return (
     <section id="shelf" hidden={!m().open} aria-label={m().words.label} classList={{ pw: m().raycast }} data-on={m().on} data-wide={m().wide}>
-      <Show when={m().raycast} fallback={<ClassicShelf model={m()} actions={props.actions} />}>
-        <WindowShelf model={m()} actions={props.actions} />
+      <Show when={!m().cell} fallback={<ShelfPage model={m().cell} wide={m().wide === "yes"} actions={props.actions} />}>
+        <Show when={m().raycast} fallback={<ClassicShelf model={m()} actions={props.actions} />}>
+          <WindowShelf model={m()} actions={props.actions} />
+        </Show>
       </Show>
     </section>
   );
@@ -372,7 +375,7 @@ export const shelfViewClosed = () => ({
 
 export function mountShelf(host, extras) {
   return mountView(host, ShelfScreen, {
-    open: false, raycast: false, on: "gallery", wide: "no", count: "", query: "", fit: 0,
+    open: false, raycast: false, cell: null, on: "gallery", wide: "no", count: "", query: "", fit: 0,
     words: { shelf: "", search: "", find: "", close: "", list: "", label: "" },
     filters: { chips: [] }, gallery: { blank: null, bands: [], shown: false },
     preview: { page: null, empty: null }, foot: { icon: "i-book", title: "", trail: [], acts: [] },

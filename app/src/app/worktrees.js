@@ -7,6 +7,8 @@ import { toClipboard } from "./terminal-history.js";
 import { closePrs, exitReview, prsOnScreen } from "./thread.js";
 import { closeUsage, usageOnScreen } from "./usage.js";
 import { clockOptions } from "./clock-format.js";
+import { cellOn } from "./cell-on.js";
+import { worktreesPageModel } from "./worktrees-page.js";
 
 const WT_BEAT = 15000;
 
@@ -36,7 +38,7 @@ let worktreeRailSolid = null;
 
 function worktreeRailViewModel() {
   const brief = st.data.worktrees;
-  const size = brief.sized ? bytes(brief.bytes) : phrase("measuring…");
+  const size = brief.sized ? bytes(brief.bytes) : brief.measuring ? phrase("measuring…") : "";
   if (raycastOn()) return raycastWorktreeRailViewModel(brief, size);
   return {
     key: "wt",
@@ -46,7 +48,7 @@ function worktreeRailViewModel() {
       : phrase("{n} worktrees on this machine, every one of them alive", { n: brief.count }),
     name: phrase("worktrees"),
     count: brief.count,
-    said: brief.idle ? phrase("{n} idle · {size}", { n: brief.idle, size }) : phrase("all alive · {size}", { size }),
+    said: [brief.idle ? phrase("{n} idle", { n: brief.idle }) : phrase("all alive"), size].filter(Boolean).join(" · "),
     share: `${brief.bytes ? Math.min(100, Math.round((brief.idleBytes / brief.bytes) * 100)) : 0}%`
   };
 }
@@ -61,7 +63,7 @@ function raycastWorktreeRailViewModel(brief, size) {
     name: phrase("worktrees"),
     count: brief.count,
     keys: keyHint("worktrees").split(" ").filter((one) => one !== "—"),
-    said: [String(brief.count), brief.idle ? phrase("{n} idle", { n: brief.idle }) : phrase("all alive"), size],
+    said: [String(brief.count), brief.idle ? phrase("{n} idle", { n: brief.idle }) : phrase("all alive"), size].filter(Boolean),
     share: `${brief.bytes ? Math.min(100, Math.round((brief.idleBytes / brief.bytes) * 100)) : 0}%`
   };
 }
@@ -73,6 +75,7 @@ solidMounts.push((hive) => {
 async function pullWorktrees(force) {
   try {
     const r = await fetch(`/api/worktrees?hours=${st.wtHours}${force ? "&force=1" : ""}`);
+    if (r.ok === false) throw new Error(`the server answered ${r.status}`);
     st.wt = await r.json();
     if (!worktreesOnScreen()) return;
     paintWorktrees();
@@ -84,6 +87,7 @@ async function pullWorktrees(force) {
 
 function worktreeWhy(row) {
   if (row.keep === "seat") return phrase("{seat} is working in it", { seat: esc(row.seat) });
+  if (row.keep === "unread") return phrase("git could not read it");
   if (row.keep === "loose") return row.loose === 1
     ? phrase("{n} file nobody committed", { n: row.loose })
     : phrase("{n} files nobody committed", { n: row.loose });
@@ -109,6 +113,7 @@ function worktreeGroups(rows) {
 }
 
 function paintWorktrees() {
+  if (cellOn()) return worktreesSolid.show(worktreesPageModel());
   if (raycastOn()) return worktreesSolid.show(worktreesWindowModel());
   worktreesSolid.show(worktreesViewModel());
 }
@@ -119,6 +124,7 @@ function worktreeBadgeList(row) {
   const badges = [];
   if (row.seat) badges.push({ key: "seat", cls: "wt-badge live", say: phrase("{seat} is in it", { seat: row.seat }) });
   if (row.gone) badges.push({ key: "gone", cls: "wt-badge", say: phrase("folder already gone") });
+  if (row.unread) badges.push({ key: "unread", cls: "wt-badge warn", say: phrase("git could not read it") });
   if (row.loose) badges.push({ key: "loose", cls: "wt-badge warn", say: row.loose === 1 ? phrase("{n} file nobody committed", { n: row.loose }) : phrase("{n} files nobody committed", { n: row.loose }) });
   if (row.ahead) badges.push({ key: "ahead", cls: "wt-badge warn", say: row.ahead === 1 ? phrase("{n} commit nobody pushed", { n: row.ahead }) : phrase("{n} commits nobody pushed", { n: row.ahead }) });
   if (row.locked) badges.push({ key: "locked", cls: "wt-badge", say: phrase("locked on purpose") });
@@ -168,6 +174,7 @@ function worktreesViewModel() {
       say: st.wt.sweep
         ? phrase("sweep the {n} idle ones · frees {size}", { n: st.wt.sweep, size: st.wt.sized ? bytes(st.wt.idleBytes) : "…" })
         : phrase("nothing to sweep"),
+      stale: st.wt.stale ? staleSay() : "",
       says: phrase("Only the folder goes — the branch and its commits stay where they are. A worktree with a seat in it, a file nobody committed, a commit nobody pushed or a lock is never swept.")
     },
     groups: worktreeGroups(rows).map((group) => ({
@@ -186,10 +193,17 @@ const cutPath = (path, keep = 52) => {
   return `${s.slice(0, keep - tail.length - 1)}…${tail}`;
 };
 
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+const staleDays = (row) => (row.touched ? Math.floor((Date.now() - row.touched) / DAY_MS) : 0);
+
+const isStale = (row) => !row.seat && !row.gone && !row.keep && !!row.touched && Date.now() - row.touched >= (st.wt?.staleHours || 72) * 3600000;
+
 function worktreeStatus(row) {
   if (row.seat) return { dot: "working", say: row.seat };
   if (row.gone) return { badge: true, say: phrase("gone") };
-  if (row.loose || row.ahead || row.locked) return { badge: true, say: phrase("kept") };
+  if (row.unread || row.loose || row.ahead || row.locked) return { badge: true, say: phrase("kept") };
+  if (isStale(row)) return { badge: true, old: true, say: phrase("{n}d", { n: staleDays(row) }), title: phrase("untouched for {n} days", { n: staleDays(row) }) };
   if (row.idle) return { dot: "idle", say: phrase("idle") };
   return { say: row.touched ? ago(new Date(row.touched).toISOString()) : "" };
 }
@@ -260,6 +274,7 @@ function worktreesWindowModel() {
 }
 
 function sayWorktreeTrouble(said) {
+  if (cellOn()) return worktreesSolid.show(worktreesPageModel(said));
   if (raycastOn()) {
     const title = phrase("Worktrees on this machine");
     return worktreesSolid.show({
@@ -293,11 +308,12 @@ function refreshWorktrees() {
 function worktreeActions() {
   const row = (st.wt?.trees || []).find((one) => one.path === st.wtPick);
   const sweep = st.wt?.sweep ? { key: "sweep", say: phrase("Sweep the {n} idle ones", { n: st.wt.sweep }), icon: "i-close", foot: true, go: () => askWorktreeSweep(null) } : null;
+  const stale = st.wt?.stale ? { key: "stale", say: staleSay(), icon: "i-close", foot: true, go: () => askStaleSweep(null) } : null;
   const refresh = { key: "refresh", say: phrase("Refresh"), icon: "i-reload", combo: { alt: true, shift: true, code: "KeyR" }, foot: true, go: refreshWorktrees };
-  if (!row) return [sweep, refresh];
+  if (!row) return [sweep, stale, refresh];
   return [
     { key: "copy", say: phrase("Copy the path"), icon: "i-copy", primary: true, go: () => copyWithWord(null, row.path) },
-    sweep, refresh,
+    sweep, stale, refresh,
     { key: "delete", say: phrase("Delete this worktree"), icon: "i-close", group: phrase("Worktree"), off: st.wtBusy === row.path, go: () => askWorktreeGone(row, null) }
   ];
 }
@@ -320,18 +336,27 @@ solidMounts.push((hive) => {
       drop: (value) => { st.wtHours = Number(value) || 1; pullWorktrees(false); },
       copy: (button, text) => copyWithWord(button, text),
       act: (key) => runAction(panelOf("worktrees"), key),
-      more: () => openActions(panelOf("worktrees"))
+      more: () => openActions(panelOf("worktrees")),
+      again: refreshWorktrees,
+      offer: (key, button) => (key === "stale" ? askStaleSweep : askWorktreeSweep)(button.getBoundingClientRect()),
+      remove: (path, button) => {
+        const row = (st.wt?.trees || []).find((one) => one.path === path);
+        if (row) askWorktreeGone(row, button.getBoundingClientRect());
+      }
     }
   });
 });
 
 async function askWorktreeGone(row, at) {
   const why = worktreeWhy(row);
-  const said = row.gone
-    ? phrase("The folder is already gone — this only clears what git still keeps about it.")
-    : why
-      ? `${why}. ${phrase("The branch keeps every commit, but whatever is only in this folder goes with it.")}`
-      : phrase("The branch stays where it is — only the folder goes.");
+  const adrift = row.ahead && !row.branch;
+  const said = adrift
+    ? `${why}. ${phrase("No branch holds its commits, so they go too.")}`
+    : row.gone
+      ? phrase("The folder is already gone — this only clears what git still keeps about it.")
+      : why
+        ? `${why}. ${phrase("The branch keeps every commit, but whatever is only in this folder goes with it.")}`
+        : phrase("The branch stays where it is — only the folder goes.");
   const yes = await ask(
     phrase("Delete this worktree?"),
     `<code>${esc(row.path)}</code><br>${said}`,
@@ -355,9 +380,9 @@ async function askWorktreeGone(row, at) {
 async function askWorktreeSweep(at) {
   if (!st.wt?.sweep) return;
   const yes = await ask(
-    phrase("Sweep the idle worktrees?"),
+    phrase(cellOn() ? "Delete the idle worktrees?" : "Sweep the idle worktrees?"),
     phrase("{n} folders go and {size} is freed. Every branch stays, and anything still holding work is left where it is.", { n: st.wt.sweep, size: st.wt.sized ? bytes(st.wt.idleBytes) : "…" }),
-    phrase("sweep them"),
+    phrase(cellOn() ? "delete them" : "sweep them"),
     { at }
   );
   if (!yes) return;
@@ -371,8 +396,35 @@ async function askWorktreeSweep(at) {
   pullWorktrees(true);
 }
 
+function staleSay() {
+  const n = st.wt?.stale || 0;
+  const size = st.wt?.sized ? bytes(st.wt.staleBytes) : "…";
+  return n === 1
+    ? phrase("Delete the 1 untouched for 3+ days · frees {size}", { size })
+    : phrase("Delete the {n} untouched for 3+ days · frees {size}", { n, size });
+}
+
+async function askStaleSweep(at) {
+  if (!st.wt?.stale) return;
+  const yes = await ask(
+    phrase("Delete the worktrees untouched for 3+ days?"),
+    phrase("{n} folders go and {size} is freed. Every branch stays, and anything still holding work is left where it is.", { n: st.wt.stale, size: st.wt.sized ? bytes(st.wt.staleBytes) : "…" }),
+    phrase("delete them"),
+    { at }
+  );
+  if (!yes) return;
+  try {
+    await fetch("/api/worktrees/sweep", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ hours: st.wt.staleHours || 72 })
+    });
+  } catch {}
+  pullWorktrees(true);
+}
+
 $("worktrees").addEventListener("click", (ev) => {
-  if (raycastOn()) return;
+  if (raycastOn() || cellOn()) return;
   const del = ev.target.closest("[data-del]");
   if (del) {
     const row = (st.wt?.trees || []).find((one) => one.path === del.dataset.del);
@@ -380,6 +432,7 @@ $("worktrees").addEventListener("click", (ev) => {
     return;
   }
   if (ev.target.closest("#wt-sweep")) return askWorktreeSweep(ev.target.getBoundingClientRect());
+  if (ev.target.closest("#wt-stale")) return askStaleSweep(ev.target.getBoundingClientRect());
   if (ev.target.closest("#wt-close")) return closeWorktrees();
   if (ev.target.closest("#wt-refresh")) {
     st.wt = st.wt ? { ...st.wt, measuring: true } : st.wt;
@@ -391,7 +444,7 @@ $("worktrees").addEventListener("click", (ev) => {
 });
 
 $("worktrees").addEventListener("change", (ev) => {
-  if (raycastOn()) return;
+  if (raycastOn() || cellOn()) return;
   if (ev.target.id !== "wt-hours") return;
   st.wtHours = Number(ev.target.value) || 1;
   pullWorktrees(false);
@@ -408,7 +461,7 @@ function openWorktrees() {
   if (worktreesOnScreen()) closeWorktrees();
   $("worktrees").hidden = false;
   paintWorktrees();
-  if (raycastOn()) $("worktrees").querySelector("[data-pw-search]")?.focus();
+  if (raycastOn() && !cellOn()) $("worktrees").querySelector("[data-pw-search]")?.focus();
   pullWorktrees(false);
   every("worktrees", WT_BEAT, () => pullWorktrees(false));
 }
@@ -419,9 +472,13 @@ function closeWorktrees() {
   stopBeat("worktrees");
 }
 
-followRaycast((on) => {
-  $("worktrees").classList.toggle("pw", on);
+function dressWorktrees() {
+  $("worktrees").classList.toggle("pw", raycastOn() && !cellOn());
   if (worktreesSolid && worktreesOnScreen()) paintWorktrees();
-});
+}
 
-export { cutPath, pickWorktree, refreshWorktrees, stepWorktree, worktreeActions, worktreeDetailModel, worktreeStatus, worktreesWindowModel, WT_BEAT, WT_MEASURING_BEAT, askWorktreeGone, askWorktreeSweep, closeWorktrees, openWorktrees, paintWorktreeRail, paintWorktrees, pullWorktrees, sayWorktreeTrouble, worktreeBadgeList, worktreeGroups, worktreeRailSolid, worktreeRailViewModel, worktreeRowModel, worktreeWhy, worktreesOnScreen, worktreesSolid, worktreesViewModel };
+followRaycast(dressWorktrees);
+
+document.addEventListener("hive:look", dressWorktrees);
+
+export { askStaleSweep, isStale, staleSay, cutPath, pickWorktree, refreshWorktrees, stepWorktree, worktreeActions, worktreeDetailModel, worktreeStatus, worktreesWindowModel, WT_BEAT, WT_MEASURING_BEAT, askWorktreeGone, askWorktreeSweep, closeWorktrees, openWorktrees, paintWorktreeRail, paintWorktrees, pullWorktrees, sayWorktreeTrouble, worktreeBadgeList, worktreeGroups, worktreeRailSolid, worktreeRailViewModel, worktreeRowModel, worktreeWhy, worktreesOnScreen, worktreesSolid, worktreesViewModel, wtMatches };

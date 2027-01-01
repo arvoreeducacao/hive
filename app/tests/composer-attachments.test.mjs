@@ -7,7 +7,7 @@ await views();
 const { getStructured } = await app("chat-stretches");
 const { attachmentTransport, takeAttachments } = await app("composer-attachments");
 const { takeFiles } = await app("drop-zone");
-const { advanceAsk, answerWithAttachments, noteAsk } = await app("composer-ask");
+const { advanceAsk, answerWithAttachments, closeAsk, noteAsk, pickOption, stepAsk } = await app("composer-ask");
 const { paintComposer } = await app("composer-modes");
 
 globalThis.OffscreenCanvas = undefined;
@@ -201,6 +201,83 @@ test("an answer carries its attachments as lines the agent reads, and a file alo
   await settle();
   const answer = sent.find((cmd) => cmd.type === "answer");
   assert.deepEqual(answer.answers, { "Qual planilha?": 'Attached file "planilha.csv": "/p/planilha.csv"' });
+  e.host.remove();
+});
+
+const typed = (box, text) => {
+  box.value = text;
+  box.setSelectionRange(text.length, text.length);
+  box.dispatchEvent(new dom.Event("input", { bubbles: true }));
+};
+
+const asked = (id, extra = {}) => ({ id, questions: [{ question: "Gero a versão?", header: "Versão", options: [{ label: "Sim" }, { label: "Não" }], ...extra }] });
+
+test("a picture that is a mark in the answer goes out with the answer, never the mark alone", async () => {
+  const { e, box, sent } = seat();
+  noteAsk(e, asked("q-pic"));
+  typed(box, "pode gerar, ");
+  e.tray.add("/hive/shots/x/tela.png");
+  typed(box, `${box.value}isso vai pro fundo`);
+  advanceAsk(e);
+  await settle();
+  assert.deepEqual(sent.find((cmd) => cmd.type === "answer").answers, { "Gero a versão?": 'pode gerar, [Image #1] isso vai pro fundo\n\nAttached image "Image #1": "/hive/shots/x/tela.png"' });
+  assert.equal(box.value, "", "what was sent does not come back as a draft");
+  e.host.remove();
+});
+
+test("walking between questions keeps the picture of each answer", async () => {
+  const { e, box, tray, sent } = seat();
+  noteAsk(e, { id: "q-walk", questions: [{ question: "A?", options: [] }, { question: "B?", options: [] }] });
+  typed(box, "a primeira ");
+  e.tray.add("/p/a.png");
+  advanceAsk(e);
+  assert.equal(tray.querySelectorAll(".att[data-mark]").length, 0, "the next question starts with an empty box");
+  typed(box, "a segunda");
+  stepAsk(e, -1);
+  assert.equal(box.value.trim(), "a primeira [Image #1]");
+  assert.equal(tray.querySelector(".att[data-mark]")?.dataset.path, "/p/a.png");
+  stepAsk(e, 2);
+  advanceAsk(e);
+  await settle();
+  assert.deepEqual(sent.find((cmd) => cmd.type === "answer").answers, { "A?": 'a primeira [Image #1]\n\nAttached image "Image #1": "/p/a.png"', "B?": "a segunda" });
+  e.host.remove();
+});
+
+test("a question that closes before it is answered gives back the words and the picture, beside the draft", () => {
+  const { e, box } = seat();
+  typed(box, "rascunho ");
+  e.tray.add("/p/rascunho.png");
+  noteAsk(e, asked("q-gone"));
+  typed(box, "resposta ");
+  e.tray.add("/p/resposta.png");
+  closeAsk(e, { id: "q-gone", subtype: "question_dismissed" });
+  assert.equal(box.value.trim(), "rascunho [Image #1]\n\nresposta [Image #2]");
+  assert.deepEqual([...e.tray.marks.values()], ["/p/rascunho.png", "/p/resposta.png"]);
+  e.host.remove();
+});
+
+test("a question answered somewhere else does not turn what was half written here into a draft", () => {
+  const { e, box } = seat();
+  noteAsk(e, asked("q-phone"));
+  typed(box, "eu ia dizer");
+  closeAsk(e, { id: "q-phone", subtype: "question_answered", answers: { "Gero a versão?": "Sim" } });
+  assert.equal(box.value, "");
+  e.host.remove();
+});
+
+test("picking an option moves what was written, with its picture, to the draft", async () => {
+  const { e, box, sent } = seat();
+  typed(box, "rascunho ");
+  e.tray.add("/p/rascunho.png");
+  noteAsk(e, asked("q-pick"));
+  typed(box, "outra coisa ");
+  e.tray.add("/p/outra.png");
+  pickOption(e, 0);
+  advanceAsk(e);
+  await settle();
+  assert.deepEqual(sent.find((cmd) => cmd.type === "answer").answers, { "Gero a versão?": "Sim" });
+  assert.equal(box.value.trim(), "rascunho [Image #1]\n\noutra coisa [Image #2]");
+  assert.deepEqual([...e.tray.marks.values()], ["/p/rascunho.png", "/p/outra.png"]);
   e.host.remove();
 });
 

@@ -26,11 +26,11 @@ globalThis.fetch = async (path, opts) => {
 bootSttPrefs();
 
 test("dictation has a section of its own in preferences", () => {
-  assert.match(page, /<h2 data-t>Dictation<\/h2>/);
+  assert.match(page, /<h2 data-t data-classic>Dictation<\/h2>\s*<h2 class="cell-only">Voice<\/h2>/);
   assert.ok($("t-stt"), "there is no switch");
   assert.ok($("stt-get") && $("stt-stop") && $("stt-drop"), "bring down, stop and delete must all exist");
   assert.ok($("f-stt-lang"), "there is no language picker");
-  assert.ok(page.indexOf("<h2 data-t>Dictation</h2>") < page.indexOf("<h2 data-t>Your character</h2>"), "dictation comes before your character");
+  assert.ok(page.indexOf("<h2 data-t data-classic>Dictation</h2>") < page.indexOf("<h2 data-t>Your character</h2>"), "dictation comes before your character");
 });
 
 test("sizes are said in the unit a person reads", () => {

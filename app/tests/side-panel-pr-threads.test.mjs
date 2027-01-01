@@ -11,9 +11,9 @@ const FILES = [
 ];
 const comment = (id, author, body, reactions = []) => ({ id, author, body, createdAt: "2026-11-30T12:00:00Z", reactions });
 const threads = () => [
-  { id: "T1", path: "src/classes/classes.service.ts", line: 46, side: "RIGHT", isResolved: false, isOutdated: false, comments: [comment("C1", "marina-lima", "Isso faz uma consulta por turma? Dá pra trazer num GROUP BY só.", [{ content: "THUMBS_UP", count: 1, mine: false }])] },
-  { id: "T2", path: "src/classes/classes.service.ts", line: 47, side: "RIGHT", isResolved: true, isOutdated: false, comments: [comment("C2", "kody-bot", "Faltou o total.")] },
-  { id: "T3", path: "src/classes/classes.controller.ts", line: 12, side: "LEFT", isResolved: false, isOutdated: false, comments: [comment("C3", "marina-lima", "Por que tirar o list()?")] },
+  { id: "T1", path: "src/classes/classes.service.ts", line: 46, side: "RIGHT", isResolved: false, isOutdated: false, comments: [comment("C1", "marina-souza", "Isso faz uma consulta por turma? Dá pra trazer num GROUP BY só.", [{ content: "THUMBS_UP", count: 1, mine: false }])] },
+  { id: "T2", path: "src/classes/classes.service.ts", line: 47, side: "RIGHT", isResolved: true, isOutdated: false, comments: [comment("C2", "review-bot", "Faltou o total.")] },
+  { id: "T3", path: "src/classes/classes.controller.ts", line: 12, side: "LEFT", isResolved: false, isOutdated: false, comments: [comment("C3", "marina-souza", "Por que tirar o list()?")] },
   { id: "T4", path: "src/classes/classes.service.ts", line: null, originalLine: 30, side: "RIGHT", isResolved: false, isOutdated: true, comments: [comment("C4", "bia", "Antigo")] }
 ];
 const asked = [];
@@ -78,7 +78,7 @@ test("review conversations sit under their lines, resolved ones folded and outda
   const t1 = thread("T1");
   assert.ok(t1, "the open conversation is on the page");
   assert.match(t1.closest(".tp-threads").previousElementSibling.textContent, /countStudents/, "it sits right under line 46");
-  assert.match(t1.textContent, /marina-lima/);
+  assert.match(t1.textContent, /marina-souza/);
   assert.ok(thread("T2").classList.contains("tt-folded"), "a resolved conversation folds to one line");
   assert.match(thread("T4").textContent, /older version/);
   assert.equal(pane().querySelector(".tp-threads").nextElementSibling.classList.contains("tp-ln"), true, "the outdated one comes before the first line");
@@ -169,6 +169,6 @@ test("the open conversations go to the chat as one message", async () => {
   click(pane().querySelector('[data-act="pr-send-threads"]'));
   await settle();
   assert.equal(typed.length, 1);
-  assert.match(typed[0], /src\/classes\/classes\.controller\.ts:12\n  marina-lima: Por que tirar o list\(\)\?/);
+  assert.match(typed[0], /src\/classes\/classes\.controller\.ts:12\n  marina-souza: Por que tirar o list\(\)\?/);
   assert.doesNotMatch(typed[0], /GROUP BY/, "the conversation resolved above stays out");
 });

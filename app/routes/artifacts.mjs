@@ -1,3 +1,8 @@
+import { markdownTabOf } from "../lib/drive.mjs";
+
+const MARKDOWN_FILE = /\.md$/i;
+const MARKDOWN_NEEDS_DRIVE = "a Markdown page needs the company Drive: this hive has none, and the shelf keeps only html pages";
+
 const RELATIVE_PRINT = /(<img\b[^>]*?\bsrc=|<a\b[^>]*?\bhref=)"(prints\/[\w.-]+)"/g;
 
 export function withShelfFiles(html, slug) {
@@ -10,10 +15,8 @@ export function registerArtifactRoutes(on, context) {
     isSeatName,
     keepArtifact,
     askedTab,
-    mirrorToShelf,
-    mirrorProposal = async () => ({ error: "proposals are not wired on this hive" }),
     labelError = () => "",
-    thumbSource = () => null,
+    driveSetting = async () => null,
     artifactIndex,
     artifactKey,
     keptArtifacts,
@@ -41,7 +44,11 @@ export function registerArtifactRoutes(on, context) {
     keepThumbOnShelf = async () => ({ error: "thumbnails are not wired on this hive" }),
     readShelfThumb = () => ({ error: "thumbnails are not wired on this hive" }),
     readProposalThumb = () => ({ error: "thumbnails are not wired on this hive" }),
-    TELAS_TAKE_PROPOSALS = "the telas tab keeps Screenbook proposals, not html",
+    TELAS_TAKE_PROPOSALS = "the telas tab keeps a design or a Screens proposal from the company Drive, not html",
+    publishPage = async () => ({ error: "publishing is not wired on this hive" }),
+    publishProposal = async () => ({ error: "publishing is not wired on this hive" }),
+    publishMarkdown = async () => ({ error: "publishing is not wired on this hive" }),
+    shelveKeptWithoutDrive = async () => ({}),
     now = Date.now
   } = context;
 
@@ -58,8 +65,7 @@ export function registerArtifactRoutes(on, context) {
       at: Number(asked.at) || now(),
       tab: wanted.tab
     });
-    const alsoShelve = asked.shelve !== false && !wanted.error;
-    if (!index.error && alsoShelve) mirrorToShelf({
+    if (!index.error && !wanted.error && asked.shelve !== false) shelveKeptWithoutDrive({
       session: asked.name,
       where: asked.where === "cloud" ? "cloud" : "local",
       path: String(asked.path || ""),
@@ -75,6 +81,11 @@ export function registerArtifactRoutes(on, context) {
     const name = url.searchParams.get("name");
     if (!isSeatName(name)) return json({ error: "unknown session" }, 400);
     return json(artifactIndex(artifactKey(name, url.searchParams.get("path") || "")) || { versions: [] });
+  });
+
+  on(null, "/api/drive/where", async (req, res, url, json) => {
+    const drive = await driveSetting();
+    return json({ url: drive?.url || "" });
   });
 
   on(null, "/api/artifacts", async (req, res, url, json) => {
@@ -108,13 +119,31 @@ export function registerArtifactRoutes(on, context) {
     const wrongLabel = labelError(asked.label);
     if (wrongLabel) return json({ error: wrongLabel }, 400);
     if (asked.proposal) {
-      const sent = await mirrorProposal({
+      const sent = await publishProposal({
         session: asked.name,
         proposal: String(asked.proposal || ""),
         title: String(asked.title || ""),
         label: canonicalLabel(asked.label),
+        reopen: asked.reopen === true
+      });
+      return json(sent, sent.error ? 400 : 200);
+    }
+    if (MARKDOWN_FILE.test(String(asked.path || ""))) {
+      const drive = await driveSetting();
+      if (!drive) return json({ error: MARKDOWN_NEEDS_DRIVE }, 400);
+      const markdownTab = markdownTabOf(asked.tab);
+      if (markdownTab.error) return json({ error: markdownTab.error }, 400);
+      const sent = await publishMarkdown({
+        drive,
+        session: asked.name,
+        where: asked.where === "cloud" ? "cloud" : "local",
+        path: String(asked.path || ""),
+        title: String(asked.title || "").trim(),
+        tab: markdownTab.tab,
+        label: canonicalLabel(asked.label),
         reopen: asked.reopen === true,
-        at: Number(asked.at) || now()
+        model: String(asked.model || ""),
+        documentVersion: Number(asked.documentVersion) || 0
       });
       return json(sent, sent.error ? 400 : 200);
     }
@@ -131,7 +160,7 @@ export function registerArtifactRoutes(on, context) {
     if (wanted.error) return json({ error: wanted.error }, 400);
     if (wanted.tab === "telas") return json({ error: TELAS_TAKE_PROPOSALS }, 400);
     const kept = await keepArtifact({ ...published, tab: wanted.tab });
-    const sent = await mirrorToShelf({ ...published, tab: wanted.tab });
+    const sent = await publishPage({ ...published, tab: wanted.tab, model: String(asked.model || "") });
     return json({ ...sent, kept: kept.error ? "" : kept.key }, sent.error ? 400 : 200);
   });
 
@@ -171,13 +200,6 @@ export function registerArtifactRoutes(on, context) {
     const cache = ofProposal ? "no-store" : "private, max-age=31536000, immutable";
     res.writeHead(200, { "content-type": ofProposal ? "image/webp" : shot.type || "image/png", "x-content-type-options": "nosniff", "cache-control": cache, "content-length": shot.data.length });
     return res.end(shot.data);
-  });
-
-  on(null, "/api/shelf/thumb/source", async (req, res, url, json) => {
-    const picture = thumbSource(String(url.searchParams.get("id") || ""));
-    if (!picture) return json({ error: "nobody asked for that picture" }, 404);
-    res.writeHead(200, { "content-type": "image/png", "x-content-type-options": "nosniff", "cache-control": "no-store", "content-length": picture.length });
-    return res.end(picture);
   });
 
   on("POST", "/api/shelf/thumb/taken", async (req, res, url, json) => {
@@ -259,6 +281,8 @@ export function registerArtifactRoutes(on, context) {
   });
 
   on(null, "/api/shelf", async (req, res, url, json) => {
+    const drive = await driveSetting();
+    if (drive?.url) return json({ repo: "", pages: [], drive: drive.url });
     const repo = await shelfRepoUrl();
     if (!repo) return json({ repo: "", pages: [], error: "no shelf repo yet" });
     if (url.searchParams.get("pull") === "1") {

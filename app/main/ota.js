@@ -9,7 +9,8 @@ const SHELL_FILES = [
   "app/assets/icon.icns",
   "app/assets/icon.png",
   "server/package.json",
-  "server/package-lock.json"
+  "server/package-lock.json",
+  "infra/scripts/fetch-tools.mjs"
 ];
 
 const SHELL_TREES = ["app/main"];

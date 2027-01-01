@@ -86,7 +86,7 @@ test("only a chat of this machine that is working keeps the computer awake", () 
 
 test("the sandbox, a pod and the tests never hold the computer awake", () => {
   assert.equal(keepAwakeRunsHere({}), true);
-  assert.equal(keepAwakeRunsHere({ HIVE_POD: "hive-jonas-0" }), true, "a laptop that names its pod is still a laptop");
+  assert.equal(keepAwakeRunsHere({ HIVE_POD: "hive-juno-0" }), true, "a laptop that names its pod is still a laptop");
   assert.equal(keepAwakeRunsHere({ HIVE_SANDBOX: "1" }), false);
   assert.equal(keepAwakeRunsHere({ KUBERNETES_SERVICE_HOST: "10.0.0.1" }), false);
   assert.equal(keepAwakeRunsHere({ NODE_TEST_CONTEXT: "child-v8" }), false);

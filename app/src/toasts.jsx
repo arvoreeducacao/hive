@@ -8,7 +8,7 @@ function Toasts(props) {
     <div id="cp-toasts" class="cp-toasts" role="region" aria-live="polite">
       <For each={m.toasts}>
         {(one) => (
-          <div ref={(el) => props.cards.set(one.key, el)} class={`cp-toast ${one.tone}`} role={one.role}>
+          <div ref={(el) => props.cards.set(one.key, el)} class={`cp-toast ${one.tone}`} data-toast={one.key} role={one.role}>
             <div class="cp-toast-text">
               <b>{one.title}</b>
               <Show when={one.description}><span>{one.description}</span></Show>
@@ -21,15 +21,16 @@ function Toasts(props) {
   );
 }
 
-export function toastStackView(initial, actions) {
+export function toastStackView(initial, actions, place = (el) => { if (!el.isConnected) document.body.append(el); }) {
   const [model, setModel] = createStore(initial);
   const cards = new Map();
   const el = createRoot(() => <Toasts model={model} cards={cards} actions={actions} />);
   return {
+    el,
     show(next) {
       setModel(reconcile(next, { key: "key" }));
       for (const key of [...cards.keys()]) if (!next.toasts.some((one) => one.key === key)) cards.delete(key);
-      if (next.toasts.length && !el.isConnected) document.body.append(el);
+      if (next.toasts.length) place(el);
     },
     cardOf: (key) => cards.get(key) || null
   };

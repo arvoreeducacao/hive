@@ -20,7 +20,7 @@ const group = (content, count, mine = false) => ({ content, viewerHasReacted: mi
 
 const rawComment = (over = {}) => ({
   id: "PRRC_kwDOAbc1",
-  author: { login: "marina-lima" },
+  author: { login: "marina-souza" },
   body: "this loop reads the file twice",
   createdAt: "2026-11-30T12:00:00Z",
   reactionGroups: [],
@@ -44,7 +44,7 @@ const rawThread = (over = {}) => ({
 const threadsData = (nodes, pageInfo = { hasNextPage: false, endCursor: "Y3Vyc29yOjE=" }) => ({ repository: { pullRequest: { reviewThreads: { pageInfo, nodes } } } });
 
 test("a review thread keeps its node ids, both line pairs, its side and its comments in order", () => {
-  const reply = rawComment({ id: "PRRC_kwDOAbc2", author: { login: "jonasc" }, body: "fixed in the next commit", createdAt: "2026-11-30T12:05:00Z" });
+  const reply = rawComment({ id: "PRRC_kwDOAbc2", author: { login: "juno" }, body: "fixed in the next commit", createdAt: "2026-11-30T12:05:00Z" });
   const page = threadsPageOf(threadsData([rawThread({ comments: { nodes: [rawComment(), reply] } })]));
   assert.deepEqual(page, {
     next: null,
@@ -59,8 +59,8 @@ test("a review thread keeps its node ids, both line pairs, its side and its comm
       isResolved: false,
       isOutdated: false,
       comments: [
-        { id: "PRRC_kwDOAbc1", author: "marina-lima", body: "this loop reads the file twice", createdAt: "2026-11-30T12:00:00Z", reactions: [] },
-        { id: "PRRC_kwDOAbc2", author: "jonasc", body: "fixed in the next commit", createdAt: "2026-11-30T12:05:00Z", reactions: [] }
+        { id: "PRRC_kwDOAbc1", author: "marina-souza", body: "this loop reads the file twice", createdAt: "2026-11-30T12:00:00Z", reactions: [] },
+        { id: "PRRC_kwDOAbc2", author: "juno", body: "fixed in the next commit", createdAt: "2026-11-30T12:05:00Z", reactions: [] }
       ],
       moreComments: false
     }]

@@ -1,3 +1,5 @@
+import { askBeside, settleBeside } from "./beside-mark.js";
+import { shortSeatRows } from "./cell-menus.js";
 import { render } from "./arrange.js";
 import { lentFace } from "./avatars.js";
 import { blockNumber, canGiveBack, giveSeatBack, hideSeat, itemOf, labelOf, moveSeatToBlock, moveToNewBlock, ofBlock, subchatOf } from "./blocks.js";
@@ -8,9 +10,9 @@ import { branchPlaceOf } from "./draft-place.js";
 import { openDraftOnBranchOf } from "./draft-seat.js";
 import { mountStructured } from "./chat-stretches.js";
 import { $, GLYPH, LABEL, PILL_LABEL, esc, markFinishSeen, paintFold, phrase, previewOf, raycastOn, renderMarkdown, saveUnfolded, sideShut, solidMounts, st, statusFolded, svgIcon, unfolded } from "./core.js";
-import { closeTile, focusSeat, goTo, goToBlock, hideClosingSeats, openTile, pull, releaseClosingSeats, takeKeyboard } from "./focus-navigation.js";
+import { backToWall, closeTile, focusSeat, goTo, goToBlock, hideClosingSeats, openAlone, openTile, pull, releaseClosingSeats, takeKeyboard } from "./focus-navigation.js";
 import { keyHint, keyParts, keyTip, liveBadge, liveOf, liveTitle, pool, receiving, tiles } from "./leader-key.js";
-import { archiveSeatNow, cancelParking, parkWhen, wakeParkedNow } from "./mirror.js";
+import { archiveSeatNow, cancelParking, parkSaid, wakeParkedNow } from "./mirror.js";
 import { paneOnField, planeShown } from "./plane.js";
 import { ago, ask } from "./pod.js";
 import { paintDiffOfChat, paintInfoOfChat } from "./seat-changes.js";
@@ -21,6 +23,7 @@ import { SHELF_TABS } from "./shelf.js";
 import { paintSubchatHead } from "./subchat-head.js";
 import { paintChatBarOfChat } from "./chat-bar.js";
 import { copyRowsOf } from "./chat-details.js";
+import { connectRow } from "./bonds.js";
 import { paintTileExtras } from "./tile-extras.js";
 import { openPrTab, paintSidePanelOfChat } from "./side-panel.js";
 import { paintSlim, toggleFold } from "./shared.js";
@@ -61,7 +64,7 @@ function seatMenuRows(s) {
   const rows = [];
   const isOpen = st.open === s.name;
   const here = st.blocks.findIndex((b) => b.keys.includes(s.name));
-  rows.push({ label: isOpen ? phrase("back to the mosaic") : phrase("open it alone"), note: keyHint("fullscreen"), go: () => (isOpen ? closeTile() : openTile(s.name)) });
+  rows.push({ label: isOpen ? phrase("back to the mosaic") : phrase("open it alone"), note: keyHint("fullscreen"), go: () => (isOpen ? backToWall() : openAlone(s.name)) });
   rows.push({ label: phrase("type in this session"), note: keyHint("type"), go: () => takeKeyboard(s.name) });
   if (s.finish) rows.push({ label: phrase("what it left for you"), note: ago(s.finish.at), go: () => openFinishOf(s.name) });
   if (!s.anon) rows.push({ label: phrase("rename…"), go: () => startRename(s.name) });
@@ -75,6 +78,7 @@ function seatMenuRows(s) {
   if (onBranch) rows.push({ label: phrase("new chat on {branch}", { branch: onBranch.branch }), note: onBranch.repo, go: () => openDraftOnBranchOf(s) });
   rows.push({ label: phrase("open the browser here"), go: () => openBrowser(s.name) });
   rows.push({ label: phrase("open the phone here"), go: () => startDevice(s.name) });
+  rows.push(...connectRow(s, { icon: "" }));
   rows.push({ label: phrase("its browser cockpit"), note: canopy.up ? "canopy" : phrase("canopy is not running"), go: () => openCockpit(s.name) });
   rows.push({ sep: true });
   st.blocks.forEach((b, i) => {
@@ -95,7 +99,7 @@ function seatMenuRows(s) {
   rows.push({ label: phrase("copy the seat name"), note: s.name, go: () => toClipboard(s.name) });
   if (!s.anon) rows.push({ label: phrase("copy the chat link"), go: () => toClipboard(`hive://seat/${s.name}`) });
   if (s.parked) {
-    rows.push({ label: phrase("wake it now"), note: phrase("parked till {when}", { when: parkWhen(s.parked.until) }), go: () => wakeParkedNow(s) });
+    rows.push({ label: phrase("wake it now"), note: parkSaid(s.parked), go: () => wakeParkedNow(s) });
     rows.push({ label: phrase("cancel parking"), go: () => cancelParking(s) });
   }
   rows.push({ sep: true }, ...marksMenuRows(s).map(plainRow));
@@ -130,22 +134,23 @@ function seatMenuRowsRaycast(s) {
   const rows = [];
   const isOpen = st.open === s.name;
   const here = st.blocks.findIndex((b) => b.keys.includes(s.name));
-  rows.push({ icon: "i-expand", label: isOpen ? phrase("back to the mosaic") : phrase("open it alone"), keys: keyHint("fullscreen"), go: () => (isOpen ? closeTile() : openTile(s.name)) });
-  rows.push({ icon: "i-term", label: phrase("type in this session"), keys: keyHint("type"), go: () => takeKeyboard(s.name) });
-  if (s.finish) rows.push({ icon: "i-check", label: phrase("what it left for you"), note: ago(s.finish.at), go: () => openFinishOf(s.name) });
-  if (!s.anon) rows.push({ icon: "i-pen", label: phrase("rename…"), go: () => startRename(s.name) });
-  if (!s.anon) rows.push({ icon: "i-reload", ...retitleRow(s), keys: keyHint("retitle") });
+  rows.push({ id: "expand", icon: "i-expand", label: isOpen ? phrase("back to the mosaic") : phrase("open it alone"), keys: keyHint("fullscreen"), go: () => (isOpen ? backToWall() : openAlone(s.name)) });
+  rows.push({ id: "type", icon: "i-term", label: phrase("type in this session"), keys: keyHint("type"), go: () => takeKeyboard(s.name) });
+  if (s.finish) rows.push({ id: "finish", icon: "i-check", label: phrase("what it left for you"), note: ago(s.finish.at), go: () => openFinishOf(s.name) });
+  if (!s.anon) rows.push({ id: "rename", icon: "i-pen", label: phrase("rename…"), go: () => startRename(s.name) });
+  if (!s.anon) rows.push({ id: "retitle", icon: "i-reload", ...retitleRow(s), keys: keyHint("retitle") });
   rows.push(isOpen
-    ? { icon: "i-minus", label: sideShut(s.name) ? phrase("bring the cards back") : phrase("fold the cards away"), go: () => toggleFold(s.name) }
-    : { icon: "i-minus", label: statusFolded(s.name) ? phrase("unfold the status") : phrase("fold the status away"), go: () => toggleFold(s.name) });
+    ? { id: "fold", icon: "i-minus", label: sideShut(s.name) ? phrase("bring the cards back") : phrase("fold the cards away"), go: () => toggleFold(s.name) }
+    : { id: "fold", icon: "i-minus", label: statusFolded(s.name) ? phrase("unfold the status") : phrase("fold the status away"), go: () => toggleFold(s.name) });
   rows.push({ sep: true });
-  if (threadsOfChat(s.name).length) rows.push({ icon: "i-hash", label: phrase("its Slack thread"), keys: keyHint("threads"), go: () => openThreadOf(s.name, st.openThread) });
-  if (prOfChat(s.name)) rows.push({ icon: "i-pr", label: phrase("review its PR"), keys: keyHint("prs"), go: () => reviewInChat(s.name) });
+  if (threadsOfChat(s.name).length) rows.push({ id: "thread", icon: "i-slack", label: phrase("its Slack thread"), keys: keyHint("threads"), go: () => openThreadOf(s.name, st.openThread) });
+  if (prOfChat(s.name)) rows.push({ id: "pr", icon: "i-pr", label: phrase("review its PR"), keys: keyHint("prs"), go: () => reviewInChat(s.name) });
   const onBranch = branchPlaceOf(s);
-  if (onBranch) rows.push({ icon: "i-fork", label: phrase("new chat on {branch}", { branch: onBranch.branch }), note: onBranch.repo, go: () => openDraftOnBranchOf(s) });
-  rows.push({ icon: "i-browser", label: phrase("open the browser here"), go: () => openBrowser(s.name) });
-  rows.push({ icon: "i-phone", label: phrase("open the phone here"), go: () => startDevice(s.name) });
-  rows.push({ icon: "i-screen", label: phrase("its browser cockpit"), note: canopy.up ? "canopy" : phrase("canopy is not running"), go: () => openCockpit(s.name) });
+  if (onBranch) rows.push({ id: "branch", icon: "i-fork", label: phrase("new chat on {branch}", { branch: onBranch.branch }), note: onBranch.repo, go: () => openDraftOnBranchOf(s) });
+  rows.push({ id: "browser", icon: "i-browser", label: phrase("open the browser here"), go: () => openBrowser(s.name) });
+  rows.push({ id: "phone", icon: "i-phone", label: phrase("open the phone here"), go: () => startDevice(s.name) });
+  rows.push(...connectRow(s));
+  rows.push({ id: "cockpit", icon: "i-screen", label: phrase("its browser cockpit"), note: canopy.up ? "canopy" : phrase("canopy is not running"), go: () => openCockpit(s.name) });
   rows.push({ sep: true });
   const moves = [];
   st.blocks.forEach((b, i) => {
@@ -174,7 +179,7 @@ function seatMenuRowsRaycast(s) {
   if (!s.anon) rows.push({ icon: "i-copy", label: phrase("copy the chat link"), go: () => toClipboard(`hive://seat/${s.name}`) });
   for (const row of copyRowsOf(s)) rows.push({ icon: "i-copy", ...row });
   if (s.parked) {
-    rows.push({ icon: "i-play", label: phrase("wake it now"), note: phrase("parked till {when}", { when: parkWhen(s.parked.until) }), go: () => wakeParkedNow(s) });
+    rows.push({ icon: "i-play", label: phrase("wake it now"), note: parkSaid(s.parked), go: () => wakeParkedNow(s) });
     rows.push({ icon: "i-x", label: phrase("cancel parking"), go: () => cancelParking(s) });
   }
   rows.push({ sep: true }, ...marksMenuRows(s));
@@ -190,8 +195,8 @@ function seatMenuRowsRaycast(s) {
   if (!s.anon) rows.push({ icon: "i-clock", label: phrase("archive"), keys: keyHint("archive"), go: () => archiveSeatNow(s) });
   const erase = eraseRow(s);
   if (erase) rows.push(erase);
-  rows.push({ icon: "i-x", label: phrase("close the seat…"), keys: keyHint("kill"), danger: true, go: (at) => closeSeat(s, at) });
-  return rows;
+  rows.push({ id: "close", icon: "i-x", label: phrase("close the seat…"), keys: keyHint("kill"), danger: true, go: (at) => closeSeat(s, at) });
+  return shortSeatRows(rows);
 }
 
 function hideChatUntil(s, until) {
@@ -644,6 +649,7 @@ function createTile(s) {
   const el = document.createElement("article");
   el.className = "tile";
   el.dataset.name = s.name;
+  el.dataset.where = s.where || "local";
   el.dataset.key = s.name;
   el.innerHTML = `
     <div class="side">
@@ -675,7 +681,7 @@ function createTile(s) {
       if (node === side) break;
       if (node.$$click || node.tagName === "BUTTON") return;
     }
-    return st.open === s.name ? closeTile() : openTile(s.name);
+    return st.open === s.name ? backToWall() : openAlone(s.name);
   });
   el.addEventListener("contextmenu", (ev) => {
     if (asksForTheEditMenu(ev, el)) return;
@@ -696,7 +702,7 @@ function createTile(s) {
     const e = pool.get(s.name);
     if (e) onWheel(e, ev);
   }, { capture: true, passive: false });
-  el.querySelector(".b-back").addEventListener("click", (ev) => { ev.stopPropagation(); closeTile(); });
+  el.querySelector(".b-back").addEventListener("click", (ev) => { ev.stopPropagation(); backToWall(); });
   el.querySelector(".b-reconnect").addEventListener("click", (ev) => { ev.stopPropagation(); reconnect(s.name); });
   el.querySelector(".b-kill").addEventListener("click", (ev) => { ev.stopPropagation(); closeSeat(seatNow(s), ev.currentTarget.getBoundingClientRect()); });
   observer.observe(el.querySelector(".well"));
@@ -864,11 +870,12 @@ function update(el, s, pos) {
   paintInfoOfChat(el, s, tileActions);
   paintDiffOfChat(el, s);
   markArtRows(s.name);
-  el.classList.remove("arting");
+  askBeside(el);
   paintSidePanelOfChat(el, s);
   paintCockpitOfChat(el, s);
   paintWebOfChat(el, s);
   paintDeviceOfChat(el, s);
+  settleBeside(el);
   el.classList.toggle("threading", st.threadChat === s.name && st.open === s.name);
   if (st.threadChat === s.name && st.open === s.name) moveThreadPanel(el);
   paintFrontsOfChat(el, s);
@@ -1126,7 +1133,7 @@ function tileActions(s) {
     fold: () => toggleFold(s.name),
     giveBack: () => giveSeatBack(s.name),
     close: (at) => closeSeat(seatNow(s), at),
-    back: () => closeTile(),
+    back: () => backToWall(),
     reconnect: () => reconnect(s.name),
     takeBack: (seat) => takeKeyboardBack(seat),
     copy: (text, chip) => {
@@ -1137,8 +1144,8 @@ function tileActions(s) {
         chip.saidTimer = setTimeout(() => delete chip.dataset.said, 1500);
       });
     },
-    openSeat: () => openTile(s.name),
-    expand: () => (st.open === s.name ? closeTile() : openTile(s.name)),
+    openSeat: () => openAlone(s.name),
+    expand: () => (st.open === s.name ? backToWall() : openAlone(s.name)),
     goToOpener: () => {
       const by = subchatOf(s.name);
       if (!by) return;

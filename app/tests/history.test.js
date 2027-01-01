@@ -111,9 +111,9 @@ test("the sync strip offers the GitHub button only while nothing is configured",
   renderSyncStrip({ engine: true, suggestion: "", local: { repo: CONFIGURED, lastSync: Date.now() }, cloud: { repo: "", lastSync: 0 } });
   assert.equal(strip().cancelSay, "cancel", "the same repo does not throw away what is being typed");
 
-  renderSyncStrip({ engine: true, suggestion: "", local: { repo: "https://github.com/rafael/other.git", lastSync: Date.now() }, cloud: null });
+  renderSyncStrip({ engine: true, suggestion: "", local: { repo: "https://github.com/renan/other.git", lastSync: Date.now() }, cloud: null });
   assert.equal(strip().mode, "set", "a repo that changed underneath ends the edit");
-  assert.equal(strip().repo, "rafael/other");
+  assert.equal(strip().repo, "renan/other");
 
   renderSyncStrip({ engine: false, suggestion: "", local: { repo: "", lastSync: 0 }, cloud: null });
   assert.equal(strip().mode, "off");
@@ -225,11 +225,11 @@ test("a chat found by the name it wore before shows its seat and the old title o
   st.histLoading = false;
   st.histSessions = [
     { id: "noise1", where: "local", at: 3, cwd: "/x/y", prompt: "", title: "Fluxo de caixa" },
-    { id: "real", where: "local", at: 2, cwd: "/x/y", prompt: "segue", title: "Planos com IA", seat: "como-estamos-com-o", was: ["Fluxo de telas do backoffice"] }
+    { id: "real", where: "local", at: 2, cwd: "/x/y", prompt: "segue", title: "Jornadas com IA", seat: "como-estamos-com-o", was: ["Fluxo de telas do backoffice"] }
   ];
   search("fluxo de telas");
   const model = seen();
-  assert.deepEqual(model.rows.map((r) => plain(r.title)), ["Planos com IA"]);
+  assert.deepEqual(model.rows.map((r) => plain(r.title)), ["Jornadas com IA"]);
   assert.equal(plain(model.rows[0].formerly), "was called Fluxo de telas do backoffice");
   assert.match(plain(model.rows[0].sub), /^como-estamos-com-o · /);
   renderHistory();
@@ -242,26 +242,25 @@ test("a chat found by the name it wore before shows its seat and the old title o
 test("the seat's own name finds it from the search box", async () => {
   st.histSessions = [
     { id: "a", where: "local", at: 3, cwd: "/x/y", prompt: "", title: "Outro assunto", seat: "por-favor-ver-o-2" },
-    { id: "b", where: "local", at: 2, cwd: "/x/y", prompt: "", title: "Fluência de reader", seat: "por-favor-ver-o" }
+    { id: "b", where: "local", at: 2, cwd: "/x/y", prompt: "", title: "Fluência de leitura", seat: "por-favor-ver-o" }
   ];
   search("por-favor-ver-o");
-  assert.deepEqual(seen().rows.map((r) => plain(r.title)), ["Fluência de reader", "Outro assunto"]);
+  assert.deepEqual(seen().rows.map((r) => plain(r.title)), ["Fluência de leitura", "Outro assunto"]);
 });
 
 test("typing a new search repaints the highlighted title whole, with no piece left from the search before", async () => {
   const { renderHistory } = await app("history");
-  st.histSessions = [{ id: "a", where: "local", at: 3, cwd: "/x/y", prompt: "", title: "Planos com IA a partir de notas" }];
+  st.histSessions = [{ id: "a", where: "local", at: 3, cwd: "/x/y", prompt: "", title: "Jornadas com IA a partir de livros" }];
   search("");
   renderHistory();
   await settle();
-  search("de notas");
+  search("de livros");
   renderHistory();
   await settle();
   const title = document.querySelector("#hist-list .hist-row .hist-title b");
-  assert.equal(title.textContent, "Planos com IA a partir de notas");
-  assert.deepEqual([...title.querySelectorAll("mark")].map((one) => one.textContent), ["de", "notas"]);
+  assert.equal(title.textContent, "Jornadas com IA a partir de livros");
+  assert.deepEqual([...title.querySelectorAll("mark")].map((one) => one.textContent), ["de", "livros"]);
 });
-
 
 test("the window, the preview and the revive question open and close through their own buttons", async () => {
   served = { sessions: [{ id: "abcd1234", where: "local", at: Date.now(), cwd: "/x/y", prompt: "", title: "Openable" }] };

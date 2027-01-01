@@ -1,6 +1,8 @@
 import { fork } from "node:child_process";
 import { open, readdir, readFile, stat } from "node:fs/promises";
 import { join } from "node:path";
+import { chatSubject, subjectIsTheirs } from "../assets/archive-search.mjs";
+import { foldedPath, unfoldedPath, withPlainCopy } from "./chat-fold.mjs";
 import { OWN_HISTORY_AGENT, hiveSessionRow } from "./own-history.mjs";
 
 export const WINDOW = 262144;
@@ -154,7 +156,9 @@ async function transcriptFiles(projectsDir) {
     if (!folder.isDirectory() || TEMP_PROJECT.test(folder.name)) continue;
     let inside = [];
     try { inside = await readdir(join(projectsDir, folder.name)); } catch { continue; }
-    for (const name of inside) if (name.endsWith(".jsonl")) files.push(`${folder.name}/${name}`);
+    const plain = new Set(inside.filter((name) => name.endsWith(".jsonl")));
+    for (const name of inside) if (name !== unfoldedPath(name) && unfoldedPath(name).endsWith(".jsonl")) plain.add(unfoldedPath(name));
+    for (const name of plain) files.push(`${folder.name}/${name}`);
   }
   return files;
 }
@@ -178,6 +182,7 @@ async function syncStateOf(mirrorDir, key, mtimeMs, size) {
 
 const AGENT_OF_RECORD = new RegExp(`"agent": *"(${OWN_HISTORY_AGENT.source.replace(/[$^]/g, "")})"`);
 const SESSION_UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/;
+const SESSION_OF_RECORD = new RegExp(`"session_id": *"(${SESSION_UUID.source})"`);
 const FIRST_SAY_WINDOW = 262144;
 const FIRST_SAY_CAP = 2000;
 
@@ -208,8 +213,8 @@ export async function readSeatRecords({ sessionsDir, eventsDir, where = "local" 
     let raw;
     try { raw = await readFile(join(sessionsDir, file), "utf8"); } catch { return; }
     if (!AGENT_OF_RECORD.test(raw)) {
-      const found = SESSION_UUID.exec(raw);
-      if (found) seatOf.set(found[0], name);
+      const found = SESSION_OF_RECORD.exec(raw)?.[1] || SESSION_UUID.exec(raw)?.[0];
+      if (found) seatOf.set(found, name);
       return;
     }
     let meta;
@@ -230,15 +235,23 @@ export async function scanTranscripts({ projectsDir, mirrorDir = "", known = {},
   let read = 0;
   let done = 0;
   await inPool(files, hands, async (key) => {
-    let live;
-    try { live = await stat(join(projectsDir, key)); } catch { return; }
+    const plain = join(projectsDir, key);
+    let source = plain;
+    let live = await stat(plain).catch(() => null);
+    if (!live) {
+      source = foldedPath(plain);
+      live = await stat(source).catch(() => null);
+    }
+    if (!live) return;
+    const folded = source !== plain;
     const mtime = Math.round(live.mtimeMs);
     const kept = known[key];
-    let entry = kept && kept.m === mtime && kept.s === live.size && kept.v === INDEX_SHAPE ? kept : null;
+    const same = folded ? Math.abs(kept?.m - mtime) <= 1 : kept?.m === mtime && kept.s === live.size;
+    let entry = same && kept.v === INDEX_SHAPE ? kept : null;
     if (!entry) {
       read += 1;
-      try {
-        const path = join(projectsDir, key);
+      const readFrom = async (path) => {
+        if (folded) live = { ...live, size: (await stat(path)).size };
         const windows = await readWindows(path, live.size);
         const grew = kept?.v === INDEX_SHAPE && Number(kept.tu) > 0 && kept.tu <= live.size;
         const fresh = await titlesAlong(path, grew ? kept.tu : 0, live.size).catch(() => null);
@@ -250,6 +263,9 @@ export async function scanTranscripts({ projectsDir, mirrorDir = "", known = {},
           ...(titles.length ? { tw: titles } : {}),
           ...(row ? { row, says: saysOf(windows) } : {})
         };
+      };
+      try {
+        await withPlainCopy(source, readFrom);
       } catch {
         entry = { m: mtime, s: live.size, v: INDEX_SHAPE };
       }
@@ -262,7 +278,9 @@ export async function scanTranscripts({ projectsDir, mirrorDir = "", known = {},
   const rows = [];
   await inPool(carrying, hands, async (key) => {
     const sync = await syncStateOf(mirrorDir, key, index[key].m, index[key].s);
-    rows.push({ ...index[key].row, ...(sync ? { sync } : {}) });
+    const { row, says } = index[key];
+    const title = chatSubject(row, says);
+    rows.push({ ...row, ...(title ? { title } : {}), ...(subjectIsTheirs(row, says) ? { theirs: true } : {}), ...(sync ? { sync } : {}) });
   });
   if (onProgress) onProgress({ done: files.length, total: files.length, read });
   return { rows, index, files: files.length, read };

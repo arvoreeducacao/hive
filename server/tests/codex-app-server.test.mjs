@@ -1,10 +1,20 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
+import { randomBytes } from "node:crypto";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { createServer } from "node:http";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import {
-  appServerArgs, gatewayMcpConfig, mcpStatusList, codexMcpName, remoteMcpServers, remoteMcpConfig, codexConfigPath, codexStdioServers, codexServersToDisable, disabledMcpConfig, contextUsage, SLASH_COMMANDS, initializeParams, threadParams, resumeParams, turnInput, turnParams, steerParams,
+  appServerArgs, gatewayMcpConfig, peerMcpConfig, mcpStatusList, codexMcpName, remoteMcpServers, remoteMcpConfig, codexConfigPath, codexStdioServers, codexServersToDisable, disabledMcpConfig, contextUsage, SLASH_COMMANDS, initializeParams, threadParams, resumeParams, turnInput, turnParams, steerParams,
   newThreadContext, translate, codexToolShape, questionFromRequest, answersForCodex, dismissalForCodex, stderrTrouble, serverRequestReply,
 } from "../engine/codex-app-server.mjs";
 import { peerEntry } from "../engine/peer-module.mjs";
+import { seatSockPath } from "../engine/paths.mjs";
+
+const HERE = fileURLToPath(new URL("..", import.meta.url));
 
 const T = "01a06428-2f9d-76c1-be68-44a052356c23";
 
@@ -40,17 +50,38 @@ const SHELL_TURN = [
 ];
 
 test("codex app-server: the spawn carries yolo, the question flag and the hive mcp", () => {
-  const args = appServerArgs({ seat: "orca", base: "/Users/dev/.hive" });
+  const args = appServerArgs({ seat: "orca", base: "/Users/jonas/.hive" });
   assert.equal(args[0], "app-server");
   assert.ok(args.includes("default_mode_request_user_input"));
   assert.ok(args.includes('approval_policy="never"'));
   assert.ok(args.includes('sandbox_mode="danger-full-access"'));
   const peer = peerEntry();
-  assert.ok(args.includes(`mcp_servers.hive={command=${JSON.stringify(process.execPath)},args=[${JSON.stringify(peer)}],env={HIVE_SEAT="orca",HIVE_STATE_DIR="/Users/dev/.hive"}}`));
+  assert.ok(args.includes(`mcp_servers.hive={command=${JSON.stringify(process.execPath)},args=[${JSON.stringify(peer)}],env={HIVE_SEAT="orca",HIVE_SIDE="local",HIVE_STATE_DIR="/Users/jonas/.hive"}}`));
   assert.ok(!appServerArgs().some((a) => a.startsWith("mcp_servers")));
   assert.ok(appServerArgs({ autocompact: 150000 }).includes("model_auto_compact_token_limit=150000"), "the hive's ceiling becomes codex's own auto-compact limit");
   assert.ok(!appServerArgs({ autocompact: 0 }).some((a) => a.startsWith("model_auto_compact")));
   assert.ok(!appServerArgs().some((a) => a.startsWith("model_auto_compact")));
+});
+
+test("codex app-server: hive rides the gateway with bearer_token_env_var and seat headers, falling back to stdio when down or missing /mcp/hive", () => {
+  const up = appServerArgs({
+    seat: "orca",
+    side: "cloud",
+    base: "/workspace/hive",
+    gateway: { ok: true, peer: true, port: 4671, token: "secret-gateway-tok", servers: ["acme-mysql"], hub: true },
+  });
+  const hiveArg = up.find((a) => a.startsWith("mcp_servers.hive="));
+  assert.equal(
+    hiveArg,
+    'mcp_servers.hive={url="http://127.0.0.1:4671/mcp/hive",bearer_token_env_var="HIVE_MCP_GATEWAY_TOKEN",http_headers={"X-Hive-Seat"="orca","X-Hive-Side"="cloud","X-Hive-State-Dir"="/workspace/hive"}}',
+  );
+  assert.ok(!up.some((a) => a.includes("secret-gateway-tok")), "the gateway token never lands on the agent command line");
+
+  const peer = peerEntry();
+  const expectedStdio = `mcp_servers.hive={command=${JSON.stringify(process.execPath)},args=[${JSON.stringify(peer)}],env={HIVE_SEAT="orca",HIVE_SIDE="local",HIVE_STATE_DIR="/Users/jonas/.hive"}}`;
+  assert.equal(peerMcpConfig("orca", "/Users/jonas/.hive", { gateway: { ok: false }, env: {} }), expectedStdio);
+  assert.equal(peerMcpConfig("orca", "/Users/jonas/.hive", { gateway: { ok: true, peer: false, port: 4671, token: "t" }, env: {} }), expectedStdio);
+  assert.equal(peerMcpConfig("orca", "/Users/jonas/.hive", { gateway: { ok: true, peer: true, port: 4671, token: "" }, env: { HIVE_MCP_GATEWAY_TOKEN: "ambient" } }), expectedStdio);
 });
 
 test("codex app-server: the hub gateway rides along as one streamable http mcp server named hub", () => {
@@ -59,10 +90,10 @@ test("codex app-server: the hub gateway rides along as one streamable http mcp s
   assert.deepEqual(gatewayMcpConfig([], 4671, false), []);
   assert.equal(gatewayMcpConfig([], 4671).length, 1, "an empty gateway still discovers servers added later");
   assert.equal(codexMcpName("super-postgresql"), "super_postgresql");
-  const args = appServerArgs({ seat: "orca", base: "/Users/dev/.hive", gateway: { port: 4671, servers: ["acme-mysql"] } });
+  const args = appServerArgs({ seat: "orca", base: "/Users/jonas/.hive", gateway: { port: 4671, servers: ["acme-mysql"] } });
   assert.ok(args.includes(lines[0]));
   assert.ok(args.some((a) => a.startsWith("mcp_servers.hive=")));
-  const without = appServerArgs({ seat: "orca", base: "/Users/dev/.hive", gateway: null });
+  const without = appServerArgs({ seat: "orca", base: "/Users/jonas/.hive", gateway: null });
   assert.ok(!without.some((a) => a.startsWith("mcp_servers.hub")));
   assert.ok(!appServerArgs({ seat: "orca", base: "/x", gateway: { port: 4671, servers: [], hub: false } }).some((a) => a.startsWith("mcp_servers.hub")));
 });
@@ -366,4 +397,113 @@ mcp_servers.linear = { url = "https://mcp.linear.app/mcp" }
   assert.ok(!appServerArgs({ seat: "orca", base: "/x" }).some((a) => a.endsWith(".enabled=false")));
   assert.equal(codexConfigPath({ CODEX_HOME: "/accounts/b/.codex" }), "/accounts/b/.codex/config.toml");
   assert.ok(codexConfigPath({}).endsWith("/.codex/config.toml"));
+});
+
+async function waitForFile(check, timeoutMs = 8000) {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    if (check()) return;
+    await new Promise((r) => setTimeout(r, 30));
+  }
+  throw new Error("timed out waiting for driver");
+}
+
+test("codex driver: records mcp_peer via gateway without exposing the token on argv, and falls back to stdio when gateway is down or lacks /mcp/hive", async () => {
+  const gwScript = join(HERE, "gateway/gateway.mjs");
+  const gwMtime = statSync(gwScript).mtimeMs;
+
+  async function runCase({ mode }) {
+    const root = mkdtempSync(join(tmpdir(), "codex-peer-driver-"));
+    const binDir = join(root, "bin");
+    const hub = join(root, "hub");
+    const stateDir = join(root, "state");
+    const cwd = join(hub, "repo");
+    const argvLog = join(root, "codex-argv.json");
+    const token = randomBytes(8).toString("hex");
+    mkdirSync(binDir, { recursive: true });
+    mkdirSync(stateDir, { recursive: true });
+    mkdirSync(cwd, { recursive: true });
+    if (mode !== "down") {
+      mkdirSync(join(hub, ".mcp-servers", "node_modules"), { recursive: true });
+      writeFileSync(join(hub, ".mcp-servers", "servers.json"), JSON.stringify({ servers: {} }));
+      writeFileSync(join(hub, ".mcp-servers", ".token"), `${token}\n`);
+    }
+
+    let gwMock = null;
+    let gwPort = 0;
+    if (mode !== "down") {
+      gwMock = createServer((req, res) => {
+        if (req.url === "/health") {
+          res.writeHead(200, { "content-type": "application/json" });
+          res.end(JSON.stringify({
+            ok: true,
+            hub: "/mcp/hub",
+            ...(mode === "peer" ? { peer: "/mcp/hive" } : {}),
+            pid: process.pid,
+            script: gwScript,
+            scriptMtimeMs: gwMtime,
+          }));
+          return;
+        }
+        res.writeHead(404);
+        res.end();
+      });
+      await new Promise((resolve) => gwMock.listen(0, "127.0.0.1", resolve));
+      gwPort = gwMock.address().port;
+    } else {
+      const probe = createServer();
+      await new Promise((resolve) => probe.listen(0, "127.0.0.1", resolve));
+      gwPort = probe.address().port;
+      await new Promise((resolve) => probe.close(resolve));
+    }
+
+    const fakeCodex = join(binDir, "codex");
+    writeFileSync(fakeCodex, `#!${process.execPath}
+import { writeFileSync } from "node:fs";
+import { createInterface } from "node:readline";
+writeFileSync(${JSON.stringify(argvLog)}, JSON.stringify({ argv: process.argv.slice(2), hasToken: process.env.HIVE_MCP_GATEWAY_TOKEN === ${JSON.stringify(token)} }));
+const send = (obj) => process.stdout.write(JSON.stringify(obj) + "\\n");
+createInterface({ input: process.stdin }).on("line", (line) => {
+  if (!line.trim()) return;
+  const msg = JSON.parse(line);
+  if (msg.method === "initialize") return send({ jsonrpc: "2.0", id: msg.id, result: {} });
+  if (msg.method === "thread/start") return send({ jsonrpc: "2.0", id: msg.id, result: { thread: { id: "thr-1" } } });
+});
+`);
+    chmodSync(fakeCodex, 0o755);
+
+    const env = { ...process.env, PATH: `${binDir}:${process.env.PATH || ""}`, HIVE_STATE_DIR: stateDir, HIVE_HUB: hub, HIVE_MCP_HUB: hub, HIVE_MCP_GATEWAY_PORT: String(gwPort) };
+    delete env.HIVE_MCP_GATEWAY_TOKEN;
+    const driver = spawn(process.execPath, [join(HERE, "engine/codex-driver.mjs"), "--name", "cx-test", "--cwd", cwd], { cwd, env, stdio: ["ignore", "pipe", "pipe"] });
+    const sockFile = seatSockPath(stateDir, "cx-test");
+    const eventsFile = join(stateDir, "events", "cx-test.ndjson");
+    try {
+      await waitForFile(() => existsSync(sockFile) && existsSync(argvLog));
+      await waitForFile(() => existsSync(eventsFile) && readFileSync(eventsFile, "utf8").includes('"mcp_peer"'));
+      const events = readFileSync(eventsFile, "utf8").trim().split("\n").map((l) => JSON.parse(l));
+      const launched = JSON.parse(readFileSync(argvLog, "utf8"));
+      return { events, launched, gwPort };
+    } finally {
+      driver.kill("SIGTERM");
+      await new Promise((done) => driver.once("exit", done));
+      if (gwMock) await new Promise((resolve) => gwMock.close(resolve));
+      rmSync(root, { recursive: true, force: true });
+    }
+  }
+
+  const up = await runCase({ mode: "peer" });
+  const upPeer = up.events.find((e) => e.subtype === "mcp_peer");
+  assert.deepEqual({ via: upPeer.via, port: upPeer.port }, { via: "gateway", port: up.gwPort });
+  assert.equal(up.launched.hasToken, true);
+  assert.ok(up.launched.argv.some((a) => a.includes(`http://127.0.0.1:${up.gwPort}/mcp/hive`) && a.includes('bearer_token_env_var="HIVE_MCP_GATEWAY_TOKEN"') && a.includes('"X-Hive-Seat"="cx-test"')));
+
+  const noPeer = await runCase({ mode: "no-peer" });
+  const noPeerEvent = noPeer.events.find((e) => e.subtype === "mcp_peer");
+  assert.deepEqual({ via: noPeerEvent.via, port: noPeerEvent.port }, { via: "stdio", port: noPeer.gwPort });
+  assert.ok(noPeer.launched.argv.some((a) => a.startsWith("mcp_servers.hive={command=")));
+
+  const down = await runCase({ mode: "down" });
+  const downPeer = down.events.find((e) => e.subtype === "mcp_peer");
+  assert.deepEqual({ via: downPeer.via, port: downPeer.port }, { via: "stdio", port: null });
+  assert.ok(down.launched.argv.some((a) => a.startsWith("mcp_servers.hive={command=")));
 });

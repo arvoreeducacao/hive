@@ -140,12 +140,18 @@ function pageSheet(raw) {
     + " body { margin: 0; color: var(--foreground); font: 14px/1.5 var(--font-sans); }";
 }
 
-function dressPage(html, theme, { report = false, escape = false } = {}) {
-  const scripts = [report ? HEIGHT_REPORTER : "", escape ? ESCAPE_REPORTER : ""].filter(Boolean).map((code) => `<script>${code}</script>`).join("");
-  const head = `<meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${PAGE_POLICY}"><script>${PAGE_SHIELD}</script><style>${pageSheet(theme)}</style>${scripts}`;
+function afterDoctype(html, head) {
   const source = disarmShadowRoots(html);
   const doctype = /^\s*<!doctype[^>]*>/i.exec(source);
   return doctype ? `${doctype[0]}${head}${source.slice(doctype[0].length)}` : `<!DOCTYPE html>${head}${source}`;
+}
+
+const fencedFile = (html) => afterDoctype(html, `<meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${PAGE_POLICY}"><script>${PAGE_SHIELD}</script>`);
+
+function dressPage(html, theme, { report = false, escape = false } = {}) {
+  const scripts = [report ? HEIGHT_REPORTER : "", escape ? ESCAPE_REPORTER : ""].filter(Boolean).map((code) => `<script>${code}</script>`).join("");
+  const head = `<meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${PAGE_POLICY}"><script>${PAGE_SHIELD}</script><style>${pageSheet(theme)}</style>${scripts}`;
+  return afterDoctype(html, head);
 }
 
 const attributeOf = (text) => String(text).replace(/&/g, "&amp;").replace(/"/g, "&quot;");
@@ -214,9 +220,7 @@ function dressApp(html, theme, csp) {
   const { tone } = lookOf(theme);
   const vars = Object.entries(appVariables(theme)).map(([name, value]) => `${name}: ${value};`).join(" ");
   const head = `<meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${appPolicy(csp)}"><script>${PAGE_SHIELD}</script><style>:root { ${vars} color-scheme: ${tone}; }</style>`;
-  const source = disarmShadowRoots(html);
-  const doctype = /^\s*<!doctype[^>]*>/i.exec(source);
-  return doctype ? `${doctype[0]}${head}${source.slice(doctype[0].length)}` : `<!DOCTYPE html>${head}${source}`;
+  return afterDoctype(html, head);
 }
 
 function makeAppFrame(html, { title, theme, csp, permissions }) {
@@ -231,4 +235,4 @@ function makeAppFrame(html, { title, theme, csp, permissions }) {
   return frame;
 }
 
-export { ESCAPE_MESSAGE, HEIGHT_MESSAGE, MEASURE, PAGE_POLICY, PALETTES, appPolicy, appVariables, dressApp, dressPage, liveTheme, makeAppFrame, makePageFrame, previewStage, themeFor };
+export { ESCAPE_MESSAGE, HEIGHT_MESSAGE, MEASURE, PAGE_POLICY, PALETTES, appPolicy, appVariables, dressApp, dressPage, fencedFile, liveTheme, makeAppFrame, makePageFrame, previewStage, themeFor };

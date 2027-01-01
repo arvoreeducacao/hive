@@ -153,4 +153,11 @@ function previewTable(text, name, mime) {
   };
 }
 
-export { TABLE_COLUMNS, TABLE_ROWS, TEXT_PREVIEW_BYTES, baseNameOf, decodePreviewText, delimiterOf, extensionOfName, filePreviewKind, highlightLanguageOf, parseDelimited, previewTable, rendersByDefault, withoutFrontMatter };
+const PHONE_SCREEN = { from: 1.7, to: 2.4 };
+
+function showsWhole(width, height) {
+  const tall = height / width;
+  return tall >= PHONE_SCREEN.from && tall <= PHONE_SCREEN.to;
+}
+
+export { TABLE_COLUMNS, TABLE_ROWS, TEXT_PREVIEW_BYTES, baseNameOf, decodePreviewText, delimiterOf, extensionOfName, filePreviewKind, highlightLanguageOf, parseDelimited, previewTable, rendersByDefault, showsWhole, withoutFrontMatter };

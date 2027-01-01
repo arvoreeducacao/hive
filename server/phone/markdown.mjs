@@ -10,7 +10,12 @@ const escapeDecoded = (s) => s
 const decodeHtml = (s) => String(s)
   .replaceAll("&lt;", "<").replaceAll("&gt;", ">").replaceAll("&quot;", '"').replaceAll("&#39;", "'").replaceAll("&amp;", "&");
 
-const IMAGE_TARGET = /\.(?:png|jpe?g|gif|webp|bmp|avif|svg)$/i;
+const SHOWN_KINDS = [
+  ["image", /\.(?:png|jpe?g|gif|webp|bmp|avif|svg)$/i],
+  ["video", /\.(?:mp4|m4v|mov|webm|ogv)$/i],
+  ["audio", /\.(?:mp3|m4a|aac|wav|ogg|oga|opus|flac)$/i],
+  ["pdf", /\.pdf$/i]
+];
 const SHELF_LINK = /hive:\/\/shelf\/([a-z0-9][a-z0-9-]{0,59})((?:\?[\w=&;-]*)?(?:#[\w-]+)?)/g;
 const SHELF_ALONE = /^hive:\/\/shelf\/([a-z0-9][a-z0-9-]{0,59})((?:\?[\w=&;-]*)?(?:#[\w-]+)?)$/;
 const SHELF_TABS = ["documento", "telas", "plano", "lente"];
@@ -124,6 +129,20 @@ const seatAnchor = (name, shown) => `<a href="#" class="md-seat" data-seat="${na
 
 const fileAnchor = (target, shown) => `<a href="#" class="md-file" data-path="${target}">${shown}</a>`;
 
+const shownKind = (path) => SHOWN_KINDS.find(([, ends]) => ends.test(path))?.[0] || "";
+
+export function localPath(target) {
+  const wanted = decodeHtml(target).replace(/^file:\/\//i, "");
+  let path = wanted;
+  try { path = decodeURIComponent(wanted); } catch {}
+  return /^[A-Za-z][\w+.-]+:/.test(path) || /[\x00-\x1f]/.test(path) ? "" : path;
+}
+
+const showAnchor = (kind, path, shown) => {
+  const at = escapeDecoded(path);
+  return `<a href="#" class="${kind === "image" ? "md-shot" : "md-file"} md-show" data-show="${kind}" data-path="${at}" title="${at}">${shown || at.split("/").pop()}</a>`;
+};
+
 const POSITION_SUFFIX = /:\d+(?::\d+)?$/;
 const LINE_ANCHOR = /#L(\d+)(?:C\d+)?(?:-L?\d+)?$/;
 const HOST_TLDS = /^(?:com|net|org|io|dev|app|ai|co|edu|gov|info|biz|xyz|me|tv|cc|gg|chat|cloud|site|online|tech|store|link|uk|de|fr|nl|eu|us|ca|au|jp|br|ru|cn)$/i;
@@ -137,11 +156,12 @@ const looksLikeHost = (segment) => {
   return labels.length >= 2 && HOST_TLDS.test(labels.at(-1));
 };
 
-export function filePathCandidate(raw) {
+export function filePathCandidate(raw, spaced = false) {
   const said = String(raw ?? "").trim().replace(LINE_ANCHOR, (m, line) => `:${line}`);
-  const bare = said.replace(POSITION_SUFFIX, "");
-  if (!bare || /[\s`<>"'|*$\\]/.test(said) || /^[A-Za-z][\w+.-]*:/.test(bare)) return null;
-  if (!bare.includes("/") && bare === said) return null;
+  const read = spaced ? said.replace(/ /g, "_") : said;
+  const bare = read.replace(POSITION_SUFFIX, "");
+  if (!bare || /[\s`<>"'|*$\\]/.test(read) || /^[A-Za-z][\w+.-]*:/.test(bare)) return null;
+  if (!bare.includes("/") && bare === read) return null;
   if (bare.endsWith("/") || bare.includes("//") || !PATH_SHAPE.test(bare)) return null;
   const base = bare.split("/").pop();
   if (!BARE_FILES.has(base) && (!/\.[\p{L}\p{N}_-]+$/u.test(base) || VERSION_TAIL.test(base))) return null;
@@ -186,10 +206,14 @@ function inline(text) {
     .replace(INLINE_MATH, (m, wide, lead, narrow) => wide !== undefined ? hold(mathSpan(wide, true), "\x02") : `${lead}${hold(mathSpan(narrow, false), "\x02")}`);
   const keep = (html) => hold(html, "\x01");
   out = out
-    .replace(/!\[([^\]\n]*)\]\(([^)\s]+)\)/g, (m, alt, target) => {
+    .replace(/!\[([^\]\n]*)\]\((?:&lt;([^)\n]+?)&gt;|([^)\s]+))\)/g, (m, alt, angled, bare) => {
+      const target = angled ?? bare;
       if (/^https?:\/\//i.test(target)) return keep(`<a href="${target}" target="_blank" rel="noreferrer">${alt || target}</a>`);
-      if (IMAGE_TARGET.test(target)) return keep(`<a href="#" class="md-shot" data-path="${target}" title="${target}">${alt || target.split("/").pop()}</a>`);
-      return m;
+      const path = localPath(target);
+      const kind = shownKind(path);
+      if (kind) return keep(showAnchor(kind, path, alt));
+      const file = filePathCandidate(path, true);
+      return file ? keep(fileAnchor(escapeDecoded(file), alt || escapeDecoded(file.split("/").pop()))) : m;
     })
     .replace(/\[([^\]\n]+)\]\(hive:\/\/shelf\/([a-z0-9][a-z0-9-]{0,59})((?:\?[\w=&;-]*)?(?:#[\w-]+)?)\)/g, (m, label, slug, tail) =>
       keep(shelfAnchor(slug, tail, emphasis(label))))
@@ -200,7 +224,7 @@ function inline(text) {
       const wanted = decodeHtml(angled ?? target).replace(/^file:\/\//i, "");
       let path = wanted;
       try { path = decodeURIComponent(wanted); } catch {}
-      const file = filePathCandidate(path);
+      const file = filePathCandidate(path, true);
       return file ? lead + keep(fileAnchor(escapeDecoded(file), emphasis(label))) : m;
     })
     .replace(SHELF_LINK, (whole, slug) => {
@@ -637,7 +661,7 @@ export function renderMarkdownBlocks(raw) {
 export const renderMarkdown = (raw) => renderMarkdownBlocks(raw).join("");
 
 const BLOCK_LEAD = /^(\s*(?:[-*+]\s+|\d+[.)]\s+|#{1,6}\s+|>\s?)?)([\s\S]*)$/;
-const LINK_TYPING = /!?\[[^\]\n]*$|!?\[[^\]\n]*\]\([^)\s]*$/;
+const LINK_TYPING = /!?\[[^\]\n]*$|!?\[[^\]\n]*\]\((?:<[^>\n]*>?|[^)\s]*)$/;
 const OPENS_AFTER = /[\s(]/;
 const CLOSES_BEFORE = /[\s).,;:!?]/;
 

@@ -3,11 +3,12 @@ import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { API_LOGIN_FILE, apiRoom, apiSpentSince, budgetFrom, budgetRefusal, checkApiKey, costMeter, noteApiSpend, periodOf, readApiLogin, spendFileOf, writeApiLogin } from "../engine/api-login.mjs";
+import { API_LOGIN_FILE, apiKeyVia, apiLoginEnv, apiRoom, apiSpentSince, budgetFrom, budgetRefusal, checkApiKey, costMeter, envWithoutApiLogin, noteApiSpend, periodOf, readApiLogin, spendFileOf, writeApiLogin } from "../engine/api-login.mjs";
 import { accountsRoot, loginForNewChat, noteSpent, readLedger, withDryKeys, writeOrder, DEFAULT_ACCOUNT } from "../engine/accounts.mjs";
 import { accountFailover } from "../engine/failover.mjs";
 
 const KEY = "sk-ant-api03-" + "a".repeat(40);
+const GATEWAY_KEY = "vck_" + "a".repeat(40);
 
 function loginDir() {
   const dir = join(mkdtempSync(join(tmpdir(), "hive-api-login-")), "accounts", "credits");
@@ -28,7 +29,7 @@ test("a folder without a key, or with something that is not a key, is not an API
   assert.equal(readApiLogin(""), null);
   writeFileSync(join(dir, API_LOGIN_FILE), JSON.stringify({ key: "hello", budgetUsd: 10, renewsOn: 1 }));
   assert.equal(readApiLogin(dir), null);
-  assert.throws(() => writeApiLogin(dir, { key: "sk-live-nope", budgetUsd: 10, renewsOn: 1 }), /starts with sk-ant-/);
+  assert.throws(() => writeApiLogin(dir, { key: "sk-live-nope", budgetUsd: 10, renewsOn: 1 }), /starts with sk-ant- or vck_/);
 });
 
 test("the limit is dollars above zero and the renewal is a day that every month has", () => {
@@ -107,11 +108,41 @@ test("Anthropic is asked whether the key works, and a refusal stops it from bein
   const asked = [];
   const ask = (status) => async (url, init) => { asked.push(init.headers["x-api-key"]); return { status }; };
   assert.deepEqual(await checkApiKey(KEY, { ask: ask(200) }), { ok: true, checked: true });
-  const refused = await checkApiKey(KEY, { ask: ask(401) });
-  assert.equal(refused.ok, false);
-  assert.match(refused.error, /refused this key/);
+  assert.deepEqual(await checkApiKey(KEY, { ask: ask(401) }), { ok: false, checked: true, via: "anthropic" });
   assert.deepEqual(await checkApiKey(KEY, { ask: async () => { throw new Error("offline"); } }), { ok: true, checked: false });
   assert.deepEqual(asked, [KEY, KEY]);
+});
+
+test("a key of the Vercel AI Gateway is kept like any other, and its room says where it pays", () => {
+  const dir = loginDir();
+  writeApiLogin(dir, { key: GATEWAY_KEY, budgetUsd: 300, renewsOn: 1 });
+  assert.deepEqual(readApiLogin(dir), { key: GATEWAY_KEY, budgetUsd: 300, renewsOn: 1 });
+  assert.equal(apiRoom(dir).via, "vercel");
+  writeApiLogin(dir, { key: KEY, budgetUsd: 300, renewsOn: 1 });
+  assert.equal(apiRoom(dir).via, "anthropic");
+  assert.deepEqual(["", null, "sk-live-nope", "vck_"].map(apiKeyVia), ["", "", "", ""]);
+});
+
+test("a chat on a gateway key talks to the gateway, and a chat on an Anthropic key does not", () => {
+  assert.deepEqual(apiLoginEnv({ key: GATEWAY_KEY }), { ANTHROPIC_BASE_URL: "https://ai-gateway.vercel.sh/claude-code", ANTHROPIC_AUTH_TOKEN: GATEWAY_KEY, ANTHROPIC_API_KEY: "" });
+  assert.deepEqual(apiLoginEnv({ key: KEY }), { ANTHROPIC_API_KEY: KEY });
+  assert.deepEqual(apiLoginEnv(null), {});
+});
+
+test("a chat reborn takes no key and no gateway with it, only the address the person set", () => {
+  const worn = { PATH: "/bin", CLAUDE_CONFIG_DIR: "/x", ...apiLoginEnv({ key: GATEWAY_KEY }) };
+  assert.deepEqual(envWithoutApiLogin(worn, { PATH: "/bin" }), { PATH: "/bin", CLAUDE_CONFIG_DIR: "/x" });
+  assert.deepEqual(envWithoutApiLogin(worn, { ANTHROPIC_BASE_URL: "https://proxy.example" }), { PATH: "/bin", CLAUDE_CONFIG_DIR: "/x", ANTHROPIC_BASE_URL: "https://proxy.example" });
+});
+
+test("Vercel is the one asked about its own key, and Anthropic never sees it", async () => {
+  const asked = [];
+  const ask = (status) => async (url, init) => { asked.push([new URL(url).hostname, init.headers]); return { status }; };
+  assert.deepEqual(await checkApiKey(GATEWAY_KEY, { ask: ask(200) }), { ok: true, checked: true });
+  assert.deepEqual(await checkApiKey(GATEWAY_KEY, { ask: ask(401) }), { ok: false, checked: true, via: "vercel" });
+  assert.deepEqual(asked[0], ["ai-gateway.vercel.sh", { authorization: `Bearer ${GATEWAY_KEY}` }]);
+  assert.equal((await checkApiKey("hello", { ask: ask(200) })).ok, false);
+  assert.equal(asked.length, 2, "what is not a key goes nowhere");
 });
 
 function machineWith(accounts) {

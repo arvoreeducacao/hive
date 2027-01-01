@@ -109,6 +109,7 @@
 .keys-row .keys-name { display: block; color: var(--txt); }
 
 .keys-row .keys-says { display: block; color: var(--txt-3); font-size: 11.5px; }
+.keys-row .keys-note { display: block; color: var(--red); font-size: 11.5px; }
 
 .keys-row [data-slot]:focus-visible { outline: 1px solid var(--accent); outline-offset: 1px; }
 

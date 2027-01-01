@@ -21,7 +21,7 @@ const FACE_SHEET_SHUT = { rows: [], mug: "", head: "", say: "", roll: "", strip:
 function faceSheetViewModel() {
   return {
     mug: myFaceSvg("sheet"),
-    head: phrase("your face in the hive"),
+    head: phrase("your face in the Hive"),
     say: phrase("the body and the colour are yours alone — the screen is free, and so is what it wears"),
     rows: facePickerViewModel(),
     roll: phrase("Another"),

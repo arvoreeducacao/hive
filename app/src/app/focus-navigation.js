@@ -3,13 +3,19 @@ import { activeItems, attachSeat, bringSeatIn, bringShelvedIn, detached, forgetS
 import { reloadConfig } from "./brand-face.js";
 import { driveBrowsers, openBrowser, openCockpit, openDevice, stopDeviceFrames } from "./chat-and-panes.js";
 import { keepStructuredUp, soakDrafts } from "./chat-stretches.js";
+import { swell } from "./cell-motion.js";
+import { cellOn } from "./cell-on.js";
 import { announceCanopy, announceChange, announceSeatPages } from "./chimes-and-notices.js";
 import { $, GLYPH, LABEL, ORDER, PILL_LABEL, apiGet, batch, fontsLoaded, markFinishSeen, paneOfSeat, perf, phrase, raycastOn, st } from "./core.js";
+import { hearHive } from "./desk.js";
 import { takePagePreviews } from "./html-pages.js";
 import { disarmLeader, markSeatRead, pool, receiving, stateOf, tiles } from "./leader-key.js";
 import { markHiveReach, paintLimitChip } from "./limit-chip.js";
+import { tellOnScreen } from "./on-screen.js";
+import { takeSeatMoves } from "./seat-moves.js";
 import { noteOpen } from "./palette-search.js";
 import { calmly } from "./pure-helpers.js";
+import { askHive } from "./fleet-socket.js";
 import { inARow, inAStrip, inFocusMode } from "./seat-layout.js";
 import { isShelved, seenSeat } from "./seat-marks.js";
 import { markSeatLandedSeen, threadsOfChat } from "./seat-menu.js";
@@ -45,7 +51,7 @@ function takeKeyboard(name, callIt) {
   focusSeat(name);
   render();
   const se = structPool.get(name);
-  if (se) se.host.querySelector("textarea")?.focus();
+  if (se) se.host.querySelector("textarea")?.focus({ preventScroll: true });
   else pool.get(name)?.term.focus();
 }
 
@@ -112,7 +118,7 @@ let canvasSlide = 0;
 
 function slideCanvas() {
   const c = $("canvas");
-  if (!c || calmly()) return;
+  if (!c || calmly() || cellOn()) return;
   clearTimeout(canvasSlide);
   c.classList.remove("slid");
   void c.offsetWidth;
@@ -328,6 +334,10 @@ function closeTile() {
   render();
 }
 
+const openAlone = (name) => swell(tiles.get(name), () => openTile(name));
+
+const backToWall = () => swell(tiles.get(st.open), closeTile);
+
 function keepPane() {
   const name = st.open;
   if (!name) return;
@@ -353,7 +363,7 @@ function restorePane(name) {
 
 async function pull() {
   try {
-    const [raw] = await Promise.all([apiGet("/api/hive"), fontsLoaded]);
+    const [raw] = await Promise.all([askHive(apiGet), fontsLoaded]);
     raw.sessions = withoutClosingSeats(raw.sessions);
     for (const s of raw.sessions) { s.raw = s.state; s.state = stateOf(s); }
     raw.sessions.sort((a, b) => (ORDER[a.state] - ORDER[b.state]) || a.name.localeCompare(b.name));
@@ -368,6 +378,7 @@ async function pull() {
     const linksMoved = prLinksMoved(raw.sessions);
     if (prsMoved(raw.prsAt) || linksMoved) pullPrs();
     takeSecretAsks(raw.secretAsks);
+    takeSeatMoves(raw.seatMoves);
     takeShelfThumbs(raw.thumbs);
     takePagePreviews(raw.renderShots);
     if (raw.configAt !== undefined && raw.configAt !== st.cfgStamp && !st.capturing) {
@@ -390,10 +401,13 @@ async function pull() {
     markHiveReach(true);
     announceChange();
     announceCanopy();
+    hearHive(true);
+    tellOnScreen();
     followFocusedChat();
   } catch {
     $("clock").textContent = phrase("no connection");
     markHiveReach(false);
+    hearHive(false);
   }
   keepTerminalsUp();
   keepStructuredUp();
@@ -423,6 +437,31 @@ let hiveShape = "";
 const CLOSED_SEAT_HIDDEN_MS = 10000;
 
 const seatsClosing = new Map();
+
+const closedSlots = new Map();
+
+const CLOSED_SLOTS_KEPT = 25;
+
+let closesAwaited = [];
+
+const closesUnderway = () => [...seatsClosing.values()].some((one) => !one.closedAt);
+
+const closesSettled = () => (closesUnderway() ? new Promise((done) => closesAwaited.push(done)) : Promise.resolve());
+
+function keepClosedSlot(name, { blockId, at }) {
+  closedSlots.delete(name);
+  closedSlots.set(name, { blockId, at });
+  for (const old of [...closedSlots.keys()].slice(0, -CLOSED_SLOTS_KEPT)) closedSlots.delete(old);
+}
+
+function welcomeSeatBack(name, was = name) {
+  const slot = closedSlots.get(was);
+  closedSlots.delete(was);
+  seatsClosing.delete(name);
+  if (slot) giveSlotBack(name, slot);
+  hiveShape = "";
+  pollSeen = "";
+}
 
 function withoutClosingSeats(sessions, now = Date.now()) {
   const listed = new Set(sessions.map((one) => one.name));
@@ -458,6 +497,7 @@ function releaseClosingSeats(names, { closed }) {
     if (!closing) continue;
     if (closed) {
       closing.closedAt = Date.now();
+      keepClosedSlot(name, closing);
       continue;
     }
     seatsClosing.delete(name);
@@ -465,6 +505,7 @@ function releaseClosingSeats(names, { closed }) {
     hiveShape = "";
     pollSeen = "";
   }
+  if (!closesUnderway()) for (const done of closesAwaited.splice(0)) done();
 }
 
 const POLL_STILL = 30000;
@@ -476,4 +517,4 @@ function pollKey(raw, now) {
   return `${Math.floor(now / beat)}|${JSON.stringify(withoutClock(raw))}`;
 }
 
-export { GRID_ROWS, POLL_STILL, prLinksMoved, prsMoved, canvasSlide, clickLeavesKeyboard, closeTile, focusSeat, goTo, hideClosingSeats, openBeside, openFromList, goToBlock, goToBlockAt, goToSeat, keepPane, keyboardHome, openTile, paneHere, pollKey, pollSeen, pull, reclaimSeat, releaseClosingSeats, releaseKeyboard, restorePane, scrollFocusedChat, sendSeatToBlockAt, slideCanvas, stepBlock, stepSendSeat, stepFocus, stepMove, takeKeyboard };
+export { GRID_ROWS, POLL_STILL, prLinksMoved, prsMoved, canvasSlide, clickLeavesKeyboard, closesSettled, backToWall, closeTile, focusSeat, goTo, hideClosingSeats, openBeside, openFromList, goToBlock, goToBlockAt, goToSeat, keepPane, keyboardHome, openAlone, openTile, paneHere, pollKey, pollSeen, pull, reclaimSeat, releaseClosingSeats, releaseKeyboard, restorePane, scrollFocusedChat, sendSeatToBlockAt, slideCanvas, stepBlock, stepSendSeat, stepFocus, stepMove, takeKeyboard, welcomeSeatBack };

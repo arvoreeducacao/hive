@@ -92,7 +92,10 @@ export function readPage(within = "", ceiling = 4000) {
     return trim(title || "", NAME);
   };
 
+  const secretField = (el) => !!el.hasAttribute?.("data-hive-secret");
+
   const valueOf = (el) => {
+    if (secretField(el)) return (el.isContentEditable ? el.textContent : el.value) ? "•".repeat(8) : "";
     if (el.tagName === "SELECT") return trim(el.options?.[el.selectedIndex]?.textContent || el.value, TEXT);
     if (el.tagName === "INPUT") {
       const kind = (el.getAttribute("type") || "text").toLowerCase();
@@ -138,6 +141,16 @@ export function readPage(within = "", ceiling = 4000) {
 
   const HANDS = 'a[href], button, input, select, textarea, [contenteditable=""], [contenteditable="true"], [role="button"], [role="link"], [role="menuitem"], [role="checkbox"], [role="tab"], [role="textbox"], [role="combobox"]';
 
+  const tuckedFiles = (el, depth, doc, host) => {
+    const fields = fileField(el) ? [el] : el.querySelectorAll?.('input[type="file"]') || [];
+    for (const field of fields) {
+      if (count >= ceiling) { cut = true; return; }
+      const ref = `e${++count}`;
+      seen.set(ref, { el: field, host: host || null });
+      keep({ ref, role: "file", depth, name: nameOf(field, doc, "file"), value: valueOf(field), marks: marksOf(field), url: "" });
+    }
+  };
+
   const walk = (node, depth, doc, host, quiet = false) => {
     if (count >= ceiling) { cut = true; return; }
     if (node.nodeType === 3) {
@@ -150,7 +163,7 @@ export function readPage(within = "", ceiling = 4000) {
     const el = node;
     if (SKIP[tagOf(el)]) return;
     const out = hidden(el);
-    if (out === "gone") return;
+    if (out === "gone") return tuckedFiles(el, depth, doc, host);
     if (out === "flat") {
       if (el.shadowRoot) for (const kid of el.shadowRoot.childNodes) walk(kid, depth, doc, host, quiet);
       for (const kid of el.childNodes) walk(kid, depth, doc, host, quiet);
@@ -173,6 +186,7 @@ export function readPage(within = "", ceiling = 4000) {
         url: el.tagName === "A" ? trim(el.getAttribute("href") || "", TEXT) : ""
       });
       deeper = depth + 1;
+      if (secretField(el)) return;
       if (name && NAMED_BY_TEXT[role] && trim(spoken(el), NAME) === name) {
         if (!el.querySelector?.(HANDS)) return;
         hush = true;
@@ -235,11 +249,43 @@ export function reachRef(ref) {
   const said = (el.getAttribute("aria-label") || el.textContent || el.getAttribute("placeholder") || "").replace(/\s+/g, " ").trim().slice(0, 60);
   try { el.focus({ preventScroll: true }); } catch {}
   return {
+    box: { x: frame.left + box.left, y: frame.top + box.top, w: box.width, h: box.height, r: parseFloat(getComputedStyle(el).borderTopLeftRadius) || 0 },
     x: frame.left + box.left + box.width / 2,
     y: frame.top + box.top + box.height / 2,
     said, tag: el.tagName.toLowerCase(),
     kind: el.tagName === "SELECT" ? "select" : ""
   };
+}
+
+export async function glideToRef(ref, most) {
+  const found = window.__hiveRefs?.get(ref);
+  const el = found?.el || found;
+  if (!el?.isConnected) return false;
+  const middle = () => { const box = el.getBoundingClientRect(); return box.top + box.height / 2; };
+  let last = middle();
+  el.scrollIntoView({ block: "center", inline: "center", behavior: "smooth" });
+  for (let left = most, still = 0; left > 0 && still < 3; left -= 30) {
+    await new Promise((again) => setTimeout(again, 30));
+    const now = middle();
+    still = Math.abs(now - last) < 1 ? still + 1 : 0;
+    last = now;
+  }
+  return true;
+}
+
+export function boxesOfRefs(most) {
+  const out = [];
+  for (const found of window.__hiveRefs?.values() || []) {
+    const el = found.el || found;
+    if (!el.isConnected || !/^(A|BUTTON|INPUT|TEXTAREA|SELECT|SUMMARY|H1|H2|H3)$|^\w+-/.test(el.tagName) && !el.hasAttribute("role")) continue;
+    const box = el.getBoundingClientRect();
+    const frame = found.host ? found.host.getBoundingClientRect() : { left: 0, top: 0 };
+    const top = frame.top + box.top;
+    if (box.width < 6 || box.height < 6 || top + box.height < 0 || top > innerHeight || box.height > innerHeight * .4) continue;
+    out.push([frame.left + box.left, top, box.width, box.height].map(Math.round));
+    if (out.length >= most) break;
+  }
+  return out;
 }
 
 export function chooseOption(ref, wanted) {
@@ -262,26 +308,105 @@ export function chooseOption(ref, wanted) {
   return { chose: (pick.textContent || pick.value).trim() };
 }
 
-export function markUpload(ref) {
+export function markUpload(ref, many = false) {
   const seen = window.__hiveRefs;
   if (!seen) return { error: "no map of this page yet — browser_snapshot first" };
   const found = seen.get(ref);
   if (!found) return { error: `${ref} is not on the map — browser_snapshot again` };
   const el = found.el || found;
   if (!el.isConnected) return { error: `${ref} left the page — browser_snapshot again` };
-  const file = el.tagName === "INPUT" && (el.getAttribute("type") || "").toLowerCase() === "file"
-    ? el
-    : el.querySelector && el.querySelector('input[type="file"]');
-  if (!file) return { error: `${ref} is not a file field, and there is none inside it` };
-  if (found.host) return { error: "the file field is inside a frame, and files can only be handed to the page itself for now" };
-  document.querySelectorAll("[data-hive-upload]").forEach((old) => old.removeAttribute("data-hive-upload"));
-  file.setAttribute("data-hive-upload", "1");
-  return { said: (file.getAttribute("name") || file.id || "the file field") };
+  const isFile = (one) => one?.tagName === "INPUT" && (one.getAttribute("type") || "").toLowerCase() === "file";
+  const within = (root) => {
+    if (!root?.querySelectorAll) return null;
+    for (const one of root.querySelectorAll("*")) {
+      if (isFile(one)) return one;
+      const deeper = one.shadowRoot && within(one.shadowRoot);
+      if (deeper) return deeper;
+    }
+    return null;
+  };
+  const file = isFile(el) ? el : isFile(el.control) ? el.control : within(el.shadowRoot) || within(el);
+  delete window.__hiveUpload;
+  if (!file) return { field: false, said: ref };
+  if (many && !file.multiple) return { error: "this field takes one file at a time" };
+  window.__hiveUpload = file;
+  return { field: true, said: (file.getAttribute("name") || file.id || "the file field") };
 }
 
 export function forgetUpload() {
-  document.querySelectorAll("[data-hive-upload]").forEach((old) => old.removeAttribute("data-hive-upload"));
+  delete window.__hiveUpload;
   return true;
+}
+
+export function fieldOf(ref) {
+  const seen = window.__hiveRefs;
+  if (!seen) return { error: "no map of this page yet — browser_snapshot first" };
+  const found = seen.get(ref);
+  if (!found) return { error: `${ref} is not on the map — browser_snapshot again` };
+  const el = found.el || found;
+  if (!el.isConnected) return { error: `${ref} left the page — browser_snapshot again` };
+  const type = el.tagName === "INPUT" ? (el.getAttribute("type") || "text").toLowerCase() : "";
+  if (el.tagName === "SELECT") return { kind: "choice" };
+  if (type === "file") return { kind: "file" };
+  if (type === "checkbox" || type === "radio") return { kind: "tick", radio: type === "radio", on: !!el.checked };
+  const role = el.getAttribute("role");
+  if (role === "checkbox" || role === "switch" || role === "radio") return { kind: "tick", radio: role === "radio", on: el.getAttribute("aria-checked") === "true" };
+  if (["date", "datetime-local", "month", "week", "time", "color", "range"].includes(type)) return { kind: "set" };
+  return { kind: "text" };
+}
+
+export function setField(ref, value) {
+  const found = window.__hiveRefs?.get(ref);
+  const el = found?.el || found;
+  if (!el?.isConnected) return { error: `${ref} left the page — browser_snapshot again` };
+  const view = el.ownerDocument.defaultView;
+  Object.getOwnPropertyDescriptor(view.HTMLInputElement.prototype, "value").set.call(el, String(value));
+  el.dispatchEvent(new view.Event("input", { bubbles: true, composed: true }));
+  el.dispatchEvent(new view.Event("change", { bubbles: true }));
+  if (value && !el.value) return { error: `"${value}" is not a value this ${el.type} field takes — it wants ${{ date: "2026-12-31", "datetime-local": "2026-12-31T09:30", month: "2026-12", week: "2026-W53", time: "09:30", color: "#aabbcc" }[el.type] || "a number"}` };
+  return { said: el.value };
+}
+
+export function selectField(ref) {
+  const found = window.__hiveRefs?.get(ref);
+  const el = found?.el || found;
+  (el?.ownerDocument || document).execCommand("selectAll");
+  return true;
+}
+
+export function endsOfDrag(from, to) {
+  const seen = window.__hiveRefs;
+  if (!seen) return { error: "no map of this page yet — browser_snapshot first" };
+  const ends = [];
+  for (const ref of [from, to]) {
+    const found = seen.get(ref);
+    if (!found) return { error: `${ref} is not on the map — browser_snapshot again` };
+    const el = found.el || found;
+    if (!el.isConnected) return { error: `${ref} left the page — browser_snapshot again` };
+    el.scrollIntoView({ block: "nearest", inline: "nearest" });
+    ends.push({ ref, el, host: found.host || null });
+  }
+  const spots = ends.map(({ ref, el, host }) => {
+    const box = el.getBoundingClientRect();
+    const frame = host ? host.getBoundingClientRect() : { left: 0, top: 0 };
+    const said = (el.getAttribute("aria-label") || el.textContent || "").replace(/\s+/g, " ").trim().slice(0, 60);
+    return { ref, x: frame.left + box.left + box.width / 2, y: frame.top + box.top + box.height / 2, w: box.width, h: box.height, said, tag: el.tagName.toLowerCase() };
+  });
+  const off = spots.find((one) => one.w < 1 || one.h < 1 || one.x < 0 || one.y < 0 || one.x > innerWidth || one.y > innerHeight);
+  if (off) return { error: `${off.ref} is off the screen while the other end is on it — make the page bigger with browser_resize and try again` };
+  return { from: spots[0], to: spots[1] };
+}
+
+export function boxOnPage(ref) {
+  const found = window.__hiveRefs?.get(ref);
+  if (!found) return { error: `${ref} is not on the map — browser_snapshot first` };
+  const el = found.el || found;
+  if (!el.isConnected) return { error: `${ref} left the page — browser_snapshot again` };
+  el.scrollIntoView({ block: "nearest", inline: "nearest" });
+  const box = el.getBoundingClientRect();
+  if (box.width < 1 || box.height < 1) return { error: `${ref} has no size on the page, so there is nothing to photograph` };
+  const frame = found.host ? found.host.getBoundingClientRect() : { left: 0, top: 0 };
+  return { x: frame.left + box.left + scrollX, y: frame.top + box.top + scrollY, w: box.width, h: box.height };
 }
 
 export function lookFor(text, gone) {

@@ -1,0 +1,11 @@
+{
+  "order": 0,
+  "title": { "en": "A branch goes up only when you send it", "pt-BR": "O branch só sobe quando você envia" },
+  "text": { "en": "The Hive no longer pushes your branches by itself. What you don't push stays only on this computer.", "pt-BR": "O Hive não envia mais os seus branches sozinho. O que você não enviar fica só neste computador." },
+  "words": {
+    "branch": { "en": "fair-banner", "pt-BR": "faixa-da-feira" },
+    "here": { "en": "Only on this computer", "pt-BR": "Só neste computador" },
+    "there": { "en": "On GitHub", "pt-BR": "No GitHub" },
+    "ask": { "en": "Push the branch", "pt-BR": "Envie o branch" }
+  }
+}

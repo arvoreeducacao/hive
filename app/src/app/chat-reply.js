@@ -1,14 +1,16 @@
 import { phrase } from "./core.js";
+import { cellOn } from "./cell-on.js";
 import { svRunText } from "./structured-seats.js";
+import { blockText } from "./terminal-history.js";
 
 const takesMessage = (e) => !!e?.quotes && !(e.mirror && e.host?.classList.contains("sv-cold"));
 
 function replyTo(e, answer) {
   if (!takesMessage(e)) return false;
-  const said = svRunText(answer).trim();
+  const said = (cellOn() ? blockText(answer) : svRunText(answer)).trim();
   if (!said) return false;
   e.quotes.add(said, phrase("what it answered"));
-  e.host.querySelector(".sv-composer textarea")?.focus();
+  e.host.querySelector(".sv-composer textarea")?.focus({ preventScroll: true });
   return true;
 }
 

@@ -32,7 +32,7 @@
     --line: #262626; --line-2: #3A3A3A; --line-3: #4E4E4E;
     --txt: #EDEBE7; --txt-2: #9C988F; --txt-3: #6E6A63; --violet: #8A7CB0;
     --term: #EDEBE7; --term-dim: #9C988F;
-    --accent: #CD694A; --accent-d: #6E3826;
+    --accent: #CD694A; --accent-d: #6E3826; --hive-dot: #F05A35;
     --slack: #4A7C8C; --slack-2: #6FA3B4;
     --green: #4EA96F; --green-hi: #7CC793; --green-d: #24422C;
     --red: #D65C5C; --red-d: #6E2A2A;
@@ -292,6 +292,13 @@
   #help .set-more > .hint + .hint, #help .set-more > .hint + a { margin-top: 6px; }
   #help .set-more a { display: inline-block; color: var(--accent); }
   #help .set-ctl { display: flex; align-items: center; justify-content: flex-end; gap: 8px; min-width: 0; }
+  #help .storage-size { display: grid; gap: 4px; width: 120px; }
+  #help .storage-size span { font-family: var(--mono); font-size: 11px; color: var(--txt-2); font-variant-numeric: tabular-nums; text-align: right; }
+  #help .storage-size .track { height: 4px; border-radius: 2px; background: var(--line, #2a2a2a); overflow: hidden; }
+  #help .storage-size .track i { display: block; height: 100%; background: var(--accent, rgba(205,105,74,.75)); }
+  #help .storage-size .track i.kept { background: var(--txt-3); }
+  #help .storage-wait { padding: 10px 14px; }
+  #help .storage-act { display: flex; justify-content: flex-end; min-width: 132px; }
   #help .set-ctl :is(select, input:not([type="range"])) { width: auto; min-width: 180px; max-width: 260px; }
   #help .set-ctl input[type="number"] { min-width: 0; width: 96px; }
   #help .set-ctl .unit-row input { width: 96px; }
@@ -1075,22 +1082,10 @@
   .t-web, .t-phone { all: unset; cursor: pointer; flex: none; width: 18px; height: 18px; display: grid; place-items: center; border-radius: 3px; border: 1px solid transparent; color: var(--txt-3); transition: color 140ms var(--ease), border-color 140ms var(--ease); }
   .t-web:hover, .t-web:focus-visible, .t-phone:hover, .t-phone:focus-visible { color: var(--txt); border-color: var(--line-2); }
   .t-web svg, .t-phone svg { width: 11px; height: 11px; }
-  .art.web { grid-template-rows: auto auto auto auto minmax(0, 1fr); }
+  .art.web { grid-template-rows: auto auto minmax(0, 1fr); }
   .art.web .web-rail { padding: 0 12px; }
   .art.web .web-rail[hidden] { display: none; }
   .art.web > .art-stage { grid-row: -2 / -1; }
-  .web-tabs { display: flex; align-items: stretch; gap: 2px; padding: 6px 8px 0; background: var(--panel); min-width: 0; overflow-x: auto; scrollbar-width: none; }
-  .web-tab { all: unset; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; font-family: var(--mono); font-size: 10px; color: var(--txt-3); background: var(--panel-2); border: 1px solid var(--line); border-bottom: 0; border-radius: 5px 5px 0 0; padding: 4px 8px; max-width: 180px; }
-  .web-tab span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 150px; }
-  .web-tab.on { color: var(--txt); background: var(--well); border-color: var(--line-2); }
-  .web-tab u { flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); opacity: .45; }
-  .web-tab.busy u { opacity: 1; animation: yardPulse 1.8s var(--ease) infinite; }
-  .web-tab.driven { border-color: var(--accent-d); }
-  .web-tab i { font-style: normal; color: var(--txt-3); }
-  .web-tab i:hover { color: var(--txt); }
-  .web-plus { all: unset; cursor: pointer; font-family: var(--mono); font-size: 11px; color: var(--txt-3); padding: 4px 8px; }
-  .web-plus:hover { color: var(--txt); }
-  .web-plus[disabled] { opacity: .45; cursor: default; }
   .web-url { display: flex; padding: 6px 10px; background: var(--panel); border-bottom: 1px solid var(--line); }
   .web-url input { flex: 1; min-width: 0; font-family: var(--mono); font-size: 11px; color: var(--txt); background: var(--well); border: 1px solid var(--line); border-radius: 4px; padding: 5px 9px; outline: none; }
   .web-url input:focus { border-color: var(--line-2); }
@@ -1472,6 +1467,9 @@
   .sv-tool .tstat.bad { color: var(--accent); }
   .sv-tool .tbody { margin: 0; padding: 7px 9px; border-top: 1px solid var(--line); white-space: pre-wrap; overflow-wrap: anywhere; max-height: 240px; overflow-y: auto; color: var(--txt-2); }
   .sv-tool .tbody:empty { display: none; }
+  .sv-tool .tedit { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 6px 9px; border-top: 1px solid var(--line); font-family: var(--mono); font-size: 11px; color: var(--txt-3); }
+  .sv-tool .tedit .add { color: var(--green); }
+  .sv-tool .tedit .del { color: var(--red); }
   .sv-tool .tshots { display: flex; flex-wrap: wrap; gap: 6px; padding: 7px 9px; border-top: 1px solid var(--line); }
   .sv-tool .tshots img { max-height: 160px; max-width: 100%; border-radius: 4px; border: 1px solid var(--line); cursor: zoom-in; }
   .sv-shell { border: 1px solid var(--line); background: var(--panel); font-family: var(--mono); font-size: 12px; border-radius: var(--r1); align-self: stretch; }
@@ -1491,6 +1489,7 @@
   .sv-msg .mshots img { max-height: 160px; max-width: 100%; border-radius: 4px; border: 1px solid var(--line); cursor: zoom-in; display: block; }
   .sv-msg .mshot { display: flex; flex-direction: column; gap: 4px; max-width: 100%; min-width: 0; }
   .sv-msg .mkeep { display: flex; align-items: center; gap: 6px; min-height: 18px; font-family: var(--mono); font-size: 10.5px; color: var(--txt-3); }
+  html[data-drive] .sv-msg .mkeep { display: none; }
   .sv-msg .mkeep .mk { font: inherit; color: var(--txt-3); background: none; border: 1px solid var(--line); border-radius: 3px; padding: 1px 6px; cursor: pointer; }
   .sv-msg .mkeep .mk:hover { color: var(--txt); border-color: var(--txt-3); }
   .sv-msg .mkeep .mk-ask { display: flex; gap: 4px; min-width: 0; }
@@ -1536,9 +1535,11 @@
   .sv-memturn .mlink:hover { color: var(--txt); text-decoration: underline; text-underline-offset: 2px; }
   .sv-memturn .mwhy { font-size: 11.5px; line-height: 1.45; color: var(--txt-3); overflow-wrap: anywhere; }
   .sv-memturn .msort { font-size: 11.5px; color: var(--txt-3); }
-  .sv-memturn .mpropose { color: var(--accent-hi); font-weight: 600; }
-  .sv-memturn .mpropose:disabled { cursor: progress; text-decoration: none; }
-  .sv-memturn .mpr { color: var(--green); }
+  .sv-memturn .msend { color: var(--accent-hi); font-weight: 600; }
+  .sv-memturn .msend:disabled { cursor: progress; text-decoration: none; }
+  .sv-memturn .msent { font-size: 11.5px; color: var(--green); }
+  .sv-memturn .mnote { font-size: 11.5px; color: var(--txt-3); }
+  .sv-memturn .mheld { font-size: 11.5px; line-height: 1.45; color: var(--yellow); overflow-wrap: anywhere; }
   .sv-memturn .mdrop { margin-left: auto; color: var(--txt-3); }
   .sv-memturn :is(.mtext, .mscope button, .mlink):focus-visible { outline: 1px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
   .sv-memturn .mgone { font-size: 11.5px; color: var(--txt-3); }
@@ -1609,6 +1610,7 @@
   .sv-cmd .opt .nm { font-size: 13.5px; }
   .sv-cmd .opt .ds { font-size: 11.5px; color: var(--txt-3); line-height: 1.35; }
   .sv-cmd .mcp-row { display: flex; gap: 9px; align-items: center; font-family: var(--mono); font-size: 12.5px; min-width: 0; }
+  .sv-cmd .mcp-row .mt { display: contents; }
   .sv-cmd .mcp-row .st { color: var(--txt-3); flex: none; }
   .sv-cmd .mcp-row .er { color: var(--accent); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
   .sv-cmd .mcp-row .auth { all: unset; cursor: pointer; border: 1px solid var(--line-2); border-radius: 3px; padding: 2px 9px; font-size: 11.5px; color: var(--txt-2); flex: none; }
@@ -1682,6 +1684,35 @@
   ::highlight(hive-quote) { color: inherit; background-color: color-mix(in srgb, var(--blue) 38%, transparent); }
   ::highlight(hive-find) { color: oklch(0.970151 0 0); background-color: oklch(0.55 0.1 85); }
   ::highlight(hive-find-active) { color: oklch(0.216164 0.028283 77.423); background-color: oklch(0.774202 0.151946 74.331); }
+  .sv-minimap { position: absolute; top: 0; bottom: 0; left: 0; z-index: 7; width: 4.5rem; pointer-events: none; opacity: 0; transition: opacity .15s ease-out; }
+  .sv-minimap[data-gutter="persistent"], .sv-minimap:hover, .sv-minimap:focus-within { opacity: 1; }
+  .sv-minimap[hidden] { display: none; }
+  @media (pointer: coarse) { .sv-minimap { display: none; } }
+  .sv-mm-rail { position: absolute; top: 50%; left: 12px; transform: translateY(-50%); pointer-events: none; user-select: none; }
+  .sv-mm-rail.live { pointer-events: auto; }
+  .sv-mm-hit { all: unset; position: absolute; top: 0; bottom: 0; left: 0; width: 100%; cursor: pointer; }
+  .sv-mm-hit:focus-visible { box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--txt-3) 70%, transparent); }
+  .sv-mm-line { position: absolute; top: 0; left: 12px; width: 1px; height: 100%; background: color-mix(in srgb, var(--txt) 4%, transparent); }
+  .sv-mm-strip { position: absolute; left: 0; width: 24px; height: 2px; border-radius: 999px; transform-origin: left; transform: translateY(-50%) scaleX(.333); background: color-mix(in srgb, var(--txt-3) 35%, transparent); transition: transform .15s; pointer-events: none; }
+  .sv-mm-strip[data-near="0"] { transform: translateY(-50%) scaleX(1); background: color-mix(in srgb, var(--txt-3) 75%, transparent); }
+  .sv-mm-strip[data-near="1"] { transform: translateY(-50%) scaleX(.667); }
+  .sv-mm-strip[data-near="2"] { transform: translateY(-50%) scaleX(.417); }
+  .sv-mm-strip > i { position: absolute; inset: 0; border-radius: 999px; background: color-mix(in srgb, var(--txt) 90%, transparent); opacity: 0; transition: opacity .15s; }
+  .sv-mm-strip[data-in-view="true"] > i { opacity: 1; }
+  .sv-mm-preview { position: absolute; left: 32px; width: 20rem; cursor: text; user-select: text; pointer-events: auto; }
+  .sv-mm-preview[hidden], .sv-mm-answer[hidden] { display: none; }
+  .sv-mm-card { display: block; box-sizing: border-box; padding: 12px; border: 1px solid var(--float-line); border-radius: 12px; background: color-mix(in srgb, var(--panel) 82%, transparent); backdrop-filter: blur(18px) saturate(1.15); -webkit-backdrop-filter: blur(18px) saturate(1.15); box-shadow: 0 20px 25px -5px rgb(0 0 0 / .25), 0 8px 10px -6px rgb(0 0 0 / .25); color: var(--txt); text-align: left; font-size: 14px; line-height: 20px; }
+  .sv-mm-ask { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
+  .sv-mm-answer { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; max-height: 3.75rem; margin-top: 4px; overflow: hidden; color: var(--txt-3); }
+  .sv-mm-nav { position: absolute; left: 4px; z-index: 1; display: inline-flex; transform: translateX(-50%); opacity: 0; transition: opacity .15s; pointer-events: none; }
+  .sv-minimap.navigable .sv-mm-nav { pointer-events: auto; }
+  .sv-mm-nav:hover, .sv-mm-nav:focus-within { opacity: 1; }
+  .sv-mm-nav.prev { bottom: calc(100% + 2px); }
+  .sv-mm-nav.next { top: calc(100% + 2px); }
+  .sv-mm-nav button { all: unset; display: inline-grid; place-items: center; width: 20px; height: 20px; border-radius: 6px; color: color-mix(in srgb, var(--txt) 90%, transparent); cursor: pointer; }
+  .sv-mm-nav button:hover:not(:disabled) { background: color-mix(in srgb, var(--txt) 8%, transparent); }
+  .sv-mm-nav button:disabled { opacity: .64; cursor: default; }
+  .sv-mm-nav button svg { width: 16px; height: 16px; }
   .sv-tool.running { border-color: var(--accent-d); }
   .sv-tool.running .tstat { color: var(--accent); animation: pulse 1.1s var(--ease) infinite; }
   .sv-queue { position: relative; display: none; flex-direction: column; gap: 5px; margin: 0 calc(12px + var(--sv-bar)) 8px 12px; padding: 7px 11px; border: 1px solid var(--float-line); border-radius: 12px; background: var(--float-bg); backdrop-filter: blur(18px) saturate(1.15); -webkit-backdrop-filter: blur(18px) saturate(1.15); box-shadow: var(--float-e); max-height: 140px; overflow-y: auto; scrollbar-width: thin; overscroll-behavior: contain; }
@@ -1908,91 +1939,11 @@
   .blank h2 { margin: 0; font-size: 17px; font-weight: 600; color: var(--txt-2); }
   .blank code { font-family: var(--mono); font-size: 12.5px; color: var(--accent); background: var(--panel); border: 1px solid var(--line); border-radius: 4px; padding: 8px 12px; }
 
-  #day { position: fixed; inset: 44px 0 0; z-index: 60; display: grid; grid-template-rows: auto minmax(0, 1fr) auto auto; background: var(--bg); }
-  .day-say { display: flex; align-items: flex-end; gap: 10px; margin: 0 18px 18px; padding: 11px 13px; border: 1px solid var(--line-3); border-radius: 12px; background: var(--panel); }
-  .day-say textarea { flex: 1; resize: none; border: 0; outline: 0; background: transparent; color: var(--txt); font-family: var(--sans); font-size: 14px; line-height: 1.5; max-height: 120px; }
-  .day-say textarea::placeholder { color: var(--txt-3); }
-  .day-say button { flex: none; width: 28px; height: 28px; border: 0; border-radius: 8px; background: var(--panel-3); color: var(--txt-2); font-size: 14px; cursor: pointer; }
-  .day-say button:hover { background: var(--accent); color: #1A0B06; }
-  .day-say.busy { opacity: .55; pointer-events: none; }
-  .day-note { margin: 0 18px 10px; font-size: 12px; color: var(--txt-3); }
-  .day-note[hidden] { display: none; }
-  .day-note b { color: var(--accent-hi); font-weight: 500; }
-  .day-brief { display: flex; flex-direction: column; gap: 17px; }
-  .day-hi { font-size: 15px; line-height: 1.5; color: var(--txt); }
-  .day-hi b { font-weight: 600; }
-  .dp { display: flex; flex-direction: column; gap: 9px; }
-  .dp .dl { font-size: 13.5px; line-height: 1.6; color: var(--txt-2); }
-  .dp .dl b { color: var(--txt); font-weight: 600; }
-  .dp .dq { font-size: 12.5px; line-height: 1.5; color: var(--txt-3); margin-top: -3px; }
   .cap { display: inline-block; font-size: 11px; padding: 2px 9px; border-radius: 500px; border: 1px solid var(--line-2); color: var(--txt-3); background: var(--panel-2); margin-right: 8px; white-space: nowrap; position: relative; top: -1px; }
-  .cap.needs { color: #F0CDBF; border-color: var(--accent-d); background: var(--accent-bg); }
-  .cap.back { color: var(--green-hi); border-color: var(--green-d); background: #10251A; }
-  .dname { border-bottom: 1px dashed transparent; cursor: text; }
-  .dname:hover { border-bottom-color: var(--line-3); }
-  .dedit { font: inherit; font-weight: 600; color: var(--txt); background: var(--well); border: 1px solid var(--accent-d); border-radius: 5px; padding: 1px 7px; min-width: 220px; }
-  .drow { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-  .drow a { color: var(--accent); font-size: 12.5px; }
-  .dfold { display: flex; align-items: center; gap: 10px; padding: 10px 13px; border: 1px dashed var(--line-2); border-radius: 10px; font-size: 12.5px; color: var(--txt-3); cursor: pointer; }
-  .dfold:hover { border-color: var(--line-3); color: var(--txt-2); }
-  .dfold b { color: var(--txt-2); font-weight: 500; }
-  .dfold .caret { display: flex; align-items: center; gap: 6px; margin-left: auto; font-size: 10px; }
-  .dfold .caret svg { width: 10px; height: 10px; }
-  .dfold .caret svg.up { transform: rotate(180deg); }
-  .dboard { display: flex; flex-direction: column; gap: 20px; }
-  .dboard[hidden] { display: none; }
-  .dask { display: flex; flex-direction: column; gap: 6px; }
-  .daskw { font-family: var(--mono); font-size: 10px; letter-spacing: .1em; text-transform: uppercase; color: var(--txt-3); }
-  .errand .easks { display: flex; flex-direction: column; gap: 10px; padding: 2px 14px 12px; }
-  .errand .eask { display: flex; flex-direction: column; gap: 6px; }
-  .errand .easkw { font-family: var(--mono); font-size: 10px; letter-spacing: .1em; text-transform: uppercase; color: var(--txt-3); }
-  .errand .eask .sv-q { margin: 0; }
-  #day[hidden] { display: none; }
-  #day:not([hidden]), #shelf:not([hidden]), #prs:not([hidden]), #usage:not([hidden]), #worktrees:not([hidden]), #pod:not([hidden]), #portaria:not([hidden]), #workspace:not([hidden]) { animation: screenIn 180ms var(--ease); }
+  #shelf:not([hidden]), #prs:not([hidden]), #usage:not([hidden]), #worktrees:not([hidden]), #pod:not([hidden]), #portaria:not([hidden]), #workspace:not([hidden]) { animation: screenIn 180ms var(--ease); }
   @keyframes screenIn { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
-  @media (prefers-reduced-motion: reduce) { #day:not([hidden]), #shelf:not([hidden]), #prs:not([hidden]), #usage:not([hidden]), #worktrees:not([hidden]), #pod:not([hidden]), #portaria:not([hidden]), #workspace:not([hidden]) { animation: none; } }
+  @media (prefers-reduced-motion: reduce) { #shelf:not([hidden]), #prs:not([hidden]), #usage:not([hidden]), #worktrees:not([hidden]), #pod:not([hidden]), #portaria:not([hidden]), #workspace:not([hidden]) { animation: none; } }
   .top-acts { margin-left: auto; display: flex; align-items: center; gap: 8px; }
-  .day-top { display: flex; align-items: center; gap: 12px; padding: 14px 18px; border-bottom: 1px solid var(--line); }
-  .day-top h2 { margin: 0; font-size: 15px; font-weight: 600; }
-  .day-count { font-size: 12px; color: var(--txt-3); font-variant-numeric: tabular-nums; }
-  .day-grow { flex: 1; }
-  .day-body { overflow-y: auto; padding: 16px 18px 28px; display: flex; flex-direction: column; gap: 20px; }
-  .day-zone { display: flex; flex-direction: column; gap: 10px; }
-  .day-zone > h3 { margin: 0; font-size: 10px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; color: var(--txt-3); display: flex; align-items: center; gap: 8px; }
-  .day-zone > h3 b { font-family: var(--mono); font-size: 10px; letter-spacing: 0; color: var(--txt-2); font-weight: 500; }
-  .errand { border: 1px solid var(--line); border-radius: 10px; background: var(--panel); overflow: hidden; }
-  .errand.needs { border-color: var(--accent-d); }
-  .errand.back { border-color: var(--green-d); }
-  .day-zone.hand { opacity: .62; }
-  .day-zone.hand:hover { opacity: 1; }
-  .day-zone.hand .errand { background: transparent; }
-  .day-zone.hand .eq, .day-zone.hand .ew { display: none; }
-  .errand .eh { display: flex; align-items: baseline; gap: 10px; padding: 12px 14px 8px; }
-  .errand .et { font-size: 14px; font-weight: 600; color: var(--txt); }
-  .errand .eq { font-size: 12px; color: var(--txt-3); margin-top: 3px; }
-  .errand .ew { margin-left: auto; font-family: var(--mono); font-size: 10.5px; color: var(--txt-3); white-space: nowrap; }
-  .errand .eb { padding: 0 14px 10px; }
-  .eseat { display: grid; grid-template-columns: 13px 150px minmax(0, 1fr) auto; gap: 10px; align-items: baseline; padding: 6px 0; cursor: pointer; }
-  .eseat + .eseat { border-top: 1px solid var(--line); }
-  .eseat:hover .ename { color: var(--accent-hi); }
-  .eseat .g { position: relative; top: 2px; width: 12px; height: 12px; }
-  .eseat .ename { font-family: var(--mono); font-size: 11.5px; color: var(--txt-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .eseat .enow { font-size: 12.5px; color: var(--txt-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .eseat .estate { font-family: var(--mono); font-size: 10px; color: var(--txt-3); }
-  .eseat .estate.live { color: var(--yellow); }
-  .eseat.race { grid-template-columns: 13px 150px minmax(0, 1fr) auto auto auto; }
-  .eseat .eprs { font-family: var(--mono); font-size: 10.5px; white-space: nowrap; }
-  .eseat .eprs a { color: var(--txt-2); text-decoration: none; border-bottom: 1px solid var(--line-2); }
-  .eseat .eprs a:hover { color: var(--txt); border-bottom-color: var(--txt-3); }
-  .eseat .enopr { color: var(--txt-3); }
-  .eseat .ekeep { opacity: 0; transition: opacity 120ms var(--ease), color 140ms var(--ease), border-color 140ms var(--ease); }
-  .eseat:hover .ekeep, .eseat .ekeep:focus-visible { opacity: 1; }
-  .errand.racing .ew { color: var(--yellow); }
-  .errand .ef { display: flex; align-items: center; gap: 9px; padding: 9px 14px; border-top: 1px solid var(--line); background: var(--panel-2); font-size: 12px; color: var(--txt-3); }
-  .errand .ef .grow { flex: 1; }
-  .errand .ef a { color: var(--accent); }
-  .day-empty { padding: 40px 18px; text-align: center; color: var(--txt-3); font-size: 13px; line-height: 1.7; }
-  .day-empty b { color: var(--txt-2); font-weight: 500; display: block; font-size: 15px; margin-bottom: 6px; }
   #shelf { position: fixed; inset: 44px 0 0; z-index: 60; display: grid; grid-template-rows: auto minmax(0, 1fr); background: var(--bg); }
   #shelf[hidden] { display: none; }
   .sh-top { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 14px 18px 10px; border-bottom: 1px solid var(--line); }
@@ -2134,10 +2085,9 @@
   .pr-head a { color: var(--blue); text-decoration: none; }
   .pr-head a:hover { text-decoration: underline; }
   .pr-body { border-bottom: 1px solid var(--line); }
-  .pr-body summary { cursor: pointer; padding: 8px 14px; font-size: 10px; letter-spacing: .12em; text-transform: uppercase; color: var(--txt-3); }
-  .pr-body summary::marker { color: var(--line-3); }
-  .pr-body .text { padding: 0 14px 12px; font-size: 12.5px; line-height: 1.55; color: var(--txt-2); max-height: 45vh; overflow-y: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
-  .pr-body .text code { font-family: var(--mono); font-size: 11.5px; color: var(--accent); }
+  .pr-body > summary { cursor: pointer; padding: 8px 14px; font-size: 10px; letter-spacing: .12em; text-transform: uppercase; color: var(--txt-3); }
+  .pr-body > summary::marker { color: var(--line-3); }
+  .pr-body .text { padding: 0 14px 12px; font-size: 12.5px; line-height: 1.55; color: var(--txt-2); max-height: 45vh; overflow-y: auto; overflow-wrap: anywhere; }
 
   .pr-queue { overflow-y: auto; min-height: 0; }
   .pr-queue .caption { padding: 9px 14px 5px; margin: 0; }
@@ -2200,13 +2150,12 @@
   .pr-joblog .cut { color: var(--accent); background: rgba(205,105,74,.07); border-bottom: 1px solid var(--accent-d); font-size: 10.5px; padding: 8px 16px; }
   .pr-joblog .none { color: var(--txt-3); padding: 26px 16px; text-align: center; line-height: 1.6; }
 
-  .pr-talk { overflow-y: auto; min-height: 0; padding: 12px 16px 20px; display: grid; gap: 12px; align-content: start; background: var(--bg); }
+  .pr-talk { overflow-y: auto; min-height: 0; padding: 12px 16px 20px; display: grid; grid-auto-rows: max-content; gap: 12px; align-content: start; background: var(--bg); }
   .pr-msg { border: 1px solid var(--line); border-radius: 5px; background: var(--panel); overflow: hidden; }
   .pr-msg .who { display: flex; align-items: center; gap: 8px; padding: 7px 11px; border-bottom: 1px solid var(--line); background: var(--panel-2); font-family: var(--mono); font-size: 10.5px; color: var(--txt-3); }
   .pr-msg .who b { color: var(--txt-2); font-weight: 500; }
   .pr-msg .who .when { margin-left: auto; }
-  .pr-msg .said { padding: 9px 11px; font-size: 12.5px; line-height: 1.55; color: var(--txt-2); white-space: pre-wrap; overflow-wrap: anywhere; }
-  .pr-msg .said code { font-family: var(--mono); font-size: 11.5px; color: var(--accent); }
+  .pr-msg .said { padding: 9px 11px; font-size: 12.5px; line-height: 1.55; color: var(--txt-2); overflow-wrap: anywhere; }
   .pr-msg .at { font-family: var(--mono); font-size: 10.5px; color: var(--blue); padding: 8px 11px 0; cursor: pointer; }
   .pr-msg .at:hover { text-decoration: underline; }
   .pr-msg .hunk { font-family: var(--mono); font-size: 10.5px; line-height: 1.5; background: var(--well); padding: 6px 11px; color: #565F89; white-space: pre-wrap; overflow-wrap: anywhere; margin-top: 6px; }
@@ -2327,7 +2276,10 @@
   .limpop .lp-foot .all:hover { color: var(--txt); }
 
   .md-h { display: block; margin: 11px 0 3px; color: var(--txt); font-weight: 600; }
-  .md-q { display: block; border-left: 2px solid var(--line-2); padding-left: 9px; color: var(--txt-3); }
+  .pr-md > * { max-width: 64ch; }
+  .pr-md > .md-table { width: fit-content; max-width: 100%; }
+  .pr-md .md-h { margin: 18px 0 6px; }
+  .pr-md > :first-child { margin-top: 0; }
   .pr-review { position: relative; }
   .file-head { display: flex; align-items: center; gap: 10px; padding: 9px 16px; border-bottom: 1px solid var(--line); background: var(--panel); }
   .file-head .path { font-family: var(--mono); font-size: 12px; color: var(--txt); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; direction: rtl; text-align: left; }
@@ -2732,96 +2684,6 @@
   .pv-model b { font-size: 12.5px; font-weight: 540; }
   .pv-model small { font-size: 11px; color: var(--txt-3); font-family: var(--mono); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .pv-model.chosen { border-color: var(--line-3); }
-  #meetings { position: fixed; inset: 44px 0 0; z-index: 60; background: var(--bg); padding: 14px 40px; }
-  #meetings[hidden] { display: none; }
-  .mt-pane { height: 100%; border: 1px solid var(--line-2); border-radius: 12px; background: var(--panel); display: flex; flex-direction: column; overflow: hidden; font-size: 12.5px; color: var(--txt-2); }
-  .mt-ph { height: 46px; flex: none; display: flex; align-items: center; gap: 10px; padding: 0 14px; border-bottom: 1px solid var(--line); }
-  .mt-ph > b { font-size: 13px; color: var(--txt); font-weight: 600; }
-  .mt-sp { flex: 1; }
-  #meetings .btn { display: inline-flex; align-items: center; gap: 6px; padding: 6px 11px; font-size: 12px; background: var(--panel-2); }
-  #meetings .btn.sm { padding: 4px 9px; font-size: 11.5px; }
-  #meetings .btn.go { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
-  #meetings .btn.go[disabled] { opacity: .45; cursor: default; }
-  #meetings .btn.stop { background: var(--accent-bg); border-color: var(--accent-d); color: var(--accent-hi); font-weight: 600; }
-  .mt-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); flex: none; }
-  .mt-dot.white { background: #fff; }
-  .mt-pb { flex: 1; display: flex; min-height: 0; }
-  .mt-list { width: 320px; flex: none; border-right: 1px solid var(--line); display: flex; flex-direction: column; min-height: 0; }
-  .mt-seg { display: flex; margin: 10px 10px 6px; border: 1px solid var(--line-2); border-radius: 7px; overflow: hidden; }
-  .mt-seg button { all: unset; cursor: pointer; flex: 1; text-align: center; padding: 5px 0; font-size: 12px; color: var(--txt-3); }
-  .mt-seg button.on { background: var(--panel-2); color: var(--txt); }
-  .mt-find { all: unset; box-sizing: border-box; margin: 0 10px 6px; height: 28px; border: 1px solid var(--line); border-radius: 6px; padding: 0 9px; color: var(--txt); font-size: 12px; background: var(--bg); }
-  .mt-find::placeholder { color: var(--txt-3); }
-  .mt-rows { flex: 1; overflow-y: auto; padding: 0 6px 8px; }
-  .mt-sec { display: flex; align-items: center; gap: 6px; padding: 10px 8px 4px; font-size: 10.5px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--txt-3); }
-  .mt-sec .n { margin-left: auto; font-weight: 400; }
-  .mt-row { all: unset; cursor: pointer; box-sizing: border-box; width: 100%; display: flex; align-items: flex-start; gap: 8px; padding: 8px; border-radius: 6px; }
-  .mt-row.here { background: var(--panel-2); }
-  .mt-row.indent { padding-left: 34px; }
-  .mt-row .mt-dot { margin: 6px 6px 0; }
-  .mt-t { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
-  .mt-t b { font-weight: 400; color: var(--txt); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .mt-m { font-size: 11px; color: var(--txt-3); }
-  .mt-chip { font-size: 10.5px; padding: 0 7px; height: 18px; display: inline-flex; align-items: center; border-radius: 9px; border: 1px solid var(--line-2); color: var(--txt-3); white-space: nowrap; flex: none; }
-  .mt-chip.hot { background: var(--accent-bg); color: var(--accent-hi); border-color: var(--accent-d); }
-  button.mt-chip { all: unset; cursor: pointer; font-size: 10.5px; padding: 0 7px; height: 18px; display: inline-flex; align-items: center; border-radius: 9px; border: 1px solid var(--line-2); color: var(--txt-3); white-space: nowrap; }
-  button.mt-chip.hot { background: var(--accent-bg); color: var(--accent-hi); border-color: var(--accent-d); }
-  .mt-av { width: 20px; height: 20px; border-radius: 50%; background: var(--line); border: 1px solid var(--line-2); color: var(--txt-2); font-size: 10px; font-weight: 600; display: inline-flex; align-items: center; justify-content: center; flex: none; letter-spacing: 0; }
-  .mt-view { flex: 1; min-width: 0; display: flex; flex-direction: column; background: var(--bg); }
-  .mt-vh { flex: none; position: relative; padding: 16px 22px 0; border-bottom: 1px solid var(--line); background: var(--panel); }
-  .mt-top { display: flex; align-items: center; gap: 10px; }
-  .mt-top h1, .mt-title { all: unset; flex: 1; min-width: 0; font-size: 17px; font-weight: 600; color: var(--txt); }
-  .mt-title { border-bottom: 1px dashed transparent; }
-  .mt-title:hover, .mt-title:focus { border-bottom-color: var(--line-2); }
-  .mt-timer { font-family: var(--mono); font-size: 20px; color: var(--accent-hi); }
-  .mt-meta { display: flex; align-items: center; gap: 10px; margin: 7px 0 14px; font-size: 11.5px; color: var(--txt-3); flex-wrap: wrap; }
-  .mt-meter { display: inline-flex; align-items: center; gap: 8px; margin-right: 8px; }
-  .mt-meter i { display: block; width: 90px; height: 5px; border-radius: 3px; background: var(--panel-2); position: relative; overflow: hidden; }
-  .mt-meter i b { position: absolute; left: 0; top: 0; bottom: 0; background: var(--accent); border-radius: 3px; transition: width 300ms linear; }
-  .mt-tabs { display: flex; gap: 18px; font-size: 12.5px; }
-  .mt-tabs button { all: unset; cursor: pointer; padding-bottom: 9px; border-bottom: 2px solid transparent; color: var(--txt-3); }
-  .mt-tabs button.on { color: var(--txt); border-color: var(--accent); }
-  .mt-body { flex: 1; overflow-y: auto; padding: 18px 22px; line-height: 1.55; }
-  .mt-body h3 { margin: 16px 0 6px; font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--txt-3); }
-  .mt-body h3:first-child { margin-top: 0; }
-  .mt-body p { margin: 0 0 6px; color: var(--txt); font-size: 13px; max-width: 680px; }
-  .mt-body ul { margin: 0; padding-left: 16px; color: var(--txt); font-size: 13px; max-width: 680px; }
-  .mt-body li { margin: 3px 0; }
-  .mt-who { color: var(--accent-hi); }
-  .mt-none { color: var(--txt-3) !important; font-size: 12.5px !important; padding: 10px 8px; }
-  .mt-warn { margin: 0; padding: 9px 22px; font-size: 12px; color: var(--accent-hi); background: var(--accent-bg); border-bottom: 1px solid var(--accent-d); }
-  .mt-line { display: flex; gap: 12px; margin: 0 0 9px; font-size: 13px; color: var(--txt); max-width: 760px; }
-  .mt-line .ts { font-family: var(--mono); font-size: 11px; color: var(--txt-3); width: 48px; flex: none; padding-top: 2px; }
-  .mt-line .src { font-size: 10.5px; color: var(--txt-3); width: 74px; flex: none; padding-top: 3px; }
-  .mt-line .src.mine { color: var(--accent-hi); }
-  .mt-line.dim { opacity: .55; }
-  .mt-ft { flex: none; display: flex; align-items: center; gap: 8px; min-height: 26px; padding: 10px 22px; border-top: 1px solid var(--line); background: var(--panel); font-size: 11.5px; color: var(--txt-3); }
-  .mt-blank { flex: 1; display: grid; place-items: center; padding: 30px; }
-  .mt-note { border: 1px solid var(--line-2); border-radius: 8px; background: var(--panel); padding: 14px 16px; max-width: 560px; }
-  .mt-note b { display: block; color: var(--txt); font-size: 13px; margin-bottom: 4px; }
-  .mt-note p { margin: 0 0 10px; font-size: 12.5px; color: var(--txt-2); line-height: 1.5; }
-  .mt-note.warn { border-color: var(--accent-d); background: var(--accent-bg); }
-  .mt-why { display: block; margin: -4px 0 10px; font-family: var(--mono); font-size: 11px; color: var(--txt-3); overflow-wrap: anywhere; }
-  .mt-menu { position: absolute; left: 22px; top: 74px; z-index: 5; width: 310px; border: 1px solid var(--line-2); border-radius: 10px; background: var(--panel-2); box-shadow: 0 14px 40px rgba(0,0,0,.55); padding: 12px; }
-  .mt-menu.mt-ctx { position: fixed; z-index: 70; width: auto; min-width: 190px; padding: 6px; }
-  .mt-steps { margin: 2px 0 6px; padding-left: 20px; font-size: 12px; color: var(--txt-2); line-height: 1.6; }
-  .mt-cap { font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--txt-3); margin-bottom: 8px; }
-  .mt-opt { all: unset; cursor: pointer; box-sizing: border-box; width: 100%; display: flex; align-items: flex-start; gap: 8px; padding: 6px; border-radius: 6px; }
-  .mt-opt.flat { cursor: default; }
-  .mt-opt.on { background: var(--line); }
-  .mt-opt i { width: 12px; height: 12px; box-sizing: border-box; border-radius: 50%; border: 1px solid var(--line-2); margin-top: 3px; flex: none; }
-  .mt-opt.on i { border: 4px solid var(--accent); }
-  .mt-opt span { display: flex; flex-direction: column; gap: 1px; }
-  .mt-opt span b { font-weight: 400; color: var(--txt); font-size: 12.5px; }
-  .mt-opt span span { font-size: 11px; color: var(--txt-3); }
-  .mt-opt.danger { color: var(--accent-hi); font-size: 12.5px; }
-  .mt-people { display: flex; flex-wrap: wrap; gap: 5px; padding: 2px 6px 4px 26px; }
-  .mt-people button { all: unset; cursor: pointer; font-size: 11px; padding: 2px 8px; border-radius: 9px; border: 1px solid var(--line-2); color: var(--txt-3); }
-  .mt-people button.on { background: var(--accent-bg); color: var(--accent-hi); border-color: var(--accent-d); }
-  .mt-rule { border-top: 1px solid var(--line); margin: 8px 0 6px; }
-  #btn-meetings.rec::before { content: ""; display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--accent); margin-right: 6px; }
-  #f-mt-ask { box-sizing: border-box; width: 100%; resize: vertical; background: var(--bg); color: var(--txt); border: 1px solid var(--line-2); border-radius: var(--r1); padding: 8px 10px; font: inherit; font-size: 12px; }
-  @media (max-width: 860px) { #meetings { padding: 8px; } .mt-list { width: 240px; } }
   #routines { position: fixed; inset: 44px 0 0; z-index: 60; overflow-y: auto; padding: 22px 26px 40px; }
   #routines[hidden] { display: none; }
   #routines .panel-sub { margin: -10px 0 18px; font-size: 12px; line-height: 1.5; color: var(--txt-3); max-width: 78ch; }
@@ -2881,7 +2743,7 @@
   #memories:not([hidden]) { animation: screenIn 180ms var(--ease); }
   @media (prefers-reduced-motion: reduce) { #memories:not([hidden]) { animation: none; } }
   body.look-dimension #memories { inset: 60px 16px 16px; border-radius: var(--r-frame); border: 1px solid var(--line); overflow: hidden; }
-  #memories button { font: inherit; color: inherit; }
+  body:not(.look-cell) #memories button { font: inherit; color: inherit; }
   #memories .mem-top { display: flex; align-items: center; gap: 14px; min-width: 0; padding: 0 18px; border-bottom: 1px solid var(--line); background: var(--panel); }
   #memories .mem-title { margin: 0; font-family: var(--mono); font-size: 13px; font-weight: 700; letter-spacing: .02em; }
   #memories .mem-tabs { display: flex; gap: 2px; margin-left: 8px; }
@@ -2889,7 +2751,7 @@
   #memories .mem-tab[aria-selected="true"] { background: var(--panel-3); color: var(--txt); }
   #memories .mem-n { font-family: var(--mono); font-size: 10.5px; color: var(--txt-3); }
   #memories .mem-tab[aria-selected="true"] .mem-n, #memories .mem-chip[aria-pressed="true"] .mem-n { color: var(--accent-hi); }
-  #memories :is(.mem-tab, .mem-f, .mem-row, .mem-chip, .mem-btn, .mem-scope, .mem-pr, .mem-link, .mem-in, .mem-check):focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+  #memories :is(.mem-tab, .mem-f, .mem-row, .mem-chip, .mem-btn, .mem-scope, .mem-link, .mem-in, .mem-check):focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
   #memories .mem-grow { flex: 1; }
   #memories .mem-key { flex: none; font-family: var(--mono); font-size: 11px; color: var(--txt-3); border: 1px solid var(--line-2); padding: 2px 6px; border-radius: 4px; background: none; }
   #memories #mem-close { flex: none; font-size: 12px; color: var(--txt-2); }
@@ -2936,11 +2798,8 @@
   #memories .mem-scope[data-scope="personal"] { border-style: solid; border-color: color-mix(in srgb, var(--violet) 45%, var(--line)); color: var(--violet); }
   #memories .mem-scope:hover:not(:disabled) { background: var(--panel-3); }
   #memories .mem-scope:disabled { opacity: .5; cursor: progress; }
-  #memories .mem-pr { flex: none; font-family: var(--mono); font-size: 10.5px; padding: 2px 6px; border-radius: 4px; border: 1px solid var(--accent-d); background: var(--accent-bg); color: var(--accent-hi); cursor: pointer; }
-  #memories .mem-checks { font-family: var(--mono); font-size: 10.5px; color: var(--txt-3); }
-  #memories .mem-checks[data-checks="passing"] { color: var(--green); }
-  #memories .mem-checks[data-checks="failing"] { color: var(--red); }
-  #memories .mem-checks[data-checks="pending"] { color: var(--yellow); }
+  #memories .mem-held { flex: none; font-family: var(--mono); font-size: 10.5px; padding: 2px 6px; border-radius: 4px; border: 1px solid color-mix(in srgb, var(--yellow) 45%, var(--line)); color: var(--yellow); white-space: nowrap; }
+  #memories .mem-held-line { color: var(--yellow); margin: 0 0 12px; }
   #memories .mem-detail { border-left: 1px solid var(--line); background: var(--panel); padding: 20px 22px; overflow-y: auto; min-height: 0; min-width: 0; }
   #memories .mem-crumb { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; font-family: var(--mono); font-size: 11px; color: var(--txt-3); overflow-wrap: anywhere; }
   #memories .mem-dt { font-size: 18px; font-weight: 650; line-height: 1.3; margin: 6px 0 8px; overflow-wrap: anywhere; }
@@ -2949,11 +2808,9 @@
   #memories .mem-scope-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 4px 0 14px; }
   #memories .mem-scope-row .mem-lab { margin-right: 4px; }
   #memories .mem-lab { font-family: var(--mono); font-size: 10.5px; letter-spacing: .06em; text-transform: uppercase; color: var(--txt-3); }
-  #memories .mem-proposed { margin: 0 0 12px; }
   #memories .mem-body { font-size: 13px; line-height: 1.6; color: var(--txt); border-top: 1px solid var(--line); padding-top: 14px; overflow-wrap: anywhere; }
   #memories .mem-body p { margin: 0 0 10px; }
-  #memories .mem-piece { margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--line-2); }
-  #memories .mem-change { padding: 1px 6px; border-radius: 4px; border: 1px solid var(--line-2); }
+  #memories .mem-change { flex: none; font-family: var(--mono); font-size: 10.5px; padding: 1px 6px; border-radius: 4px; border: 1px solid var(--line-2); color: var(--txt-2); }
   #memories .mem-change[data-change="added"] { color: var(--green); border-color: color-mix(in srgb, var(--green) 40%, var(--line)); }
   #memories .mem-change[data-change="deleted"] { color: var(--red); border-color: color-mix(in srgb, var(--red) 40%, var(--line)); }
   #memories .mem-act { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 18px; }
@@ -2973,7 +2830,7 @@
   #memories .mem-err ul { margin: 6px 0 0; padding-left: 18px; }
   #memories .mem-err > .mem-link, #memories .mem-notice-bar > .mem-link:last-child { position: absolute; top: 6px; right: 8px; text-decoration: none; font-size: 14px; }
   #memories .mem-notice-bar { position: relative; flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; margin: 10px 16px 0; padding: 8px 28px 8px 10px; border-radius: 7px; border: 1px solid var(--accent-d); background: var(--accent-bg); font-size: 12.5px; color: var(--txt); }
-  #memories .mem-notice-bar[data-mem-undo-bar] { padding-right: 10px; }
+  #memories .mem-notice-bar[data-mem-undo-bar], #memories .mem-notice-bar[data-mem-import-bar] { padding-right: 10px; }
   #memories .mem-notice-bar[data-mem-undo-bar] > .mem-link:last-child { position: static; text-decoration: underline; font-size: 12px; }
   #memories .mem-notice-bar span { flex: 1 1 240px; }
   #memories .mem-states { padding: 22px 28px; overflow-y: auto; }
@@ -3464,100 +3321,9 @@
   .which-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 5px 14px; }
   .which-grid div { display: flex; gap: 9px; align-items: baseline; font-size: 12px; color: var(--txt-2); }
   .which-grid b { font-family: var(--mono); font-weight: 400; font-size: 11px; color: var(--accent); min-width: 32px; }
-  #welcome { position: fixed; inset: 0; z-index: 65; background: radial-gradient(1200px 600px at 50% -10%, #1A1512 0%, var(--bg) 60%); display: grid; grid-template-rows: auto minmax(0, 1fr) auto; }
-  #welcome[hidden] { display: none; }
-  #welcome.one-page .w-bar { display: none; }
-  #welcome.one-page .w-stage { display: block; padding: 0; scrollbar-gutter: stable both-edges; }
-  #welcome .wp-page { box-sizing: border-box; display: flex; flex-direction: column; width: 100%; max-width: 48rem; min-height: 100%; margin: 0 auto; padding: clamp(28px, 8vh, 80px) 24px 32px; }
-  #welcome .wp-title { margin: 0; font-size: 24px; font-weight: 620; line-height: 32px; letter-spacing: -0.015em; color: var(--txt); }
-  #welcome .wp-sub { margin: 6px 0 0; font-size: 14px; line-height: 20px; color: var(--txt-2); }
-  #welcome .wp-secs { margin-top: 36px; border-top: 1px solid var(--line); }
-  #welcome .wp-sec { display: grid; grid-template-columns: 6rem minmax(0, 1fr); column-gap: 40px; padding: 16px 0; border-bottom: 1px solid var(--line); }
-  #welcome .wp-label { margin: 0; font-size: 13px; font-weight: 500; line-height: 40px; color: var(--txt-2); }
-  #welcome .wp-body { min-width: 0; }
-  #welcome .wp-rows { margin: 0; padding: 0; list-style: none; }
-  #welcome .wp-row { display: flex; align-items: center; gap: 12px; min-height: 40px; font-size: 13.5px; line-height: 20px; }
-  #welcome .wp-dot { flex: none; width: 8px; height: 8px; margin: 0 6px; border-radius: 50%; background: color-mix(in srgb, var(--txt) 30%, transparent); }
-  #welcome .wp-dot[data-ready="true"] { background: var(--green); }
-  #welcome .wp-name { flex: none; min-width: 6rem; font-weight: 560; color: var(--txt); }
-  #welcome .wp-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
-  #welcome .wp-says { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--txt-2); }
-  #welcome .wp-cmd { flex: none; max-width: 16rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--mono); font-size: 11.5px; color: var(--txt-2); }
-  #welcome :is(.wp-copy, .wp-ghost, .wp-primary) { all: unset; box-sizing: border-box; flex: none; display: inline-flex; align-items: center; height: 32px; padding: 0 12px; border: 1px solid transparent; border-radius: var(--r2); font-size: 13px; font-weight: 500; cursor: pointer; }
-  #welcome .wp-copy { height: 28px; padding: 0 10px; border-color: var(--line-2); font-size: 12px; color: var(--txt); }
-  #welcome .wp-copy.said { color: var(--green); }
-  #welcome .wp-ghost { color: var(--txt-2); }
-  #welcome .wp-ghost:hover:not(:disabled) { background: var(--panel-3); color: var(--txt); }
-  #welcome .wp-primary { background: var(--accent); color: var(--bg); font-weight: 600; }
-  #welcome :is(.wp-copy, .wp-ghost, .wp-primary):disabled { opacity: .5; cursor: default; }
-  #welcome :is(.wp-copy, .wp-ghost, .wp-primary, .wp-field input, .wp-around input):focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-  #welcome .wp-you { display: flex; align-items: flex-start; gap: 20px; }
-  #welcome .wp-face { display: grid; justify-items: center; gap: 6px; padding-top: 8px; }
-  #welcome .wp-face .mug { all: unset; width: 56px; height: 56px; cursor: pointer; border-radius: 50%; }
-  #welcome .wp-face .mug svg { width: 100%; height: 100%; display: block; }
-  #welcome .wp-face .mug:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-  #welcome .wp-face .wp-ghost { height: 24px; padding: 0 8px; font-size: 11.5px; }
-  #welcome .wp-fields { flex: 1; min-width: 0; }
-  #welcome .wp-field { display: grid; gap: 6px; padding: 8px 0; }
-  #welcome .wp-field label { margin: 0; font-size: 13.5px; font-weight: 560; letter-spacing: normal; text-transform: none; color: var(--txt); }
-  #welcome .wp-field label::first-letter { text-transform: uppercase; }
-  #welcome .wp-field input { box-sizing: border-box; width: 100%; max-width: 28rem; height: 32px; padding: 0 10px; border: 1px solid var(--line-2); border-radius: var(--r2); background: var(--well); font-family: var(--sans); font-size: 13.5px; color: var(--txt); outline: none; }
-  #welcome .wp-field input:focus { border-color: var(--accent); }
-  #welcome .wp-field input[aria-invalid="true"] { border-color: var(--red); }
-  #welcome .wp-note { margin: 0; font-size: 12px; line-height: 16px; color: var(--txt-2); }
-  #welcome .wp-note.bad, #welcome .wp-error { color: var(--red); }
-  #welcome .wp-error { margin: 8px 0 0; font-size: 12px; line-height: 16px; }
-  #welcome .wp-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin-top: 24px; }
-  #welcome :is(.wp-go, .wp-alt) { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
-  #welcome .wp-hint { font-size: 12px; line-height: 16px; color: var(--txt-2); }
-  #welcome .wp-around { display: inline-flex; align-items: center; gap: 6px; margin: 0; font-size: 12.5px; letter-spacing: normal; text-transform: none; color: var(--txt-2); cursor: pointer; }
-  #welcome .wp-around input { margin: 0; accent-color: var(--accent); }
-  @media (max-width: 640px) { #welcome .wp-sec { grid-template-columns: minmax(0, 1fr); } #welcome .wp-label { line-height: 24px; } #welcome .wp-row { flex-wrap: wrap; } #welcome .wp-says { white-space: normal; } #welcome .wp-you { flex-direction: column; } }
-  .w-top { display: flex; align-items: center; justify-content: space-between; padding: 18px 26px 0; }
-  .w-top .w-mark { font-family: var(--mono); font-size: 11px; letter-spacing: .3em; color: var(--txt-3); display: flex; align-items: center; gap: 10px; }
-  .w-top .w-mark svg { width: 14px; height: 14px; color: var(--accent); }
-  .w-top .ghost { padding: 4px 8px; }
-  .w-top .sandbox { font-family: var(--mono); font-size: 10px; letter-spacing: .1em; text-transform: uppercase; color: var(--yellow); border: 1px solid color-mix(in srgb, var(--yellow) 40%, transparent); border-radius: 3px; padding: 2px 7px; }
 
-  .w-stage { overflow-y: auto; display: grid; justify-items: center; align-content: start; padding: clamp(28px, 7vh, 80px) 24px 40px; }
-  .w-page { width: min(640px, 100%); display: grid; gap: 22px; justify-items: center; animation: w-in 380ms var(--ease); }
   @keyframes w-in { from { opacity: 0; transform: translateY(10px) scale(.992); } to { opacity: 1; transform: none; } }
-  .w-icon { width: 84px; height: 84px; display: grid; place-content: center; margin-bottom: 4px; }
-  .w-icon svg { width: 84px; height: 84px; }
-  .w-icon.small { width: 44px; height: 44px; margin-bottom: 0; }
-  .w-icon.small svg { width: 44px; height: 44px; }
-  .w-page h2 { margin: 0; text-align: center; font-size: clamp(26px, 3vw, 34px); font-weight: 620; letter-spacing: -.022em; line-height: 1.15; color: var(--txt); max-width: 22ch; }
-  .w-page h2 b { font-weight: 620; color: var(--accent); }
-  .w-page .lead { text-align: center; font-size: 15px; line-height: 1.55; color: var(--txt-2); margin: 0; max-width: 54ch; }
-  .w-page .lead code, .w-page .sub code, .w-check .why code { font-family: var(--mono); font-size: .92em; color: var(--txt); background: var(--panel-2); border: 1px solid var(--line); border-radius: 3px; padding: 0 5px; }
-  .w-page .sub { font-size: 12.5px; line-height: 1.6; color: var(--txt-3); margin: 0; max-width: 60ch; text-align: center; }
-  .w-page .sub.warn { color: var(--accent); }
-  .w-page .sub a, .w-page .lead a { color: var(--blue); }
-  .w-kicker { font-family: var(--mono); font-size: 10.5px; letter-spacing: .18em; text-transform: uppercase; color: var(--txt-3); display: flex; align-items: center; gap: 10px; }
-  .w-kicker .live { width: 7px; height: 7px; border-radius: 50%; background: var(--yellow); animation: pulse 1.1s var(--ease) infinite; }
-  .w-wide { width: 100%; }
 
-  .w-form { width: 100%; display: grid; gap: 14px; }
-  .w-form label { font-size: 10px; letter-spacing: .12em; text-transform: uppercase; color: var(--txt-3); display: block; margin-bottom: 6px; }
-  .w-form input, .w-form select { width: 100%; background: var(--well); border: 1px solid var(--line-2); border-radius: 8px; color: var(--txt); font-family: var(--mono); font-size: 13.5px; padding: 11px 13px; outline: none; transition: border-color 160ms var(--ease), box-shadow 160ms var(--ease); }
-  .w-form input:focus, .w-form select:focus { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(205,105,74,.18); }
-  .w-form .note { font-size: 11.5px; color: var(--txt-3); margin: 6px 0 0; line-height: 1.5; }
-  .w-form .note.bad { color: var(--accent); }
-  .w-form .note.good { color: var(--green); }
-
-  .w-me { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 14px 18px; align-items: start; }
-  .w-me .w-fields { display: grid; gap: 14px; min-width: 0; }
-  .w-face { display: grid; justify-items: center; gap: 7px; }
-  .w-face button.mug { width: 84px; height: 84px; padding: 0; border: 1px solid transparent; border-radius: 14px; background: none; cursor: pointer; display: block; transition: border-color 160ms var(--ease), transform 160ms var(--ease); }
-  .w-face button.mug:hover { border-color: var(--line-2); transform: translateY(-1px); }
-  .w-face button.mug:focus-visible { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px rgba(205,105,74,.18); }
-  .w-face button.mug svg { width: 100%; height: 100%; display: block; }
-  .w-face .again { background: none; border: 0; padding: 2px 6px; cursor: pointer; font-family: var(--mono); font-size: 10px; letter-spacing: .1em; text-transform: uppercase; color: var(--txt-3); border-radius: 4px; }
-  .w-face .again:hover { color: var(--txt-2); }
-  .w-face .again:focus-visible { outline: none; color: var(--txt); box-shadow: 0 0 0 2px rgba(205,105,74,.3); }
-
-  .w-picker { display: none; grid-column: 1 / -1; gap: 12px; padding: 14px; border: 1px solid var(--line); border-radius: 10px; background: var(--well); margin-top: 2px; }
-  .w-picker.on { display: grid; }
   .facepick .cap { font-family: var(--mono); font-size: 9.5px; letter-spacing: .12em; text-transform: uppercase; color: var(--txt-3); margin: 0 0 7px; }
   .facepick .opts { display: flex; flex-wrap: wrap; gap: 7px; }
   .facepick .opt { width: 44px; height: 44px; padding: 3px; border: 1px solid transparent; border-radius: 9px; background: none; cursor: pointer; transition: border-color 140ms var(--ease), background 140ms var(--ease); }
@@ -3596,69 +3362,9 @@
   .face-sheet .fs-act button.go, #help .fs-act button.go { color: var(--accent); border-color: var(--accent-d); }
   .face-sheet .fs-act button.go:hover, #help .fs-act button.go:hover { border-color: var(--accent); }
 
-  .w-checks { width: 100%; display: grid; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; background: var(--panel); }
-  .w-check { display: grid; grid-template-columns: 22px minmax(110px, auto) minmax(min(24ch, 100%), 1fr) minmax(0, auto); align-items: center; gap: 12px; padding: 11px 14px; border-top: 1px solid var(--line); font-size: 13px; }
-  .w-check:first-child { border-top: 0; }
-  .w-check .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--txt-3); justify-self: center; transition: background 220ms var(--ease); }
-  .w-check[data-ok="true"] .dot { background: var(--green); box-shadow: 0 0 0 3px rgba(78,169,111,.18); }
-  .w-check[data-ok="false"] .dot { background: var(--accent); }
-  .w-check[data-ok="wait"] .dot { background: var(--yellow); animation: pulse 1.1s var(--ease) infinite; }
-  .w-check .name { font-family: var(--mono); font-size: 12.5px; color: var(--txt); }
-  .w-check .why { font-size: 12px; color: var(--txt-3); line-height: 1.45; min-width: 0; overflow-wrap: anywhere; }
-  .w-check[data-ok="false"] .why { color: var(--txt-2); }
-  .w-check .fix { font-family: var(--mono); font-size: 11px; color: var(--accent); background: none; border: 1px solid var(--accent-d); border-radius: 5px; padding: 3px 8px; cursor: pointer; white-space: nowrap; }
-  .w-check .fix:hover { border-color: var(--accent); }
   button.said { color: var(--green); border-color: rgba(78, 169, 111, .45); }
-  .w-check .ok { font-family: var(--mono); font-size: 10.5px; color: var(--txt-3); white-space: nowrap; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 
-  .w-code { width: 100%; position: relative; font-family: var(--mono); font-size: 12px; line-height: 1.6; color: var(--txt-2); background: var(--well); border: 1px solid var(--line-2); border-radius: 10px; padding: 14px 16px; white-space: pre-wrap; overflow-wrap: anywhere; text-align: left; }
-  .w-code .copy { position: absolute; top: 9px; right: 9px; font-family: var(--mono); font-size: 10.5px; color: var(--txt-3); background: var(--panel-2); border: 1px solid var(--line-2); border-radius: 5px; padding: 3px 8px; cursor: pointer; }
-  .w-code .copy:hover { color: var(--txt); border-color: var(--line-3); }
-
-  .w-actions { display: flex; align-items: center; justify-content: center; gap: 14px; flex-wrap: wrap; }
-  .w-actions .btn { padding: 8px 14px; }
-  .w-actions .later { all: unset; cursor: pointer; font-size: 12.5px; color: var(--txt-3); border-bottom: 1px solid transparent; }
-  .w-actions .later:hover { color: var(--txt-2); border-bottom-color: var(--line-3); }
-  .w-actions .spin { font-family: var(--mono); font-size: 11.5px; color: var(--yellow); }
-
-  .w-flight { width: 100%; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); overflow: hidden; text-align: left; transition: border-color 220ms var(--ease); }
-  .w-flight .head { display: flex; align-items: center; gap: 10px; padding: 10px 14px; border-bottom: 1px solid var(--line); font-size: 12px; color: var(--txt-3); }
-  .w-flight .head svg { width: 10px; height: 10px; }
-  .w-flight .head b { color: var(--txt); font-weight: 500; }
-  .w-flight .body { padding: 14px; display: grid; gap: 8px; }
-  .w-flight .k { font-size: 10px; letter-spacing: .12em; text-transform: uppercase; color: var(--txt-3); }
-  .w-flight .v { font-size: 12.5px; color: var(--txt-2); line-height: 1.5; }
-  .w-flight .v.now { color: var(--txt); }
-  .w-flight[data-state="needs"] { border-color: var(--accent); box-shadow: 0 0 0 4px rgba(205,105,74,.12); }
-  .w-flight[data-state="needs"] .head b { color: var(--accent); }
-  .w-flight .empty { padding: 26px 14px; text-align: center; font-size: 12.5px; color: var(--txt-3); line-height: 1.6; }
-
-  .w-bar { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 12px; padding: 14px 26px 18px; border-top: 1px solid var(--line); background: color-mix(in srgb, var(--panel) 70%, transparent); backdrop-filter: blur(10px); }
-  .w-bar .left { display: flex; align-items: center; gap: 10px; }
-  .w-bar .right { display: flex; align-items: center; justify-content: flex-end; gap: 14px; }
-  .w-bar .btn { padding: 8px 16px; }
-  .w-bar .go { all: unset; cursor: pointer; padding: 9px 20px; border-radius: 8px; background: var(--accent); color: #0A0A0A; font-size: 13.5px; font-weight: 620; display: inline-flex; align-items: center; gap: 10px; transition: transform 120ms var(--ease), opacity 120ms, filter 120ms; min-width: 96px; justify-content: center; }
-  .w-bar .go:hover { filter: brightness(1.06); }
-  .w-bar .go:active { transform: scale(.98); }
-  .w-bar .go[disabled] { opacity: .4; cursor: default; filter: none; }
-  .w-bar .go kbd { color: rgba(0,0,0,.6); border-color: rgba(0,0,0,.3); }
-  .w-bar .says { font-size: 12px; color: var(--txt-3); }
-  .w-bar .says b { font-weight: 500; color: var(--txt-2); }
-  .w-dots { display: flex; align-items: center; gap: 7px; min-width: 0; }
-  .w-dots button { all: unset; cursor: pointer; position: relative; display: flex; align-items: center; gap: 7px; padding: 4px 10px; border-radius: 999px; border: 1px solid var(--line); color: var(--txt-3); font-size: 11.5px; white-space: nowrap; transition: color 200ms var(--ease), border-color 200ms var(--ease), background 200ms var(--ease); }
-  .w-dots button i { font-family: var(--mono); font-style: normal; font-size: 10px; opacity: .75; }
-  .w-dots button:hover { color: var(--txt-2); border-color: var(--line-2); }
-  .w-dots button[data-done="true"] { color: var(--green); border-color: rgba(78, 169, 111, .34); }
-  .w-dots button[aria-current="step"] { color: var(--txt); border-color: var(--accent); background: rgba(205, 105, 74, .12); }
-  .w-dots button[data-locked="true"] { cursor: default; opacity: .45; }
-  .w-dots button[data-locked="true"]:hover { color: var(--txt-3); border-color: var(--line); }
   @media (max-width: 1180px) {
-    .w-dots button { width: 7px; height: 7px; padding: 0; gap: 0; border: 0; border-radius: 50%; background: var(--line-2); }
-    .w-dots button i, .w-dots button span { display: none; }
-    .w-dots button:hover { background: var(--line-3); }
-    .w-dots button[data-done="true"] { background: var(--green); }
-    .w-dots button[aria-current="step"] { background: var(--accent); width: 22px; border-radius: 4px; }
-    .w-dots button[title]:hover::after { content: attr(title); position: absolute; bottom: 14px; left: 50%; transform: translateX(-50%); white-space: nowrap; font-size: 10.5px; color: var(--txt-2); background: var(--panel-2); border: 1px solid var(--line-2); border-radius: 4px; padding: 3px 7px; }
   }
 
   /* ── the update pill, the release notes and what landed ─────────── */
@@ -3716,7 +3422,7 @@
   .relpop[hidden] { display: none; }
   .relpop::before { content: ""; position: absolute; top: -1px; left: 0; right: 0; height: 1px; background: linear-gradient(90deg, transparent, var(--accent), transparent); opacity: .55; }
   .relpop .rp-head { display: flex; align-items: center; gap: 10px; padding: 14px 16px 11px; }
-  .relpop .rp-head .hex { width: 15px; height: 15px; color: var(--accent); flex: none; }
+  .relpop .rp-head .hex { width: 18px; height: 18px; color: var(--txt); --logo-dot: var(--hive-dot); flex: none; }
   .relpop .rp-head b { font-size: 13px; font-weight: 620; letter-spacing: -.01em; }
   .relpop .rp-head .ver { font-family: var(--mono); font-size: 10.5px; color: var(--txt-3); }
   .relpop .rp-head .cnt { margin-left: auto; font-family: var(--mono); font-size: 10.5px; color: var(--accent); border: 1px solid var(--accent-d); border-radius: 999px; padding: 2px 8px; }
@@ -4015,8 +3721,8 @@
   .sv-draft .sv-scroll { position: relative; inset: auto; mask-image: none; -webkit-mask-image: none; }
   .sv-empty { display: grid; justify-items: center; align-content: center; gap: 10px; margin: auto; padding: 18px 16px; text-align: center; max-width: 42ch; }
   .sv-empty .hive-mark { width: 56px; height: 56px; }
-  .sv-empty .hive-mark .cell { fill: var(--line-2); }
-  .sv-empty .hive-mark .lit { fill: var(--accent); animation: hiveBreathe 3.2s ease-in-out infinite; }
+  .sv-empty .hive-mark .line { stroke: var(--txt); }
+  .sv-empty .hive-mark .lit { fill: var(--hive-dot); animation: hiveBreathe 3.2s ease-in-out infinite; }
   @keyframes hiveBreathe { 0%, 100% { opacity: .72; } 50% { opacity: 1; } }
   @media (prefers-reduced-motion: reduce) { .sv-empty .hive-mark .lit { animation: none; } }
   .sv-empty b { font-size: 13px; color: var(--txt); }
@@ -4032,8 +3738,7 @@
   .sv-seg button.anon.on { color: var(--violet); background: color-mix(in srgb, var(--violet) 18%, transparent); }
   .sv-seg button:disabled { opacity: .35; cursor: default; }
   .sv-empty:has(.sv-seg button.anon) { max-width: min(100%, 64ch); }
-  .sv-seg:has(button.anon) { flex-wrap: wrap; justify-content: center; }
-  .sv-seg:has(button.anon) button { white-space: nowrap; }
+  .sv-seg:has(button.anon) { flex-wrap: wrap; justify-content: center; white-space: nowrap; }
   .sv-anon-said { margin: 0; max-width: 40ch; font-size: 11.5px; line-height: 1.5; color: var(--txt-2); }
   .sv-anon-said b { display: block; font-size: 11.5px; color: var(--violet); }
   .sv-anon-said[hidden] { display: none; }
@@ -4150,28 +3855,30 @@
   .card, .pr-item, .tile-n { border-radius: var(--r2); }
 
   @media (max-width: 1100px) {
-    #shell { --rail-w: 34px; }
-    #rail-toggle { left: 5px; }
-    #rail::-webkit-scrollbar { width: 0; }
-    .group-title { justify-content: center; padding: 12px 0 5px; }
-    .group-title span, .group-title b { display: none; }
-    #rail .item { display: flex; justify-content: center; padding: 8px 0; margin: 1px 4px; }
-    #rail .item .name, #rail .item .n, #rail .item .rtail,
-    #rail .item.parked .when, #rail .item.parked .revive-ic { display: none; }
-    .rail-empty, .rail-more { display: none; }
-    .group-title.parked { padding: 10px 0 4px; }
-    .group-title.parked .caret { display: block; width: 100%; }
-    #rail .item.team .team-av.face { width: 17px; height: 17px; }
-    .rail-wt { padding: 4px 0 10px; justify-items: center; }
-    .rail-wt .wt-sub, .rail-wt .wt-track, .rail-wt .wt-name { display: none; }
-    .rail-wt .wt-head { flex-direction: column; gap: 4px; }
-    .rail-wt .wt-head b { margin-left: 0; }
-    #knock-dock { padding: 6px 4px; cursor: pointer; }
-    .kn { grid-template-columns: 1fr; justify-items: center; padding: 6px 0; }
-    .kn .kn-who, .kn .kn-acts, .kn-title span { display: none; }
-    .kn-title { justify-content: center; }
-    #clock { display: none; }
-    #blocks button em { display: none; }
+    :where(body:not(.look-cell)) {
+      #shell { --rail-w: 34px; }
+      #rail-toggle { left: 5px; }
+      #rail::-webkit-scrollbar { width: 0; }
+      .group-title { justify-content: center; padding: 12px 0 5px; }
+      .group-title span, .group-title b { display: none; }
+      #rail .item { display: flex; justify-content: center; padding: 8px 0; margin: 1px 4px; }
+      #rail .item .name, #rail .item .n, #rail .item .rtail,
+      #rail .item.parked .when, #rail .item.parked .revive-ic { display: none; }
+      .rail-empty, .rail-more { display: none; }
+      .group-title.parked { padding: 10px 0 4px; }
+      .group-title.parked .caret { display: block; width: 100%; }
+      #rail .item.team .team-av.face { width: 17px; height: 17px; }
+      .rail-wt { padding: 4px 0 10px; justify-items: center; }
+      .rail-wt .wt-sub, .rail-wt .wt-track, .rail-wt .wt-name { display: none; }
+      .rail-wt .wt-head { flex-direction: column; gap: 4px; }
+      .rail-wt .wt-head b { margin-left: 0; }
+      #knock-dock { padding: 6px 4px; cursor: pointer; }
+      .kn { grid-template-columns: 1fr; justify-items: center; padding: 6px 0; }
+      .kn .kn-who, .kn .kn-acts, .kn-title span { display: none; }
+      .kn-title { justify-content: center; }
+      #clock { display: none; }
+      #blocks button em { display: none; }
+    }
   }
   @media (max-width: 860px) {
     #canvas:not(.zoom) { grid-template-columns: 1fr; grid-template-rows: none; grid-auto-rows: minmax(240px, 1fr); overflow-y: auto; }
@@ -4205,10 +3912,9 @@
 
   @media (prefers-reduced-motion: reduce) { * { transition-duration: 1ms !important; } }
   body.no-motion * { transition-duration: 1ms !important; animation: none !important; }
-  body.lean .menu, body.lean #btrade, body.lean #arrange, body.lean #plane-hud, body.lean .plink-menu, body.lean .pbar, body.lean #plane-said, body.lean #plane-map, body.lean .sv-suggest::before, body.lean .sv-jump, body.lean .sv-find, body.lean .sv-queue, body.lean .sv-menu, body.lean .modal, body.lean .box, body.lean #nudge-scrim, body.lean .w-bar, body.lean .pal-scrim, body.lean .pal-sheet, body.lean .relpop { backdrop-filter: none; -webkit-backdrop-filter: none; }
+  body.lean .menu, body.lean #btrade, body.lean #arrange, body.lean #plane-hud, body.lean .plink-menu, body.lean .pbar, body.lean #plane-said, body.lean #plane-map, body.lean .sv-suggest::before, body.lean .sv-jump, body.lean .sv-find, body.lean .sv-mm-card, body.lean .sv-queue, body.lean .sv-menu, body.lean .modal, body.lean .box, body.lean #nudge-scrim, body.lean .pal-scrim, body.lean .pal-sheet, body.lean .relpop { backdrop-filter: none; -webkit-backdrop-filter: none; }
   body.lean .menu, body.lean #btrade, body.lean .sv-menu, body.lean .box, body.lean .pal-sheet, body.lean .relpop, body.lean #plane-hud, body.lean .plink-menu, body.lean .pbar, body.lean #plane-said, body.lean #plane-map, body.lean .sv-queue, body.lean .sv-suggest::before { background: var(--panel-2); }
-  body.lean .sv-jump, body.lean .sv-find, body.lean .w-bar { background: var(--panel); }
-  body.lean .wn-list { background: var(--well); }
+  body.lean .sv-jump, body.lean .sv-find, body.lean .sv-mm-card { background: var(--panel); }
   body.lean .modal, body.lean #confirm.at, body.lean .pal-scrim { background: rgba(8,8,8,.82); }
   body.lean #nudge-scrim { background: rgba(6,6,6,.86); }
   body.lean #arrange { background: rgba(6,6,6,.96); }
@@ -4453,16 +4159,6 @@
   body.look-dimension .hist-chip { border-radius: var(--r-row); }
   body.look-dimension .blank h2 { font-weight: 500; }
   body.look-dimension .blank code { border-radius: var(--r-card); }
-  body.look-dimension .day-say { border-radius: var(--r-card); }
-  body.look-dimension .day-say button { border-radius: var(--r-card); }
-  body.look-dimension .day-hi b { font-weight: 500; }
-  body.look-dimension .dp .dl b { font-weight: 500; }
-  body.look-dimension .dedit { font-weight: 500; border-radius: var(--r-card); }
-  body.look-dimension .dfold { border-radius: var(--r-card); }
-  body.look-dimension .day-top h2 { font-weight: 500; }
-  body.look-dimension .day-zone > h3 { font-weight: 500; }
-  body.look-dimension .errand { border-radius: var(--r-card); }
-  body.look-dimension .errand .et { font-weight: 500; }
   body.look-dimension .sh-top h2 { font-weight: 500; }
   body.look-dimension .sh-top .sh-search { border-radius: var(--r-card); }
   body.look-dimension .sh-band { font-weight: 500; }
@@ -4554,25 +4250,9 @@
   body.look-dimension #nudge .nd-acts kbd { border-radius: var(--r-row); }
   body.look-dimension .lead { border-radius: var(--r-card); }
   body.look-dimension .lead b { border-radius: var(--r-row); }
-  body.look-dimension .w-top .sandbox { border-radius: var(--r-row); }
-  body.look-dimension .w-page h2 { font-weight: 500; }
-  body.look-dimension .w-page h2 b { font-weight: 500; }
-  body.look-dimension .w-page .lead code, body.look-dimension .w-page .sub code, body.look-dimension .w-check .why code { border-radius: var(--r-row); }
-  body.look-dimension .w-form input, body.look-dimension .w-form select { border-radius: var(--r-row); }
-  body.look-dimension .w-face button.mug { border-radius: var(--r-card); }
-  body.look-dimension .w-face .again { border-radius: var(--r-card); }
-  body.look-dimension .w-picker { border-radius: var(--r-card); }
   body.look-dimension .facepick .opt { border-radius: var(--r-card); }
   body.look-dimension .brand .mug { border-radius: var(--r-card); }
   body.look-dimension .face-sheet .fs-say b, body.look-dimension #help .fs-say b { font-weight: 500; }
-  body.look-dimension .w-checks { border-radius: var(--r-card); }
-  body.look-dimension .w-check .fix { border-radius: var(--r-card); }
-  body.look-dimension .w-code { border-radius: var(--r-card); }
-  body.look-dimension .w-code .copy { border-radius: var(--r-card); }
-  body.look-dimension .w-flight { border-radius: var(--r-card); }
-  body.look-dimension .w-bar .go { border-radius: var(--r-card); font-weight: 500; }
-  body.look-dimension .w-dots button[aria-current="step"] { border-radius: var(--r-card); }
-  body.look-dimension .w-dots button[title]:hover::after { border-radius: var(--r-card); }
   body.look-dimension .relpop .rp-head b { font-weight: 500; }
   body.look-dimension .relpop li { border-radius: var(--r-card); }
   body.look-dimension .relpop .rp-more { border-radius: var(--r-card); }
@@ -4608,7 +4288,7 @@
   body.look-dimension .team-av { border-radius: var(--r-card); }
 
   body.look-dimension { --frost: color-mix(in srgb, var(--txt) 10%, transparent); --frost-2: color-mix(in srgb, var(--txt) 5%, transparent); --frost-solid: color-mix(in srgb, var(--txt) 10%, var(--bg)); --ln: color-mix(in srgb, var(--txt) 14%, transparent); --ln-2: color-mix(in srgb, var(--txt) 26%, transparent); --ln-3: color-mix(in srgb, var(--txt) 8%, transparent); --hair: inset 0 0 0 1px var(--ln-3); --hair-2: inset 0 0 0 1px var(--ln-2); --nav-shadow: inset 0 0 0 1px color-mix(in srgb, var(--txt) 10%, transparent); --card: var(--frost); --card-solid: var(--frost-solid); --glass: var(--frost); --glass-2: var(--frost-2); --glass-3: color-mix(in srgb, var(--txt) 12%, transparent); --wash: linear-gradient(90deg, transparent 40%, color-mix(in srgb, var(--accent) 80%, transparent) 50%, transparent 60%) top / 100% 2px no-repeat; }
-  body.look-dimension h1, body.look-dimension h2, body.look-dimension h3, body.look-dimension h4, body.look-dimension .t-name, body.look-dimension #strip input, body.look-dimension .errand .et, body.look-dimension .sh-card .sh-t { font-family: var(--display); font-weight: 500; letter-spacing: -.01em; }
+  body.look-dimension h1, body.look-dimension h2, body.look-dimension h3, body.look-dimension h4, body.look-dimension .t-name, body.look-dimension #strip input, body.look-dimension .sh-card .sh-t { font-family: var(--display); font-weight: 500; letter-spacing: -.01em; }
   body.look-dimension b, body.look-dimension strong { font-weight: 500; }
   body.look-dimension kbd { border: 0; padding: 0; background: none; font-size: 10.5px; color: var(--txt-3); line-height: inherit; }
 
@@ -4781,12 +4461,9 @@
   body.look-dimension .pal-foot .envdot.warn { background: var(--yellow); }
   body.look-dimension .pal-foot .envdot.fail { background: var(--accent); }
 
-  body.look-dimension #day, body.look-dimension #shelf, body.look-dimension #prs, body.look-dimension #usage, body.look-dimension #providers, body.look-dimension #extensions, body.look-dimension #routines, body.look-dimension #worktrees, body.look-dimension #pod, body.look-dimension #portaria, body.look-dimension #workspace { inset: 60px 16px 16px; border-radius: var(--r-frame); border: 1px solid var(--ln-2); background: var(--panel); box-shadow: var(--nav-shadow), 0 30px 80px -40px rgba(0,0,0,.7); overflow: hidden; }
+  body.look-dimension #shelf, body.look-dimension #prs, body.look-dimension #usage, body.look-dimension #providers, body.look-dimension #extensions, body.look-dimension #routines, body.look-dimension #worktrees, body.look-dimension #pod, body.look-dimension #portaria, body.look-dimension #workspace { inset: 60px 16px 16px; border-radius: var(--r-frame); border: 1px solid var(--ln-2); background: var(--panel); box-shadow: var(--nav-shadow), 0 30px 80px -40px rgba(0,0,0,.7); overflow: hidden; }
   body.look-dimension #usage, body.look-dimension #routines, body.look-dimension #worktrees, body.look-dimension #portaria, body.look-dimension #workspace { overflow-y: auto; }
-  body.look-dimension:has(#status-strip:not(:empty)) :is(#day, #shelf, #prs, #usage, #providers, #extensions, #routines, #worktrees, #pod, #portaria, #workspace) { top: 96px; }
-  body.look-dimension .errand { border: 0; border-radius: var(--r-card); padding: 16px 18px; background: var(--frost); box-shadow: var(--hair); }
-  body.look-dimension .errand.needs { background: var(--wash), var(--frost); }
-  body.look-dimension .day-say { padding: 8px 8px 8px 16px; border: 1px solid var(--ln-2); border-radius: var(--r-pill); background: var(--panel); box-shadow: var(--nav-shadow); }
+  body.look-dimension:has(#status-strip:not(:empty)) :is(#shelf, #prs, #usage, #providers, #extensions, #routines, #worktrees, #pod, #portaria, #workspace) { top: 96px; }
   body.look-dimension .sh-card { border: 0; border-radius: var(--r-card); padding: 10px 10px 14px; background: var(--frost); box-shadow: var(--hair); }
   body.look-dimension .sh-f { font-size: 12.5px; font-weight: 500; padding: 4px 12px; border: 1px solid var(--ln-2); border-radius: var(--r-pill); color: color-mix(in srgb, var(--txt) 85%, transparent); background: transparent; }
   body.look-dimension .sh-f:hover { background: var(--frost); color: var(--txt); }
@@ -4807,7 +4484,7 @@
   body.look-dimension #plane { border-color: var(--ln-3); border-radius: var(--r-frame); }
   body.look-dimension .cell, body.look-dimension .cell[data-n="0"], body.look-dimension .limit .track, body.look-dimension .ribbon i, body.look-dimension .rail-wt .wt-track, body.look-dimension .wt-size .track { background: var(--glass-3); }
   body.look-dimension .xterm-viewport::-webkit-scrollbar-thumb { background: var(--ln-2); }
-  body.look-dimension .prpop .pp-foot, body.look-dimension .limpop .lp-foot, body.look-dimension .relpop .rp-foot, body.look-dimension .w-bar { background: transparent; border-top-color: var(--ln); }
+  body.look-dimension .prpop .pp-foot, body.look-dimension .limpop .lp-foot, body.look-dimension .relpop .rp-foot { background: transparent; border-top-color: var(--ln); }
   body.look-dimension .cover span, body.look-dimension .hist-chip, body.look-dimension .sh-th .sh-v { background: color-mix(in srgb, var(--panel) 90%, transparent); border-color: var(--ln); border-radius: var(--r-pill); }
   body.look-dimension .upd.held .work .bar { background: var(--glass-3); }
 
@@ -4876,15 +4553,34 @@
 <link rel="stylesheet" href="/assets/composer-attachments.css">
 <link rel="stylesheet" href="/assets/html-pages.css">
 <link rel="stylesheet" href="/assets/context-chips.css">
+<link rel="stylesheet" href="/assets/link-pills.css">
+<link rel="stylesheet" href="/assets/media-cards.css">
 <link rel="stylesheet" href="/assets/seat-marks.css">
 <link rel="stylesheet" href="/assets/chat-as-context.css">
 <link rel="stylesheet" href="/assets/seat-hover-card.css">
 <link rel="stylesheet" href="/assets/chats-logins.css">
 <link rel="stylesheet" href="/assets/behavior.css">
 <link rel="stylesheet" href="/assets/appearance.css">
+<link rel="stylesheet" href="/assets/cell.css">
+<link rel="stylesheet" href="/assets/cell-pages.css">
+<link rel="stylesheet" href="/assets/cell-cards.css">
+<link rel="stylesheet" href="/assets/cell-chat.css">
+<link rel="stylesheet" href="/assets/cell-work.css">
+<link rel="stylesheet" href="/assets/cell-board.css">
+<link rel="stylesheet" href="/assets/page-hand.css">
+<link rel="stylesheet" href="/assets/web-windows.css">
+<link rel="stylesheet" href="/assets/bonds.css">
+<link rel="stylesheet" href="/assets/entrance.css">
+<link rel="stylesheet" href="/assets/entry.css">
+<script src="/assets/entry.js"></script>
 </head>
 <body>
 <script>document.body.classList.add("experience-raycast");
+try {
+  const look = localStorage.getItem("hive.look");
+  if (look === "cell" || look === "dimension") document.body.classList.add(`look-${look}`);
+  if (!localStorage.getItem("hive.greeted")) document.body.classList.add("arriving");
+} catch {}
 try {
   const worn = JSON.parse(localStorage.getItem("hive.theme.css") || "null");
   if (worn) for (const [cssVar, color] of Object.entries(worn)) {
@@ -4892,10 +4588,11 @@ try {
     document.documentElement.style.setProperty(cssVar, color);
     document.body.style.setProperty(cssVar, color);
   }
-} catch {}</script>
+} catch {}
+window.hiveEntry?.paint();</script>
 
 <svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
-  <symbol id="i-hive" viewBox="0 0 16 16"><path d="M8 1.8 13.4 4.9v6.2L8 14.2 2.6 11.1V4.9Z" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"/><circle cx="8" cy="8" r="1.8" fill="currentColor"/></symbol>
+  <symbol id="i-hive" viewBox="8 6 88 88"><path d="M83.8 49.3L83.8 39.9Q83.8 30.5 75.1 25.5L58.7 16Q50 11 41.3 16L24.9 25.5Q16.2 30.5 16.2 40.5L16.2 59.5Q16.2 69.5 24.9 74.5L41.3 84Q50 89 58.2 84.3L66.3 79.6" fill="none" stroke="currentColor" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/><circle cx="81.6" cy="68.2" r="11" fill="var(--logo-dot, currentColor)"/></symbol>
   <symbol id="i-anon" viewBox="0 0 16 16"><path d="M2 7.2h12M3.6 7.2 5 3.4h6l1.4 3.8" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/><circle cx="5" cy="10.6" r="2" fill="none" stroke="currentColor" stroke-width="1.2"/><circle cx="11" cy="10.6" r="2" fill="none" stroke="currentColor" stroke-width="1.2"/><path d="M7 10.6h2" stroke="currentColor" stroke-width="1.2"/></symbol>
   <symbol id="i-local" viewBox="0 0 16 16"><rect x="2.2" y="3.4" width="11.6" height="7.6" rx="1.1" fill="none" stroke="currentColor" stroke-width="1.2"/><path d="M1 13.2h14" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/></symbol>
   <symbol id="i-screen" viewBox="0 0 16 16"><rect x="1.8" y="2.6" width="12.4" height="8.2" rx="1.2" fill="none" stroke="currentColor" stroke-width="1.2"/><path d="M5.6 13.6h4.8M8 10.8v2.8" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/></symbol>
@@ -4934,14 +4631,17 @@ try {
   <symbol id="i-folder" viewBox="0 0 16 16"><path d="M1.9 4.3a1.1 1.1 0 0 1 1.1-1.1h3l1.5 1.7h5.6a1.1 1.1 0 0 1 1.1 1.1v6a1.1 1.1 0 0 1-1.1 1.1H3a1.1 1.1 0 0 1-1.1-1.1Z" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"/></symbol>
   <symbol id="i-tree" viewBox="0 0 16 16"><path d="M8 1.9 11.5 6.5H9.5l3 4.1H3.5l3-4.1H4.5Z" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"/><path d="M8 10.6v3.5" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/></symbol>
   <symbol id="i-globe" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6.2" fill="none" stroke="currentColor" stroke-width="1.2"/><path d="M1.9 8h12.2M8 1.8c1.9 1.9 2.9 3.9 2.9 6.2S9.9 12.3 8 14.2C6.1 12.3 5.1 10.3 5.1 8s1-4.3 2.9-6.2Z" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"/></symbol>
-  <symbol id="i-claude" viewBox="0 0 16 16"><g stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M8 2.4v11.2M2.4 8h11.2M4.05 4.05l7.9 7.9M11.95 4.05l-7.9 7.9"/></g></symbol>
-  <symbol id="i-codex" viewBox="0 0 16 16"><circle cx="8" cy="8" r="5.5" fill="none" stroke="currentColor" stroke-width="1.4"/><circle cx="8" cy="8" r="1.7" fill="currentColor"/></symbol>
-  <symbol id="i-kimi" viewBox="0 0 16 16"><path d="M4 2.6v10.8M4 8.6 11.6 2.6M6.4 7.2l5.6 6.2" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></symbol>
-  <symbol id="i-kiro" viewBox="0 0 16 16"><path d="M3.4 13.6V7.6a4.6 4.6 0 0 1 9.2 0v6l-1.55-1.3-1.55 1.3L8 12.3l-1.5 1.3-1.55-1.3z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><ellipse cx="6.4" cy="7.6" rx=".8" ry="1.25" fill="currentColor"/><ellipse cx="9.6" cy="7.6" rx=".8" ry="1.25" fill="currentColor"/></symbol>
-  <symbol id="i-cursor" viewBox="0 0 16 16"><path d="M3.2 2.4 13.4 8.2 8.9 9.4 6.6 13.6 3.2 2.4Z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></symbol>
-  <symbol id="i-gemini" viewBox="0 0 16 16"><path d="M8 1.6C8.5 5 11 7.5 14.4 8 11 8.5 8.5 11 8 14.4 7.5 11 5 8.5 1.6 8 5 7.5 7.5 5 8 1.6Z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></symbol>
-  <symbol id="i-antigravity" viewBox="0 0 16 16"><path d="M2.6 13.4 8 2.6l5.4 10.8M4.9 9.2c1.9-1.3 4.3-1.3 6.2 0" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></symbol>
-  <symbol id="i-opencode" viewBox="0 0 16 16"><path d="M6.1 4.6 2.7 8l3.4 3.4M9.9 4.6 13.3 8l-3.4 3.4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-claude" viewBox="-1 -1 26 26"><g fill="currentColor" fill-rule="evenodd" clip-rule="evenodd"><path d="M4.709 15.955l4.72-2.647.08-.23-.08-.128H9.2l-.79-.048-2.698-.073-2.339-.097-2.266-.122-.571-.121L0 11.784l.055-.352.48-.321.686.06 1.52.103 2.278.158 1.652.097 2.449.255h.389l.055-.157-.134-.098-.103-.097-2.358-1.596-2.552-1.688-1.336-.972-.724-.491-.364-.462-.158-1.008.656-.722.881.06.225.061.893.686 1.908 1.476 2.491 1.833.365.304.145-.103.019-.073-.164-.274-1.355-2.446-1.446-2.49-.644-1.032-.17-.619a2.97 2.97 0 01-.104-.729L6.283.134 6.696 0l.996.134.42.364.62 1.414 1.002 2.229 1.555 3.03.456.898.243.832.091.255h.158V9.01l.128-1.706.237-2.095.23-2.695.08-.76.376-.91.747-.492.584.28.48.685-.067.444-.286 1.851-.559 2.903-.364 1.942h.212l.243-.242.985-1.306 1.652-2.064.73-.82.85-.904.547-.431h1.033l.76 1.129-.34 1.166-1.064 1.347-.881 1.142-1.264 1.7-.79 1.36.073.11.188-.02 2.856-.606 1.543-.28 1.841-.315.833.388.091.395-.328.807-1.969.486-2.309.462-3.439.813-.042.03.049.061 1.549.146.662.036h1.622l3.02.225.79.522.474.638-.079.485-1.215.62-1.64-.389-3.829-.91-1.312-.329h-.182v.11l1.093 1.068 2.006 1.81 2.509 2.33.127.578-.322.455-.34-.049-2.205-1.657-.851-.747-1.926-1.62h-.128v.17l.444.649 2.345 3.521.122 1.08-.17.353-.608.213-.668-.122-1.374-1.925-1.415-2.167-1.143-1.943-.14.08-.674 7.254-.316.37-.729.28-.607-.461-.322-.747.322-1.476.389-1.924.315-1.53.286-1.9.17-.632-.012-.042-.14.018-1.434 1.967-2.18 2.945-1.726 1.845-.414.164-.717-.37.067-.662.401-.589 2.388-3.036 1.44-1.882.93-1.086-.006-.158h-.055L4.132 18.56l-1.13.146-.487-.456.061-.746.231-.243 1.908-1.312-.006.006z"/></g></symbol>
+  <symbol id="i-codex" viewBox="-1 -1 26 26"><g fill="currentColor" fill-rule="evenodd" clip-rule="evenodd"><path d="M8.086.457a6.105 6.105 0 013.046-.415c1.333.153 2.521.72 3.564 1.7a.117.117 0 00.107.029c1.408-.346 2.762-.224 4.061.366l.063.03.154.076c1.357.703 2.33 1.77 2.918 3.198.278.679.418 1.388.421 2.126a5.655 5.655 0 01-.18 1.631.167.167 0 00.04.155 5.982 5.982 0 011.578 2.891c.385 1.901-.01 3.615-1.183 5.14l-.182.22a6.063 6.063 0 01-2.934 1.851.162.162 0 00-.108.102c-.255.736-.511 1.364-.987 1.992-1.199 1.582-2.962 2.462-4.948 2.451-1.583-.008-2.986-.587-4.21-1.736a.145.145 0 00-.14-.032c-.518.167-1.04.191-1.604.185a5.924 5.924 0 01-2.595-.622 6.058 6.058 0 01-2.146-1.781c-.203-.269-.404-.522-.551-.821a7.74 7.74 0 01-.495-1.283 6.11 6.11 0 01-.017-3.064.166.166 0 00.008-.074.115.115 0 00-.037-.064 5.958 5.958 0 01-1.38-2.202 5.196 5.196 0 01-.333-1.589 6.915 6.915 0 01.188-2.132c.45-1.484 1.309-2.648 2.577-3.493.282-.188.55-.334.802-.438.286-.12.573-.22.861-.304a.129.129 0 00.087-.087A6.016 6.016 0 015.635 2.31C6.315 1.464 7.132.846 8.086.457zm-.804 7.85a.848.848 0 00-1.473.842l1.694 2.965-1.688 2.848a.849.849 0 001.46.864l1.94-3.272a.849.849 0 00.007-.854l-1.94-3.393zm5.446 6.24a.849.849 0 000 1.695h4.848a.849.849 0 000-1.696h-4.848z"/></g></symbol>
+  <symbol id="i-kimi" viewBox="-1 -1 26 26"><g fill="currentColor" fill-rule="evenodd" clip-rule="evenodd"><path d="M21.846 0a1.923 1.923 0 110 3.846H20.15a.226.226 0 01-.227-.226V1.923C19.923.861 20.784 0 21.846 0z"/><path d="M11.065 11.199l7.257-7.2c.137-.136.06-.41-.116-.41H14.3a.164.164 0 00-.117.051l-7.82 7.756c-.122.12-.302.013-.302-.179V3.82c0-.127-.083-.23-.185-.23H3.186c-.103 0-.186.103-.186.23V19.77c0 .128.083.23.186.23h2.69c.103 0 .186-.102.186-.23v-3.25c0-.069.025-.135.069-.178l2.424-2.406a.158.158 0 01.205-.023l6.484 4.772a7.677 7.677 0 003.453 1.283c.108.012.2-.095.2-.23v-3.06c0-.117-.07-.212-.164-.227a5.028 5.028 0 01-2.027-.807l-5.613-4.064c-.117-.078-.132-.279-.028-.381z"/></g></symbol>
+  <symbol id="i-kiro" viewBox="-1 -1 26 26"><g fill="currentColor" fill-rule="evenodd" clip-rule="evenodd"><path d="M4.594 6.677C6.67-2.226 18.746-2.211 21.16 6.632c.353 1.297 1.725 7.582-1.673 13.747-1.545 2.797-5.841 5.49-6.99 1.883C8.6 25.477 3.315 24.1 5.789 18.609l-.318.143c-3.57 1.305-3.863-1.208-3.173-2.513.45-.84.727-1.335.937-1.897.353-.975.458-1.568.593-2.498.27-1.837.277-3.607.765-5.167zm8.37.01a.92.92 0 00-.81.428c-.217.323-.33.825-.33 1.462 0 .705.15 1.89 1.14 1.89h.008c.757 0 1.214-.705 1.214-1.89 0-.622-.127-1.125-.367-1.455a1.014 1.014 0 00-.855-.435zm4.08 0a.92.92 0 00-.81.428c-.217.323-.33.825-.33 1.462 0 .705.15 1.89 1.14 1.89h.008c.757 0 1.215-.705 1.215-1.89 0-.622-.128-1.125-.368-1.455a1.014 1.014 0 00-.855-.435z"/></g></symbol>
+  <symbol id="i-cursor" viewBox="-1 -1 26 26"><g fill="currentColor" fill-rule="evenodd" clip-rule="evenodd"><path d="M22.106 5.68L12.5.135a.998.998 0 00-.998 0L1.893 5.68a.84.84 0 00-.419.726v11.186c0 .3.16.577.42.727l9.607 5.547a.999.999 0 00.998 0l9.608-5.547a.84.84 0 00.42-.727V6.407a.84.84 0 00-.42-.726zm-.603 1.176L12.228 22.92c-.063.108-.228.064-.228-.061V12.34a.59.59 0 00-.295-.51l-9.11-5.26c-.107-.062-.063-.228.062-.228h18.55c.264 0 .428.286.296.514z"/></g></symbol>
+  <symbol id="i-gemini" viewBox="-1 -1 26 26"><g fill="currentColor" fill-rule="evenodd" clip-rule="evenodd"><path d="M20.616 10.835a14.147 14.147 0 01-4.45-3.001 14.111 14.111 0 01-3.678-6.452.503.503 0 00-.975 0 14.134 14.134 0 01-3.679 6.452 14.155 14.155 0 01-4.45 3.001c-.65.28-1.318.505-2.002.678a.502.502 0 000 .975c.684.172 1.35.397 2.002.677a14.147 14.147 0 014.45 3.001 14.112 14.112 0 013.679 6.453.502.502 0 00.975 0c.172-.685.397-1.351.677-2.003a14.145 14.145 0 013.001-4.45 14.113 14.113 0 016.453-3.678.503.503 0 000-.975 13.245 13.245 0 01-2.003-.678z"/></g></symbol>
+  <symbol id="i-antigravity" viewBox="-1 -1 26 26"><g fill="currentColor" fill-rule="evenodd" clip-rule="evenodd"><path d="M21.751 22.607c1.34 1.005 3.35.335 1.508-1.508C17.73 15.74 18.904 1 12.037 1 5.17 1 6.342 15.74.815 21.1c-2.01 2.009.167 2.511 1.507 1.506 5.192-3.517 4.857-9.714 9.715-9.714 4.857 0 4.522 6.197 9.714 9.715z"/></g></symbol>
+  <symbol id="i-github" viewBox="-.5 -.5 17 17"><path fill="currentColor" d="M8 0c4.42 0 8 3.58 8 8a8.013 8.013 0 0 1-5.45 7.59c-.4.08-.55-.17-.55-.38 0-.27.01-1.13.01-2.2 0-.75-.25-1.23-.54-1.48 1.78-.2 3.65-.88 3.65-3.95 0-.88-.31-1.59-.82-2.15.08-.2.36-1.02-.08-2.12 0 0-.67-.22-2.2.82-.64-.18-1.32-.27-2-.27-.68 0-1.36.09-2 .27-1.53-1.03-2.2-.82-2.2-.82-.44 1.1-.16 1.92-.08 2.12-.51.56-.82 1.28-.82 2.15 0 3.06 1.86 3.75 3.64 3.95-.23.2-.44.55-.51 1.07-.46.21-1.61.55-2.33-.66-.15-.24-.6-.83-1.23-.82-.67.01-.27.38.01.53.34.19.73.9.82 1.13.16.45.68 1.31 2.69.94 0 .67.01 1.3.01 1.49 0 .21-.15.45-.55.38A7.995 7.995 0 0 1 0 8c0-4.42 3.58-8 8-8Z"/></symbol>
+  <symbol id="i-figma" viewBox="-9.5 0 57 57"><path fill="#1abcfe" d="M19 28.5a9.5 9.5 0 1 1 19 0 9.5 9.5 0 0 1-19 0z"/><path fill="#0acf83" d="M0 47.5A9.5 9.5 0 0 1 9.5 38H19v9.5a9.5 9.5 0 1 1-19 0z"/><path fill="#ff7262" d="M19 0v19h9.5a9.5 9.5 0 1 0 0-19H19z"/><path fill="#f24e1e" d="M0 9.5A9.5 9.5 0 0 0 9.5 19H19V0H9.5A9.5 9.5 0 0 0 0 9.5z"/><path fill="#a259ff" d="M0 28.5A9.5 9.5 0 0 0 9.5 38H19V19H9.5A9.5 9.5 0 0 0 0 28.5z"/></symbol>
+  <symbol id="i-slack" viewBox="-180 -180 2807.6 2812.5"><g fill-rule="evenodd" clip-rule="evenodd"><path fill="#36c5f0" d="m897.4 0c-135.3.1-244.8 109.9-244.7 245.2-.1 135.3 109.5 245.1 244.8 245.2h244.8v-245.1c.1-135.3-109.5-245.1-244.9-245.3.1 0 .1 0 0 0m0 654h-652.6c-135.3.1-244.9 109.9-244.8 245.2-.2 135.3 109.4 245.1 244.7 245.3h652.7c135.3-.1 244.9-109.9 244.8-245.2.1-135.4-109.5-245.2-244.8-245.3z"/><path fill="#2eb67d" d="m2447.6 899.2c.1-135.3-109.5-245.1-244.8-245.2-135.3.1-244.9 109.9-244.8 245.2v245.3h244.8c135.3-.1 244.9-109.9 244.8-245.3zm-652.7 0v-654c.1-135.2-109.4-245-244.7-245.2-135.3.1-244.9 109.9-244.8 245.2v654c-.2 135.3 109.4 245.1 244.7 245.3 135.3-.1 244.9-109.9 244.8-245.3z"/><path fill="#ecb22e" d="m1550.1 2452.5c135.3-.1 244.9-109.9 244.8-245.2.1-135.3-109.5-245.1-244.8-245.2h-244.8v245.2c-.1 135.2 109.5 245 244.8 245.2zm0-654.1h652.7c135.3-.1 244.9-109.9 244.8-245.2.2-135.3-109.4-245.1-244.7-245.3h-652.7c-135.3.1-244.9 109.9-244.8 245.2-.1 135.4 109.4 245.2 244.7 245.3z"/><path fill="#e01e5a" d="m0 1553.2c-.1 135.3 109.5 245.1 244.8 245.2 135.3-.1 244.9-109.9 244.8-245.2v-245.2h-244.8c-135.3.1-244.9 109.9-244.8 245.2zm652.7 0v654c-.2 135.3 109.4 245.1 244.7 245.3 135.3-.1 244.9-109.9 244.8-245.2v-653.9c.2-135.3-109.4-245.1-244.7-245.3-135.4 0-244.9 109.8-244.8 245.1 0 0 0 .1 0 0"/></g></symbol>
+  <symbol id="i-opencode" viewBox="-1 -1 26 26"><path d="M16 6H8v12h8V6zm4 16H4V2h16v20z" fill="currentColor" fill-rule="evenodd"/></symbol>
   <symbol id="i-agent" viewBox="0 0 16 16"><path d="M8 1.9 13.4 5v6L8 14.1 2.6 11V5Z" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"/><circle cx="8" cy="8" r="1.9" fill="currentColor"/></symbol>
   <symbol id="i-flow" viewBox="0 0 16 16"><circle cx="3.4" cy="8" r="1.8" fill="none" stroke="currentColor" stroke-width="1.2"/><circle cx="12.6" cy="4.2" r="1.8" fill="none" stroke="currentColor" stroke-width="1.2"/><circle cx="12.6" cy="11.8" r="1.8" fill="none" stroke="currentColor" stroke-width="1.2"/><path d="M5.1 7.3 10.9 4.9M5.1 8.7l5.8 2.4" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/></symbol>
   <symbol id="i-list" viewBox="0 0 16 16"><path d="m2.2 4.4 1.2 1.2 2.3-2.4M2.2 10.6l1.2 1.2 2.3-2.4" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/><path d="M8.2 4.6h5.6M8.2 10.8h5.6" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/></symbol>
@@ -5003,7 +4703,7 @@ try {
     <button class="ghost" id="btn-prs" hidden aria-haspopup="dialog" aria-expanded="false" title="the pull requests the hive is watching"></button>
     <button class="ghost" id="btn-alerts" style="display:none" title="open the environment panel"><i class="envdot" aria-hidden="true"></i><svg class="ew" aria-hidden="true"><use href="#i-warn"/></svg><span class="en">environment ·</span><b id="n-alerts"></b></button>
     <button class="upd" id="btn-update" hidden aria-haspopup="dialog" aria-expanded="false">
-      <span class="lbl"><svg class="hex" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5 20.2 7.25v9.5L12 21.5 3.8 16.75v-9.5Z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="M12 7.2 16.2 9.6v4.8L12 16.8 7.8 14.4V9.6Z" fill="currentColor" opacity=".9"/></svg><span class="sr-only" id="upd-said" data-no-t></span></span>
+      <span class="lbl"><svg class="hex" aria-hidden="true"><use href="#i-hive"/></svg><span class="sr-only" id="upd-said" data-no-t></span></span>
       <span class="work"><span class="txt" id="upd-step">downloading</span><span class="bar"><span class="fill" id="upd-fill"></span><span class="sheen"></span></span></span>
     </button>
     <button class="ghost" id="btn-agents" hidden aria-haspopup="dialog" aria-expanded="false" title="agents with a newer version out"><svg class="hex" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5 20.2 7.25v9.5L12 21.5 3.8 16.75v-9.5Z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg><span id="agents-say" data-no-t></span></button>
@@ -5014,14 +4714,12 @@ try {
     <span class="ghost" id="clock">—</span>
     <button class="ghost" id="btn-more" title="everything else" aria-label="everything else" aria-haspopup="true" aria-expanded="false"><svg aria-hidden="true"><use href="#i-more"/></svg></button><span id="win-btns" hidden><button type="button" class="ghost wb" data-act="min" title="minimize" aria-label="minimize"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 5h8"/></svg></button><button type="button" class="ghost wb" data-act="max" title="maximize" aria-label="maximize"><svg viewBox="0 0 10 10" aria-hidden="true"><rect x="1.5" y="1.5" width="7" height="7"/></svg></button><button type="button" class="ghost wb" data-act="close" title="close the window" aria-label="close the window"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M2 2l6 6M8 2l-6 6"/></svg></button></span>
     <div class="menu" id="more">
-      <button class="ghost" id="btn-day">your day <kbd id="k-day">⌥D</kbd></button>
       <button class="ghost" id="btn-shelf">shelf <kbd id="k-shelf">⌥E</kbd></button>
       <button class="ghost" id="btn-memories">memories <kbd id="k-memories">⌥⇧M</kbd></button>
       <button class="ghost" id="btn-tasks-menu">tasks <kbd id="k-tasks">⌥F</kbd></button>
       <button class="ghost" id="btn-history">history <kbd id="k-history">⌥H</kbd></button>
       <button class="ghost" id="btn-usage">usage <kbd id="k-usage">⌥U</kbd></button>
       <button class="ghost" id="btn-routines">routines <kbd id="k-routines">⌥I</kbd></button>
-      <button class="ghost" id="btn-meetings">meetings <kbd id="k-meetings">⌥J</kbd></button>
       <button class="ghost" id="btn-portaria">who gets in</button>
       <button class="ghost" id="btn-workspace">workspace</button>
       <div class="sep" role="separator"></div>
@@ -5038,7 +4736,7 @@ try {
       <div class="pp-foot"><span>merged ones stay here for a day</span><button class="all" id="pp-all">open the whole panel</button></div>
     </div>
     <div class="relpop" id="relnotes" role="dialog" aria-label="what came out of CI" hidden>
-      <div class="rp-head"><svg class="hex" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5 20.2 7.25v9.5L12 21.5 3.8 16.75v-9.5Z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="M12 7.2 16.2 9.6v4.8L12 16.8 7.8 14.4V9.6Z" fill="currentColor" opacity=".9"/></svg><b>Hive</b><span class="ver" id="rp-ver"></span><span class="cnt" id="rp-count"></span></div>
+      <div class="rp-head"><svg class="hex" aria-hidden="true"><use href="#i-hive"/></svg><b>Hive</b><span class="ver" id="rp-ver"></span><span class="cnt" id="rp-count"></span></div>
       <p class="rp-sub" id="rp-sub"></p>
       <ul id="rp-list"></ul>
       <button class="rp-more" id="rp-more" hidden></button>
@@ -5048,6 +4746,7 @@ try {
         <button class="later" id="rp-later">not now</button>
         <span class="when" id="rp-size"></span>
       </div>
+      <div class="nc" id="news-card" data-no-t></div>
     </div>
     <div class="relpop" id="agentpop" role="dialog" aria-label="agents with a newer version out" hidden>
       <div class="rp-head"><b>Agents</b><span class="cnt" id="ap-count" data-no-t></span></div>
@@ -5064,6 +4763,7 @@ try {
 
 <section id="status-strip" data-no-t aria-live="polite"></section>
 
+<nav id="cell-rail" class="cell-rail" data-i18n-label="Hive" aria-label="Hive" hidden></nav>
 <div id="shell" data-t>
   <div id="face-gate" hidden></div>
   <nav id="rail" aria-label="Sessions"><div id="rail-list" data-no-t><button id="rail-wt" class="rail-wt" hidden></button><div id="rail-sessions"></div><div id="rail-team"></div></div><div id="knock-dock" hidden aria-label="asking for a keyboard"></div></nav>
@@ -5137,7 +4837,6 @@ try {
 
 <section id="usage" data-t hidden aria-label="Usage and concurrency"></section>
 
-<section id="meetings" hidden aria-label="Meetings — record a conversation, read the notes, see what the team recorded"></section>
 <section id="routines" data-t hidden aria-label="Routines — chats that open themselves on a schedule"></section>
 
 <section id="worktrees" data-t hidden aria-label="Worktrees on this machine"></section>
@@ -5145,22 +4844,6 @@ try {
 <section id="memories" data-t hidden aria-label="Your memories and the team's"></section>
 
 <section id="arrange" data-no-t hidden aria-label="The floors"></section>
-
-
-<section id="day" data-t hidden aria-label="What you asked for, and what came back">
-  <div class="day-top">
-    <h2>Your day</h2>
-    <span class="day-count" id="day-count" data-no-t></span>
-    <span class="day-grow"></span>
-    <button class="ghost" id="day-close">close <kbd>esc</kbd></button>
-  </div>
-  <div class="day-body" id="day-body" data-no-t></div>
-  <div class="day-note" id="day-note" data-no-t hidden></div>
-  <form class="day-say" id="day-say">
-    <textarea id="day-in" rows="1" spellcheck="false" placeholder="o que precisa acontecer…"></textarea>
-    <button type="submit" id="day-send" title="manda pro orquestrador">→</button>
-  </form>
-</section>
 
 <div id="shelf-screen" style="display: contents"></div>
 
@@ -5171,6 +4854,8 @@ try {
     <button class="ghost" id="pt-close">close <kbd>esc</kbd></button></div>
   <div class="pt-body" id="pt-body" data-no-t></div>
 </section>
+
+<section id="people" hidden data-no-t></section>
 
 <section id="workspace" data-t hidden aria-label="The workspace the hub describes">
   <div id="ws-scroll" data-no-t></div>
@@ -5213,6 +4898,7 @@ try {
     <div class="arch" id="arch-list" data-no-t></div>
     <div class="foot"><span><b>revive</b> brings the chat back with the same name, model and conversation · ↵ revives the first · esc closes</span><button class="btn" id="arch-ok">close</button></div>
   </div>
+  <div id="arch-page" data-no-t></div>
 </div>
 
 <div class="modal" id="help" data-t>
@@ -5223,14 +4909,13 @@ try {
       <button type="button" data-pane="look">Look</button>
       <button type="button" data-pane="performance">Performance</button>
       <button type="button" data-pane="dictation">Dictation</button>
-      <button type="button" data-pane="meetings">Meetings</button>
       <button type="button" data-pane="character">Your character</button>
       <button type="button" data-pane="notices">Notices</button>
       <button type="button" data-pane="screen">The screen</button>
       <button type="button" data-pane="conversation">The conversation</button>
       <button type="button" data-pane="threads">Settle and snooze</button>
       <button type="button" data-pane="slack">Slack</button>
-      <button type="button" data-pane="machines">Machines</button>
+      <button type="button" data-pane="machines">This computer</button>
       <button type="button" data-pane="devices">Devices</button>
       <button type="button" data-pane="labs">Experimental</button>
     </nav>
@@ -5238,13 +4923,13 @@ try {
     <p class="pref-none" id="pref-none" role="status" hidden>No setting matches your search.</p>
     <section class="pref-pane" data-pane="keyboard">
     <h2>Keyboard</h2>
-    <div class="set-group">
-      <h3 class="set-head">Who owns the keyboard</h3>
+    <div class="set-group" data-classic>
+      <h3 class="set-head">Where your keys go</h3>
       <div class="set-card">
         <div class="set-row info"><div class="set-text"><p class="set-says" id="help-hint"></p></div></div>
       </div>
     </div>
-    <div class="set-group">
+    <div class="set-group" data-cell-join>
       <h3 class="set-head">Shortcuts</h3>
       <div class="set-card">
         <div class="set-row wide"><div class="lead" id="help-leader"></div></div>
@@ -5260,10 +4945,10 @@ try {
     <div class="set-group">
       <h3 class="set-head">The app</h3>
       <div class="set-card" id="set-card-app">
-        <div class="set-row" data-control="f-look"><div class="set-text"><label class="set-title" for="f-look">look</label><p class="set-says">The face of the panels and the tiles.</p></div><div class="set-ctl"><select id="f-look"></select></div></div>
+        <div class="set-row" data-control="f-look"><div class="set-text"><label class="set-title" for="f-look">look</label><p class="set-says">How the panels and the chats look.</p></div><div class="set-ctl"><select id="f-look"></select></div></div>
         <div class="set-row" data-control="f-lang"><div class="set-text"><label class="set-title" for="f-lang">language</label><p class="set-says">The language of the whole app.</p></div><div class="set-ctl"><select id="f-lang"></select></div></div>
         <div class="set-row" data-control="f-clock" data-search="clock hour"><div class="set-text"><label class="set-title" for="f-clock">time format</label><p class="set-says">How every time in the app is written: the system's way, 12-hour or 24-hour.</p></div><div class="set-ctl"><select id="f-clock"></select></div></div>
-        <div class="set-row" data-control="t-limits-foot" data-search="limits plans usage footer"><div class="set-text"><label class="set-title" for="t-limits-foot">usage limits in the footer</label><p class="set-says">Off, an icon shows up at the top only when a plan passes 80%, and Usage shows every plan.</p></div><div class="set-ctl"><div class="sound-row"><span class="fixed" id="s-limits-foot-say"></span><button class="ghost flip" id="t-limits-foot" type="button"></button></div></div></div>
+        <div class="set-row" data-classic data-control="t-limits-foot" data-search="limits plans usage footer"><div class="set-text"><label class="set-title" for="t-limits-foot">usage limits in the footer</label><p class="set-says">Off, an icon shows up at the top only when a plan passes 80%, and Usage shows every plan.</p></div><div class="set-ctl"><div class="sound-row"><span class="fixed" id="s-limits-foot-say"></span><button class="ghost flip" id="t-limits-foot" type="button"></button></div></div></div>
       </div>
     </div>
     <div class="set-group" id="set-light-dark">
@@ -5290,13 +4975,20 @@ try {
           </div>
           <div class="set-ctl"><select id="f-glass" data-default="auto"><option value="auto">as it is</option><option value="40">40%</option><option value="60">60%</option><option value="80">80%</option><option value="90">90%</option><option value="100">100%, solid</option></select></div>
         </div>
+        <div class="set-row" id="set-sky" data-control="t-sky" data-search="sidebar color colour texture animation motion typing new chat transparency see-through desktop wallpaper honeycomb grain dots">
+          <div class="set-text">
+            <span class="set-title">sidebar color</span>
+            <p class="set-says">Color, texture, animation and how much of the desktop shows through. The new chat wears the same colors. A right click on the sidebar opens this panel too.</p>
+          </div>
+          <div class="set-ctl"><button type="button" class="ghost" id="t-sky" aria-haspopup="dialog">Adjust</button></div>
+        </div>
       </div>
     </div>
     <div class="set-group">
       <h3 class="set-head">Fonts and size</h3>
       <div class="set-card">
-        <div class="set-row" data-control="f-sans"><div class="set-text"><label class="set-title" for="f-sans">interface font</label><p class="set-says">Empty uses the system font.</p></div><div class="set-ctl"><input id="f-sans" spellcheck="false" autocomplete="off" placeholder="system default" /></div></div>
-        <div class="set-row" data-control="f-mono"><div class="set-text"><label class="set-title" for="f-mono">monospace and terminal font</label><p class="set-says">Used in code, diffs and the terminal. Empty uses the system font.</p></div><div class="set-ctl"><input id="f-mono" spellcheck="false" autocomplete="off" placeholder="system default" /></div></div>
+        <div class="set-row" data-control="f-sans"><div class="set-text"><label class="set-title" for="f-sans">interface font</label><p class="set-says">The letters of the whole app. Click the field and pick one from the list.</p></div><div class="set-ctl"><input id="f-sans" class="font-field" spellcheck="false" autocomplete="off" placeholder="Default" /></div></div>
+        <div class="set-row" data-control="f-mono"><div class="set-text"><label class="set-title" for="f-mono">code and terminal font</label><p class="set-says">For code, diffs and the terminal. The list has only the fonts where every letter has the same width.</p></div><div class="set-ctl"><input id="f-mono" class="font-field" spellcheck="false" autocomplete="off" placeholder="Default" /></div></div>
         <div class="set-row" data-control="f-term"><div class="set-text"><label class="set-title" for="f-term">terminal size</label><p class="set-says">In pixels, from 8 to 32.</p></div><div class="set-ctl"><input id="f-term" type="number" min="8" max="32" step="1" /></div></div>
         <div class="set-row" data-control="f-shell" data-search="shell zsh fish bash"><div class="set-text"><label class="set-title" for="f-shell">terminal shell</label><p class="set-says">The shell every new terminal opens. Empty uses your login shell.</p><p class="set-says" id="f-shell-say" data-no-t hidden></p></div><div class="set-ctl"><input id="f-shell" spellcheck="false" autocomplete="off" placeholder="your login shell" /></div></div>
         <div class="set-row" data-control="f-chat-line"><div class="set-text"><label class="set-title" for="f-chat-line">chat line height</label><p class="set-says">The space between the lines of a message.</p></div><div class="set-ctl"><input id="f-chat-line" type="number" min="1" max="2.5" step="0.05" /></div></div>
@@ -5311,7 +5003,7 @@ try {
         <div class="set-row" data-control="t-font-areas" data-search="font prompt code terminal typeface">
           <div class="set-text">
             <span class="set-title" id="t-font-areas-title">separate fonts</span>
-            <p class="set-says">One font for the prompt, the code and the terminal.</p>
+            <p class="set-says">A font of its own for the text you write, for the code and for the terminal.</p>
           </div>
           <div class="set-ctl"><div class="sound-row"><span class="fixed" id="s-font-areas-say" data-no-t></span><button class="ghost flip" id="t-font-areas" type="button" data-default="false" aria-labelledby="t-font-areas-title"></button></div></div>
         </div>
@@ -5322,13 +5014,13 @@ try {
           <div class="set-ctl font-areas">
             <div class="font-areas-body">
               <div class="font-areas-grid">
-                <label for="f-font-prompt">prompt</label><input id="f-font-prompt" spellcheck="false" autocomplete="off" placeholder="as it is" data-default="" /><input id="f-font-prompt-size" type="number" min="10" max="24" step="1" placeholder="—" aria-label="prompt size" data-default="" />
-                <label for="f-font-code">code</label><input id="f-font-code" spellcheck="false" autocomplete="off" placeholder="as it is" data-default="" /><input id="f-font-code-size" type="number" min="9" max="24" step="1" placeholder="—" aria-label="code size" data-default="" />
-                <label for="f-font-terminal">terminal</label><input id="f-font-terminal" spellcheck="false" autocomplete="off" placeholder="as it is" data-default="" /><span></span>
+                <label for="f-font-prompt">prompt</label><input id="f-font-prompt" class="font-field" spellcheck="false" autocomplete="off" placeholder="Same as the interface" data-default="" /><input id="f-font-prompt-size" type="number" min="10" max="24" step="1" placeholder="—" aria-label="prompt size" data-default="" />
+                <label for="f-font-code">code</label><input id="f-font-code" class="font-field" spellcheck="false" autocomplete="off" placeholder="Same as the code and terminal font" data-default="" /><input id="f-font-code-size" type="number" min="9" max="24" step="1" placeholder="—" aria-label="code size" data-default="" />
+                <label for="f-font-terminal">terminal</label><input id="f-font-terminal" class="font-field" spellcheck="false" autocomplete="off" placeholder="Same as the code and terminal font" data-default="" /><span></span>
               </div>
               <div class="font-preview" id="font-preview" aria-hidden="true">
-                <span class="fp-k">interface</span><span class="fp-v fp-sans">Fechar o lote 812 · trabalhando</span>
-                <span class="fp-k">prompt</span><span class="fp-v fp-prompt">pagina de 20 em 20 e roda os testes</span>
+                <span class="fp-k">interface</span><span class="fp-v fp-sans">Close batch 812 · working</span>
+                <span class="fp-k">prompt</span><span class="fp-v fp-prompt">load 20 at a time and run the tests</span>
                 <span class="fp-k">code</span><span class="fp-v fp-code">const pageSize = 20;</span>
                 <span class="fp-k">terminal</span><span class="fp-v fp-term">❯ npm test -- classes</span>
               </div>
@@ -5356,7 +5048,7 @@ try {
     <div class="set-group">
       <h3 class="set-head">Motion and blur</h3>
       <div class="set-card">
-        <div class="set-row" data-control="f-visual"><div class="set-text"><label class="set-title" for="f-visual">how the screen is drawn</label><p class="set-says">Lean draws less and saves memory and battery. Full brings the motion and the blur back.</p><details class="set-more"><summary>More about this</summary><p class="hint">Lean is the default: nothing slides or pulses, there is no blur behind the panels, and the screen has less to paint. Full brings the motion and the blur back, and costs memory and battery, more so on a computer with 8 or 16 GB.</p><p class="hint">Either way, when nobody is looking at the window the motion pauses on its own.</p></details></div><div class="set-ctl"><select id="f-visual"></select></div></div>
+        <div class="set-row" data-control="f-visual"><div class="set-text"><label class="set-title" for="f-visual">how the screen is drawn</label><p class="set-says">Lean draws less and saves memory and battery. Full brings the motion and the blur back.</p><details class="set-more"><summary>More about this</summary><p class="hint">Lean: nothing slides or pulses, there is no blur behind the panels, and the screen has less to draw. Full brings the motion and the blur back, and costs memory and battery, more so on a computer with 8 or 16 GB.</p><p class="hint">Either way, when nobody is looking at the window the motion pauses on its own.</p></details></div><div class="set-ctl"><select id="f-visual"></select></div></div>
         <div class="set-row" data-control="f-panel-speed" data-search="animation motion speed sidebar panel terminal open close">
           <div class="set-text">
             <label class="set-title" for="f-panel-speed">panel speed</label>
@@ -5369,17 +5061,18 @@ try {
     <div class="set-group">
       <h3 class="set-head">In the background</h3>
       <div class="set-card">
-        <div class="set-row" data-control="f-background"><div class="set-text"><span class="set-title" id="l-f-background">mode</span><p class="set-says">How often the hive checks the branches, the PRs and the agents in the background.</p></div><div class="set-ctl"><div class="seg-row" id="f-background" role="radiogroup" aria-labelledby="l-f-background" data-default="balanced" data-no-t></div></div></div>
+        <div class="set-row" data-control="f-background"><div class="set-text"><span class="set-title" id="l-f-background">mode</span><p class="set-says">How often the Hive checks the branches, the PRs and the agents in the background.</p></div><div class="set-ctl"><div class="seg-row" id="f-background" role="radiogroup" aria-labelledby="l-f-background" data-default="balanced" data-no-t></div></div></div>
         <div class="set-row" data-control="f-provider-check"><div class="set-text"><label class="set-title" for="f-provider-check">check the agents' login and version</label><p class="set-says">The login and the version of Claude, Codex and the others.</p></div><div class="set-ctl"><select id="f-provider-check" data-default="auto"></select></div></div>
       </div>
     </div>
     </section>
     <section class="pref-pane" data-pane="dictation" hidden>
-    <h2 data-t>Dictation</h2>
-    <div class="set-group">
+    <h2 data-t data-classic>Dictation</h2>
+    <h2 class="cell-only">Voice</h2>
+    <div class="set-group" data-cell-join>
       <h3 class="set-head">Voice input</h3>
       <div class="set-card">
-        <div class="set-row" data-control="t-stt"><div class="set-text"><label class="set-title" for="t-stt">talk instead of typing</label><p class="set-says">Talk instead of typing. The model runs on this machine and the sound never leaves it. Nothing is downloaded until you ask for it here.</p></div><div class="set-ctl"><div class="sound-row wide"><span class="plain" id="stt-say">off</span><button class="ghost flip" id="t-stt" type="button"></button></div></div></div>
+        <div class="set-row" data-control="t-stt"><div class="set-text"><label class="set-title" for="t-stt">talk instead of typing</label><p class="set-says">What you say becomes text. It is worked out on this computer and the sound never leaves it. Nothing is downloaded until you ask for it here.</p></div><div class="set-ctl"><div class="sound-row wide"><span class="plain" id="stt-say">off</span><button class="ghost flip" id="t-stt" type="button"></button></div></div></div>
       </div>
       <div class="set-card" id="stt-box" hidden>
         <div class="set-row" data-control="f-stt-model"><div class="set-text"><label class="set-title" for="f-stt-model">the model that listens</label>
@@ -5388,59 +5081,11 @@ try {
           <div class="stt-act">
             <button type="button" class="ghost" id="stt-get" hidden></button>
             <button type="button" class="ghost" id="stt-stop" hidden>stop the download</button>
-            <button type="button" class="ghost" id="stt-drop" hidden>delete it from this machine</button>
+            <button type="button" class="ghost" id="stt-drop" hidden>delete it from this computer</button>
           </div>
         </div><div class="set-ctl"><select id="f-stt-model"></select></div></div>
         <div class="set-row" data-control="f-stt-mic"><div class="set-text"><label class="set-title" for="f-stt-mic">the microphone dictation listens to</label></div><div class="set-ctl"><select id="f-stt-mic"></select></div></div>
         <div class="set-row" data-control="f-stt-lang"><div class="set-text"><label class="set-title" for="f-stt-lang">the language you talk in</label></div><div class="set-ctl"><select id="f-stt-lang"></select></div></div>
-      </div>
-    </div>
-    </section>
-    <section class="pref-pane" data-pane="meetings" hidden>
-    <h2 data-t>Meetings</h2>
-    <div class="set-group">
-      <h3 class="set-head" data-t>Notes</h3>
-      <div class="set-card">
-        <div class="set-row info"><div class="set-text"><p class="hint" data-t>The words are written on this machine. Only the text goes to the model that writes the notes.</p></div></div>
-        <div class="set-row" data-control="f-mt-model"><div class="set-text"><label class="set-title" for="f-mt-model" data-t>the model that writes the notes</label></div><div class="set-ctl"><select id="f-mt-model"></select></div></div>
-        <div class="set-row" data-control="f-mt-who"><div class="set-text"><label class="set-title" for="f-mt-who" data-t>when a meeting ends, who sees it</label></div><div class="set-ctl"><select id="f-mt-who"></select></div></div>
-        <div class="set-row" data-control="f-mt-ask"><div class="set-text"><label class="set-title" for="f-mt-ask" data-t>how you want the notes — optional</label></div><div class="set-ctl"><textarea id="f-mt-ask" rows="3" maxlength="600" spellcheck="false"></textarea></div></div>
-      </div>
-    </div>
-    <div class="set-group">
-      <h3 class="set-head" data-t>Sound</h3>
-      <div class="set-card">
-        <div class="set-row" data-control="f-mt-mic"><div class="set-text"><label class="set-title" for="f-mt-mic" data-t>the microphone a meeting listens to</label></div><div class="set-ctl"><select id="f-mt-mic"></select></div></div>
-        <div class="set-row" id="mt-output-row" data-control="f-mt-output" hidden><div class="set-text"><label class="set-title" for="f-mt-output" data-t>the sound output a meeting listens to</label></div><div class="set-ctl"><select id="f-mt-output"></select></div></div>
-        <div class="set-row" data-control="t-mt-system"><div class="set-text"><label class="set-title" for="t-mt-system" data-t>record the computer's sound too</label></div><div class="set-ctl"><div class="sound-row wide"><span class="plain" id="mt-system-say"></span><button class="ghost flip" id="t-mt-system" type="button"></button></div></div></div>
-      </div>
-    </div>
-    <div class="set-group" id="mt-ext-row" hidden>
-      <h3 class="set-head" data-t>captions from Google Meet</h3>
-      <div class="set-card">
-        <div class="set-row info"><div class="set-text"><p class="set-says" data-t>A browser extension hands the captions of a Meet call to the hive, with the name of who spoke. While they arrive they are what gets written down; the microphone and the computer's sound are still captured and take over if they stop.</p>
-      <div class="stt-line" id="mt-ext-state"></div>
-      <div class="stt-act"><button type="button" class="ghost" id="mt-ext-install"></button></div>
-      <p class="hint" id="mt-ext-aveia"></p>
-      <div id="mt-ext-steps" hidden>
-        <div class="stt-line" id="mt-ext-sandbox" hidden></div>
-        <div class="stt-line"><b data-t>Chrome, Edge, Brave</b></div>
-        <ol class="mt-steps">
-          <li data-t>Open chrome://extensions and turn on Developer mode, at the top right.</li>
-          <li data-t>Click Load unpacked.</li>
-          <li data-t>Pick the chrome folder below. It sits in your home folder, under hive-meet-captions.</li>
-        </ol>
-        <div class="sound-row"><span class="fixed" id="mt-ext-chrome"></span><button type="button" class="ghost flip" id="mt-ext-chrome-open" data-t>open the folder</button><button type="button" class="ghost flip" id="mt-ext-chrome-copy" data-t>copy</button></div>
-        <div class="stt-line"><b data-t>Firefox, Zen</b></div>
-        <ol class="mt-steps">
-          <li data-t>Open about:debugging and choose This Firefox.</li>
-          <li data-t>Click Load Temporary Add-on.</li>
-          <li data-t>Pick manifest.json inside the firefox folder below. Firefox forgets it when it closes.</li>
-        </ol>
-        <div class="sound-row"><span class="fixed" id="mt-ext-firefox"></span><button type="button" class="ghost flip" id="mt-ext-firefox-open" data-t>open the folder</button><button type="button" class="ghost flip" id="mt-ext-firefox-copy" data-t>copy</button></div>
-        <div class="stt-line" data-t>Then open a Meet call: a Record button shows up beside the call's own buttons.</div>
-      </div>
-        </div></div>
       </div>
     </div>
     </section>
@@ -5449,7 +5094,7 @@ try {
     <div class="set-group">
       <h3 class="set-head">Your face</h3>
       <div class="set-card">
-        <div class="set-row fs-top"><span class="fs-mug av-alive" id="cfg-mug"></span><div class="set-text fs-say"><b class="set-title">your face in the hive</b><span class="set-says">the body and the colour are yours alone — the screen is free, and so is what it wears</span></div><div class="set-ctl"><button class="ghost" id="cfg-open" type="button" aria-expanded="false" aria-controls="cfg-pick"></button></div></div>
+        <div class="set-row fs-top"><span class="fs-mug av-alive" id="cfg-mug"></span><div class="set-text fs-say"><b class="set-title">your face in the Hive</b><span class="set-says">the body and the colour are yours alone — the screen is free, and so is what it wears</span></div><div class="set-ctl"><button class="ghost" id="cfg-open" type="button" aria-expanded="false" aria-controls="cfg-pick"></button></div></div>
         <div class="cfg-pick" id="cfg-pick" hidden>
           <div class="facepick" id="cfg-face" data-no-t></div>
           <div class="fs-act"><button type="button" id="cfg-roll">another</button><button type="button" id="cfg-strip">take it all off</button></div>
@@ -5460,66 +5105,68 @@ try {
       <h3 class="set-head">The little you</h3>
       <div class="set-card">
         <div class="set-row" data-control="f-pet"><div class="set-text"><label class="set-title" for="f-pet">the little you in the corner</label></div><div class="set-ctl"><select id="f-pet"></select></div></div>
-        <div class="set-row" data-control="f-brand"><div class="set-text"><label class="set-title" for="f-brand">the face in the title bar</label></div><div class="set-ctl"><select id="f-brand"></select></div></div>
-        <div class="set-row" data-control="f-gaze"><div class="set-text"><label class="set-title" for="f-gaze">its eyes follow the cursor</label><details class="set-more"><summary>More about this</summary><p class="hint">The eyes are the little you at the foot of the rail — it has to be on above for them to have anywhere to look. Anywhere on the screen means it keeps following you into the window you moved to, and stops while the hive is minimised or hidden.</p></details></div><div class="set-ctl"><select id="f-gaze"></select></div></div>
+        <div class="set-row" data-classic data-control="f-brand"><div class="set-text"><label class="set-title" for="f-brand">the face in the title bar</label></div><div class="set-ctl"><select id="f-brand"></select></div></div>
+        <div class="set-row" data-control="f-gaze"><div class="set-text"><label class="set-title" for="f-gaze">its eyes follow the cursor</label><details class="set-more"><summary>More about this</summary><p class="hint">The eyes belong to the little you at the bottom of the list, so it has to be on. Anywhere on the screen means it keeps following you into the window you moved to, and stops while the Hive is minimised or hidden.</p></details></div><div class="set-ctl"><select id="f-gaze"></select></div></div>
       </div>
     </div>
     </section>
     <section class="pref-pane" data-pane="notices" hidden>
     <h2>Notices</h2>
-    <details class="set-more pane-more"><summary>How notices work</summary><p class="hint">Three moments: <b>needs you</b> is a seat that stopped and is waiting on you, <b>answered</b> is a seat that just finished a turn you have not read — those two have a switch and a sound of your choosing. The third is someone on the team knocking on one of your keyboards, and it <b>nudges</b>: the window shakes and the ask lands in the middle of the screen, with the sound from MSN. That one has no switch and keeps that sound: it is a person waiting on the other side, and silence there is a promise nobody kept. The desktop notice itself goes out silent — this is the sound you hear. Press <b>play</b> to try one on, and use the volume when the system notification sound is too shy to hear.</p></details>
+    <details class="set-more pane-more"><summary>How notices work</summary><p class="hint">There are three sounds. <b>A chat needs you</b>: it stopped and waits for your answer. <b>A chat answered</b>: it finished and you have not read it yet. For these two you pick the sound, and you can turn them off. <b>Someone calls you</b>: a person, not a chat. A teammate poked you, said hi or asked to type in one of your chats, or a new device wants to come in. The screen says who it is, and this sound is always the same. Press the play button of each one to hear it.</p></details>
     <div class="set-group">
       <h3 class="set-head">Sounds</h3>
       <div class="set-card">
-        <div class="set-row" data-control="s-needs t-needs"><div class="set-text"><label class="set-title" for="s-needs">when a seat needs you</label><p class="set-says">A chat stopped and is waiting for you.</p></div><div class="set-ctl"><div class="sound-row"><select id="s-needs"></select><button class="ghost play" id="p-needs" type="button" title="hear it" aria-label="hear it"><svg aria-hidden="true"><use href="#i-play"/></svg></button><button class="ghost flip" id="t-needs" type="button"></button></div></div></div>
-        <div class="set-row" data-control="s-answered t-answered"><div class="set-text"><label class="set-title" for="s-answered">when a seat answers</label><p class="set-says">A chat finished a turn you have not read.</p></div><div class="set-ctl"><div class="sound-row"><select id="s-answered"></select><button class="ghost play" id="p-answered" type="button" title="hear it" aria-label="hear it"><svg aria-hidden="true"><use href="#i-play"/></svg></button><button class="ghost flip" id="t-answered" type="button"></button></div></div></div>
-        <div class="set-row"><div class="set-text"><span class="set-title">when someone asks for a keyboard</span><p class="set-says">A person is waiting on the other side, so this one has no switch.</p></div><div class="set-ctl"><div class="sound-row"><button class="ghost play" id="p-asked" type="button" title="hear it" aria-label="hear it"><svg aria-hidden="true"><use href="#i-play"/></svg></button></div></div></div>
+        <div class="set-row" data-control="s-needs t-needs"><div class="set-text"><label class="set-title" for="s-needs">when a chat needs you</label><p class="set-says">It stopped and waits for your answer.</p></div><div class="set-ctl"><div class="sound-row"><select id="s-needs"></select><button class="ghost play" id="p-needs" type="button" title="hear it" aria-label="hear it"><svg aria-hidden="true"><use href="#i-play"/></svg></button><button class="ghost flip" id="t-needs" type="button"></button></div></div></div>
+        <div class="set-row" data-control="s-answered t-answered"><div class="set-text"><label class="set-title" for="s-answered">when a chat answers</label><p class="set-says">It finished and you have not read it yet.</p></div><div class="set-ctl"><div class="sound-row"><select id="s-answered"></select><button class="ghost play" id="p-answered" type="button" title="hear it" aria-label="hear it"><svg aria-hidden="true"><use href="#i-play"/></svg></button><button class="ghost flip" id="t-answered" type="button"></button></div></div></div>
+        <div class="set-row" data-search="poke knock hi keyboard device person"><div class="set-text"><span class="set-title">when someone calls you</span><p class="set-says">A teammate poked you, said hi or asked to type in one of your chats, or a new device wants to come in. The screen says who it is. It has no switch, because a person is waiting.</p></div><div class="set-ctl"><div class="sound-row"><button class="ghost play" id="p-asked" type="button" title="hear it" aria-label="hear it"><svg aria-hidden="true"><use href="#i-play"/></svg></button></div></div></div>
         <div class="set-row" data-control="s-volume" data-search="volume"><div class="set-text"><label class="set-title" for="s-volume">how loud</label><p class="set-says">Turn it up when the system sound is too shy to hear.</p></div><div class="set-ctl"><div class="sound-row wide"><input id="s-volume" type="range" min="0" max="100" step="5" /><span class="vol-n" id="s-volume-n"></span></div></div></div>
       </div>
     </div>
     <div class="set-group">
       <h3 class="set-head">Team</h3>
       <div class="set-card">
-        <div class="set-row" data-control="t-knocks"><div class="set-text"><label class="set-title" for="t-knocks">the team can knock</label><p class="set-says">Teammates can ask for your keyboard, poke you and ask through their chats.</p><details class="set-more"><summary>More about this</summary><p class="hint">Off, and nobody on the team can reach you: the button to ask for your keyboard leaves your seats on their side, a poke or a hi goes nowhere, and a question sent through one of their chats comes straight back to them, unanswered. Your cards stay on the cluster as they were — this is about who can interrupt you, not who can see you.</p></details></div><div class="set-ctl"><div class="sound-row"><span class="fixed" id="s-knocks-say"></span><button class="ghost flip" id="t-knocks" type="button"></button></div></div></div>
-        <div class="set-row" data-control="btn-share" data-search="team fleet cards share"><div class="set-text"><label class="set-title" for="btn-share">share my fleet</label><p class="set-says">The team sees the cards of your chats: titles and state, never the conversation.</p></div><div class="set-ctl"><div class="sound-row"><button class="ghost flip" id="btn-share" type="button"></button></div></div></div>
+        <div class="set-row" data-control="t-knocks"><div class="set-text"><label class="set-title" for="t-knocks">teammates can call you</label><p class="set-says">They can poke you, ask to type in your chats, and send you a question through theirs.</p><details class="set-more"><summary>More about this</summary><p class="hint">Off, nobody on the team reaches you: a poke or a hi goes nowhere, the button to type in your chats leaves their screen, and a question sent through one of their chats goes back to them without an answer. This is about who can interrupt you. What they see of your chats is the setting below.</p></details></div><div class="set-ctl"><div class="sound-row"><span class="fixed" id="s-knocks-say"></span><button class="ghost flip" id="t-knocks" type="button"></button></div></div></div>
+        <div class="set-row" data-control="btn-share" data-search="team fleet cards share"><div class="set-text"><label class="set-title" for="btn-share">show my chats to the team</label><p class="set-says">The team sees the cards of your chats: titles and state, never the conversation.</p></div><div class="set-ctl"><div class="sound-row"><button class="ghost flip" id="btn-share" type="button"></button></div></div></div>
       </div>
     </div>
     </section>
     <section class="pref-pane" data-pane="screen" hidden>
-    <h2>The screen</h2>
+    <h2 data-classic>The screen</h2>
+    <h2 class="cell-only">Chats and list</h2>
     <div class="set-group">
       <h3 class="set-head">Blocks</h3>
       <div class="set-card">
-        <div class="set-row" data-control="f-layout"><div class="set-text"><label class="set-title" for="f-layout">how the seats sit</label><p class="set-says">Side by side lays the whole block out in a single row; Strip puts every chat in one row that scrolls sideways.</p><details class="set-more"><summary>More about this</summary><p class="hint">Side by side lays the whole block out in a single row, room a wide screen has and a grid wastes; on a narrow window both settle into one column. The status of a chat starts folded away so the terminal takes the room — the minus on the card brings it back.</p></details></div><div class="set-ctl"><select id="f-layout"></select></div></div>
-        <div class="set-row" data-control="f-size"><div class="set-text"><label class="set-title" for="f-size">seats in a block</label><p class="set-says">From 2 to 6; 4 is the ceiling of what one person holds at once.</p><details class="set-more"><summary>More about this</summary><p class="hint">It works in <b>blocks of a few chats each</b> — the field below says how many seats one block holds, from 2 to 6; 4 is the ceiling of what one person holds at once. A new chat takes a free seat in the block you are on; once it fills up, the next one opens a new block. No chat is ever pulled out of its block on its own — the one exception is a block that fits whole into the one before it, and then the two join instead of leaving you with half a screen. A block you arranged by hand is never touched. Every block carries a label saying what it is about — click it to rewrite it.</p><p class="hint">The floors show every block at once — the same key opens and closes them, and there you carry a seat from one block to another.</p></details></div><div class="set-ctl"><input id="f-size" type="number" min="2" max="6" step="1" /></div></div>
-        <div class="set-row" data-control="btn-dim" data-search="dim fade focus"><div class="set-text"><label class="set-title" for="btn-dim">dim the others</label><p class="set-says">While the keyboard is inside a chat, the other chats fade.</p></div><div class="set-ctl"><div class="sound-row"><span class="set-key" id="k-dim" data-no-t></span><button class="ghost flip" id="btn-dim" type="button"></button></div></div></div>
+        <div class="set-row" data-control="f-layout"><div class="set-text"><label class="set-title" for="f-layout">how the chats are laid out</label><p class="set-says">When you see more than one chat at once: in a grid, side by side, or in one strip that scrolls sideways.</p><details class="set-more"><summary>More about this</summary><p class="hint">Side by side uses the width of a big screen. On a narrow window, the grid and side by side become one column. The status of a chat starts folded, to leave the room to the chat, and the minus on its card brings it back.</p></details></div><div class="set-ctl"><select id="f-layout"></select></div></div>
+        <div class="set-row" data-control="f-size"><div class="set-text"><label class="set-title" for="f-size">chats in a block</label><p class="set-says">A block is the group of chats you see together. From 2 to 6.</p><details class="set-more"><summary>More about this</summary><p class="hint">A new chat goes into the block you are on. When it is full, the next chat opens a new block. A chat never leaves its block on its own, with one exception: a block that fits whole into the one before it joins it, so you are not left with half a screen. A block you arranged by hand stays as you left it. Every block has a name that says what it is about, and a click on the name changes it.</p><p class="hint">There is a view with every block at once, and there you carry a chat from one block to another.</p></details></div><div class="set-ctl"><input id="f-size" type="number" min="2" max="6" step="1" /></div></div>
+        <div class="set-row" data-control="btn-dim" data-search="dim fade focus"><div class="set-text"><label class="set-title" for="btn-dim">fade the other chats</label><p class="set-says">While you write in one chat, the others fade.</p></div><div class="set-ctl"><div class="sound-row"><span class="set-key" id="k-dim" data-no-t></span><button class="ghost flip" id="btn-dim" type="button"></button></div></div></div>
       </div>
     </div>
-    <div class="set-group">
+    <div class="set-group" data-classic>
       <h3 class="set-head">Good to know</h3>
       <div class="set-card">
-        <div class="set-row info"><div class="set-text"><span class="set-title">The PR panel</span><p class="hint">Inside the PR panel, <code>↑↓</code> changes file, <code>v</code> marks it seen and moves on, <code>shift v</code> goes back and unmarks the last one, and <code>[ ]</code> changes PR. A path to an image printed in a tile is clickable: it opens the picture over the screen — on your machine or on the server, <code>esc</code> closes.</p></div></div>
+        <div class="set-row info"><div class="set-text"><span class="set-title">The PR panel</span><p class="hint">Inside the PR panel, <code>↑↓</code> changes file, <code>v</code> marks it seen and moves on, <code>shift v</code> goes back and unmarks the last one, and <code>[ ]</code> changes PR. A path to a picture in a chat is clickable: it opens the picture over the screen, from your computer or from the server, and <code>esc</code> closes.</p></div></div>
         <div class="set-row info"><div class="set-text"><span class="set-title">Pictures and shots</span><p class="hint">A picture a chat names in its answer shows as a thumbnail under it. Its shots stay in <code>~/.hive/shots/&lt;chat&gt;/</code> until the chat closes, seven days at most. <span id="f-shots">measuring the shots…</span></p></div></div>
-        <div class="set-row info"><div class="set-text"><span class="set-title">The cluster screen</span><p class="hint">The <b>pod</b> screen shows the state of the machine the hive lives on — memory, disk, Claude's login, environment variables — with a root terminal at the bottom. Sleeping, restarting and pushing the <code>.env</code> ask for confirmation because they kill the remote sessions.</p></div></div>
+        <div class="set-row info"><div class="set-text"><span class="set-title">The cluster screen</span><p class="hint">The <b>pod</b> screen shows the state of the server the Hive runs on: memory, disk, Claude's login and environment variables, with a root terminal at the bottom. Sleeping, restarting and pushing the <code>.env</code> ask for confirmation because they kill the remote sessions.</p></div></div>
       </div>
     </div>
     </section>
     <section class="pref-pane" data-pane="conversation" hidden>
-    <h2>The conversation</h2>
-    <div class="set-group">
+    <h2 data-classic>The conversation</h2>
+    <h2 class="cell-only">Conversation</h2>
+    <div class="set-group" data-cell-join>
       <h3 class="set-head">Tool calls</h3>
       <div class="set-card">
-        <div class="set-row" data-control="f-tools"><div class="set-text"><label class="set-title" for="f-tools">tool calls in the chat</label><p class="set-says">Hide successful keeps the ones that failed, and Hide all keeps only the ones with pictures. Zen shows just your messages and the final answers. Questions and plans always show.</p></div><div class="set-ctl"><select id="f-tools"></select></div></div>
+        <div class="set-row" data-control="f-tools" data-search="tool calls steps messages zen"><div class="set-text"><label class="set-title" for="f-tools" data-no-t>tool calls in the chat</label><p class="set-says" data-no-t>Hide successful keeps the ones that failed, and Hide all keeps only the ones with pictures. Zen shows just your messages and the final answers. Questions and plans always show.</p></div><div class="set-ctl"><select id="f-tools"></select></div></div>
       </div>
     </div>
-    <div class="set-group">
+    <div class="set-group" id="set-composer">
       <h3 class="set-head" data-t>Composer</h3>
       <div class="set-card">
         <div class="set-row" data-control="f-send-shortcut"><div class="set-text"><label class="set-title" for="f-send-shortcut" data-t>Send shortcut</label><p class="set-says" data-t>Choose when Enter sends a prompt or inserts a new line</p></div><div class="set-ctl"><select id="f-send-shortcut"></select></div></div>
-        <div class="set-row" data-control="t-prompt-suggestions"><div class="set-text"><label class="set-title" for="t-prompt-suggestions" data-t>Suggest next prompt</label><p class="set-says">After each answer, the empty composer shows a guess of your next message.</p><details class="set-more"><summary>More about this</summary><p class="hint">On, the empty composer shows a guess of your next message after each answer. <code>Tab</code> or a click on the Tab key takes it into the composer, <code>esc</code> drops it, and nothing is ever sent on its own. A Claude chat guesses with its own cached request, and takes the setting when it comes back; a Codex, Kimi, Kiro, Cursor, Gemini or OpenCode chat on this machine asks its small model once per answer. On unless you turn it off.</p></details></div><div class="set-ctl"><div class="sound-row"><span class="fixed" id="s-prompt-suggestions-say"></span><button class="ghost flip" id="t-prompt-suggestions" type="button"></button></div></div></div>
+        <div class="set-row" data-control="t-prompt-suggestions"><div class="set-text"><label class="set-title" for="t-prompt-suggestions" data-t>Suggest next prompt</label><p class="set-says">After each answer, the empty composer shows a guess of your next message.</p><details class="set-more"><summary>More about this</summary><p class="hint">On, the empty composer shows a guess of your next message after each answer. <code>Tab</code> or a click on the Tab key takes it into the composer, <code>esc</code> drops it, and nothing is ever sent on its own. A Claude chat guesses with its own cached request, and takes the setting when it comes back; a Codex, Kimi, Kiro, Cursor, Gemini or OpenCode chat on this computer asks its small model once per answer. On unless you turn it off.</p></details></div><div class="set-ctl"><div class="sound-row"><span class="fixed" id="s-prompt-suggestions-say"></span><button class="ghost flip" id="t-prompt-suggestions" type="button"></button></div></div></div>
       </div>
     </div>
-    <div class="set-group">
+    <div class="set-group" data-cell-join>
       <h3 class="set-head" data-t>Follow-ups</h3>
       <div class="set-card">
         <div class="set-row" data-control="f-follow-up"><div class="set-text"><label class="set-title" for="f-follow-up" data-t>Follow-up behavior</label><p class="set-says" id="f-follow-up-say" data-no-t></p></div><div class="set-ctl"><select id="f-follow-up"></select></div></div>
@@ -5532,7 +5179,7 @@ try {
         <div class="set-row" data-control="t-sr-title"><div class="set-text"><label class="set-title" for="t-sr-title">screen reader window title</label><p class="set-says">The window title starts with the status and the name of the chat you are on.</p><details class="set-more"><summary>More about this</summary><p class="hint">On, the window title starts with the status of the chat you are on (Working, Needs approval or Needs your input) and its name, then its project, so a screen reader says them first when you switch to the Hive. When the turn ends, only the status goes away. Anyone who sees your taskbar or shared screen sees it too.</p></details></div><div class="set-ctl"><div class="sound-row"><span class="fixed" id="s-sr-title-say"></span><button class="ghost flip" id="t-sr-title" type="button"></button></div></div></div>
       </div>
     </div>
-    <div class="set-group">
+    <div class="set-group" data-cell-after="set-composer" data-cell-join>
       <h3 class="set-head">The composer</h3>
       <div class="set-card">
         <div class="set-row" data-control="f-effort-style"><div class="set-text"><span class="set-title" id="l-f-effort-style">show the effort</span><p class="set-says">How the composer shows the effort level.</p></div><div class="set-ctl"><div class="seg-row" id="f-effort-style" role="radiogroup" aria-labelledby="l-f-effort-style" data-default="word" data-no-t></div></div></div>
@@ -5548,7 +5195,7 @@ try {
         <div class="set-row" data-control="t-confirm-close-terminal"><div class="set-text"><label class="set-title" for="t-confirm-close-terminal">closing a terminal</label></div><div class="set-ctl"><div class="sound-row"><span class="fixed"></span><button class="ghost flip" id="t-confirm-close-terminal" type="button" data-default="true"></button></div></div></div>
       </div>
     </div>
-    <div class="set-group">
+    <div class="set-group" id="set-titles">
       <h3 class="set-head">Titles</h3>
       <div class="set-card">
         <div class="set-row" data-control="f-text-writer"><div class="set-text"><label class="set-title" for="f-text-writer">who writes the chat titles</label><p class="set-says">If it does not answer, the chat's own agent writes it.</p></div><div class="set-ctl"><select id="f-text-writer" data-default=""></select></div></div>
@@ -5557,12 +5204,13 @@ try {
     <div class="set-group">
       <h3 class="set-head">Context</h3>
       <div class="set-card">
-        <div class="set-row" data-control="f-compact"><div class="set-text"><label class="set-title" for="f-compact">sum up the conversation at</label><p class="set-says">Empty takes the team's default, 400k unless the hub says otherwise; 100k to 1000k sets your own.</p><details class="set-more"><summary>More about this</summary><p class="hint">Everything a seat has read since it opened is read again on every answer, so a seat left open for days gets slower and dearer each turn. The field below says how far a conversation runs before it is summed up and carried on from the summary.</p><p class="hint">Empty takes the team's default: the <code>autocompact</code> of the hub's hive.json, or 400k. 100k to 1000k sets your own, and yours wins. A lower ceiling sums up more often — cheaper and quicker, at the cost of reading again what it still needs. A seat takes a new ceiling when it comes back, not while it runs.</p><p class="hint">Every native chat takes the ceiling, on Claude, Codex, Kimi, Kiro or Cursor; a terminal takes it only on Claude. The field is off while none of yours does.</p><p class="hint">To start over without a summary, type <code>/fresh</code> in a chat. A new session takes an extract of the old one and the path of the whole conversation, which it searches when it needs more.</p></details></div><div class="set-ctl"><div class="unit-row"><input id="f-compact" type="number" min="100" max="1000" step="50" placeholder="auto" /><span class="unit">k</span></div></div></div>
+        <div class="set-row" data-control="f-compact"><div class="set-text"><label class="set-title" for="f-compact">sum up the conversation at</label><p class="set-says">Empty takes the team's default, 400k unless the hub says otherwise; 100k to 1000k sets your own.</p><details class="set-more"><summary>More about this</summary><p class="hint">Everything a chat has read since it opened is read again on every answer, so a chat left open for days gets slower and more expensive. The field says how far a conversation goes before it is summed up and goes on from the summary.</p><p class="hint">Empty takes the team's default: the <code>autocompact</code> of the hub's hive.json, or 400k. 100k to 1000k sets your own, and yours wins. A lower number sums up more often: cheaper and quicker, but the chat reads again what it still needs. A chat takes the new number when it comes back, not while it runs.</p><p class="hint">Every native chat takes the ceiling, on Claude, Codex, Kimi, Kiro or Cursor; a terminal takes it only on Claude. The field is off while none of yours does.</p><p class="hint">To start over without a summary, type <code>/fresh</code> in a chat. A new session takes an extract of the old one and the path of the whole conversation, which it searches when it needs more.</p></details></div><div class="set-ctl"><div class="unit-row"><input id="f-compact" type="number" min="100" max="1000" step="50" placeholder="auto" /><span class="unit">k</span></div></div></div>
         <div class="set-row" data-control="f-start-over"><div class="set-text"><label class="set-title" for="f-start-over">start over with an extract of</label><p class="set-says">When the context does not fit, the chat opens a new session with this much of the conversation and sends your message whole. 0 sums it up instead.</p></div><div class="set-ctl"><div class="unit-row"><input id="f-start-over" type="number" min="0" max="128" step="8" placeholder="48" /><span class="unit">k</span></div></div></div>
-        <div class="set-row" data-control="t-context-usage"><div class="set-text"><label class="set-title" for="t-context-usage">tell a Claude chat how full it is</label><p class="set-says">A Claude chat on this machine is told how full its context is, so it can wrap up before the summary.</p><details class="set-more"><summary>More about this</summary><p class="hint">On, a Claude chat on this machine is told how full its context is, counted against the ceiling above. It reads a line like <code>Token usage: 120000/180000; 60000 remaining</code> and can finish a step or write down what matters before the summary. Off unless you turn it on; a chat takes it when it comes back.</p></details></div><div class="set-ctl"><div class="sound-row"><span class="fixed" id="s-context-usage-say"></span><button class="ghost flip" id="t-context-usage" type="button"></button></div></div></div>
-        <div class="set-row" data-control="t-routing"><div class="set-text"><label class="set-title" for="t-routing">pick the model and effort for me</label><p class="set-says">Chats opened by other chats and subagents run on the models below, and each Claude turn gets the effort it needs.</p><details class="set-more"><summary>More about this</summary><p class="hint">A chat that another chat opens without naming a model asks a small decision model first: it goes on Sonnet only when the mission is clearly routine, and stays on Opus otherwise. The model never changes after that.</p><p class="hint">Before each turn of a Claude chat, the effort is set again: medium for Hive notices, messages from other chats and short replies such as ok, high by default, and xhigh for planning, design or debugging across repositories. The prompt cache holds across these changes. Picking the effort yourself, or typing /effort, keeps that chat on your level.</p><p class="hint">Subagents run on Haiku when they only read or search, and on Sonnet otherwise, unless the chat asks for a model. Each choice shows in the chat details. If the decision model does not answer in two seconds, the chat runs as it would with this off.</p></details></div><div class="set-ctl"><div class="sound-row"><span class="fixed"></span><button class="ghost flip" id="t-routing" type="button" data-default="true"></button></div></div></div>
+        <div class="set-row" data-control="t-context-usage"><div class="set-text"><label class="set-title" for="t-context-usage">tell a Claude chat how full it is</label><p class="set-says">A Claude chat on this computer is told how full its context is, so it can wrap up before the summary.</p><details class="set-more"><summary>More about this</summary><p class="hint">On, a Claude chat on this computer is told how full its context is, counted against the number above. It reads a line like <code>Token usage: 120000/180000; 60000 remaining</code> and can finish a step or write down what matters before the summary. Off unless you turn it on; a chat takes it when it comes back.</p></details></div><div class="set-ctl"><div class="sound-row"><span class="fixed" id="s-context-usage-say"></span><button class="ghost flip" id="t-context-usage" type="button"></button></div></div></div>
+        <div class="set-row" data-control="t-routing"><div class="set-text"><label class="set-title" for="t-routing">pick the model and effort for me</label><p class="set-says">Chats opened by other chats and subagents run on the models below, and each Claude turn gets the effort it needs.</p><details class="set-more"><summary>More about this</summary><p class="hint">A chat that another chat opens without naming a model asks a small decision model first: it goes on Sonnet only when the mission is clearly routine, and stays on Opus otherwise. The model never changes after that.</p><p class="hint">Before each turn of a Claude chat, the effort is set again: medium for Hive notices, messages from other chats and short replies such as ok, high by default, and xhigh for planning, design or debugging across repositories. The prompt cache holds across these changes. Picking the effort yourself, or typing /effort, keeps that chat on your level.</p><p class="hint">Subagents run on Haiku when they only read or search, and on Sonnet otherwise, unless the chat asks for a model. Each choice shows in the chat details. If the decision model does not answer in two seconds, the chat runs as it would with this off.</p><p class="hint">The search of the History page asks the same small model when words find little, or when you press Enter. It reads your words and the titles of your 200 latest chats, never what was said in them. With this off, History searches by words only.</p></details></div><div class="set-ctl"><div class="sound-row"><span class="fixed"></span><button class="ghost flip" id="t-routing" type="button" data-default="true"></button></div></div></div>
       </div>
-    <div class="set-group rt-group">
+    <button type="button" class="rt-fold" id="router-fold" aria-expanded="false" aria-controls="router-tuning"><span>Models, certainty and effort of each kind of work</span></button>
+    <div class="set-group rt-group" id="router-tuning">
       <h3 class="set-head">Which model</h3>
       <p class="rt-legend" id="router-legend"><span class="rt-from rt-you">yours</span> your setting <span class="rt-from rt-team">team</span> the hub's hive.json <span class="rt-from rt-default">default</span> built into the Hive</p>
       <p class="rt-hint">Who runs each kind of work. The arrow takes your value away.</p>
@@ -5593,7 +5241,7 @@ try {
         <div class="set-row rt-row" data-control="f-router-effort-hard"><div class="set-text"><label class="set-title" for="f-router-effort-hard">planning or cross-repo work</label><p class="set-says">Planning, design, or a bug across repositories.</p></div><div class="set-ctl"><button type="button" class="set-reset rt-reset" data-router-reset="effort.hard" hidden></button><span class="rt-from" data-router-from="effort.hard"></span><select id="f-router-effort-hard" data-router="effort.hard"></select></div></div>
       </div>
     </div>
-    <div class="set-group">
+    <div class="set-group" data-cell-after="set-titles" data-cell-join>
       <h3 class="set-head" data-t>Titles</h3>
       <div class="set-card">
         <div class="set-row" data-control="f-title-scope"><div class="set-text"><label class="set-title" for="f-title-scope" data-t>instructions for titles in</label><p class="set-says">They go into the request for new and regenerated titles, like "start with the ticket number" or "at most five words". A project's own instructions take the place of the ones for all projects.</p></div><div class="set-ctl"><select id="f-title-scope" data-no-t></select></div></div>
@@ -5601,24 +5249,30 @@ try {
       </div>
     </div>
     </div>
-    <div class="set-group">
+    <div class="set-group" data-cell-home="machines">
       <h3 class="set-head">Agent updates</h3>
       <div class="set-card">
-        <div class="set-row" data-control="t-agent-updates"><div class="set-text"><label class="set-title" for="t-agent-updates">update the agents on their own</label><p class="set-says">The hive installs a newer Claude, Codex or other agent as soon as it is out.</p><details class="set-more"><summary>More about this</summary><p class="hint">On, the hive looks for a newer Claude, Codex or other agent every hour and installs it as soon as it is out, the same as the update button at the top. A chat that is open keeps its version until it comes back; a new chat starts on the newest one. An agent the hive cannot update for you still shows at the top, with the command to run.</p></details></div><div class="set-ctl"><div class="sound-row"><span class="fixed" id="s-agent-updates-say"></span><button class="ghost flip" id="t-agent-updates" type="button"></button></div></div></div>
+        <div class="set-row" data-control="t-agent-updates"><div class="set-text"><label class="set-title" for="t-agent-updates">update the agents on their own</label><p class="set-says">The Hive installs a newer Claude, Codex or other agent as soon as it is out.</p><details class="set-more"><summary>More about this</summary><p class="hint">On, the Hive looks for a newer Claude, Codex or other agent every hour and installs it as soon as it is out, the same as the update button. A chat that is open keeps its version until it comes back; a new chat starts on the newest one. If the Hive cannot update an agent for you, it still shows you the command to run.</p></details></div><div class="set-ctl"><div class="sound-row"><span class="fixed" id="s-agent-updates-say"></span><button class="ghost flip" id="t-agent-updates" type="button"></button></div></div></div>
         <div class="set-row" data-control="t-continue-restart"><div class="set-text"><label class="set-title" for="t-continue-restart">continue chats after a restart</label><p class="set-says">After a crash or a reboot, a cut turn starts again, and a chat that waited on background work is told it stopped.</p></div><div class="set-ctl"><button class="ghost flip" id="t-continue-restart" type="button"></button></div></div>
       </div>
     </div>
-    <div class="set-group">
+    <div class="set-group" data-cell-after="set-machine" data-cell-join>
       <h3 class="set-head">Keep the computer awake while agents work</h3>
       <div class="set-card">
-        <div class="set-row" data-control="t-keep-awake"><div class="set-text"><label class="set-title" for="t-keep-awake">keep it awake</label><p class="set-says">Stop the computer from going to sleep while agents are working, and let it sleep once they finish. Closing a laptop lid still puts it to sleep.</p><details class="set-more"><summary>More about this</summary><p class="hint">Only the chats of this machine count. The hive waits a minute after the last one stops, so a turn that starts right after keeps the computer awake. On unless you turn it off.</p></details></div><div class="set-ctl"><div class="sound-row"><span class="fixed" id="s-keep-awake-say"></span><button class="ghost flip" id="t-keep-awake" type="button"></button></div></div></div>
+        <div class="set-row" data-control="t-keep-awake"><div class="set-text"><label class="set-title" for="t-keep-awake">keep it awake</label><p class="set-says">Stop the computer from going to sleep while agents are working, and let it sleep once they finish. Closing a laptop lid still puts it to sleep.</p><details class="set-more"><summary>More about this</summary><p class="hint">Only the chats of this computer count. The Hive waits a minute after the last one stops, so a turn that starts right after keeps the computer awake. On unless you turn it off.</p></details></div><div class="set-ctl"><div class="sound-row"><span class="fixed" id="s-keep-awake-say"></span><button class="ghost flip" id="t-keep-awake" type="button"></button></div></div></div>
       </div>
     </div>
-    <div class="set-group">
+    <div class="set-group" data-cell-home="machines">
       <h3 class="set-head">Cleanup</h3>
       <div class="set-card">
-        <div class="set-row" data-control="f-quiet-days"><div class="set-text"><label class="set-title" for="f-quiet-days">close a chat after it sits quiet for</label><p class="set-says">A chat that is working or waiting for you is never closed. 0 keeps every chat open.</p><details class="set-more"><summary>More about this</summary><p class="hint">Every chat on this machine that nobody wrote to and that did nothing for this many days is closed, once an hour; 2 unless you change it. A chat that is working or waiting for you is never closed. It closes for good, the same as closing it yourself: it does not go to the archive. 0 keeps every chat open until you close it.</p></details></div><div class="set-ctl"><div class="unit-row"><input id="f-quiet-days" type="number" min="0" max="90" step="1" placeholder="2" /><span class="unit">days</span></div></div></div>
-        <div class="set-row" data-control="f-diary-days"><div class="set-text"><label class="set-title" for="f-diary-days">clear a closed chat's screen history after</label><p class="set-says">Frees disk on this machine. Empty keeps 30, and 0 turns this off.</p><details class="set-more"><summary>More about this</summary><p class="hint">An empty field keeps 30. Once an hour, the screen history of every closed chat that did nothing for that many days is cleared from this machine, freeing disk. Only what can come back goes: a Claude chat whose conversation is already on GitHub through cloud-sessions, or a Codex chat, which keeps its own history. Reopened from the archive, the chat brings its conversation back on screen. Kimi, Kiro, OpenCode and Cursor chats are never cleared. 0 turns this off.</p></details></div><div class="set-ctl"><div class="unit-row"><input id="f-diary-days" type="number" min="0" max="365" step="1" placeholder="30" /><span class="unit">days</span></div></div></div>
+        <div class="set-row" data-control="f-quiet-days"><div class="set-text"><label class="set-title" for="f-quiet-days">close a chat after it sits quiet for</label><p class="set-says">A chat that is working or waiting for you is never closed. 0 keeps every chat open.</p><details class="set-more"><summary>More about this</summary><p class="hint">Every chat on this computer that nobody wrote to and that did nothing for this many days is closed, once an hour; 2 unless you change it. A chat that is working or waiting for you is never closed. It closes for good, the same as closing it yourself: it does not go to the archive. 0 keeps every chat open until you close it.</p></details></div><div class="set-ctl"><div class="unit-row"><input id="f-quiet-days" type="number" min="0" max="90" step="1" placeholder="2" /><span class="unit">days</span></div></div></div>
+      </div>
+    </div>
+    <div class="set-group" data-cell-home="machines" id="storage-group">
+      <h3 class="set-head">Storage</h3>
+      <div class="set-card">
+        <div class="set-row" data-control="f-cleanup-days storage-clean"><div class="set-text"><label class="set-title" for="f-cleanup-days">clear by itself what sat untouched for</label><p class="set-says" id="storage-says">Once a day, and when the Hive opens. Nothing from an open chat is ever cleared. 0 turns this off.</p><details class="set-more"><summary>More about this</summary><p class="hint">An empty field keeps 7. The Hive cleans once a day and again each time it opens, counting a day from the last clean-up, so a computer that was off or asleep catches up as soon as it is back. Only the folders switched on below are cleaned. The screen history of a closed chat goes only when the chat can come back: a Claude chat whose conversation is already on GitHub through cloud-sessions, or a Codex chat. Kimi, Kiro, OpenCode and Cursor chats are never cleared. The dictation model is never cleared.</p></details></div><div class="set-ctl"><div class="unit-row"><input id="f-cleanup-days" type="number" min="0" max="365" step="1" placeholder="7" /><span class="unit">days</span></div><button class="ghost" id="storage-clean" type="button">clear now</button></div></div>
+        <div id="storage-list" class="storage-list"></div>
       </div>
     </div>
     </section>
@@ -5641,7 +5295,7 @@ try {
         <div class="set-row" data-control="f-limit-reached"><div class="set-text"><label class="set-title" for="f-limit-reached" data-t>a chat that hits the usage limit</label></div><div class="set-ctl"><select id="f-limit-reached"></select></div></div>
       </div>
     </div>
-    <div class="set-group">
+    <div class="set-group" data-cell-join>
       <h3 class="set-head" data-t>Working</h3>
       <div class="set-card">
         <div class="set-row" data-control="t-working-section"><div class="set-text"><label class="set-title" for="t-working-section" data-t>show working chats in their own section</label><p class="set-says">A chat that is working shows in Working, at the foot of the list, until it finishes, fails or needs you. In the side list it also keeps its place in its block. The one you last sent work to comes first.</p></div><div class="set-ctl"><div class="sound-row"><span class="fixed" id="s-working-section-say"></span><button class="ghost flip" id="t-working-section" type="button"></button></div></div></div>
@@ -5658,24 +5312,33 @@ try {
       <h3 class="set-head" data-t>Cleanup when it settles</h3>
       <div class="set-card">
         <div class="set-row" data-control="t-stop-on-settle"><div class="set-text"><label class="set-title" for="t-stop-on-settle" data-t>stop what the chat left running</label><p class="set-says">The terminals of the chat that wait at the prompt always close when it settles. With this on, the servers the chat started and the terminals that still run a program stop too.</p></div><div class="set-ctl"><div class="sound-row"><span class="fixed" id="s-stop-on-settle-say"></span><button class="ghost flip" id="t-stop-on-settle" type="button"></button></div></div></div>
-        <div class="set-row wide"><div class="set-text"><p class="set-says">When a chat in its own worktree settles, the command of its repository runs in that worktree. A chat in the main checkout is skipped. What the command printed stays in the settle-cleanup folder of the hive.</p></div><div id="settle-commands" class="settle-commands" data-no-t></div><button class="ghost" id="settle-command-add" type="button" data-t>add repository</button></div>
+        <div class="set-row wide"><div class="set-text"><p class="set-says">When a chat in its own worktree settles, the command of its repository runs in that worktree. A chat in the main checkout is skipped. What the command printed is kept in ~/.hive/settle-cleanup.</p></div><div id="settle-commands" class="settle-commands" data-no-t></div><button class="ghost" id="settle-command-add" type="button" data-t>add repository</button></div>
       </div>
     </div>
     </section>
     <section class="pref-pane" data-pane="machines" hidden>
-    <h2>Machines</h2>
-    <div class="set-group">
-      <h3 class="set-head">This machine</h3>
+    <h2>This computer</h2>
+    <div class="set-group" id="set-machine">
+      <h3 class="set-head">Name and version</h3>
       <div class="set-card">
-        <div class="set-row" data-control="in-machine" data-search="name computer rail team"><div class="set-text"><label class="set-title" for="in-machine">name of this machine</label><p class="set-says">The name the team sees in the rail. Empty uses the computer's own name.</p></div><div class="set-ctl"><input id="in-machine" type="text" maxlength="32" spellcheck="false" autocomplete="off" /></div></div>
+        <div class="set-row" data-control="in-machine" data-search="name computer rail team"><div class="set-text"><label class="set-title" for="in-machine">name of this computer</label><p class="set-says">The name your teammates see. Empty uses the computer's own name.</p></div><div class="set-ctl"><input id="in-machine" type="text" maxlength="32" spellcheck="false" autocomplete="off" /></div></div>
         <div class="set-row" data-search="version release build commit"><div class="set-text"><span class="set-title">version</span><p class="set-says">The Hive this computer is running.</p></div><div class="set-ctl"><a class="ver" id="ver" target="_blank" rel="noreferrer" hidden></a></div></div>
+        <div class="set-row cell-only" data-search="setup tour welcome first steps"><div class="set-text"><span class="set-title">first steps</span><p class="set-says">Opens the setup and the tour of the Hive again.</p></div><div class="set-ctl"><button class="ghost" type="button" id="t-tour">open</button></div></div>
+      </div>
+    </div>
+    <div class="set-group cell-only" id="set-desk" hidden>
+      <h3 class="set-head">Outside the window</h3>
+      <div class="set-card">
+        <div class="set-row" data-control="t-side-dock" data-search="dock edge screen floating chats usage mac"><div class="set-text"><label class="set-title" for="t-side-dock">side dock</label><p class="set-says">The chats open in the window and your usage limits at the edge of the screen, over the other apps. Drag it to any of the four edges.</p></div><div class="set-ctl"><button class="ghost flip" id="t-side-dock" type="button"></button></div></div>
+        <div class="set-row" data-control="t-side-dock-captures" data-search="dock screenshot screen recording share capture hidden invisible mac"><div class="set-text"><label class="set-title" for="t-side-dock-captures">side dock in screenshots</label><p class="set-says">Off, the dock stays out of the screenshots of this Mac. Some apps that record or share the screen can still show it.</p></div><div class="set-ctl"><button class="ghost flip" id="t-side-dock-captures" type="button"></button></div></div>
+        <div class="set-row" data-control="t-menu-bar-icon" data-search="menu bar icon tray mac"><div class="set-text"><label class="set-title" for="t-menu-bar-icon">menu bar icon</label><p class="set-says">The chats that wait for you and the ones working, one click away. The number is how many wait for you.</p></div><div class="set-ctl"><button class="ghost flip" id="t-menu-bar-icon" type="button"></button></div></div>
       </div>
     </div>
     <div class="set-group">
       <h3 class="set-head">Remote access</h3>
       <div class="set-card">
-        <div class="set-row" data-control="btn-machines" data-search="computers remote drive"><div class="set-text"><label class="set-title" for="btn-machines">my other machines</label><p class="set-says">Your other computers can read and drive the chats of this one. Seeing them in the rail does not depend on this.</p></div><div class="set-ctl"><div class="sound-row"><button class="ghost flip" id="btn-machines" type="button"></button></div></div></div>
-        <div class="set-row" data-control="btn-phone" data-search="phone mobile remote drive"><div class="set-text"><label class="set-title" for="btn-phone">my phone</label><p class="set-says">Your paired phone can read and drive the chats of this machine. The team does not come along.</p></div><div class="set-ctl"><div class="sound-row"><button class="ghost flip" id="btn-phone" type="button"></button></div></div></div>
+        <div class="set-row" data-control="btn-machines" data-search="computers remote drive"><div class="set-text"><label class="set-title" for="btn-machines">my other computers</label><p class="set-says">Your other computers can read and drive the chats of this one. Seeing them in your list does not depend on this.</p></div><div class="set-ctl"><div class="sound-row"><button class="ghost flip" id="btn-machines" type="button"></button></div></div></div>
+        <div class="set-row" data-control="btn-phone" data-search="phone mobile remote drive"><div class="set-text"><label class="set-title" for="btn-phone">my phone</label><p class="set-says">Your paired phone can read and drive the chats of this computer. Your teammates get nothing from this.</p></div><div class="set-ctl"><div class="sound-row"><button class="ghost flip" id="btn-phone" type="button"></button></div></div></div>
       </div>
     </div>
     </section>
@@ -5703,11 +5366,12 @@ try {
     </div>
     </section>
     <section class="pref-pane" data-pane="slack" hidden>
-    <h2>Slack</h2>
+    <h2><svg class="h-brand" aria-hidden="true"><use href="#i-slack"/></svg>Slack</h2>
     <div class="set-group">
+      <div id="slack-place" data-no-t></div>
       <h3 class="set-head">The team's bot</h3>
       <div class="set-card">
-        <div class="set-row" data-control="slack-connect"><div class="set-text"><span class="set-title">Connect this hive to the bot</span><p class="set-says">Connect this hive to the team's bot on Slack. Once it is connected, a direct message to the bot, or a mention of it in a channel, opens a chat here, and the chat answers in the same thread. Only what you write reaches this hive; what someone else writes goes to theirs.</p><div class="stt-line" id="slack-state" data-no-t></div></div><div class="set-ctl"><div class="stt-act">
+        <div class="set-row" data-control="slack-connect"><div class="set-text"><span class="set-title">Connect this Hive to the bot</span><p class="set-says">Connect this Hive to the team's bot on Slack. Once it is connected, a direct message to the bot, or a mention of it in a channel, opens a chat here, and the chat answers in the same thread. Only what you write reaches this Hive; what someone else writes goes to theirs.</p><div class="stt-line" id="slack-state" data-no-t></div></div><div class="set-ctl"><div class="stt-act">
           <button type="button" class="ghost" id="slack-connect">connect</button>
           <button type="button" class="ghost" id="slack-forget" hidden>disconnect</button>
         </div></div></div>
@@ -5719,16 +5383,17 @@ try {
     </div>
     </section>
     <section class="pref-pane" data-pane="labs" hidden>
-    <div class="set-group">
+    <h2 class="cell-only">Experimental</h2>
+    <div class="set-group" data-cell-join>
       <h3 class="set-head">Rex</h3>
       <div class="set-card">
-        <div class="set-row" data-control="t-rex"><div class="set-text"><label class="set-title" for="t-rex">run chats and terminals in Rex</label><p class="set-says">Chats and terminals on this machine open in the Rex app instead of tmux. Experimental.</p><p class="set-says" id="s-rex-note" role="status" hidden></p><details class="set-more"><summary>More about this</summary><p class="hint">On, the hive opens the chats and terminals of this machine in Rex, so you also see them in the Rex app. It needs the Rex app on a Mac.</p><p class="hint">A change takes effect the next time the hive starts. The terminal panel reads the screen a few times a second, because Rex does not stream it yet. Off unless you turn it on.</p><p class="hint">On, the hosts you set up in Rex also show up as hosts for a new chat. The Hive reaches them through Rex instead of its own ssh, and their chats run in the Rex of that machine.</p></details></div><div class="set-ctl"><div class="sound-row"><button class="ghost flip" id="t-rex" type="button"></button></div></div></div>
+        <div class="set-row" data-control="t-rex"><div class="set-text"><label class="set-title" for="t-rex">run chats and terminals in Rex</label><p class="set-says">Chats and terminals on this computer open in the Rex app instead of tmux. Experimental.</p><p class="set-says" id="s-rex-note" role="status" hidden></p><details class="set-more"><summary>More about this</summary><p class="hint">On, the Hive opens the chats and terminals of this computer in Rex, so you also see them in the Rex app. It needs the Rex app on a Mac.</p><p class="hint">A change takes effect the next time the Hive starts. The terminal panel reads the screen a few times a second, because Rex does not stream it yet. Off unless you turn it on.</p><p class="hint">On, the hosts you set up in Rex also show up as hosts for a new chat. The Hive reaches them through Rex instead of its own ssh, and their chats run in the Rex of that computer.</p></details></div><div class="set-ctl"><div class="sound-row"><button class="ghost flip" id="t-rex" type="button"></button></div></div></div>
       </div>
     </div>
-    <div class="set-group">
+    <div class="set-group" data-cell-join>
       <h3 class="set-head">Code Mode</h3>
       <div class="set-card">
-        <div class="set-row" data-control="t-code-mode"><div class="set-text"><label class="set-title" for="t-code-mode">start Claude chats in Code Mode</label><p class="set-says">A new Claude chat on this machine writes JavaScript that makes several tool calls at once. Experimental.</p><details class="set-more"><summary>More about this</summary><p class="hint">On, a new Claude chat on this machine starts with <code>CLAUDE_CODE_EXPERIMENTAL_CODE_MODE=1</code> and Claude writes a piece of JavaScript that makes the tool calls; the chat shows each call as usual. It needs Claude Code 2.1.323 or newer and Opus 5.5, Sonnet 5.5, Haiku 5.5 or Fable 5.2. A chat in Code Mode opens without remote control. A chat keeps the mode it was born with, so a change here reaches only new chats. If Claude Code refuses the mode, the chat says why and starts with the ordinary tools. Off unless you turn it on.</p></details></div><div class="set-ctl"><div class="sound-row"><span class="fixed" id="s-code-mode-say"></span><button class="ghost flip" id="t-code-mode" type="button"></button></div></div></div>
+        <div class="set-row" data-control="t-code-mode"><div class="set-text"><label class="set-title" for="t-code-mode">start Claude chats in Code Mode</label><p class="set-says">A new Claude chat on this computer writes JavaScript that makes several tool calls at once. Experimental.</p><details class="set-more"><summary>More about this</summary><p class="hint">On, a new Claude chat on this computer starts with <code>CLAUDE_CODE_EXPERIMENTAL_CODE_MODE=1</code> and Claude writes a piece of JavaScript that makes the tool calls; the chat shows each call as usual. It needs Claude Code 2.1.323 or newer and Opus 5.5, Sonnet 5.5, Haiku 5.5 or Fable 5.2. A chat in Code Mode opens without remote control. A chat keeps the mode it was born with, so a change here reaches only new chats. If Claude Code refuses the mode, the chat says why and starts with the ordinary tools. Off unless you turn it on.</p></details></div><div class="set-ctl"><div class="sound-row"><span class="fixed" id="s-code-mode-say"></span><button class="ghost flip" id="t-code-mode" type="button"></button></div></div></div>
       </div>
     </div>
     </section>
@@ -5801,18 +5466,8 @@ try {
 <div class="sr-only" id="sr-chat-status" aria-live="polite" data-no-t></div>
 
 <div class="which" id="which"><div class="which-head" id="which-head"></div><div class="which-grid" id="which-grid"></div></div>
-<section id="welcome" data-t hidden aria-label="Welcome to the hive">
-  <div class="w-top">
-    <div class="w-mark"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5 20.2 7.25v9.5L12 21.5 3.8 16.75v-9.5Z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="M12 7.2 16.2 9.6v4.8L12 16.8 7.8 14.4V9.6Z" fill="currentColor" opacity=".9"/></svg>HIVE</div>
-    <div style="display:flex;align-items:center;gap:10px"><span class="sandbox" id="w-sandbox" hidden>sandbox</span><button class="ghost" id="w-skip">skip for now</button></div>
-  </div>
-  <div class="w-stage" id="w-stage" data-no-t></div>
-  <div class="w-bar">
-    <div class="left" id="w-bar-left"></div>
-    <div class="w-dots" id="w-dots"></div>
-    <div class="right" id="w-bar-right"></div>
-  </div>
-</section>
+<section id="welcome" data-no-t hidden aria-label="Hive"></section>
+<div id="arrival" aria-hidden="true"><div class="en-sheet"><div class="en-dusk"></div><div class="en-hush"></div><div class="en-open"><svg class="en-seal"><use href="#i-hive" /></svg></div></div></div>
 
 <div id="coach" data-t hidden aria-live="polite">
   <div class="hole" id="coach-hole"></div>

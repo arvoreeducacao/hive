@@ -1,4 +1,6 @@
 import { For, Show } from "solid-js";
+import { wallHtml } from "./app/waiting.js";
+import { Raw } from "./raw.jsx";
 import { mountView } from "./view.jsx";
 
 function Chip(props) {
@@ -309,7 +311,7 @@ function Wall(props) {
 
 function Blank(props) {
   return (
-    <Show when={!props.model.rows} fallback={<Wall model={props.model} />}>
+    <Show when={!props.model.rows} fallback={<Show when={props.model.shape} fallback={<Wall model={props.model} />}><Raw html={wallHtml(props.model.shape, props.model.head)} /></Show>}>
       <h2>{props.model.head}</h2>
       <div>{props.model.server} {"·"} {props.model.nothing} <code>{props.model.home}</code></div>
       <code>{props.model.opens}</code>

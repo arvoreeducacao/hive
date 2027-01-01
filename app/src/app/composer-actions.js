@@ -1,8 +1,9 @@
 import { SV_ASK, SV_ASK_SLIM, esc, phrase, composerShaped } from "./core.js";
+import { cellOn } from "./cell-on.js";
 import { askPlaceholder } from "./composer-ask.js";
 import { onComposerMode } from "./composer-modes.js";
 
-const COMPOSER_ASK = "Ask anything. @ files, / commands";
+const composerAsk = () => phrase(cellOn() ? "Ask anything. / for commands" : "Ask anything. @ files, / commands");
 
 const placeholders = [];
 
@@ -18,7 +19,7 @@ function placeholderOf(e, mode) {
     const said = rule(e, mode);
     if (said) return said;
   }
-  if (composerShaped()) return phrase(COMPOSER_ASK);
+  if (composerShaped()) return composerAsk();
   return phrase(e.host.closest(".tile")?.matches(":not(.focused, .open)") ? SV_ASK_SLIM : SV_ASK);
 }
 
@@ -35,4 +36,4 @@ onComposerMode({
   }
 });
 
-export { COMPOSER_ASK, addPlaceholder, placeholderOf };
+export { addPlaceholder, composerAsk, placeholderOf };

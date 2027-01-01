@@ -109,7 +109,7 @@ test("a server nobody owns any more is swept, and one a shell still holds is not
   const ps = [
     "  501     1 /usr/bin/node /Applications/Hive.app/Contents/Resources/server/server.mjs",
     "  777     1 /usr/bin/node /Applications/Hive.app/Contents/Resources/server/server.mjs",
-    "  888  4242 /usr/bin/node /repo/dev-workspaces/server/server.mjs",
+    "  888  4242 /usr/bin/node /repo/hive/server/server.mjs",
     "  999     1 /usr/bin/node /Applications/Hive.app/Contents/Resources/app/server.mjs"
   ].join("\n");
 

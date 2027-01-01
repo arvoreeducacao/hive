@@ -20,7 +20,7 @@ export function registerSlackRoutes(on, context) {
     if (!isSeatName(seat)) return json({ error: "which chat is answering?" }, 400);
     const bridge = bridgeFor();
     if (!bridge) return json({ error: "no slack bridge on this machine" }, 503);
-    const sent = await bridge.replyFromSeat(seat, String(said.text || ""));
+    const sent = await bridge.replyFromSeat(seat, String(said.text || ""), { to: String(said.to || ""), where: said.where === "cloud" ? "cloud" : "local", react: String(said.react || "") });
     return sent.error ? json({ error: sent.error }, 409) : json(sent);
   });
 

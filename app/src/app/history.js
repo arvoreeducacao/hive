@@ -1,8 +1,11 @@
 import { $, phrase, st } from "./core.js";
+import { cellOn } from "./cell-on.js";
 import { pull, releaseKeyboard } from "./focus-navigation.js";
 import { ago } from "./pod.js";
 import { mountHistory } from "../panels/history.jsx";
-import { markUp, rankSessions } from "/assets/archive-search.mjs";
+import { chatKey, chatSubject, closeByMeaning, markUp, rankSessions } from "/assets/archive-search.mjs";
+import { NOTHING_LEFT } from "./history-beside.js";
+import { FEW_RESULTS, historyPlaceModel, placeWords, readMessages } from "./history-place.js";
 
 const shortDir = (p) => (p ? String(p).split("/").filter(Boolean).slice(-2).join("/") : "");
 
@@ -22,6 +25,32 @@ st.histQuery = "";
 
 st.histBringing = new Set();
 
+st.histMeaning = new Map();
+
+st.histMeaningBusy = false;
+
+st.histMeaningAsked = "";
+
+st.histMeaningOff = false;
+
+st.histWalked = false;
+
+st.histSide = "main";
+
+st.histLeft = NOTHING_LEFT;
+
+const MEANING_AFTER = 700;
+
+const MEANING_FROM = 3;
+
+const PICK_REST = 140;
+
+let meaningSeq = 0;
+
+let meaningTimer = null;
+
+let pickTimer = null;
+
 let histSeq = 0;
 
 let deepSeq = 0;
@@ -35,15 +64,15 @@ const shown = { open: false, list: { count: "", hint: "", rows: [], scanning: fa
 let wordsSaid = { language: null, words: null };
 
 function historyWords() {
-  if (wordsSaid.language === st.language && wordsSaid.words) return wordsSaid.words;
-  wordsSaid = { language: st.language, words: sayHistoryWords() };
+  if (wordsSaid.language === st.language && wordsSaid.cell === cellOn() && wordsSaid.words) return wordsSaid.words;
+  wordsSaid = { language: st.language, cell: cellOn(), words: sayHistoryWords() };
   return wordsSaid.words;
 }
 
 function sayHistoryWords() {
   return {
     archive: {
-      title: phrase("Past sessions"),
+      title: cellOn() ? phrase("History") : phrase("Past sessions"),
       search: phrase("search title, old title, chat name, prompt or folder…"),
       revive: phrase("revive"),
       reviveSay: phrase("reopens the chat with its whole context, in the same directory, as a new seat — it asks whether you want the native chat or the TUI · esc closes"),
@@ -62,7 +91,40 @@ function sayHistoryWords() {
 function historyScreensModel() {
   return {
     open: shown.open, query: st.histQuery, list: shown.list, sync: shown.sync,
-    preview: previewModel(), revive: reviveModel(), words: historyWords()
+    preview: previewModel(), revive: reviveModel(), words: historyWords(), place: cellOn() ? placeModel() : null
+  };
+}
+
+let lastRank = { from: [], words: 0, ranked: [] };
+
+function rankedNow() {
+  const asked = st.histQuery.trim();
+  const from = [st.histSessions, asked, st.histDeep, st.histMeaning];
+  if (from.every((one, at) => one === lastRank.from[at])) return lastRank.ranked;
+  const words = rankSessions(st.histSessions, asked, { deep: st.histDeep });
+  const close = asked ? closeByMeaning(words, st.histSessions, st.histMeaning) : [];
+  lastRank = { from, words: words.length, ranked: close.length ? [...words, ...close] : words };
+  return lastRank.ranked;
+}
+
+function byWords() {
+  rankedNow();
+  return lastRank.words;
+}
+
+const pickedSession = () => st.histSessions.find((one) => chatKey(one) === st.histPick) || null;
+
+function placeModel() {
+  const ranked = shown.open ? rankedNow() : [];
+  const page = ranked.slice(0, ROWS_AT_ONCE * st.histPage);
+  const session = pickedSession();
+  return {
+    ...historyPlaceModel({
+      ranked, page, words: shown.open ? byWords() : 0, asked: st.histQuery.trim(), waiting: st.histLoading, session,
+      facts: session ? { agent: agentOfRow(session), folder: shortDir(session.cwd), bringing: st.histBringing.has(st.histPick) } : null,
+      sync: shown.sync, syncState: st.histSync, syncAgo: (ms) => ago(new Date(ms).toISOString())
+    }),
+    words: placeWords()
   };
 }
 
@@ -73,14 +135,168 @@ function paintHistoryScreens() {
 const historyOnScreen = () => shown.open;
 
 function closeHistory() {
+  forgetMeaning();
   closePreview();
+  wanted = "";
   shown.open = false;
   paintHistoryScreens();
 }
 
 function renderHistory() {
-  shown.list = historyViewModel();
+  if (cellOn()) keepPick();
+  else shown.list = historyViewModel();
   paintHistoryScreens();
+}
+
+let wanted = "";
+
+function keepWanted(ranked) {
+  const key = wanted;
+  const at = key ? ranked.findIndex((one) => chatKey(one.session) === key) : -1;
+  if (at < 0) return false;
+  wanted = "";
+  pickChat(key, { paint: false });
+  st.histPage = Math.max(st.histPage, Math.ceil((at + 1) / ROWS_AT_ONCE));
+  return true;
+}
+
+function keepPick({ first = false } = {}) {
+  const ranked = rankedNow();
+  if (keepWanted(ranked)) return;
+  const held = !first && ranked.some((one) => chatKey(one.session) === st.histPick);
+  if (!held) pickChat(ranked.length ? chatKey(ranked[0].session) : "", { paint: false });
+}
+
+function pickChat(key, { paint = true, rest = 0 } = {}) {
+  if (st.histPick === key && st.histRead.key === key) return;
+  st.histPick = key;
+  st.histReviveTrouble = "";
+  st.histSide = "main";
+  clearTimeout(pickTimer);
+  if (key) pickTimer = setTimeout(() => readPicked(key), rest);
+  if (paint) paintHistoryScreens();
+}
+
+function stepPick(by) {
+  const page = rankedNow().slice(0, ROWS_AT_ONCE * st.histPage);
+  const at = page.findIndex((one) => chatKey(one.session) === st.histPick);
+  const next = page[Math.min(page.length - 1, Math.max(0, at + by))];
+  st.histWalked = true;
+  if (next) pickChat(chatKey(next.session), { rest: PICK_REST });
+}
+
+let readTurn = 0;
+
+async function readPicked(key) {
+  const s = pickedSession();
+  if (!s || st.histRead.key === key) return;
+  const turn = ++readTurn;
+  st.histRead = { key, waiting: true, trouble: "", messages: [] };
+  paintHistoryScreens();
+  if (cellOn()) readLeft(s, key);
+  let read;
+  try {
+    const r = await askPreview(s);
+    if (!r.ok) throw new Error(r.error || "?");
+    read = { key, waiting: false, trouble: "", messages: readMessages(r.messages || []) };
+  } catch (wrong) {
+    read = { key, waiting: false, trouble: String(wrong?.message || "?"), messages: [] };
+  }
+  if (turn !== readTurn || st.histRead.key !== key) return;
+  st.histRead = read;
+  paintHistoryScreens();
+}
+
+async function readLeft(s, key) {
+  if (st.histLeft.key === key) return;
+  st.histLeft = { ...NOTHING_LEFT, key, waiting: true };
+  let left = {};
+  try { left = await (await fetch(`/api/archive/left?id=${encodeURIComponent(s.id)}&seat=${encodeURIComponent(s.seat || "")}`)).json(); } catch {}
+  if (st.histLeft.key !== key) return;
+  st.histLeft = { ...NOTHING_LEFT, ...left, key, waiting: false };
+  paintHistoryScreens();
+}
+
+function goFrom(where) {
+  if (where.kind === "said") return showSaid(where.at);
+  if (where.kind === "chat") return openHistoryAt(where.key);
+  document.dispatchEvent(new CustomEvent("hive:go", { detail: where }));
+}
+
+function showSaid(at) {
+  st.histSide = "main";
+  paintHistoryScreens();
+  const said = $("history-screens").querySelector(`[data-said="${CSS.escape(String(at))}"]`);
+  said?.scrollIntoView({ block: "start", behavior: st.calmOn ? "auto" : "smooth" });
+}
+
+const askPreview = async (s) => (await fetch(`/api/archive/preview?id=${encodeURIComponent(s.id)}&where=${encodeURIComponent(s.where)}&agent=${encodeURIComponent(agentOfRow(s))}`)).json();
+
+async function resumePicked(structured) {
+  const s = pickedSession();
+  if (!s || st.histReviving) return;
+  st.histReviving = st.histPick;
+  st.histReviveTrouble = "";
+  paintHistoryScreens();
+  const trouble = await bringBack(s, structured);
+  st.histReviving = "";
+  if (trouble) {
+    st.histReviveTrouble = trouble === "?" ? phrase("Could not open this chat again.") : `${phrase("Could not open this chat again.")} ${trouble}`;
+    paintHistoryScreens();
+    return;
+  }
+  closeHistory();
+  pull();
+}
+
+const meaningCanBeAsked = () => cellOn() && !st.histMeaningOff && st.histQuery.trim().length >= MEANING_FROM;
+
+function forgetMeaning() {
+  meaningSeq += 1;
+  clearTimeout(meaningTimer);
+  if (st.histMeaning.size) st.histMeaning = new Map();
+  st.histMeaningAsked = "";
+  st.histMeaningBusy = false;
+}
+
+function meaningAfterAPause() {
+  forgetMeaning();
+  if (!meaningCanBeAsked()) return;
+  st.histMeaningBusy = true;
+  meaningTimer = setTimeout(() => {
+    if (byWords() < FEW_RESULTS) return askMeaning();
+    st.histMeaningBusy = false;
+    paintHistoryScreens();
+  }, MEANING_AFTER);
+}
+
+async function askMeaning() {
+  forgetMeaning();
+  const asked = st.histQuery.trim();
+  const seq = meaningSeq;
+  st.histMeaningAsked = asked;
+  st.histMeaningBusy = true;
+  paintHistoryScreens();
+  let said = {};
+  try {
+    said = await (await fetch("/api/archive/meaning", {
+      method: "POST", headers: { "content-type": "application/json" },
+      body: JSON.stringify({ asked })
+    })).json();
+  } catch {}
+  if (seq !== meaningSeq) return;
+  st.histMeaningOff = said.off === true;
+  st.histMeaningBusy = false;
+  st.histMeaning = new Map((said.found || []).map((one) => [one.key, one.fit]));
+  renderHistory();
+}
+
+function enterInSearch() {
+  if (!st.histWalked && meaningCanBeAsked()) {
+    if (st.histMeaningAsked !== st.histQuery.trim()) return askMeaning();
+    if (st.histMeaningBusy) return;
+  }
+  return resumePicked(true);
 }
 
 function scanningSay() {
@@ -148,7 +364,9 @@ function pullHistory(quiet, fresh) {
   }
   return fetch(fresh ? "/api/archive?fresh=1" : "/api/archive").then((r) => r.json()).then((d) => {
     if (seq !== histSeq) return;
+    if (d.error) throw new Error(d.error);
     st.histLoading = false;
+    st.histTrouble = false;
     const next = d.sessions || [];
     const watch = d.stale ? d.watch || { done: 0, total: 0 } : null;
     const changed = JSON.stringify(next) !== JSON.stringify(st.histSessions) || JSON.stringify(watch) !== JSON.stringify(st.histWatch);
@@ -159,6 +377,7 @@ function pullHistory(quiet, fresh) {
   }).catch(() => {
     if (seq !== histSeq) return;
     st.histLoading = false;
+    st.histTrouble = true;
     if (!quiet) sayArchivesTrouble(phrase("could not read the archives"));
   });
 }
@@ -168,6 +387,13 @@ st.histSync = undefined;
 st.histSyncEditing = false;
 
 st.histSyncTrouble = "";
+
+st.histSyncWhy = "";
+
+const syncFailed = (wrong) => {
+  st.histSyncWhy = String(wrong?.message || wrong).slice(0, 200);
+  st.histSyncTrouble = phrase("the sync did not run — {why}", { why: st.histSyncWhy });
+};
 
 st.histSyncBusy = false;
 
@@ -253,7 +479,7 @@ async function forceSync() {
     const r = await (await fetch("/api/session-sync/run", { method: "POST" })).json();
     if (!r.ok) throw new Error(r.error || "?");
   } catch (wrong) {
-    st.histSyncTrouble = phrase("the sync did not run — {why}", { why: String(wrong?.message || wrong).slice(0, 200) });
+    syncFailed(wrong);
   }
   await pullSyncStatus();
   try {
@@ -268,6 +494,7 @@ async function configureSync() {
   const repo = syncStripViewModel().typed?.trim();
   if (!repo || st.histSyncSetting) return;
   st.histSyncSetting = true;
+  st.histSyncTrouble = "";
   paintSyncStrip();
   try {
     const r = await (await fetch("/api/session-sync", {
@@ -275,9 +502,19 @@ async function configureSync() {
       body: JSON.stringify({ repo })
     })).json();
     if (!r.ok) throw new Error(r.error || "?");
-  } catch {}
+  } catch (wrong) {
+    syncFailed(wrong);
+  }
   st.histSyncSetting = false;
   pullSyncStatus();
+}
+
+function openHistoryAt(key) {
+  if (!historyOnScreen()) openHistory();
+  else if (st.histQuery) searchTyped("");
+  wanted = key;
+  keepPick();
+  paintHistoryScreens();
 }
 
 function openHistory() {
@@ -286,7 +523,15 @@ function openHistory() {
   st.histQuery = "";
   st.histDeep = new Map();
   st.histPage = 1;
+  st.histPick = "";
+  st.histRead = { key: "", waiting: false, trouble: "", messages: [] };
+  st.histLeft = NOTHING_LEFT;
+  st.histSide = "main";
+  st.histReviveTrouble = "";
   deepSeq += 1;
+  st.histMeaningOff = false;
+  st.histWalked = false;
+  forgetMeaning();
   renderHistory();
   $("hist-search").focus();
   pullSyncStatus();
@@ -355,7 +600,7 @@ async function openPreview(i) {
   st.previewRead = { note: phrase("reading the conversation…"), messages: [] };
   paintHistoryScreens();
   try {
-    const r = await (await fetch(`/api/archive/preview?id=${encodeURIComponent(s.id)}&where=${encodeURIComponent(s.where)}&agent=${encodeURIComponent(agentOfRow(s))}`)).json();
+    const r = await askPreview(s);
     if (st.previewTarget !== s || !previewOnScreen()) return;
     if (!r.ok) throw new Error(r.error || "?");
     st.previewRead = r.messages.length
@@ -396,22 +641,31 @@ function closeReviveHow() {
   paintHistoryScreens();
 }
 
+async function bringBack(s, structured) {
+  try {
+    const r = await (await fetch("/api/revive", {
+      method: "POST", headers: { "content-type": "application/json" },
+      body: JSON.stringify({ id: s.id, where: s.where, cwd: s.cwd, title: chatSubject(s) || s.title, structured, agent: agentOfRow(s), model: s.model || "" })
+    })).json();
+    if (!r.ok) throw new Error(r.error || "?");
+    return "";
+  } catch (wrong) {
+    return wrong?.message || "?";
+  }
+}
+
 async function reviveAs(structured) {
   const s = st.reviveTarget;
   if (!s) return;
   closeReviveHow();
-  try {
-    const r = await (await fetch("/api/revive", {
-      method: "POST", headers: { "content-type": "application/json" },
-      body: JSON.stringify({ id: s.id, where: s.where, cwd: s.cwd, title: s.title, structured, agent: agentOfRow(s), model: s.model || "" })
-    })).json();
-    if (!r.ok) throw new Error(r.error || "?");
+  const trouble = await bringBack(s, structured);
+  if (!trouble) {
     closeHistory();
     pull();
-  } catch (wrong) {
-    shown.list = { ...shown.list, count: `${phrase("could not revive it")}${wrong?.message && wrong.message !== "?" ? ` — ${wrong.message}` : ""}` };
-    paintHistoryScreens();
+    return;
   }
+  shown.list = { ...shown.list, count: `${phrase("could not revive it")}${trouble === "?" ? "" : ` — ${trouble}`}` };
+  paintHistoryScreens();
 }
 
 function searchDeeper() {
@@ -440,6 +694,9 @@ function moreRows(list = $("hist-list")) {
 function searchTyped(text = st.histQuery) {
   st.histQuery = text;
   st.histPage = 1;
+  st.histWalked = false;
+  meaningAfterAPause();
+  if (cellOn()) keepPick({ first: true });
   renderHistory();
   clearTimeout(deepTimer);
   deepTimer = setTimeout(searchDeeper, 180);
@@ -457,6 +714,15 @@ historySolid = mountHistory($("history-screens"), {
     reviveFromPreview: () => reviveFromPreview(),
     closeRevive: () => closeReviveHow(),
     reviveAs: (structured) => reviveAs(structured),
+    pick: (key) => { pickChat(key); $("hist-search")?.focus({ preventScroll: true }); },
+    step: (by) => stepPick(by),
+    resume: (structured) => resumePicked(structured),
+    enter: () => enterInSearch(),
+    bring: () => bringLocal(st.histSessions.indexOf(pickedSession())),
+    again: () => pullHistory(false),
+    side: (key) => { st.histSide = key; paintHistoryScreens(); },
+    go: (where) => goFrom(where),
+    syncOpen: () => { st.histSyncOpen = !st.histSyncOpen; paintHistoryScreens(); },
     syncTyped: (text) => { st.histSyncTyped = text; },
     syncGo: () => configureSync(),
     syncNow: () => forceSync(),
@@ -466,6 +732,10 @@ historySolid = mountHistory($("history-screens"), {
 
 paintHistoryScreens();
 
+document.addEventListener("hive:look", () => (historyOnScreen() ? renderHistory() : paintHistoryScreens()));
+
+document.addEventListener("hive:beside", paintHistoryScreens);
+
 $("btn-history").addEventListener("click", () => (historyOnScreen() ? closeHistory() : openHistory()));
 
-export { agentOfRow, bringLocal, closeHistory, closePreview, closeReviveHow, configureSync, forceSync, histSeq, historyOnScreen, historyScreensModel, historySolid, historyViewModel, openHistory, openPreview, previewOnScreen, pullHistory, pullSyncStatus, renderHistory, renderSyncStrip, reviveAs, reviveFromPreview, moreRows, sayArchivesTrouble, searchDeeper, searchTyped, shortDir, syncAgo, syncStripViewModel, toggleSyncEdit };
+export { agentOfRow, askPreview, bringBack, bringLocal, closeHistory, closePreview, closeReviveHow, configureSync, forceSync, histSeq, historyOnScreen, historyScreensModel, historySolid, historyViewModel, openHistory, openHistoryAt, openPreview, previewOnScreen, pullHistory, pullSyncStatus, renderHistory, renderSyncStrip, reviveAs, resumePicked, reviveFromPreview, moreRows, sayArchivesTrouble, searchDeeper, searchTyped, shortDir, syncAgo, syncStripViewModel, toggleSyncEdit };

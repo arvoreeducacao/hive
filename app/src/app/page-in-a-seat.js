@@ -1,6 +1,6 @@
-import { openArtifactTab, openBrowser, openWebPage, webOfSeat } from "./chat-and-panes.js";
+import { driveAddressOfShelf, driveLearned, openArtifactTab, openBrowser, openWebPage, webOfSeat } from "./chat-and-panes.js";
 import { openDraft } from "./draft-seat.js";
-import { st } from "./core.js";
+import { shelfHidden, st } from "./core.js";
 import { closeShelf, pullShelf, shelfLinkTab, shelfOnScreen, shelfPickedProposal } from "./shelf.js";
 import { shelfPageOf, shelfPaneIndex } from "./subagents-dock.js";
 
@@ -49,9 +49,23 @@ async function pageOnTheShelf(slug) {
   return shelfPageOf(slug);
 }
 
+function openPageOnTheDrive(asked) {
+  const slug = String(asked?.slug || "");
+  const tab = String(asked?.tab || "");
+  const url = driveAddressOfShelf(slug, tab);
+  if (!url) return null;
+  const name = seatYouClickedFrom(asked) || seatThatPublished(slug) || openDraft().key;
+  const landed = name ? openArtifactTab(name, { slug, tab }, 0) : null;
+  if (landed) return landed;
+  window.open(url, "_blank");
+  return null;
+}
+
 async function openPageInASeat(asked) {
   const slug = String(asked?.slug || "");
   if (!slug) return;
+  await driveLearned;
+  if (shelfHidden()) return openPageOnTheDrive(asked);
   const page = await pageOnTheShelf(slug);
   if (!page) return window.hiveOpenShelf(asked);
   const wanted = String(asked?.tab || "");
@@ -78,4 +92,4 @@ function openProposalInASeat(page, proposal, asked) {
 
 window.hiveOpenPage = openPageInASeat;
 
-export { nameForPage, openPageInASeat, pageOnTheShelf, seatOfPage, seatThatPublished, seatYouClickedFrom };
+export { nameForPage, openPageInASeat, openPageOnTheDrive, pageOnTheShelf, seatOfPage, seatThatPublished, seatYouClickedFrom };

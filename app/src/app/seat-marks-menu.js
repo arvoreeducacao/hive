@@ -27,15 +27,15 @@ function marksMenuRows(s) {
   const mark = seatMark(key);
   const beside = st.threadRules.listClick === "beside";
   const rows = [
-    beside ? { icon: "i-expand", label: phrase("Open in the main view"), go: () => goTo(key) } : { icon: "i-grid", label: phrase("Open beside"), go: () => openBeside(key) },
-    { icon: "i-pin", label: phrase(section === "pinned" ? "Unpin" : "Pin"), go: () => togglePinSeat(key) }
+    beside ? { id: "beside", icon: "i-expand", label: phrase("Open in the main view"), go: () => goTo(key) } : { id: "beside", icon: "i-grid", label: phrase("Open beside"), go: () => openBeside(key) },
+    { id: "pin", icon: "i-pin", label: phrase(section === "pinned" ? "Unpin" : "Pin"), go: () => togglePinSeat(key) }
   ];
   rows.push(section === "settled"
-    ? { icon: "i-reload", label: phrase("Reopen"), go: () => unsettleSeats([key]) }
-    : { icon: "i-check", label: phrase("Settle"), go: () => { if (st.open === key) closeTile(); settleSeats([key]); } });
+    ? { id: "settle", icon: "i-reload", label: phrase("Reopen"), go: () => unsettleSeats([key]) }
+    : { id: "settle", icon: "i-check", label: phrase("Settle"), go: () => { if (st.open === key) closeTile(); settleSeats([key]); } });
   rows.push(section === "snoozed"
-    ? { icon: "i-alarm", label: phrase("Wake now"), note: backSaid(mark.snoozeUntil), go: () => wakeSeats([key]) }
-    : { icon: "i-alarm", label: phrase("Snooze"), note: snoozeChoicesNow()[0]?.when || "", sub: snoozeRows([key]) });
+    ? { id: "snooze", icon: "i-alarm", label: phrase("Wake now"), note: backSaid(mark.snoozeUntil), go: () => wakeSeats([key]) }
+    : { id: "snooze", icon: "i-alarm", label: phrase("Snooze"), note: snoozeChoicesNow()[0]?.when || "", sub: snoozeRows([key]) });
   rows.push({
     icon: "i-clock",
     label: phrase("Settle on its own"),

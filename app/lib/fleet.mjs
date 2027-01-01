@@ -5,6 +5,7 @@ import { hiveShellExec } from "../../server/engine/hive-shell.mjs";
 import { carriedEnv, quoteForShell } from "../../server/engine/seat-command.mjs";
 import { hubClaudeArgs } from "../../server/engine/hub-settings.mjs";
 import { providerEnv } from "../../server/engine/providers.mjs";
+import { CONTINUE_ENV } from "../../server/engine/restart-continuation.mjs";
 import { accountDir } from "../../server/engine/accounts.mjs";
 import { driverFileFor } from "../../server/sessions.mjs";
 import { agentRests } from "../../server/sleep.mjs";
@@ -166,7 +167,7 @@ export function localRestoreScript(seats, { hub, hiveHome, shell = "bash", remot
       cmd = `cd ${seat.cwd || hub} 2>/dev/null || cd ${hub}; ${hiveShellExec(shell, hiveHome)}`;
     } else if (seat.kind === "structured") {
       cmd = `cd ${seat.cwd || hub} 2>/dev/null || cd ${hub}; ` +
-        `${account}HIVE_STATE_DIR=${hiveHome} ${structuredDriverCmd(seat, engineDir || `${hub}/${REPO_FOLDER}/server/engine`, autocompact)}`;
+        `${account}HIVE_STATE_DIR=${hiveHome} ${seat.still ? `${CONTINUE_ENV}=0 ` : ""}${structuredDriverCmd(seat, engineDir || `${hub}/${REPO_FOLDER}/server/engine`, autocompact)}`;
     } else if (otherAgent(seat)) {
       cmd = `cd ${seat.cwd || hub} 2>/dev/null || cd ${hub}; ` +
         `${account}HIVE_SEAT=${seat.name} HIVE_SIDE=local HIVE_STATE_DIR=${hiveHome} ${tuiContinueCmd(seat)}`;
@@ -219,7 +220,7 @@ export function localRestorePlan(seats, { hub, hiveHome, remoteControl = true, e
       const args = [join(dir, driverFileFor(agent || "claude")), ...(agent ? ["--agent", agent] : []), "--name", seat.name, "--cwd", cwd, "--resume-id", seat.id, ...withModel];
       if (autocompact) args.push("--autocompact", autocompact);
       if (seat.asleep && agentRests(agent || "claude")) args.push("--asleep");
-      return { name: seat.name, kind: "structured", cwd, fallback: hub, program: "node", args, env: { ...account, HIVE_STATE_DIR: hiveHome } };
+      return { name: seat.name, kind: "structured", cwd, fallback: hub, program: "node", args, env: { ...account, HIVE_STATE_DIR: hiveHome, ...(seat.still ? { [CONTINUE_ENV]: "0" } : {}) } };
     }
     if (agent) {
       const [program, ...args] = TUI_CONTINUES[agent].split(" ");

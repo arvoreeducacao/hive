@@ -315,8 +315,8 @@ test("what the solid side does not draw stays drawn by hand — the name, the fo
     assert.ok(solid.includes(painter), `the solid path stopped calling ${painter}`);
   }
   assert.match(solid, /if \(s\.structured\) mountStructured\(s, well\);\s*else mount\(getTerminal\(s\), well\);/);
-  assert.ok(solid.indexOf("markArtRows") < solid.indexOf('el.classList.remove("arting")'), "the arting flag must be cleared after the rows are marked");
-  assert.ok(solid.indexOf('el.classList.remove("arting")') < solid.indexOf("paintCockpitOfChat"), "the panes must set the arting flag after it was cleared");
+  assert.ok(solid.indexOf("markArtRows") < solid.indexOf("askBeside(el)"), "the panes are asked who stands beside after the rows are marked");
+  assert.ok(solid.indexOf("askBeside(el)") < solid.indexOf("paintSidePanelOfChat") && solid.indexOf("paintDeviceOfChat") < solid.indexOf("settleBeside(el)"), "the mark is only settled after every pane had its say");
 });
 
 test("the card is drawn by solid before the seat is made draggable, so the head keeps its grip", () => {

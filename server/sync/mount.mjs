@@ -1,12 +1,16 @@
+import { createHash } from "node:crypto";
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { dirname, extname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { promisify } from "node:util";
+import { gzip } from "node:zlib";
 import { PAGE_HOST, PAGE_HOST_POLICY } from "../phone/pages.mjs";
 
 export const SYNC_PREFIX = "/sync";
 export const PHONE_PREFIX = "/phone";
 export const BODY_CEILING = 8 << 20;
 export const CURSORS_CEILING = 1 << 20;
+export const PACK_FLOOR = 1 << 10;
 export const TYPES = {
   ".html": "text/html; charset=utf-8",
   ".mjs": "text/javascript",
@@ -18,6 +22,19 @@ export const TYPES = {
   ".woff2": "font/woff2"
 };
 
+const gzipped = promisify(gzip);
+
+const takesGzip = (headers) => String(headers["accept-encoding"] || "").split(",").some((one) => {
+  const [name, ...rest] = one.trim().toLowerCase().split(";");
+  return name === "gzip" && !rest.some((part) => /^\s*q=0(\.0*)?\s*$/.test(part));
+});
+
+async function packed(request, out) {
+  const body = Buffer.from(out.body ?? "");
+  if (body.length < PACK_FLOOR || request.method === "HEAD" || !takesGzip(request.headers)) return out;
+  return { ...out, headers: { ...out.headers, "content-encoding": "gzip", vary: "accept-encoding" }, body: await gzipped(body) };
+}
+
 const here = dirname(fileURLToPath(import.meta.url));
 const phoneDir = join(here, "..", "phone");
 
@@ -25,14 +42,53 @@ const PHONE_FILES = {
   "/": join(phoneDir, "index.html"),
   "/index.html": join(phoneDir, "index.html"),
   "/app.js": join(phoneDir, "app.js"),
+  "/app-link.mjs": join(phoneDir, "app-link.mjs"),
+  "/first.js": join(phoneDir, "first.js"),
+  "/cell.css": join(phoneDir, "cell.css"),
+  "/deck.mjs": join(phoneDir, "deck.mjs"),
+  "/calls.mjs": join(phoneDir, "calls.mjs"),
+  "/talk.mjs": join(phoneDir, "talk.mjs"),
+  "/slack-note.mjs": join(phoneDir, "..", "slack", "slack-note.mjs"),
+  "/voicing.mjs": join(phoneDir, "voicing.mjs"),
+  "/swipe.mjs": join(phoneDir, "swipe.mjs"),
+  "/hold.mjs": join(phoneDir, "hold.mjs"),
+  "/lift.mjs": join(phoneDir, "lift.mjs"),
+  "/carry.mjs": join(phoneDir, "carry.mjs"),
+  "/orders.mjs": join(phoneDir, "orders.mjs"),
+  "/quote.mjs": join(phoneDir, "quote.mjs"),
+  "/morph.mjs": join(phoneDir, "morph.mjs"),
+  "/offline.mjs": join(phoneDir, "offline.mjs"),
+  "/offline-stage.mjs": join(phoneDir, "offline-stage.mjs"),
+  "/offline-flight.mjs": join(phoneDir, "offline-flight.mjs"),
+  "/dress.mjs": join(phoneDir, "dress.mjs"),
+  "/figtree-latin.woff2": join(phoneDir, "figtree-latin.woff2"),
+  "/figtree-latin-ext.woff2": join(phoneDir, "figtree-latin-ext.woff2"),
   "/sw.js": join(phoneDir, "sw.js"),
   "/manifest.webmanifest": join(phoneDir, "manifest.webmanifest"),
   "/icon.svg": join(phoneDir, "icon.svg"),
   "/icon-180.png": join(phoneDir, "icon-180.png"),
   "/icon-512.png": join(phoneDir, "icon-512.png"),
   "/avatar.mjs": join(phoneDir, "avatar.mjs"),
+  "/dictation.mjs": join(phoneDir, "dictation.mjs"),
+  "/voice.mjs": join(phoneDir, "voice.mjs"),
+  "/turns.mjs": join(phoneDir, "turns.mjs"),
+  "/limits.mjs": join(phoneDir, "limits.mjs"),
+  "/trouble.mjs": join(phoneDir, "trouble.mjs"),
+  "/unsent.mjs": join(phoneDir, "unsent.mjs"),
+  "/birth.mjs": join(phoneDir, "birth.mjs"),
+  "/stt-sound.mjs": join(phoneDir, "stt-sound.mjs"),
+  "/stt-worklet.mjs": join(phoneDir, "stt-worklet.mjs"),
   "/markdown.mjs": join(phoneDir, "markdown.mjs"),
+  "/pictures.mjs": join(phoneDir, "pictures.mjs"),
   "/pages.mjs": join(phoneDir, "pages.mjs"),
+  "/files.mjs": join(phoneDir, "files.mjs"),
+  "/file-preview.mjs": join(phoneDir, "file-preview.mjs"),
+  "/pdf-pages.mjs": join(phoneDir, "pdf-pages.mjs"),
+  "/pdf-6.5.438.min.mjs": join(phoneDir, "pdf-6.5.438.min.mjs"),
+  "/pdf-6.5.438.worker.min.mjs": join(phoneDir, "pdf-6.5.438.worker.min.mjs"),
+  "/renew.mjs": join(phoneDir, "renew.mjs"),
+  "/rooms.mjs": join(phoneDir, "rooms.mjs"),
+  "/board.mjs": join(phoneDir, "board.mjs"),
   "/page-shield.mjs": join(phoneDir, "page-shield.mjs"),
   [PAGE_HOST.slice(PHONE_PREFIX.length)]: join(phoneDir, "page-host.html"),
   "/device.mjs": join(here, "device.mjs"),
@@ -40,6 +96,21 @@ const PHONE_FILES = {
 };
 
 export const phoneFiles = () => Object.keys(PHONE_FILES);
+export const NAMED_BY_VERSION = /^\/phone\/pdf-\d[\w.-]*\.mjs$/;
+
+export const BUILD_HEADER = "x-hive-page";
+const BUILD_SLOT = '<meta name="hive-build" content="">';
+let builtOnce = "";
+
+export function phoneBuild() {
+  if (builtOnce) return builtOnce;
+  const hash = createHash("sha256");
+  for (const file of new Set(Object.values(PHONE_FILES))) hash.update(file.slice(here.length)).update(readFileSync(file));
+  builtOnce = hash.digest("hex").slice(0, 16);
+  return builtOnce;
+}
+
+const withBuild = (html) => html.toString("utf8").replace(BUILD_SLOT, `<meta name="hive-build" content="${phoneBuild()}">`);
 
 export function phoneFile(pathname) {
   const rel = pathname === PHONE_PREFIX ? "/" : pathname.slice(PHONE_PREFIX.length);
@@ -69,9 +140,16 @@ export async function serveSync(broker, request, response, url, { log = () => {}
     if (!found) { response.writeHead(404, { "content-type": "application/json" }); response.end(JSON.stringify({ error: "no such route" })); return true; }
     const headers = { "content-type": found.type, "cache-control": "no-store", "x-content-type-options": "nosniff" };
     if (url.pathname === PAGE_HOST) Object.assign(headers, { "content-security-policy": PAGE_HOST_POLICY, "referrer-policy": "no-referrer" });
-    else if (found.type.startsWith("text/html")) headers["content-security-policy"] = "default-src 'self'; img-src 'self' blob: data:; style-src 'self' 'unsafe-inline'; connect-src 'self'; manifest-src 'self'; worker-src 'self'";
+    else if (found.type.startsWith("text/html")) headers["content-security-policy"] = "default-src 'self'; img-src 'self' blob: data:; media-src 'self' blob:; style-src 'self' 'unsafe-inline'; connect-src 'self'; manifest-src 'self'; worker-src 'self'";
+    const sent = readFileSync(found.file);
+    if (NAMED_BY_VERSION.test(url.pathname)) {
+      const out = await packed(request, { headers: { ...headers, "cache-control": "public, max-age=31536000, immutable" }, body: sent });
+      response.writeHead(200, out.headers);
+      response.end(request.method === "HEAD" ? undefined : out.body);
+      return true;
+    }
     response.writeHead(200, headers);
-    response.end(request.method === "HEAD" ? undefined : readFileSync(found.file));
+    response.end(request.method === "HEAD" ? undefined : found.type.startsWith("text/html") ? withBuild(sent) : sent);
     return true;
   }
   const path = url.pathname === SYNC_PREFIX ? "/" : url.pathname.slice(SYNC_PREFIX.length);
@@ -88,7 +166,7 @@ export async function serveSync(broker, request, response, url, { log = () => {}
       }
     }
     const sink = {
-      head: (status, headers) => response.writeHead(status, headers),
+      head: (status, headers) => response.writeHead(status, { ...headers, [BUILD_HEADER]: phoneBuild() }),
       write: (text) => response.write(text),
       end: () => response.end(),
       onClose: (cb) => { request.on("close", cb); response.on("close", cb); response.on("error", cb); }
@@ -111,8 +189,9 @@ export async function serveSync(broker, request, response, url, { log = () => {}
     log(`sync: ${path} stumbled: ${wrong.message}`);
     out = { status: 500, headers: { "content-type": "application/json" }, body: JSON.stringify({ error: "the hive stumbled on that one" }) };
   }
-  response.writeHead(out.status, out.headers);
-  response.end(out.body);
+  const sent = await packed(request, out);
+  response.writeHead(sent.status, { ...sent.headers, [BUILD_HEADER]: phoneBuild() });
+  response.end(sent.body);
   return true;
 }
 

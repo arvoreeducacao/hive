@@ -14,13 +14,14 @@ hive: one server per person, a cluster, internal services.
 The deployment folder is any folder that holds a file called `hive.defaults`.
 Its name is yours to choose. Two places are searched, in this order:
 
-1. a folder at the top of the hive checkout, for example `hive/acme/`;
-2. a folder at the top of your hub, the workspace that holds your repositories,
-   for example `~/work/hive-acme/`.
+1. a folder at the top of your hub, the workspace that holds your repositories,
+   for example `~/work/hive-acme/`;
+2. a folder at the top of the hive checkout, for example `hive/acme/`.
 
 The hub is the better place. It is already private, every person already has it,
 and the servers already clone it. The hive checkout stays exactly as it is
-upstream.
+upstream. If the folder changes its name in the hub, the app finds the new one
+on its own, but it never takes a repository cloned in the hub for it.
 
 `infra/scripts/setup.sh` finds the folder, copies its values into
 `~/.hive/config`, and writes the folder's name as `HIVE_DEPLOYMENT_DIR`. From
@@ -31,6 +32,7 @@ then on, the app reads the values from there and looks for the scripts there.
 ```
 hive-acme/
 ├── hive.defaults          the addresses and names of your hosting
+├── links.json             optional: your own services, named in the pills of links
 ├── hive-setup.sh          optional: where one person's server is
 └── scripts/
     ├── pod-power.sh       optional: the power switch of a person's server
@@ -59,19 +61,9 @@ over this file.
 | `HIVE_EXPECTED_REPOS` | the repositories the doctor expects to find in the hub, comma separated |
 | `HIVE_EXTENSIONS_REPO` | the repository of the extension catalog |
 | `HIVE_POKERS` | the people who may poke a teammate's chat, comma separated |
-| `HIVE_AVEIA_URL` | an Aveia for meeting captions ([meetings.md](meetings.md)) |
-| `HIVE_SCREENBOOK_STORE` | where the shelf reads [Screenbook](https://github.com/arvoreeducacao/screenbook) proposals from, as `owner/repo` or an `https://` server; off when empty |
 | `HIVE_INTERNAL_DOMAINS` | your domains, so a secret that names them is caught before it leaves a chat |
 | `HIVE_APP_PACKAGES` | short names for your Android apps, as `name=package` pairs |
-
-Screenbook is a separate open source project, and the hive points at no
-Screenbook unless you set `HIVE_SCREENBOOK_STORE`. With `owner/repo`, the hive
-reads the store through the GitHub API with the machine's `gh` login. With an
-`https://` address, it sends that machine's GitHub token (`gh auth token`) to
-the server, because the server checks who is asking. That token can usually read
-every repository the person can, so point the hive only at a Screenbook server
-your team runs or trusts. The address comes only from this file or the config,
-never from a page on the shelf.
+| `HIVE_WHATSAPP_DIR` | the folder where your WhatsApp MCP server keeps its messages; a parked chat reads the answers there |
 
 ### `hive-setup.sh`
 

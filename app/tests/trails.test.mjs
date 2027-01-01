@@ -39,17 +39,17 @@ test("the root of a folder is the repo it sits in, and a nested repo wins over t
 
 test("a worktree says which repo it belongs to, not what its folder is called", async () => {
   const dir = await sandbox();
-  const main = await repo(dir, "dev-workspaces");
+  const main = await repo(dir, "hive");
   const tree = join(dir, "hive-humor");
   git(main, "worktree", "add", "-q", "-b", "jonas/-/humor", tree);
 
   const it = repoAt(tree);
-  assert.equal(it.repo, "dev-workspaces");
+  assert.equal(it.repo, "hive");
   assert.equal(it.branch, "jonas/-/humor");
   assert.equal(it.main, false);
 
   const home = repoAt(main);
-  assert.equal(home.repo, "dev-workspaces");
+  assert.equal(home.repo, "hive");
   assert.equal(home.branch, "main");
   assert.equal(home.main, true);
   await rm(dir, { recursive: true, force: true });
@@ -70,7 +70,7 @@ test("a chat that walked three repos shows the three, newest first", async () =>
 test("a seat that has a worktree is never credited with the branch someone else left in the shared checkout", async () => {
   const dir = await sandbox();
   const hub = await repo(dir, "hub");
-  const main = await repo(dir, "dev-workspaces");
+  const main = await repo(dir, "hive");
   git(main, "checkout", "-q", "-b", "outra-pessoa/-/a-etiqueta");
   const tree = join(dir, "uma-conexao");
   git(main, "worktree", "add", "-q", "-b", "jonas/-/uma-conexao", tree);
@@ -84,19 +84,19 @@ test("a seat that has a worktree is never credited with the branch someone else 
 
 test("a seat that never left the shared checkout says which repo, and no branch it does not own", async () => {
   const dir = await sandbox();
-  const main = await repo(dir, "dev-workspaces");
+  const main = await repo(dir, "hive");
   git(main, "checkout", "-q", "-b", "outra-pessoa/-/a-etiqueta");
   const dirs = [join(main, "app")];
 
   const trees = seatTrees({ dirs });
-  assert.deepEqual(trees.map((t) => t.repo), ["dev-workspaces"]);
+  assert.deepEqual(trees.map((t) => t.repo), ["hive"]);
   assert.deepEqual(trees.map((t) => t.branch), [""]);
   await rm(dir, { recursive: true, force: true });
 });
 
 test("a seat on the shared checkout still says main, the one branch nobody leaves behind", async () => {
   const dir = await sandbox();
-  const main = await repo(dir, "dev-workspaces");
+  const main = await repo(dir, "hive");
 
   const trees = seatTrees({ dirs: [main] });
   assert.deepEqual(trees.map((t) => t.branch), ["main"]);
@@ -168,7 +168,7 @@ test("on windows a folder climbs to its repo through backslashes and never asks 
 });
 
 test("on windows a checkout is named after its folder, not after its whole path", () => {
-  assert.equal(repoAt("C:\\Users\\ana\\dev-workspaces", win32).repo, "dev-workspaces");
+  assert.equal(repoAt("C:\\Users\\ana\\hive", win32).repo, "hive");
 });
 
 test("on windows the tail of a transcript keeps the folders that start at a drive", () => {

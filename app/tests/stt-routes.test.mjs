@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { Readable } from "node:stream";
+import { packVoice } from "../../server/phone/voice.mjs";
 import { SOUND_CEILING, createSttInstaller, registerSttRoutes, soundBody } from "../routes/stt.mjs";
 
 function sttHarness({ config = { stt: true, sttLanguage: "" }, status, transcribe, platform = "linux", arch = "x64", onThePod = () => false, listening } = {}) {
@@ -17,13 +18,14 @@ function sttHarness({ config = { stt: true, sttLanguage: "" }, status, transcrib
     status: () => status || { engine: "ready", model: "ready", loaded: true, backend: "CPU", loadMs: 12 },
     unload: () => { calls.unloaded++; return true; },
     choose: (model) => { calls.chosen.push(model); },
+    load: async () => { calls.loaded = (calls.loaded || 0) + 1; },
     transcribe: async (pcm, opts) => {
       calls.transcribe.push({ samples: pcm.length, ...opts });
       if (transcribe) return transcribe(pcm, opts);
       return { text: "o que eu falei", ms: 900, backend: "CPU" };
     }
   };
-  registerSttRoutes((method, path, handler) => routes.push({ method, path, handler }), {
+  const desk = registerSttRoutes((method, path, handler) => routes.push({ method, path, handler }), {
     readConfig: async () => ({ config }),
     engine,
     installer,
@@ -50,7 +52,7 @@ function sttHarness({ config = { stt: true, sttLanguage: "" }, status, transcrib
     await route.handler(req, {}, new URL(`http://hive${path}${query}`), (value, code = 200) => answers.push({ value, code }));
     return answers[0];
   };
-  return { routes, calls, installer, call };
+  return { routes, calls, installer, call, forThePhone: desk.forThePhone };
 }
 
 const soundOf = (samples) => Buffer.from(new Float32Array(samples).fill(0.2).buffer);
@@ -89,6 +91,23 @@ test("the listening hooks hear the microphone in the order the screen told it, e
   release();
   await new Promise((done) => setTimeout(done, 10));
   assert.deepEqual(heard, [true, false]);
+});
+
+test("beats that pile up behind a slow hook count once, and a close always goes through", async () => {
+  const heard = [];
+  let release;
+  const slow = new Promise((done) => { release = done; });
+  const hive = sttHarness({ listening: async (on) => { heard.push(on); await slow; } });
+  const say = (listening) => hive.call("POST", "/api/stt/listening", { body: JSON.stringify({ listening }) });
+  await say(true);
+  await new Promise((done) => setTimeout(done, 5));
+  await say(true);
+  await say(true);
+  await say(false);
+  await say(true);
+  release();
+  await new Promise((done) => setTimeout(done, 10));
+  assert.deepEqual(heard, [true, true, false, true]);
 });
 
 test("a listening hook that fails never fails the screen", async () => {
@@ -339,4 +358,26 @@ test("dictation left on keeps the model where it is", async () => {
   const hive = sttHarness();
   await hive.call("GET", "/api/stt/status");
   assert.equal(hive.calls.unloaded, 0);
+});
+
+test("the phone asks if the computer can write what is said, and the asking warms the model up", async () => {
+  const hive = sttHarness();
+  assert.deepEqual(await hive.forThePhone({}), { ready: true });
+  assert.equal(hive.calls.loaded, 1);
+  assert.equal(hive.calls.transcribe.length, 0);
+});
+
+test("a voice from the phone comes back as words, in the language picked on the computer", async () => {
+  const heard = [];
+  const hive = sttHarness({ config: { stt: true, sttLanguage: "pt" }, transcribe: async (pcm) => { heard.push(pcm); return { text: "abre um chat", ms: 5, backend: "CPU" }; } });
+  const said = new Float32Array(1600).map((_, at) => Math.sin(at / 9) * 0.5);
+  assert.deepEqual(await hive.forThePhone({ voice: Buffer.from(packVoice(said)).toString("base64url") }), { text: "abre um chat" });
+  assert.deepEqual(hive.calls.transcribe, [{ samples: 1600, language: "pt" }]);
+  assert.ok(heard[0].every((one, at) => Math.abs(one - said[at]) < 0.02), "the sound did not survive the trip");
+});
+
+test("a computer that cannot write what is said tells the phone why", async () => {
+  assert.match((await sttHarness({ config: { stt: false } }).forThePhone({})).error, /off on the computer/);
+  assert.match((await sttHarness({ platform: "freebsd" }).forThePhone({})).error, /does not run/);
+  assert.match((await sttHarness({ status: { engine: "ready", model: "partial" } }).forThePhone({ voice: "gICA" })).error, /not set up/);
 });

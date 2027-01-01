@@ -1,11 +1,12 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { zonesOf } from "../lib/errands.mjs";
 import { panelOf, readPanel } from "../lib/team.mjs";
 import { fleetOf } from "../../server/fleet.mjs";
+import { turnStartBehind, turnStartOf } from "../lib/turn-start.mjs";
 import { app } from "./dom.mjs";
 
 const APP = fileURLToPath(new URL("..", import.meta.url));
@@ -29,6 +30,32 @@ const readTail = new Function(
 const line = (event) => JSON.stringify(event);
 const changed = (tasks, ts) => line({ type: "system", subtype: "background_tasks_changed", tasks, ts });
 const task = (id, kind, said) => ({ task_id: id, task_type: kind, description: said });
+
+test("a turn starts at the first word after the last result, and a tail without that boundary does not guess", () => {
+  const word = (type, ts) => line({ type, ts });
+  assert.equal(turnStartOf([word("user", "2026-10-16T10:00:00.000Z"), word("assistant", "2026-10-16T10:00:05.000Z")].join("\n")), null);
+  assert.equal(turnStartOf([line({ type: "result", seq: 3 }), word("user", "2026-10-16T10:01:00.000Z"), word("stream_event", "2026-10-16T10:01:02.000Z")].join("\n")), "2026-10-16T10:01:00.000Z");
+  assert.equal(turnStartOf([word("user", "2026-10-16T10:00:00.000Z"), line({ type: "result", seq: 3 })].join("\n")), "");
+  assert.equal(turnStartOf([line({ type: "driver", subtype: "started" }), word("user", "2026-10-16T10:02:00.000Z")].join("\n")), "2026-10-16T10:02:00.000Z");
+});
+
+test("a turn that outgrew the tail is found by reading the log backwards", async () => {
+  const word = (type, ts) => line({ type, ts });
+  const noise = line({ type: "stream_event", ts: "2026-10-22T10:00:09.000Z", text: "x".repeat(300) });
+  const file = join(mkdtempSync(join(tmpdir(), "turn-start-")), "seat.ndjson");
+  writeFileSync(file, [
+    word("user", "2026-10-22T09:00:00.000Z"),
+    line({ type: "result", seq: 1 }),
+    word("user", "2026-10-22T10:00:00.000Z"),
+    line({ type: "assistant", ts: "2026-10-22T10:00:01.000Z", replayed: true }),
+    ...Array(40).fill(noise)
+  ].join("\n") + "\n");
+  assert.equal(await turnStartBehind(file, { chunk: 512 }), "2026-10-22T10:00:00.000Z");
+  assert.equal(await turnStartBehind(file, { chunk: 512, ceiling: 2048 }), "", "past the ceiling it says nothing rather than guess");
+  writeFileSync(file, [word("user", "2026-10-22T11:00:00.000Z"), word("assistant", "2026-10-22T11:00:03.000Z")].join("\n"));
+  assert.equal(await turnStartBehind(file, { chunk: 16 }), "2026-10-22T11:00:00.000Z", "a log with no boundary began its turn at the top");
+  assert.equal(await turnStartBehind(join(tmpdir(), "no-such-seat.ndjson")), "");
+});
 
 test("the seat carries whatever the harness says is still alive", () => {
   const info = readTail([
@@ -102,6 +129,22 @@ test("a seat with work alive is never called stalled", () => {
   }
 });
 
+test("only a chat that stopped without ending its turn is called stalled", () => {
+  const seat = (name, more) => ({ name, summary: "measuring", live: [], ...more });
+  const settled = (one) => [stateOf(one), stateOf(one)].at(-1);
+  for (const name of ["ended", "failed", "resting"]) stateOf(seat(name, { raw: "working", state: "working" }));
+  const before = Date.now;
+  Date.now = () => before() + 11 * 60 * 1000;
+  try {
+    const rest = { raw: "idle", state: "idle" };
+    assert.notEqual(settled(seat("ended", { ...rest, finish: { at: 1, error: "" } })), "stalled");
+    assert.notEqual(settled(seat("resting", { ...rest, parked: { until: before() + 3600000, task: "measure", at: 1 } })), "stalled");
+    assert.equal(settled(seat("failed", { ...rest, finish: { at: 1, error: "overloaded" } })), "stalled");
+  } finally {
+    Date.now = before;
+  }
+});
+
 test("the badge says how many and since when", () => {
   const seat = { name: "x", live: [{ id: "a1", kind: "local_bash", said: "eas build" }], liveSince: new Date(Date.now() - 8 * 60 * 1000).toISOString() };
   assert.equal(liveBadge(seat), "1 · 8 min");
@@ -109,20 +152,6 @@ test("the badge says how many and since when", () => {
   assert.equal(liveBadge({ name: "z", live: seat.live }), "1", "with no clock it is only the tally");
   assert.equal(liveTitle(seat), "eas build");
   assert.equal(liveTitle({ name: "y", live: [] }), "");
-});
-
-test("an errand still running has not come back", () => {
-  const running = {
-    name: "mobi-release-ios", state: "idle", errand: "release interno do iOS", at: 10,
-    live: [{ id: "a1", kind: "local_bash", said: "eas build" }]
-  };
-  const zones = zonesOf({ sessions: [running], prsOf: () => ["https://github.com/acme/hive/pull/628"], seen: {} });
-  assert.equal(zones.cameBack.length, 0, "a seat with work alive must not be offered as came back");
-  assert.equal(zones.onTheWay.length, 1);
-
-  const done = { ...running, live: [] };
-  const after = zonesOf({ sessions: [done], prsOf: () => ["https://github.com/acme/hive/pull/628"], seen: {} });
-  assert.equal(after.cameBack.length, 1, "with nothing alive it comes back as before");
 });
 
 test("the panel the team reads carries the live work", () => {

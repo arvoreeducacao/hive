@@ -47,10 +47,10 @@ test("the map says which secrets a program mints, so the list is auditable", () 
 test("a 1Password reference reaches the chat as its value, so .mcp.json headers carry the real token", async () => {
   const asked = [];
   const read = async (ref) => { asked.push(ref); return `valor-de-${ref.split("/").pop()}`; };
-  const { values, problems } = await withVaultValues({ NOTES: " op://Private/tokens/NOTES ", CRU: "texto" }, read);
+  const { values, problems } = await withVaultValues({ NOTES: " op://Employee/hub-env/NOTES ", CRU: "texto" }, read);
   assert.deepEqual(values, { NOTES: "valor-de-NOTES", CRU: "texto" });
   assert.deepEqual(problems, []);
-  assert.deepEqual(asked, ["op://Private/tokens/NOTES"]);
+  assert.deepEqual(asked, ["op://Employee/hub-env/NOTES"]);
 });
 
 test("two keys with the same reference ask the vault once", async () => {

@@ -80,7 +80,7 @@ test("what is typed and not sent travels both ways and the broker never reads it
   assert.ok(!JSON.stringify(kept).includes("setembro"), "the broker cannot read what is being typed");
 
   const colleague = await Device.create({ name: "mac da colega" });
-  await colleague.pair(door.url, (await mac.openCode({ person: "rafa" })).code);
+  await colleague.pair(door.url, (await mac.openCode({ person: "rute" })).code);
   await mac.share(seatId, colleague.fingerprint, { write: true });
   await colleague.sync();
   const asSeenByHer = await colleague.call("GET", `/seats/${seatId}`);

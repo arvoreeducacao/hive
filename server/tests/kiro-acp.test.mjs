@@ -215,4 +215,20 @@ test("kiro acp: servers whose tool schemas the model refuses through kiro are le
   assert.deepEqual(kiroMcpServers(opts, { [SKIP_ENV]: "" }).skipped, []);
   assert.match(schemaTrouble("Internal error: Encountered an error in the response stream: Bedrock error message: The model returned the following errors: tools.160.custom.input_schema: input_schema does not support oneOf, allOf, or anyOf at the top level (request_id: x)"), /tool #160.*HIVE_KIRO_MCP_SKIP/);
   assert.equal(schemaTrouble("rate limited"), "");
+
+  const viaGw = kiroMcpServers({ seat: "orca", side: "local", base: "/h", gateway: { ok: true, peer: true, port: 4671, servers: ["nng"], hub: true }, remote: [] }, { HIVE_MCP_GATEWAY_TOKEN: "t" });
+  assert.deepEqual(viaGw.servers[0], {
+    type: "http",
+    name: "hive",
+    url: "http://127.0.0.1:4671/mcp/hive",
+    headers: [
+      { name: "Authorization", value: "Bearer t" },
+      { name: "X-Hive-Seat", value: "orca" },
+      { name: "X-Hive-Side", value: "local" },
+      { name: "X-Hive-State-Dir", value: "/h" },
+    ],
+  });
+  const gwDown = kiroMcpServers({ seat: "orca", side: "local", base: "/h", gateway: { ok: false }, remote: [] }, {});
+  assert.equal(gwDown.servers[0].type, undefined);
+  assert.equal(gwDown.servers[0].name, "hive");
 });

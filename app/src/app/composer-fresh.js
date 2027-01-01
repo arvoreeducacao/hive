@@ -30,8 +30,8 @@ function onlyClear(e) {
 function freshBanner(e) {
   if (!e.freshArmed || e.ask) return "";
   return `<section class="cp-ban cp-fresh"><div class="cp-brow"><span class="cp-bi">${composerIcon("eraser")}</span>`
-    + `<span class="cp-bc cp-fresh-say"><span class="cp-bstrong">${esc(phrase("Your next message starts a fresh session"))}</span><span class="cp-fresh-why">${esc(phrase("The agent won't see earlier messages in this chat."))}</span></span>`
-    + `<span class="cp-ba"><button type="button" class="cp-bx" data-act="fresh-keep" aria-label="${esc(phrase("Keep the current session"))}" title="${esc(phrase("Keep the current session"))}">${composerIcon("x")}</button></span></div></section>`;
+    + `<span class="cp-bc cp-fresh-say"><span class="cp-bstrong">${esc(phrase("Your next message starts the chat over"))}</span><span class="cp-fresh-why">${esc(phrase("The AI will not see what came before"))}</span></span>`
+    + `<span class="cp-ba"><button type="button" class="cp-bx" data-act="fresh-keep" aria-label="${esc(phrase("Keep the conversation"))}" title="${esc(phrase("Keep the conversation"))}">${composerIcon("x")}</button></span></div></section>`;
 }
 
 async function freshThenSend(e, alternate) {
@@ -94,7 +94,7 @@ onComposerDriver({
       e.turnOpen = false;
       if (!settleProviderTransfer(e, { fresh: true })) refreshContext(e);
     }
-    svLine(e, "sv-meta sv-new-session", phrase("New session"));
+    svLine(e, "sv-meta sv-new-session", phrase("The chat starts over from here"));
     return true;
   }
 });

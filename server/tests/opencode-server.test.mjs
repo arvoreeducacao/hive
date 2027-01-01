@@ -45,7 +45,26 @@ test("the server is started on the port the seat picked, with the password and t
   assert.equal(env.OPENCODE_SERVER_PASSWORD, "pw");
   const parsed = JSON.parse(env.OPENCODE_CONFIG_CONTENT);
   assert.equal(parsed.mcp.hive.environment.HIVE_SEAT, "orca");
+  assert.equal(parsed.mcp.hive.environment.HIVE_SIDE, "local");
   assert.equal(parsed.mcp.hub.url, "http://127.0.0.1:4671/mcp/hub", "the gateway rides as one server, hub");
+
+  const viaGw = serveEnv({
+    seat: "orca",
+    side: "cloud",
+    base: "/workspace/hive",
+    gateway: { ok: true, peer: true, port: 4671, servers: ["linear"], hub: true },
+    password: "pw",
+    env: { HIVE_MCP_GATEWAY_TOKEN: "t" },
+  });
+  const parsedGw = JSON.parse(viaGw.OPENCODE_CONFIG_CONTENT);
+  assert.deepEqual(parsedGw.mcp.hive, {
+    type: "remote",
+    url: "http://127.0.0.1:4671/mcp/hive",
+    enabled: true,
+    headers: { Authorization: "Bearer t", "X-Hive-Seat": "orca", "X-Hive-Side": "cloud", "X-Hive-State-Dir": "/workspace/hive" },
+  });
+  const noPeer = JSON.parse(serveEnv({ seat: "orca", base: "/b", gateway: { ok: true, peer: false, port: 4671 }, env: { HIVE_MCP_GATEWAY_TOKEN: "t" } }).OPENCODE_CONFIG_CONTENT);
+  assert.equal(noPeer.mcp.hive.type, "local");
   assert.deepEqual(serveEnv({}), {}, "with nothing to hand over there is no env to force");
   assert.equal(listeningUrl("opencode server listening on http://127.0.0.1:4096\n"), "http://127.0.0.1:4096");
   assert.equal(listeningUrl("Warning: OPENCODE_SERVER_PASSWORD is not set"), "");

@@ -11,7 +11,7 @@ const { enrichMarkdown } = await app("markdown-rich");
 const { hideSeatCard } = await app("seat-hover-card");
 
 const SEAT = {
-  name: "bruno",
+  name: "rute",
   title: "Login da API",
   where: "local",
   state: "idle",
@@ -24,13 +24,13 @@ const SEAT = {
 
 function known() {
   st.data = { sessions: [{ ...SEAT }], spawning: [] };
-  st.prs = [{ session: "bruno", key: "acme/api-acme#12", repo: "acme/api-acme", number: 12, title: "Captcha no login", state: "open" }];
+  st.prs = [{ session: "rute", key: "acme/api-acme#12", repo: "acme/api-acme", number: 12, title: "Captcha no login", state: "open" }];
 }
 
 function sentChip() {
   const said = document.createElement("div");
   said.className = "sv-user";
-  said.textContent = "olha o #bruno";
+  said.textContent = "olha o #rute";
   paintSaidChips(said);
   document.body.append(said);
   return { chip: said.querySelector(".ctx-chip[data-kind=chat]"), drop: () => said.remove() };
@@ -132,7 +132,7 @@ test("keyboard focus opens the card, blur closes it, and Enter or Space opens th
     chip.blur();
     assert.equal(card(), null, "the card outlived the focus");
     for (const name of ["Enter", " "]) assert.equal(key(chip, name).defaultPrevented, true);
-    assert.deepEqual(opened, ["bruno", "bruno"]);
+    assert.deepEqual(opened, ["rute", "rute"]);
   } finally {
     time.stop();
     drop();
@@ -176,7 +176,7 @@ test("the chat chip in an answer is focusable and shows the same card", () => {
   const time = clock();
   const answer = document.createElement("div");
   answer.className = "sv-msg md";
-  answer.innerHTML = renderMarkdown("veja `hive://seat/bruno`");
+  answer.innerHTML = renderMarkdown("veja `hive://seat/rute`");
   document.body.append(answer);
   try {
     enrichMarkdown(answer);

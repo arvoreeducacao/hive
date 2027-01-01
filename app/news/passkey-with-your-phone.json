@@ -1,0 +1,11 @@
+{
+  "order": 1,
+  "title": { "en": "Your passkey, without leaving the Hive", "pt-BR": "Sua passkey, sem sair do Hive" },
+  "text": { "en": "The page shows a QR code, you scan it with your phone and the sign-in goes on right there.", "pt-BR": "A página mostra um QR code, você escaneia com o celular e o login segue ali mesmo." },
+  "words": {
+    "site": { "en": "store.com", "pt-BR": "loja.com.br" },
+    "title": { "en": "Sign in with your phone", "pt-BR": "Entre com o celular" },
+    "allow": { "en": "Approve", "pt-BR": "Aprovar" },
+    "in": { "en": "You are in", "pt-BR": "Você entrou" }
+  }
+}

@@ -1,26 +1,14 @@
-import { For, Show, createMemo } from "solid-js";
-import { encode } from "../vendor/uqr.mjs";
+import { For, Show } from "solid-js";
 import { mountView } from "../view.jsx";
-
-function PairQr(props) {
-  const qr = createMemo(() => {
-    const { size, data } = encode(props.link, { border: 4 });
-    let d = "";
-    data.forEach((row, y) => row.forEach((dark, x) => { if (dark) d += `M${x} ${y}h1v1h-1z`; }));
-    return { size, d };
-  });
-  return (
-    <svg class="pt-qr" viewBox={`0 0 ${qr().size} ${qr().size}`} shape-rendering="crispEdges"
-      role="img" aria-label={props.label} data-link={props.link}><path d={qr().d} /></svg>
-  );
-}
+import { DevicesPage } from "./devices-page.jsx";
+import { PairQr } from "./pair-qr.jsx";
 
 function Act(props) {
   return (
     <Show when={props.act.kind === "button"} fallback={
       <span class={props.act.cls} data-pt={props.act.pt}>{props.act.say}</span>
     }>
-      <button class={props.act.cls} data-pt={props.act.pt} data-key={props.act.dataKey} data-link={props.act.dataLink}>{props.act.say}</button>
+      <button class={props.act.cls} data-pt={props.act.pt} data-key={props.act.dataKey} data-link={props.act.dataLink} data-check={props.act.dataCheck}>{props.act.say}</button>
     </Show>
   );
 }
@@ -53,6 +41,7 @@ function Portaria(props) {
     <Show when={props.model.zones}>
       <div class="pt-zone"><h3>{props.model.devicesSay} <em>{props.model.devicesCount}</em><span class="grow"></span>
         <button class="btn" data-pt="pair-service">{props.model.pairServiceSay}</button>
+        <button class="btn" data-pt="pair-screen">{props.model.pairScreenSay}</button>
         <button class="btn go" data-pt="pair">{props.model.pairSay}</button></h3>
         <Show when={props.model.code}>
           <div class="pt-code" classList={{ "with-qr": !!props.model.code.link }}>
@@ -61,11 +50,12 @@ function Portaria(props) {
             </Show>
             <span><span class="num">{props.model.code.num}</span>
               <small>{props.model.code.say}</small></span>
+            <Show when={props.model.code.copies}><button class="btn go" data-pt="copy" data-link={props.model.code.copies} data-said={props.model.code.copiedSay}>{props.model.code.copySay}</button></Show>
             <button class="btn" data-pt="unpair">{props.model.code.close}</button></div>
         </Show>
         <Zone rows={props.model.devices} empty={props.model.devicesEmpty} />
         <Show when={props.model.behind}><div class="pt-foot">{props.model.behind}</div></Show></div>
-      <div class="pt-zone"><h3>{props.model.peopleSay} <em>{props.model.peopleCount}</em><span class="grow"></span>
+      <div class="pt-zone pt-people"><h3>{props.model.peopleSay} <em>{props.model.peopleCount}</em><span class="grow"></span>
         <button class="btn go" data-pt="invite">{props.model.inviteSay}</button></h3>
         <Zone rows={props.model.people} empty={null} />
         <Show when={props.model.never}>
@@ -90,13 +80,12 @@ function Shut(props) {
 
 function Body(props) {
   return (
-    <>
-      <Shut model={props.model} />
-      <Portaria model={props.model} />
-    </>
+    <Show when={props.model.cell} fallback={<><Shut model={props.model} /><Portaria model={props.model} /></>}>
+      <DevicesPage model={props.model} actions={props.actions} />
+    </Show>
   );
 }
 
-export function mountPortaria(host) {
-  return mountView(host, Body, { zones: false, error: "" });
+export function mountPortaria(host, extras = {}) {
+  return mountView(host, Body, { zones: false, error: "" }, extras);
 }

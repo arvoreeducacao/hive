@@ -161,7 +161,18 @@ export const BUILTIN_THEMES = [
       black: "#26233A", red: "#EB6F92", green: "#9CCFD8", yellow: "#F6C177",
       blue: "#31748F", magenta: "#C4A7E7", cyan: "#EBBCBA", white: "#E0DEF4",
       brightBlack: "#6E6A86", brightRed: "#EB6F92", brightGreen: "#9CCFD8", brightYellow: "#F6C177",
-      brightBlue: "#31748F", brightMagenta: "#C4A7E7", brightCyan: "#EBBCBA", brightWhite: "#E0DEF4" } } }
+      brightBlue: "#31748F", brightMagenta: "#C4A7E7", brightCyan: "#EBBCBA", brightWhite: "#E0DEF4" } } },
+  { name: "Hive Light", def: {
+    ui: { bg: "#FAF8F4", panel: "#FFFFFF", panel2: "#FFFFFF", panel3: "#EFEBE3", well: "#F4F1EA",
+      line: "#E9E5DC", line2: "#D9D3C7", line3: "#BDB6A8",
+      txt: "#22201C", txt2: "#5F5A51", txt3: "#746E63",
+      accent: "#D8431F", accentD: "#9C2F15", accentHi: "#EE6A48", accentBg: "#FBE9E3",
+      green: "#2C8A55", yellow: "#A87400", blue: "#2F6DB5", violet: "#7A54B8" },
+    terminal: { background: "#F4F1EA", foreground: "#22201C", cursor: "#D8431F", selectionBackground: "#E3DCCD",
+      black: "#22201C", red: "#B93E32", green: "#2C7A4B", yellow: "#8F6400",
+      blue: "#2F6DB5", magenta: "#7A54B8", cyan: "#1F7C82", white: "#D9D3C7",
+      brightBlack: "#746E63", brightRed: "#D8431F", brightGreen: "#2C8A55", brightYellow: "#A87400",
+      brightBlue: "#4A86CC", brightMagenta: "#9470CF", brightCyan: "#2B979E", brightWhite: "#FAF8F4" } } }
 ];
 
 export const HIVE_CLASSIC_THEME = { name: "Hive Classic", def: BUILTIN_THEMES[0].def };

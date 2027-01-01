@@ -35,7 +35,7 @@ On macOS and Linux a local chat needs tmux. Without it the Hive says "this machi
 ## Provider, model, effort and account
 
 - **Provider**: only a provider that is installed, turned on and signed in can be picked. Install and login are in the "providers" topic.
-- **Model**: "the account default", or a model the provider's CLI reports ("asking {agent} what it can run…"). The Hive keeps no model list of its own.
+- **Model**: "the account default", or a model the provider's CLI reports ("asking {agent} what it can run…"), crossed with the Hive's model manifest (see "Models: where the list comes from" in the "providers" topic).
 - **Effort**: the levels come from the model. A model with no levels drops the level. At birth the effort is passed to native Claude, native Kimi and Codex (native and TUI).
 - **Account**: which login of that provider the chat uses. Only local chats pick one; "cloud seats use the server's sign-in".
 
@@ -65,12 +65,12 @@ Pick "anonymous" under "Where it runs". The box says: "Runs on this mac and leav
 
 ## The composer: images, files, drafts and the queue
 
-- **Images and files**: paste a screenshot (Cmd+V or Ctrl+V) or drop files on the chat or on the new-chat box. One drop takes up to 6 files, 24 MB per file and 32 MB in total. Programs (exe, dmg, deb, apk, jar and similar), empty files and folders are refused. An image becomes an `[Image #n]` mark in the text; another file goes in as its path. Files land in `~/.hive/shots/<chat>/` (the new-chat box uses `<hub>/.hive/assets/`) and are deleted after 7 days (env `HIVE_SHOTS_DAYS`).
+- **Images and files**: paste a screenshot (Cmd+V or Ctrl+V) or drop files on the chat or on the new-chat box. One drop takes up to 6 files, 24 MB per file and 32 MB in total. Programs (exe, dmg, deb, apk, jar and similar), empty files and folders are refused. An image becomes an `[Image #n]` mark in the text; another file goes in as its path. Files land in `~/.hive/shots/<chat>/` (the new-chat box uses `<hub>/.hive/assets/`) and are deleted once the chat is closed and they sat untouched for `cleanupAfterDays` (7 by default).
 - **Prefixes**: `/` a command, `@` a file in the hub, `#` "the name of another chat, to hand it over to the one you are writing to", `~` "someone's name, to hand their hive over. They see any question before it lands", `!` a shell line (see "The terminal and shell lines").
 - **Terminal keys**: the chat box, the new-chat box and the box that edits a message move the cursor like a terminal prompt. Ctrl+E goes to the end of the line. On Linux and Windows, Alt+B and Alt+F jump a word back and forward; letters and digits make a word, so `_`, `.` and `/` split one. On macOS, ⌥ types a character, so use ⌥← and ⌥→. While the cursor is in one of these boxes, these keys belong to it, not to a shortcut bound to the same keys.
 - **Drafts**: text you typed and did not send is kept per chat in `~/.hive/drafts.json` (up to 20,000 characters, up to 300 chats). It comes back after a restart and on a paired phone.
 - **Queue**: a message sent while the chat works waits as "queued". Its buttons are "push it into the turn now — no waiting" and "take it back into the box — it will not be sent (↑ in the empty box)". A message that already went into the turn "cannot be taken back". ⌘Enter (Ctrl+Enter) in the box stops the turn and sends right away, without the queue.
-- **Edit a message**: hover one of your own messages in a native Claude chat and press the pencil beside "copy" ("edit and redo from here"). The message turns into a box in its place: Enter or "redo from here" sends the new words, Esc or "cancel" leaves it as it was. The chat forgets everything after that message and answers again from there; files on disk stay as they are. A chat that is working stops first ("stop and redo"). Messages from another chat, messages from before the conversation was compacted, anonymous chats and chats on other providers cannot be edited.
+- **Edit a message**: right-click one of your own messages in a native Claude chat and pick "Edit and redo from here". In the classic looks, hover the message and press the pencil beside "copy". The message turns into a box in its place: Enter or "redo from here" sends the new words, Esc or "cancel" leaves it as it was. The chat forgets everything after that message and answers again from there; files on disk stay as they are. A chat that is working stops first ("stop and redo"). Messages from another chat, messages from before the conversation was compacted, anonymous chats and chats on other providers cannot be edited.
 - **Questions**: a question from the chat shows as buttons. If you type a message instead, the question is dropped and your text is the answer ("dropped — you said it in the chat instead").
 
 ## Commands inside a native chat
@@ -115,6 +115,17 @@ Use "close the seat" in the seat menu or the close button on the tile. The dialo
 - A chat closes itself or a chat it opened with the `close` tool. Other chats are refused: "a chat closes only itself and the chats it opened".
 - A closed chat goes to "Past sessions". Its event log stays on disk.
 
+## Reopening the chat you just closed
+
+Press ⌘⇧T on macOS or Ctrl+Shift+T on Linux and Windows (`reopenChat`), like a closed tab in a browser. The last chat you closed comes back with its name, conversation, pictures and place on the screen. Press it again for the one before. The command palette has it too: "reopen the last closed chat".
+
+- It counts the chats you closed or archived yourself, on this machine or on a server. A chat closed by another chat, by itself or by the quiet sweep does not count, and neither does a terminal or an anonymous chat.
+- The Hive keeps the last 25, in `<hub>/.hive/closed-seats.json`, so it works after the app restarts.
+- The chat comes back idle: a turn that the close cut does not start again by itself.
+- A chat that is open again, or that was deleted for good, is skipped.
+- If a chat cannot come back, the Hive says why and the next press goes to the one before. That chat is still in "Past sessions", or in "Archived chats" if you had archived it.
+- With the focus inside the right panel, the same keys bring back the last tab closed there first.
+
 ## Archiving a chat
 
 "archive" in the seat menu (or the archive key, unbound by default) stops the chat and parks it. The "Archived chats" panel lists it: "archiving a chat frees its slot and parks it here".
@@ -139,12 +150,12 @@ The chat opens in its old folder with the whole conversation. A native Claude ch
 These sweeps run once an hour on local chats. Env `HIVE_NO_SWEEP` turns them off. Set them in Settings, "The conversation", or in `~/.hive/config.jsonc`.
 
 - **`closeQuietAfterDays`** ("close a chat after it sits quiet for"): default 2, 1 to 90, `0` never closes. A chat closes when nobody wrote to it and it did nothing for that many days. A chat that is working or waiting for you is never closed. It closes the same as a close by hand: it goes to "Past sessions", not to the archive.
-- **`pruneDiariesAfterDays`** ("clear a closed chat's screen history after"): default 30, 1 to 365, `0` off. It deletes the event log of a closed chat that can come back: a Claude chat whose conversation is already on GitHub through cloud-sessions, or a Codex chat. Kimi, Kiro, OpenCode and Cursor chats are never cleared.
+- **`cleanupAfterDays`** ("clear by itself what sat untouched for", Settings › The conversation › Storage): default 7, 1 to 365, `0` off. Once a day, and when the Hive opens (counting a day from the last clean-up in `~/.hive/cleanup.json`, so a computer that was off catches up), the Hive clears what sat untouched that long in the folders switched on in **`cleanupFolders`** (`{ "events": true, "videos": true, "shots": true, "scratch": true, "worktrees": false, "traces": true }` by default). Nothing from an open chat is cleared. `events` is the screen history of a closed chat, and it goes only when the chat can come back: a Claude chat whose conversation is folded on this machine or already on GitHub through cloud-sessions, or a Codex chat; Kimi, Kiro, OpenCode and Cursor chats are never cleared. `scratch` is the draft folder Claude Code gives each chat (`/tmp/claude-<uid>/<folder>/<session>`): it goes a day after the chat closed and nothing in it moved. `worktrees` is off until somebody turns it on: a copy of a repository goes once it sat untouched for 3 days, no open chat works in it, git says every commit is on the remote, no file is loose, nothing ignored is there that an install or a build would not make again (an `.env` counts only when it is the same as the one in the main folder), git has not locked it, and no other copy borrows its packages through a link. While `events` is on, the same daily pass folds what a closed Claude chat left once it sat quiet for 2 days: `~/.hive/events/<name>.ndjson` becomes `<name>.ndjson.zst`, and, when cloud-sessions is off, the conversation in `~/.claude/projects/<folder>/<id>.jsonl` becomes `<id>.jsonl.zst`. A folded file takes about a fifth of the room and loses nothing: opening, previewing or bringing the chat back unfolds it first, and the past sessions and the usage read it folded. A folded conversation is kept for 90 quiet days, past the 30 days Claude Code keeps a plain one. To open one by hand, run `zstd -d <file>`. The dictation model (`stt`) is never cleared. When the Hive publishes to the Drive, the same section offers "delete the copy" for the old `shelf` clone, which nothing reads anymore. A config that still has the old `pruneDiariesAfterDays` keeps its value as `cleanupAfterDays`.
 
 Other tools:
 
 - "hide until…" in the seat menu takes a chat off the screen. "it finishes" brings it back when its turn ends or it needs you; "it works again" brings it back when it starts a turn. A hidden chat comes back to the block it left when that block has room.
-- The rail lists every chat with no place on the grid under "off screen", with the reason: back when it finishes, back when it works, parked till a date, opened by another chat, or in a window of its own.
+- The rail lists every chat with no place on the grid under "off screen", with the reason: back when it finishes, back when it works, waiting for somebody's answer, parked till a date, opened by another chat, or in a window of its own.
 - A parked chat (the `park` tool, see the "tools" topic) is never closed by the quiet sweep.
 - The doctor check "processes of chats that are gone" lists processes tagged with a chat that is closed, and offers to stop them.
 
@@ -209,7 +220,9 @@ Code Mode is an experimental Claude Code feature: Claude writes a piece of JavaS
 
 Both apply to native Claude chats only.
 
-**Sleep**: an idle chat goes to sleep after 30 minutes while someone watches it, or after 15 minutes when nobody does. Asleep, it frees the agent and keeps its session. The next message wakes it on the same conversation. It never sleeps during a turn, with a queued message, an open question or a background task. To put resting chats to sleep at once, use the memory popover (see "Memory and disk on this machine" in the "tools" topic). Env vars: `HIVE_SLEEP_AFTER_MS` and `HIVE_SLEEP_UNWATCHED_MS` (`0` turns sleep off), and `HIVE_SLEEP_REBIRTH=0` keeps the same process while asleep.
+**Warm chat**: while the new chat screen is open, one Claude process waits already started, and the first message lands on it. So the first word comes sooner. There is never more than one. It leaves by itself after 5 minutes without a message, or after 2 minutes when the machine is short of memory, and it leaves when the Hive closes. It uses no model while it waits. It is never in the list of chats, in the fleet file or in the history. A chat takes the normal road when it asks for something else: another folder, a new worktree, another account, an anonymous chat, another agent or the server. The same happens when a settings file changed after the process started, when the Mac is in low power mode, and when the memory is full. In the events of a chat, `spare_worn` says it was born on the waiting process, and `spare_dropped` says why it was not. `HIVE_WARM_CHAT=0` turns it off.
+
+**Sleep**: an idle chat goes to sleep after 30 minutes while someone watches it, or after 15 minutes when nobody does. Asleep, it frees the agent and keeps its session. The next message wakes it on the same conversation. When the Hive updates, a sleeping Claude chat moves to the new version within two minutes, still asleep, so it wakes up on it. It never sleeps during a turn, with a queued message, an open question or a background task. To put resting chats to sleep at once, use the memory popover (see "Memory and disk on this machine" in the "tools" topic). Env vars: `HIVE_SLEEP_AFTER_MS` and `HIVE_SLEEP_UNWATCHED_MS` (`0` turns sleep off), and `HIVE_SLEEP_REBIRTH=0` keeps the same process while asleep.
 
 **Idle compaction**: after an hour of silence, the prompt cache expires and the next message costs a full cache write. So the chat compacts a little before that, while the cache is still cheap. Rules:
 
@@ -231,6 +244,10 @@ A native chat can continue on another provider. Open the model picker and pick a
 
 The new provider gets an extract: the first request, the recent conversation, and the path of the full saved history. Messages sent during the change are refused: "this chat is changing providers; send the message when it finishes". If the change fails, the Hive restores the old provider ("restoring the previous provider…") and offers "Try again". A Hive restart during a change also restores the old provider. The files are in `~/.hive/transfers/<name>/`: `current.json`, and per change `source.json`, `conversation.md` and `context.md`.
 
+## Subagents
+
+When a native chat runs subagents (the Agent or Task tool), each one shows as a card in the chat with its own steps. For local chats the Hive reads each subagent's transcript from `~/.claude/projects/<folder>/<session-id>/subagents/agent-<id>.jsonl`. A subagent counts as running while it is not finished and wrote in the last 2 minutes.
+
 ## Turns, checkpoints and file changes
 
 **Turn checkpoints** are for local chats with a worktree (not the repo's main checkout).
@@ -249,7 +266,7 @@ For a local chat, "Open in editor" uses the first editor found: cursor, code, wi
 
 A local chat starts in the hub folder. To work on its own branch, it makes a git worktree (Claude's EnterWorktree, or `git worktree add`). A race tells each chat to do this. A cloud chat always opens in a worktree of its own (see "Which folder a chat opens in").
 
-The Hive tracks the folders each chat works in and finds the worktrees in them. Closing a local chat removes its clean worktrees and asks about the others (see "Closing a chat"). The "Worktrees on this machine" panel lists every worktree. A worktree is idle after 1, 3, 6 or 24 hours. Sweeping deletes only the folder: "the branch and its commits stay where they are". A worktree with a chat in it, a file nobody committed, a commit nobody pushed or a lock is never swept.
+The Hive tracks the folders each chat works in and finds the worktrees in them. Closing a local chat removes its clean worktrees and asks about the others (see "Closing a chat"). The "Worktrees on this machine" panel lists every worktree. A worktree is idle after 1, 3, 6 or 24 hours. Sweeping deletes only the folder: "the branch and its commits stay where they are". A worktree with a chat in it, a file nobody committed, a commit nobody pushed or a lock is never swept. A second button sweeps only the worktrees untouched for 3 days or more. A chat holds a worktree only while the worktree was touched in the last 3 days.
 
 ## The terminal and shell lines
 
@@ -265,7 +282,14 @@ If a provider refuses a turn because a limit is spent ("you've hit your … limi
 
 1. The Hive marks that login as spent for the whole machine, until its reset time (or 30 minutes if the message gives none).
 2. The next login with room, in the provider's order, takes the turn over: "{gone} had no room left — {here} picked the turn up from here".
-3. If every login is spent: "every login on this machine is out of room — {gone} comes back {when}". The chat plans to run the turn again at the earliest reset plus 30 seconds: "it picks the turn up again by itself at {when}".
+3. If every login is spent: "every login on this machine is out of room — {gone} comes back {when}". The chat plans to run the turn again at the earliest reset plus 30 seconds: "it picks the turn up again by itself at {when}". If any login gets room before that (a new sign-in, a mark that was cleared, a login you added), the chat runs the turn on it within a minute.
+
+## When an answer stops or a chat does not open
+
+These two are for the conversation look. The other looks show the text of the error.
+
+- **The answer stopped midway**: a turn that ended on an error that is not a limit or a login says why in common words. "Continue" sends "Go on from where you stopped". "See the error" opens the text the provider gave, with "Copy". Once the chat goes on, the block shrinks to one line, still with the error behind it.
+- **The chat did not open**: the message stays where you sent it, with an outline. "Try again" asks for the chat once more, "Edit" brings the message back to the box with its pictures and files, and "See the error" opens the reason.
 4. When its own login has room again, the chat moves back to it: "{here} has room again, so this chat is back on it".
 
 An expired login is read again once: "{gone} answered with an expired login — this chat reopened it and is trying once more". If it is still expired: "the login on {gone} expired — sign in again in Settings, then send the message again" (see the "providers" topic).
@@ -298,10 +322,11 @@ The spent list is `~/.hive/accounts/spent.json` for Claude and `~/.hive/provider
 | `<hub>/.hive/prompts/<name>.md` | the first message of a local chat |
 | `<hub>/.hive/fleet.json` | the chats the Hive brings back after a restart |
 | `<hub>/.hive/archived-seats.json` | archived chats |
+| `<hub>/.hive/closed-seats.json` | the last 25 chats you closed, for reopening |
 | `<hub>/.hive/titles.json` | chat titles |
 | `<hub>/.hive/pr-links.json` | the pull request linked to each chat by hand |
 | `~/.claude/projects/<folder>/<session-id>.jsonl` | the Claude transcript |
-| `~/.hive/config.jsonc` | `autocompact`, `contextUsage`, `closeQuietAfterDays`, `pruneDiariesAfterDays`, `titleInstructions` |
+| `~/.hive/config.jsonc` | `autocompact`, `contextUsage`, `closeQuietAfterDays`, `cleanupAfterDays`, `cleanupFolders`, `titleInstructions` |
 
 To watch a chat's events live, run `tail -f ~/.hive/events/<name>.ndjson`.
 

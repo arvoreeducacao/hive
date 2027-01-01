@@ -133,8 +133,8 @@ if [ -n "$WINDOWS" ] && command -v cygpath >/dev/null 2>&1; then
   HUB="$(cygpath -m "$HUB" 2>/dev/null || echo "$HUB")"
 fi
 DEPLOYMENT=""
-for candidate in "$DIR"/*/hive.defaults "$HUB"/*/hive.defaults; do
-  [ -f "$candidate" ] && DEPLOYMENT="$candidate" && break
+for candidate in "$HUB"/*/hive.defaults "$DIR"/*/hive.defaults; do
+  [ -f "$candidate" ] && [ ! -e "$(dirname "$candidate")/.git" ] && DEPLOYMENT="$candidate" && break
 done
 
 KEPT=""

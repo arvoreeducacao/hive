@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { TASKS_PULL_EVERY, registerTaskRoutes } from "../routes/tasks.mjs";
 import { newTask, readLocalTasks, readSharedTasks, writeSharedTask } from "../lib/tasks.mjs";
 
-function harness({ me = "renata", alive = [], pullError = "", pull } = {}) {
+function harness({ me = "renan", alive = [], pullError = "", pull } = {}) {
   const routes = new Map();
   const home = mkdtempSync(join(tmpdir(), "hive-task-home-"));
   const shelfHome = mkdtempSync(join(tmpdir(), "hive-task-shelf-"));
@@ -52,7 +52,7 @@ test("a private task is kept on this machine and never touches the team's repo",
   assert.equal(h.calls.pushed.length, 0);
   const listed = await h.call("GET", "/api/tasks");
   assert.deepEqual(listed.value.tasks.map((one) => one.text), ["trocar o token do cofre"]);
-  assert.equal(listed.value.me, "renata");
+  assert.equal(listed.value.me, "renan");
 });
 
 test("a team task goes to the shelf, pushed from its own folder", async () => {
@@ -147,7 +147,7 @@ test("a group is created on the shelf, and its tasks reach its people", async ()
   const h = harness();
   const made = await h.call("POST", "/api/tasks/groups", { name: "Leitura", icon: "i-tree", colour: "green", members: ["mari"] });
   assert.equal(made.status, 200);
-  assert.deepEqual(made.value.group.members, ["renata", "mari"]);
+  assert.deepEqual(made.value.group.members, ["renan", "mari"]);
   assert.match(h.calls.pushed.at(-1).message, /grupo novo · Leitura/);
   const task = await h.call("POST", "/api/tasks", { text: "revisar o RFC", who: "group", group: made.value.group.id });
   assert.equal(task.status, 200);
@@ -252,4 +252,18 @@ test("opening answers at once saying the team's fetch is running, and the next l
   assert.equal(next.refreshing, false);
   assert.ok(next.pulledAt > before.pulledAt);
   assert.deepEqual(next.tasks.map((one) => one.text), ["veio do time"]);
+});
+
+test("with a company Drive tasks are personal: the list says there is no shelf and a team task is refused, while a private one still saves", async () => {
+  const personal = "no shelf repo for tasks: with a company Drive tasks are personal";
+  const h = harness({ pull: async () => ({ error: personal }) });
+  const listed = await h.call("GET", "/api/tasks");
+  assert.equal(listed.value.shelf, "none");
+  assert.equal(listed.value.warning, undefined);
+  const team = await h.call("POST", "/api/tasks", { text: "revisar o RFC", who: "team" });
+  assert.ok(team.value.error, "a task for the team has nowhere to go");
+  assert.equal(h.calls.pushed.length, 0);
+  const mine = await h.call("POST", "/api/tasks", { text: "trocar o token" });
+  assert.equal(mine.status, 200);
+  assert.equal(readLocalTasks(h.home).length, 1);
 });

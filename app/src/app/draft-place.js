@@ -1,4 +1,6 @@
+import { cellOn } from "./cell-on.js";
 import { IS_MAC, esc, phrase, svgIcon } from "./core.js";
+import { waitHtml } from "./waiting.js";
 
 const PROJECTS_FRESH = 60000;
 
@@ -196,7 +198,7 @@ function openPlaceMenu(anchor, { kind, items, onPick, refocus, loading = false }
       const lead = one.dot ? `<i class="sv-host-dot" data-phase="${esc(one.dot)}"></i>` : svgIcon(one.icon);
       const tag = one.tag ? `<span class="sv-host-via">${esc(one.tag)}</span>` : "";
       return `<button type="button" role="option" data-at="${at}" aria-selected="${at === state.at}" class="${at === state.at ? "at" : ""}${one.on ? " on" : ""}">${lead}<span class="l">${esc(one.label)}</span>${tag}${one.note ? `<small>${esc(one.note)}</small>` : ""}${one.on ? `<span class="ck">${svgIcon("i-check")}</span>` : ""}</button>`;
-    })()).join("") : `<div class="none">${esc(state.loading ? phrase("loading…") : phrase("nothing with that name"))}</div>`;
+    })()).join("") : state.loading && cellOn() ? waitHtml("few", phrase("loading…")) : `<div class="none">${esc(state.loading ? phrase("loading…") : phrase("nothing with that name"))}</div>`;
     list.querySelector("button.at")?.scrollIntoView?.({ block: "nearest" });
   };
   state.repaint = (more = {}) => { Object.assign(state, more); paint(); };

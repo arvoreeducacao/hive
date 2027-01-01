@@ -107,10 +107,10 @@ test("path-shaped code and links are offered to the workspace, prose and hosts a
   for (const not of ["core.js", "x = 1", "github.com/a/b.c", "https://a.b/c.js", "src/components", "models/glm-5.3", "javascript:alert(1)", "localhost:3000", "a/b c.ts"]) {
     assert.equal(filePathCandidate(not), null, not);
   }
-  const out = renderMarkdown("veja `src/app/core.js:42` e [o servidor](app/server.mjs) e ![d](docs/a.pdf)");
+  const out = renderMarkdown("veja `src/app/core.js:42` e [o servidor](app/server.mjs) e ![d](docs/a.ts)");
   assert.ok(out.includes('<code class="md-pathish" data-path="src/app/core.js:42">src/app/core.js:42</code>'));
   assert.ok(out.includes('<a href="#" class="md-file" data-path="app/server.mjs">o servidor</a>'));
-  assert.ok(out.includes("![d](docs/a.pdf)"), "an image of something that is not a picture stays as written");
+  assert.ok(out.includes('<a href="#" class="md-file" data-path="docs/a.ts">d</a>'), "an image of a file with nothing to show is a link to it");
 });
 
 test("a link to another chat of the hive is marked for its chip", () => {
@@ -141,7 +141,7 @@ test("what was written stays put while the rich page streams in, and the stream 
     held = blocks;
     live = liveStep(live, so_far.slice(raw.length));
     raw = so_far;
-    assert.deepEqual(live.blocks, blocks, `o render por partes divergiu em "${so_far.slice(-20)}"`);
+    assert.deepEqual(live.blocks, blocks, `a leitura por partes divergiu em "${so_far.slice(-20)}"`);
   }
   assert.deepEqual(held, renderMarkdownBlocks(RICH));
 });

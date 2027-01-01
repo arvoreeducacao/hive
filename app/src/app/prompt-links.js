@@ -4,6 +4,7 @@ import { $, phrase, st } from "./core.js";
 import { draftInFocus, draftTakesLink, openDraft, paintDraftHost } from "./draft-seat.js";
 import { goTo } from "./focus-navigation.js";
 import { hud, hudCopied } from "./hud.js";
+import { foldLinks, linksOut } from "./link-pills.js";
 import { focusedSeat } from "./mirror.js";
 import { buildPromptLink, parsePromptLink, promptLinkErrorText, promptLinkable } from "./prompt-link-text.js";
 import { providerName, providerReady } from "./providers.js";
@@ -30,10 +31,10 @@ function refuseLink(code) {
 }
 
 function fillBox(textarea, text) {
-  textarea.value = text;
+  textarea.value = foldLinks(text);
   textarea.dispatchEvent(new Event("input", { bubbles: true }));
   textarea.focus();
-  textarea.setSelectionRange(text.length, text.length);
+  textarea.setSelectionRange(textarea.value.length, textarea.value.length);
 }
 
 function placedSaid(hidden, notes) {
@@ -43,7 +44,7 @@ function placedSaid(hidden, notes) {
 
 function placeLinkedPrompt(textarea, text, { notes = [], hidden = 0, before = () => {} } = {}) {
   if (!textarea || !text) return false;
-  const now = textarea.value.trim();
+  const now = linksOut(textarea.value).trim();
   const place = () => {
     before();
     fillBox(textarea, text);
@@ -165,7 +166,7 @@ function composerInFocus() {
 }
 
 function promptLinksOf(target) {
-  const text = String(target?.textarea?.value || "").trim();
+  const text = linksOut(target?.textarea?.value || "").trim();
   if (!promptLinkable(text)) return { plain: "", rich: "" };
   const plain = buildPromptLink({ prompt: text });
   const repo = repoOfProject(seatProject(target.e));

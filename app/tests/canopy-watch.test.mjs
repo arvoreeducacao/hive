@@ -5,7 +5,7 @@ import { firstTabs, nameOfTab, seatsOfStatus, takeoverMessages } from "../lib/ca
 const status = (tabs, sessions) => ({
   connected: true,
   sessions: sessions || [
-    { id: "s1", label: "rafa", startedAt: "2026-08-21T10:00:00Z", endedAt: null, tabIds: [], tabs: 0 },
+    { id: "s1", label: "rute", startedAt: "2026-08-21T10:00:00Z", endedAt: null, tabIds: [], tabs: 0 },
     { id: "s2", label: "ana", startedAt: "2026-08-21T10:00:00Z", endedAt: null, tabIds: [], tabs: 0 },
     { id: "s0", label: "gone", startedAt: "2026-08-21T09:00:00Z", endedAt: "2026-08-21T09:30:00Z", tabIds: [], tabs: 0 }
   ],
@@ -20,19 +20,19 @@ test("the status of the canopy turns into seats keyed by label, tabs newest firs
     tab("t2", "s1", { lastUsedAt: "2026-08-21T10:05:00Z", takenOver: true }),
     tab("t3", "s2")
   ]));
-  assert.deepEqual(Object.keys(seats).sort(), ["ana", "rafa"]);
-  assert.equal(seats.rafa.session, "s1");
-  assert.deepEqual(seats.rafa.tabs.map((t) => t.id), ["t2", "t1"]);
-  assert.equal(seats.rafa.live, 1);
-  assert.equal(seats.rafa.held, 1);
+  assert.deepEqual(Object.keys(seats).sort(), ["ana", "rute"]);
+  assert.equal(seats.rute.session, "s1");
+  assert.deepEqual(seats.rute.tabs.map((t) => t.id), ["t2", "t1"]);
+  assert.equal(seats.rute.live, 1);
+  assert.equal(seats.rute.held, 1);
   assert.equal(seats.ana.live, 1);
   assert.equal(seats.ana.held, 0);
-  assert.deepEqual(Object.keys(seats.rafa.tabs[0]).sort(), ["createdAt", "id", "lastUsedAt", "steps", "stopRequested", "takenOver", "title", "url"]);
+  assert.deepEqual(Object.keys(seats.rute.tabs[0]).sort(), ["createdAt", "id", "lastUsedAt", "steps", "stopRequested", "takenOver", "title", "url"]);
 });
 
 test("a session without tabs is still a seat, an ended one is not, and a tab with only a label still lands", () => {
   const seats = seatsOfStatus(status([tab("t9", "s-unknown", { label: "solo" })]));
-  assert.deepEqual(seats.rafa, { session: "s1", tabs: [], live: 0, held: 0 });
+  assert.deepEqual(seats.rute, { session: "s1", tabs: [], live: 0, held: 0 });
   assert.equal(seats.gone, undefined);
   assert.equal(seats.solo.tabs.length, 1);
   assert.deepEqual(seatsOfStatus(null), {});
@@ -42,21 +42,21 @@ test("a session without tabs is still a seat, an ended one is not, and a tab wit
 test("firstTabs names the seats that went from no tab to some", () => {
   const before = seatsOfStatus(status([tab("t3", "s2")]));
   const after = seatsOfStatus(status([tab("t1", "s1"), tab("t3", "s2"), tab("t4", "s2")]));
-  assert.deepEqual(firstTabs(before, after), ["rafa"]);
+  assert.deepEqual(firstTabs(before, after), ["rute"]);
   assert.deepEqual(firstTabs(after, before), []);
-  assert.deepEqual(firstTabs(undefined, after).sort(), ["ana", "rafa"]);
+  assert.deepEqual(firstTabs(undefined, after).sort(), ["ana", "rute"]);
 });
 
 test("taking a tab over tells the seat once, giving it back tells it once, and nothing else speaks", () => {
-  const known = [{ name: "rafa", where: "local" }, { name: "ana", where: "cloud" }];
+  const known = [{ name: "rute", where: "local" }, { name: "ana", where: "cloud" }];
   const quiet = status([tab("t1", "s1"), tab("t3", "s2")]);
   const held = status([tab("t1", "s1", { takenOver: true }), tab("t3", "s2")]);
   assert.deepEqual(takeoverMessages(quiet, held, known), [
-    { seat: "rafa", where: "local", submit: true, text: "[hive] assumi a aba t1 (page t1 · x.test) no navegador — espera eu devolver antes de agir nela" }
+    { seat: "rute", where: "local", submit: true, text: "[hive] assumi a aba t1 (page t1 · x.test) no navegador — espera eu devolver antes de agir nela" }
   ]);
   assert.deepEqual(takeoverMessages(held, held, known), []);
   assert.deepEqual(takeoverMessages(held, quiet, known), [
-    { seat: "rafa", where: "local", submit: true, text: "[hive] devolvi a aba t1 — pode continuar" }
+    { seat: "rute", where: "local", submit: true, text: "[hive] devolvi a aba t1 — pode continuar" }
   ]);
 });
 
@@ -71,7 +71,7 @@ test("a tab that was already held when first seen, or a seat the fleet does not 
 });
 
 test("a tab without a title is named by its url", () => {
-  const known = [{ name: "rafa", where: "local" }];
+  const known = [{ name: "rute", where: "local" }];
   const quiet = status([tab("t1", "s1", { title: "" })]);
   const held = status([tab("t1", "s1", { title: "", takenOver: true })]);
   assert.equal(takeoverMessages(quiet, held, known)[0].text, "[hive] assumi a aba t1 (x.test) no navegador — espera eu devolver antes de agir nela");
@@ -86,7 +86,7 @@ test("a page cannot smuggle a prompt through its title into the agent's terminal
 });
 
 test("a seat waiting on a question gets the message typed but not submitted", () => {
-  const known = [{ name: "rafa", where: "local", state: "needs" }];
+  const known = [{ name: "rute", where: "local", state: "needs" }];
   const quiet = status([tab("t1", "s1")]);
   const held = status([tab("t1", "s1", { takenOver: true })]);
   assert.equal(takeoverMessages(quiet, held, known)[0].submit, false);

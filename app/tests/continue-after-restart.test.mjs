@@ -32,14 +32,29 @@ test("the conversation marks the restart, says the turn started again, and says 
   svEvent(e, { type: "driver", subtype: "restart_continued", reason: "waiting", tasks: ["npm test"] });
   svEvent(e, { type: "driver", subtype: "restart_gave_up", tries: 3 });
   const lines = [...(svConvFlushAll(), e.scroll).querySelectorAll(".sv-meta")].map((el) => el.textContent);
-  assert.ok(lines.includes("The Hive restarted in the middle of this turn — it started again by itself"));
-  assert.ok(lines.includes("The Hive restarted and the background work stopped — the chat was told and carries on"));
-  assert.ok(lines.includes("The Hive restarted in the middle of this turn 3 times in a row — the chat waits for your next message"));
+  assert.ok(lines.includes("The Hive restarted and picked the answer back up"));
+  assert.ok(lines.includes("The Hive restarted and the background work stopped. The chat knows and goes on"));
+  assert.ok(lines.includes("The Hive restarted 3 times in the middle of the answer. The chat waits for your next message"));
+});
+
+test("in the conversation look the restart draws the mark of the Hive, which moves only when it has just happened", () => {
+  document.body.classList.add("look-cell");
+  try {
+    const e = seat();
+    svEvent(e, { type: "driver", subtype: "restart_continued", reason: "cut", tasks: [], ts: new Date(Date.now() - 3600000).toISOString() });
+    svEvent(e, { type: "driver", subtype: "restart_continued", reason: "cut", tasks: [], ts: new Date().toISOString() });
+    const lines = [...(svConvFlushAll(), e.scroll).querySelectorAll(".sv-restarted")];
+    assert.deepEqual(lines.map((el) => el.classList.contains("fresh")), [false, true]);
+    assert.deepEqual(lines.map((el) => el.querySelectorAll(".rs-mark[aria-hidden=true]").length), [1, 1]);
+    assert.deepEqual(lines.map((el) => el.textContent), Array(2).fill("The Hive restarted and picked the answer back up"));
+  } finally {
+    document.body.classList.remove("look-cell");
+  }
 });
 
 test("a compaction made to drop images says so", () => {
   const e = seat();
   svEvent(e, { type: "system", subtype: "compact_boundary", compact_metadata: { trigger: "images", media_bytes: 17 * 1048576, pre_tokens: 200000, post_tokens: null } });
   const lines = [...(svConvFlushAll(), e.scroll).querySelectorAll(".sv-compacted")].map((el) => el.textContent);
-  assert.deepEqual(lines, ["context compacted on its own · 17.0 MB of images were slowing every answer down"]);
+  assert.deepEqual(lines, ["The conversation was summarized · 17.0 MB of images were slowing the answers"]);
 });

@@ -30,6 +30,7 @@ export function keepShot(base, seat, data, { at = Date.now(), ceiling = SHOT_CEI
   return { path };
 }
 
-export function sayWithShot(text, path) {
-  return { type: "say", text: [String(text || "").trim(), path].filter(Boolean).join(" ") };
+export function sayWithShots(text, paths) {
+  const marks = paths.map((_, at) => `[Image #${at + 1}]`);
+  return { type: "say", text: [String(text || "").trim(), ...marks].filter(Boolean).join(" "), ...(paths.length ? { images: paths } : {}) };
 }

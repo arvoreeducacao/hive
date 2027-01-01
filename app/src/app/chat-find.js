@@ -1,3 +1,5 @@
+import { bringBack, takeAway } from "./cell-leave.js";
+import { cellOn } from "./cell-on.js";
 import { svLoadWhole, svRevealBlock } from "./chat-stretches.js";
 import { svConvElements, svConvShown } from "./conversation-model.js";
 import { phrase } from "./core.js";
@@ -7,7 +9,7 @@ const FIND_KINDS = ["bubble", "said"];
 
 const FIND_BREAKS = new Set(["address", "article", "aside", "blockquote", "br", "dd", "details", "div", "dl", "dt", "figcaption", "figure", "footer", "h1", "h2", "h3", "h4", "h5", "h6", "header", "hr", "li", "main", "nav", "ol", "p", "pre", "section", "summary", "table", "tbody", "td", "th", "thead", "tr", "ul"]);
 
-const FIND_SKIP = "button, svg, .mshots, .uatts, .sv-stamp, .tx-cf, .tl-ufoot";
+const FIND_SKIP = "button, svg, .mshots, .uatts, .sv-stamp, .tl-ufoot";
 
 const FIND_HIT = "hive-find";
 
@@ -98,11 +100,13 @@ function blockTexts(block) {
   return texts;
 }
 
+const searched = (block) => !block.takenBack && !block.echoed && !block.park && FIND_KINDS.includes(block.kind);
+
 function findMatches(blocks, query) {
   const hits = [];
   if (!query) return hits;
   for (const block of blocks) {
-    if (!FIND_KINDS.includes(block.kind)) continue;
+    if (!searched(block)) continue;
     let occurrence = 0;
     for (const text of blockTexts(block)) {
       for (let n = findOffsets(text, query).length; n > 0; n--) hits.push({ key: block.key, occurrence: occurrence++ });
@@ -161,7 +165,7 @@ function paintedBlocks(e) {
   const els = svConvElements(e);
   const painted = [];
   for (const block of svConvShown(e.conv)) {
-    if (!FIND_KINDS.includes(block.kind)) continue;
+    if (!searched(block)) continue;
     const el = els.get(block.key);
     if (el) painted.push({ block, el });
   }
@@ -217,12 +221,28 @@ const nextFrame = () => new Promise((done) => requestAnimationFrame(() => done()
 
 const hidden = (el) => !el.getClientRects().length || !!el.closest("[hidden]");
 
+function restOf(bar) {
+  const from = bar.offsetParent?.getBoundingClientRect() || { top: 0, left: 0 };
+  const top = from.top + bar.offsetTop;
+  const left = from.left + bar.offsetLeft;
+  return { top, left, bottom: top + bar.offsetHeight, right: left + bar.offsetWidth };
+}
+
+const covers = (over, box) => box.right > over.left && box.left < over.right && box.bottom > over.top && box.top < over.bottom;
+
+function dropFor(over, box, gap = 8) {
+  return covers(over, box) ? Math.ceil(box.bottom - over.top + gap) : 0;
+}
+
 function centre(e, target) {
   const box = target.getBoundingClientRect();
   const view = e.scroll.getBoundingClientRect();
-  if (box.top >= view.top && box.bottom <= view.bottom) return;
-  e.atBottom = false;
-  e.scroll.scrollTop += box.top - view.top - (e.scroll.clientHeight - box.height) / 2;
+  const bar = cellOn() && e.find?.open ? e.find.nodes.bar : null;
+  if (box.top < view.top || box.bottom > view.bottom || (bar && covers(restOf(bar), box))) {
+    e.atBottom = false;
+    e.scroll.scrollTop += box.top - view.top - (e.scroll.clientHeight - box.height) / 2;
+  }
+  bar?.style.setProperty("--drop", `${dropFor(restOf(bar), target.getBoundingClientRect())}px`);
 }
 
 function bringIn(e, hit, unfold) {
@@ -398,6 +418,8 @@ function openChatFind(name, seed = null) {
   if (!e.find?.open) {
     const nodes = e.find?.nodes || findBar(e);
     e.find = { open: true, query: "", hits: [], index: 0, status: null, cache: new Map(), nodes, unwatch: null, near: null };
+    bringBack(nodes.bar);
+    nodes.bar.style.removeProperty("--drop");
     e.host.append(nodes.bar);
     e.find.unwatch = watch(e);
     paintCount(e);
@@ -417,13 +439,13 @@ function closeChatFind(e, { keepFocus = false } = {}) {
   if (!find?.open) return;
   find.open = false;
   find.unwatch?.();
-  find.nodes.bar.remove();
+  takeAway(find.nodes.bar, { y: -8 });
   find.nodes.input.value = "";
   if (current === e) {
     current = null;
     clearHits();
   }
-  if (!keepFocus) e.host.querySelector(".sv-composer textarea")?.focus();
+  if (!keepFocus) e.host.querySelector(".sv-composer textarea")?.focus({ preventScroll: true });
 }
 
-export { blockTexts, centre, closeChatFind, findCount, findMatches, findOffsets, findRanges, firstHitFrom, nearestHit, openChatFind, stepFind };
+export { blockTexts, centre, closeChatFind, dropFor, findCount, findMatches, findOffsets, findRanges, firstHitFrom, nearestHit, openChatFind, stepFind };

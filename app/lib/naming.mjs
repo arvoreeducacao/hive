@@ -1,5 +1,6 @@
 import { readdirSync } from "node:fs";
 import { join } from "node:path";
+import { attachedName, withoutAttached } from "./attached-words.mjs";
 
 const NAME_SHAPE = /^[a-z0-9]+(-[a-z0-9]+){0,4}$/;
 const LINK = /https?:\/\/\S+/gi;
@@ -54,8 +55,10 @@ export function namesThatLived(home, read = readdirSync) {
 
 export function nameFromMission(prompt) {
   const mission = pastHandles(prompt);
-  const said = mission.replace(LINK, " ").trim();
+  const said = withoutAttached(mission).replace(LINK, " ").trim();
   if (said) return slug(said.split(/\s+/).slice(0, 4).join("-"));
+  const file = attachedName(mission);
+  if (file) return slug(file.replace(/\.[^.]+$/, ""));
   const named = nameFromLink((mission.match(LINK) || [])[0] || "");
   return named || slug(mission.split(/\s+/).slice(0, 4).join("-"));
 }

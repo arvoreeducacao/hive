@@ -34,7 +34,8 @@ test("closing a seat closes its window, so a seat without one cannot be closed",
   const start = seatRoutes.indexOf('on("POST", "/api/kill"');
   const end = seatRoutes.indexOf('on("POST", "/api/seat/archive"', start);
   assert.ok(start >= 0 && end > start, "could not cut /api/kill out of routes/seats.mjs");
-  assert.match(seatRoutes.slice(start, end), /killSeatWindow\(/);
+  assert.match(seatRoutes.slice(start, end), /await closeSeat\(name, where, /);
+  assert.match(seatRoutes.slice(seatRoutes.indexOf("export function createSeatCloser("), seatRoutes.indexOf("export function registerSeatRoutes(")), /killSeatWindow\(/);
   assert.match(slice("async function killSeatWindow(", "async function archiveSeat("), /kill-window/);
 });
 
@@ -44,7 +45,7 @@ test("archiving keeps the record fleet closing throws away, and leaves the fleet
   assert.match(park, /archivedSeats\.set\(/, "archiving forgot the record, which is the whole point");
   assert.match(park, /forgetSeat\(where, name\)/, "the record stayed in the fleet, and the reconciler will bring it back on the next boot");
   const back = slice("async function reviveArchivedSeat(", "async function fleetAsWritten(");
-  assert.match(back, /freeName\(asked, where\)/, "reviving would collide with a seat already answering to that name");
+  assert.match(back, /freeName\(asked, where, "", asked\)/, "reviving would collide with a seat already answering to that name");
   assert.match(back, /rememberSeat\(back\)/, "the revived seat never returned to the fleet");
 });
 

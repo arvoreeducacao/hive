@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { ROUTES_KEPT_FOR, awsEnvOf, awsProfilesOf, awsTrouble, runAws, keyAsWritten, keyFromAws, noteRoute, pinRoute, pinnedIn, readRoutes, routerKeyHolder, routesFile, withRoutes } from "../lib/model-routing.mjs";
+import { ROUTER_KEY_SECRET, ROUTES_KEPT_FOR, awsEnvOf, awsProfilesOf, awsTrouble, runAws, keyAsWritten, keyFromAws, noteRoute, pinRoute, pinnedIn, readRoutes, routerKeyHolder, routesFile, withRoutes } from "../lib/model-routing.mjs";
 import { registerRoutingRoutes } from "../routes/routing.mjs";
 
 const home = () => mkdtempSync(join(tmpdir(), "hive-routing-"));
@@ -156,38 +156,30 @@ test("the steer door decides whether a queued message enters the active turn and
   }
 });
 
-test("with no key written down, the key is read from the AWS secret the team names with the hub's own AWS login", async () => {
+test("with no key written down, the key is read from the team's AWS secret with the hub's own AWS login", async () => {
   const asked = [];
   const said = await keyFromAws({
     run: async (cmd, args) => {
       asked.push([cmd, ...args]);
       return args.includes("missing") ? { ok: false, error: "The config profile (missing) could not be found" } : { ok: true, out: "the-key\n" };
     },
-    profiles: ["missing", "team-sso"],
-    secret: "team/keys/router",
-    region: "us-east-1"
+    profiles: ["missing", "team-sso"]
   });
   assert.deepEqual(said, { value: "the-key" });
-  assert.deepEqual(asked[1], ["aws", "secretsmanager", "get-secret-value", "--secret-id", "team/keys/router", "--region", "us-east-1", "--query", "SecretString", "--output", "text", "--profile", "team-sso"]);
-  const env = "MYSQL_AWS_PROFILE=acme-db\nIDENTITY_POSTGRESQL_AWS_PROFILE=\"acme-db\"\nSLACK_TOKEN=op://Employee/hub-env/SLACK_TOKEN\n";
-  assert.deepEqual(awsProfilesOf({ envText: env, hiveProfile: "acme-prd" }), ["acme-db", "acme-prd"]);
+  assert.deepEqual(asked[1], ["aws", "secretsmanager", "get-secret-value", "--secret-id", ROUTER_KEY_SECRET, "--region", "us-east-1", "--query", "SecretString", "--output", "text", "--profile", "team-sso"]);
+  const env = "MYSQL_AWS_PROFILE=acme-banco\nIDENTITY_POSTGRESQL_AWS_PROFILE=\"acme-banco\"\nSLACK_TOKEN=op://Employee/hub-env/SLACK_TOKEN\n";
+  assert.deepEqual(awsProfilesOf({ envText: env, hiveProfile: "acme-prd" }), ["acme-banco", "acme-prd"]);
   assert.deepEqual(awsProfilesOf({}), []);
 });
 
-test("with no AWS secret named, nothing is asked of AWS", async () => {
-  let asked = false;
-  assert.deepEqual(await keyFromAws({ run: async () => { asked = true; return { ok: true, out: "k" }; } }), { error: "no AWS secret is named for the key" });
-  assert.equal(asked, false);
-});
-
 test("an AWS failure is said plainly, and a key that cannot be read leaves the holder empty with that reason", async () => {
-  const expired = await keyFromAws({ run: async () => ({ ok: false, error: "\nError when retrieving token from sso: Token has expired and refresh failed\n" }), profiles: ["team-sso"], secret: "s" });
+  const expired = await keyFromAws({ run: async () => ({ ok: false, error: "\nError when retrieving token from sso: Token has expired and refresh failed\n" }), profiles: ["team-sso"] });
   assert.equal(expired.error, "the AWS login expired or is missing (aws sso login)");
   assert.equal(expired.value, undefined);
   assert.equal(awsTrouble("An error occurred (AccessDeniedException) when calling the GetSecretValue operation"), "this AWS login may not read the key");
   assert.equal(awsTrouble("spawn aws ENOENT"), "the aws command is not installed");
-  assert.match((await keyFromAws({ run: async () => { throw new Error("spawn aws ENOENT"); }, secret: "s" })).error, /not installed/);
-  const missingThenExpired = await keyFromAws({ run: async (cmd, args) => (args.includes("a") ? { ok: false, error: "The config profile (a) could not be found" } : { ok: false, error: "Token has expired" }), profiles: ["a", "b"] , secret: "s" });
+  assert.match((await keyFromAws({ run: async () => { throw new Error("spawn aws ENOENT"); } })).error, /not installed/);
+  const missingThenExpired = await keyFromAws({ run: async (cmd, args) => (args.includes("a") ? { ok: false, error: "The config profile (a) could not be found" } : { ok: false, error: "Token has expired" }), profiles: ["a", "b"] });
   assert.equal(missingThenExpired.error, "the AWS login expired or is missing (aws sso login)", "a real reason wins over a profile that is not here");
   const refused = routerKeyHolder({ written: async () => "", resolve: async () => ({}), fromCloud: async () => expired });
   refused.now();

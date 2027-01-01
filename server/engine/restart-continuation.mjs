@@ -42,6 +42,8 @@ export async function shelvedIn(base, name) {
   try { return shelved(JSON.parse(await readFile(join(base, "inbox-marks.json"), "utf8"))?.marks, name); } catch { return false; }
 }
 
+export const endsOnlyATaskNote = (message) => message?.type === "result" && message.origin?.kind === "task-notification" && message.num_turns === 0;
+
 export function restartText(work) {
   if (work.cut) return "The Hive restarted while this chat was working, and the turn was cut off. Continue where you left off: check what is already done before repeating any step.";
   return `The Hive restarted while this chat was waiting on background work, and that work stopped: ${work.waiting.join("; ")}. Check what it finished and carry on.`;

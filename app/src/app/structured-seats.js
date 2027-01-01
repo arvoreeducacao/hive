@@ -1,3 +1,4 @@
+import { keepBoard } from "./board-store.js";
 import { paintMentions, paintPills, svEvent, svUserThumb } from "./chat-and-panes.js";
 import { svCmd } from "./chat-stretches.js";
 import { composerDriverState, composerHeard, paintQueue, pruneAsks } from "./composer.js";
@@ -9,7 +10,9 @@ import { ago } from "./pod.js";
 import { splitPeerHandle } from "./pure-helpers.js";
 import { seatPart, structPool } from "./seat-pool.js";
 import { screenReaderHeard } from "./screen-reader.js";
+import { saidEl, takeOff } from "./cell-flight.js";
 import { blockText, toClipboard } from "./terminal-history.js";
+import { cellOn } from "./cell-on.js";
 import { putText } from "./dom-writes.js";
 
 
@@ -98,6 +101,7 @@ async function refreshDriverState(e) {
      joins a long conversation never sees it and falls back to reading the seat as claude
      on the model called "Default". The driver knows, so the pane asks on every connect. */
   const wasUnknown = !e.agent || !e.model;
+  keepBoard(e, state.board);
   if (state.agent && !e.agent) e.agent = state.agent;
   if (state.model && !e.model) e.model = state.model;
   if (typeof state.effort === "string" && !e.effort) e.effort = state.effort;
@@ -124,7 +128,7 @@ every("activity", 1000, () => {
 
 function svQueueRefused(e, r) {
   if (!r || r.silent) return;
-  svLine(e, "sv-meta warn", r.error || phrase("the driver refused it"));
+  svLine(e, "sv-meta warn", r.error || phrase("The chat did not take the message"));
 }
 
 const DEQUEUED_MEMORY = 40;
@@ -149,10 +153,12 @@ function svDequeue(e, held) {
   if (item?.dataset.system) item.remove();
   else if (item) {
     item.dataset.gone = "1";
+    const flies = takeOff(e.host, item.querySelector(".cp-q-bubble"));
     const bubble = svLine(e, "sv-user", splitPeerHandle(item.dataset.text || item.textContent).body);
     paintMentions(bubble);
     if (item.dataset.cid) bubble.dataset.cid = item.dataset.cid;
     for (const path of JSON.parse(item.dataset.images || "[]")) svUserThumb(e, bubble, path);
+    if (item.dataset.cid) flies(() => saidEl(e, item.dataset.cid));
     item.remove();
   }
   paintQueue(e);
@@ -235,7 +241,7 @@ function growStamp(block) {
   stamp.querySelector(".st-copy").addEventListener("click", async (ev) => {
     ev.stopPropagation();
     const button = ev.currentTarget;
-    if (!await toClipboard(svRunText(block))) return;
+    if (!await toClipboard(cellOn() ? blockText(block) : svRunText(block))) return;
     clearTimeout(button.dataset.back && Number(button.dataset.back));
     button.classList.add("said");
     button.dataset.back = String(setTimeout(() => {

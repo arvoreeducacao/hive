@@ -127,6 +127,22 @@ export function accountFailover({
     if (redo()) emit({ type: "driver", subtype: "resumed_after_limit", account: accountName || DEFAULT_ACCOUNT });
   }
 
+  async function resumeWhenRoomOpens() {
+    if (accountName === null || !wake || busy()) return false;
+    const mine = accountName || DEFAULT_ACCOUNT;
+    const [ledger, order, paused] = await Promise.all([
+      ledgerWithKeys(),
+      accountOrder(base, homeAccount, provider).catch(() => []),
+      pausedAccounts(),
+    ]);
+    const settled = now() - RESUME_SLACK_MS;
+    const roomHere = !paused.has(mine) && hasRoom(ledger, mine, settled);
+    if (!roomHere && !pickAccount({ order, current: mine, ledger, now: settled, refuses: refusesHere, paused })) return false;
+    if (!wake || busy()) return false;
+    await resumeAfterSpent();
+    return true;
+  }
+
   function moveTo(wanted, why = "asked") {
     if (wanted && !ACCOUNT_NAME.test(wanted)) throw new Error("no account goes by that name");
     const dir = accountDir(base, provider, wanted);
@@ -212,6 +228,10 @@ export function accountFailover({
     return true;
   }
 
+  async function lookForRoom() {
+    return (await resumeWhenRoomOpens()) || goHome();
+  }
+
   return {
     get name() { return accountName; },
     get lost() { return lost; },
@@ -221,6 +241,8 @@ export function accountFailover({
     get resumeArmed() { return !!wake; },
     get resumeAt() { return wake ? wakeAt : 0; },
     resumeAfterSpent,
+    resumeWhenRoomOpens,
+    lookForRoom,
     restoreResume,
     replanResume,
     cancelResume,

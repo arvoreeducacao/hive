@@ -1,3 +1,4 @@
+import { stepWords } from "./cell-words.js";
 import { oneLine, toolArg, toolFace, toolTitle, unwrapHiveCall } from "./tool-face.js";
 
 const AGENT_CALL = /^(agent|task)$/i;
@@ -9,10 +10,15 @@ const RUNS_KEPT = 80;
 const ENTRIES_KEPT = 600;
 const TEXT_KEPT = 20000;
 const CHARS_KEPT = 2000000;
+const ENTRIES_LET_GO = 100;
+const DETAIL_KEPT = 6000;
+const DETAIL_ROOM = 24000;
+const DETAIL_PIECES = 400;
+const DETAIL_DEPTH = 5;
 
 const SCREEN_TOOLS = {
-  write_screen: "editing", write_part: "editing", read_screen: "reading",
-  inspect_screen: "reading", screenshot: "checking", read_part: "reading"
+  screens_write_screen: "editing", screens_write_part: "editing", screens_read_screen: "reading",
+  screens_read_part: "reading", screens_screenshot: "checking"
 };
 const SCREEN_VERSION = /"version"\s*:\s*(\d+)/;
 
@@ -28,25 +34,74 @@ const subagentRuns = (e) => [...(e?.subRuns?.values() || [])];
 
 const isAgentCall = (block) => block?.type === "tool_use" && AGENT_CALL.test(String(block.name || ""));
 
+let shows = null;
+
+const showRunsWith = (show) => { shows = show; };
+
+const showsRun = (name, id) => !!shows?.(name, id);
+
 function onSubagentChange(fn) {
   watchers.add(fn);
   return () => watchers.delete(fn);
 }
 
-const entrySize = (entry) => (entry.kind === "text" ? entry.text.length : entry.arg.length + entry.title.length);
+const entrySize = (entry) => (entry.kind === "text" ? entry.text.length : entry.arg.length + entry.title.length + (entry.room || 0));
 
 const runSize = (run) => run.prompt.length + run.result.length + run.entries.reduce((sum, entry) => sum + entrySize(entry), 0);
+
+function shorten(text, most) {
+  if (text.length <= most) return text;
+  const half = Math.floor(most / 2);
+  return `${text.slice(0, half)}\n…\n${text.slice(text.length - half)}`;
+}
+
+function copied(value, left, depth) {
+  if (typeof value === "string") {
+    const text = shorten(value, Math.max(0, Math.min(DETAIL_KEPT, left.chars)));
+    left.chars -= text.length;
+    return text;
+  }
+  if (!value || typeof value !== "object") return value;
+  const list = Array.isArray(value);
+  const kept = [];
+  for (const key of depth ? Object.keys(value).slice(0, left.pieces) : []) {
+    if (left.pieces <= 0 || left.chars <= 0) break;
+    left.pieces -= 1;
+    left.chars -= key.length;
+    kept.push([key, copied(value[key], left, depth - 1)]);
+  }
+  return list ? kept.map(([, one]) => one) : Object.fromEntries(kept);
+}
+
+function briefly(value) {
+  const left = { chars: DETAIL_ROOM, pieces: DETAIL_PIECES };
+  const kept = copied(value, left, DETAIL_DEPTH);
+  return { kept, room: DETAIL_ROOM - left.chars };
+}
+
+function forgetDetails(run) {
+  if (run.brief) return 0;
+  run.brief = true;
+  for (const entry of run.entries) Object.assign(entry, { input: undefined, content: undefined, room: 0 });
+  const was = run.size;
+  run.size = runSize(run);
+  return was - run.size;
+}
 
 function keepWithinBudget(e, touched) {
   const runs = runsOf(e);
   touched.size = runSize(touched);
   let total = 0;
   for (const run of runs.values()) total += run.size ?? (run.size = runSize(run));
-  for (const [id, run] of runs) {
-    if (total <= CHARS_KEPT) return;
-    if (run.state === "running" || run === touched) continue;
-    total -= run.size;
-    runs.delete(id);
+  const forgetRun = (run) => {
+    runs.delete(run.id);
+    return run.size;
+  };
+  for (const forget of [forgetDetails, forgetRun]) {
+    for (const run of [...runs.values()]) {
+      if (total <= CHARS_KEPT) return;
+      if (run.state !== "running" && run !== touched) total -= forget(run);
+    }
   }
 }
 
@@ -65,14 +120,14 @@ function textOf(content) {
 
 function screenOf(name, input) {
   const parts = String(name || "").split("__");
-  if (parts[0] !== "mcp" || !/screenbook/i.test(parts[1] || "")) return null;
+  if (parts[0] !== "mcp" || !/drive/i.test(parts[1] || "")) return null;
   const verb = SCREEN_TOOLS[parts.slice(2).join("__")];
   if (!verb) return null;
   const inp = input && typeof input === "object" ? input : {};
   const id = String(inp.screen || inp.name || "").trim();
   if (!id) return null;
   const label = oneLine(inp.screen && inp.name ? inp.name : id).slice(0, 160);
-  return { verb, product: oneLine(inp.product || "").slice(0, 60), id: id.slice(0, 160), label };
+  return { verb, id: id.slice(0, 160), label };
 }
 
 function picturesOf(content) {
@@ -104,6 +159,7 @@ function startRun(e, block, ev) {
     background: input.run_in_background === true,
     task: "",
     entries: [],
+    steps: 0,
     result: "",
     view: null,
     rev: 0
@@ -124,7 +180,8 @@ function endRun(e, run, state, ev) {
 
 function pushEntry(run, entry) {
   run.entries.push(entry);
-  if (run.entries.length > ENTRIES_KEPT) run.entries.splice(0, run.entries.length - ENTRIES_KEPT);
+  if (entry.kind === "tool") run.steps += 1;
+  if (run.entries.length > ENTRIES_KEPT) run.entries.splice(0, ENTRIES_LET_GO);
 }
 
 function noteChildAssistant(e, run, ev) {
@@ -132,15 +189,17 @@ function noteChildAssistant(e, run, ev) {
   let moved = false;
   for (const block of ev.message?.content || []) {
     if (block.type === "text" && block.text.trim()) {
-      pushEntry(run, { kind: "text", text: block.text.slice(0, TEXT_KEPT) });
+      pushEntry(run, { kind: "text", text: block.text.slice(0, TEXT_KEPT), at: whenOf(e, ev) });
       moved = true;
     } else if (block.type === "tool_use") {
       const shown = unwrapHiveCall(block);
       const face = toolFace(shown.name);
+      const { kept: input, room } = briefly(shown.input && typeof shown.input === "object" ? shown.input : {});
       pushEntry(run, {
         kind: "tool", id: String(shown.id), name: String(shown.name || ""), glyph: face.glyph, face: face.kind,
-        label: face.server ? `${face.server} ${face.label}` : face.label,
+        label: stepWords(shown.name, face),
         arg: toolArg(shown.name, shown.input).slice(0, 300), title: toolTitle(shown.name, shown.input), state: "running",
+        at: whenOf(e, ev), done: 0, input, content: undefined, room,
         screen: screenOf(shown.name, shown.input)
       });
       moved = true;
@@ -156,6 +215,10 @@ function noteChildUser(e, run, ev) {
     const entry = run.entries.findLast((one) => one.kind === "tool" && one.id === String(block.tool_use_id));
     if (!entry) continue;
     entry.state = block.is_error ? "bad" : "done";
+    entry.done = whenOf(e, ev);
+    const { kept, room } = briefly(block.content);
+    entry.content = kept;
+    entry.room += room;
     if (!block.is_error) seeView(run, entry, block);
     moved = true;
   }
@@ -228,4 +291,4 @@ const runLabel = (run) => run.title || run.type;
 
 const lastWords = (run) => run.entries.findLast((one) => one.kind === "text")?.text || "";
 
-export { forgetSubagentRuns, isAgentCall, lastWords, noteSubagentEvent, onSubagentChange, runLabel, stopRunsOfAnEndedProcess, subagentRun, subagentRuns };
+export { forgetSubagentRuns, isAgentCall, lastWords, noteSubagentEvent, onSubagentChange, runLabel, showRunsWith, showsRun, stopRunsOfAnEndedProcess, subagentRun, subagentRuns };

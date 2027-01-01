@@ -1,0 +1,11 @@
+{
+  "order": 3,
+  "title": { "en": "Your tabs come back by themselves", "pt-BR": "Suas abas voltam sozinhas" },
+  "text": { "en": "After an update, each chat opens again with the pages it had.", "pt-BR": "Depois de atualizar, cada chat reabre com as páginas que estavam abertas." },
+  "words": {
+    "shop": { "en": "Store", "pt-BR": "Loja" },
+    "calendar": { "en": "Calendar", "pt-BR": "Agenda" },
+    "map": { "en": "Map", "pt-BR": "Mapa" },
+    "videos": { "en": "Videos", "pt-BR": "Vídeos" }
+  }
+}

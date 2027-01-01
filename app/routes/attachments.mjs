@@ -3,6 +3,7 @@ import { createWriteStream } from "node:fs";
 import { mkdir, readFile, rm, stat } from "node:fs/promises";
 import { basename, join } from "node:path";
 import { ATTACHMENT_BYTES, IMAGE_MAX_EDGE, extensionOf } from "../assets/drops.mjs";
+import { sendBody } from "../lib/file-range.mjs";
 
 const POD_ASSETS = "/workspace/hive/assets";
 
@@ -107,7 +108,6 @@ export function registerAttachmentRoutes(on, context) {
       session: url.searchParams.get("name") || ""
     });
     if (read.error) return json({ error: read.error }, 404);
-    res.writeHead(200, { "content-type": read.type, "cache-control": "no-store", "content-length": read.data.length, "x-content-type-options": "nosniff", "content-security-policy": "sandbox" });
-    return res.end(read.data);
+    return sendBody(req, res, read, { "content-type": read.type, "cache-control": "no-store", "x-content-type-options": "nosniff", "content-security-policy": "sandbox" });
   });
 }

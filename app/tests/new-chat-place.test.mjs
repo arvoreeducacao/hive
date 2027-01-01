@@ -238,6 +238,77 @@ test("the app opens on a draft only when no chat is in focus", async () => {
   assert.equal(drafts.size, 1, "the app lands on a draft once, at boot");
 });
 
+const inTheConversationLook = async (run) => {
+  document.body.classList.add("look-cell");
+  try { await run(); } finally {
+    document.body.classList.remove("look-cell");
+    hive();
+  }
+};
+
+const composerOf = (d) => d.e.host.querySelector("textarea");
+
+test("in the conversation look an empty block is a new chat, and the classic look keeps its wall", async () => {
+  hive({ seats: [], keys: [] });
+  assert.equal(drafts.size, 0, "the classic look opened a draft on its own");
+  assert.ok(document.querySelector("#canvas > .blank"));
+  await inTheConversationLook(async () => {
+    hive({ seats: [], keys: [] });
+    await settle();
+    const d = onlyDraft();
+    assert.equal(st.open, d.key);
+    assert.equal(st.blocks.map((b) => b.keys.join(",")).join("|"), d.key);
+    assert.equal(document.querySelector("#canvas > .blank"), null, "the empty wall is still on the screen");
+    render();
+    assert.equal(drafts.size, 1, "a second render opened a second draft");
+  });
+});
+
+test("a chat that is missing for a moment keeps its place, and no draft takes the screen", async () => {
+  await inTheConversationLook(async () => {
+    hive();
+    st.data = { ...st.data, sessions: [] };
+    render();
+    assert.equal(drafts.size, 0, "a draft took the place of chats that are coming back");
+    st.data = { ...st.data, shut: [retry.name, hubChat.name] };
+    render();
+    onlyDraft();
+  });
+});
+
+test("a landed draft nobody touched leaves when a chat comes to the front, and one with words stays", async () => {
+  await inTheConversationLook(async () => {
+    const { goTo } = await app("focus-navigation");
+    hive({ seats: [], keys: [] });
+    onlyDraft();
+    st.data = { ...st.data, sessions: [retry, hubChat] };
+    render();
+    assert.equal(drafts.size, 1, "a chat that arrived on its own took the draft away");
+    goTo(hubChat.name);
+    assert.equal(drafts.size, 0, "the untouched draft stayed behind");
+    assert.equal(st.blocks[st.block].keys[st.focus], hubChat.name, "the focus moved to another chat");
+    hive({ seats: [], keys: [] });
+    composerOf(onlyDraft()).value = "half a thought";
+    st.data = { ...st.data, sessions: [retry] };
+    render();
+    goTo(retry.name);
+    assert.equal(composerOf(onlyDraft()).value, "half a thought");
+  });
+});
+
+test("escape on a landed draft leaves it as it is, and a discarded one gives place to a fresh one", async () => {
+  await inTheConversationLook(async () => {
+    hive({ seats: [], keys: [] });
+    const landed = onlyDraft();
+    press(composerOf(landed), "Escape");
+    assert.ok(onlyDraft() === landed, "escape swapped the new chat for an identical one");
+    askNewChat();
+    assert.ok(onlyDraft() === landed, "New chat opened a second empty draft");
+    press(composerOf(landed), "Escape");
+    assert.ok(onlyDraft() !== landed, "escape kept the discarded chat");
+  });
+});
+
 test("an anonymous or cloud draft carries no project, even after one was picked", async () => {
   hive();
   const d = openDraftIn({ repo: "lead-engine" });
@@ -305,6 +376,10 @@ test("the rail of the classic has a New chat row, and shift-click on it starts i
     const model = railViewModel();
     assert.equal(model.newSaid, phrase("New chat"));
     assert.match(model.newHint, /shift/);
+    assert.equal(model.newMark, "#i-pen");
+    document.body.classList.add("look-cell");
+    assert.equal(railViewModel().newMark, "#i-plus");
+    document.body.classList.remove("look-cell");
     const rail = document.getElementById("rail-sessions");
     const row = document.createElement("button");
     row.dataset.railNew = "";

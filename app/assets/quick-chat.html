@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' blob: data:; connect-src 'self'">
+<title>Hive</title>
+<link rel="stylesheet" href="/assets/quick-chat.css">
+</head>
+<body>
+<form id="quick" class="quick" role="dialog">
+  <i class="light" aria-hidden="true"><i></i><i></i><i></i></i>
+  <div class="inside">
+    <div class="attached" hidden></div>
+    <textarea rows="1" spellcheck="false"></textarea>
+    <p class="wrong" role="alert" hidden></p>
+    <div class="foot">
+      <button type="button" class="clip"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m16 6-8.414 8.586a2 2 0 0 0 2.829 2.829l8.414-8.586a4 4 0 1 0-5.657-5.657l-8.379 8.551a6 6 0 1 0 8.485 8.485l8.379-8.551"/></svg></button>
+      <input type="file" class="picker" multiple hidden>
+      <span class="model" hidden><svg aria-hidden="true"></svg><b></b><i></i></span>
+      <button type="button" class="behind"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m22 2-7 20-4-9-9-4Z"/><path d="M22 2 11 13"/></svg></button>
+      <button type="submit" class="send"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 12.6V3.8M4.4 7.2 8 3.6l3.6 3.6"/></svg></button>
+    </div>
+  </div>
+  <p class="done" role="status"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg><span></span></p>
+</form>
+<script type="module" src="/assets/quick-chat.mjs"></script>
+</body>
+</html>

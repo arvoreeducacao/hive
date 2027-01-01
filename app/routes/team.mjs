@@ -25,6 +25,8 @@ export function registerTeamRoutes(on, context) {
     publishPanel,
     readHive,
     readTeam,
+    atTheDoor = async () => [],
+    bondRows = () => [],
     refreshLentTurns,
     state,
     tellTheAsker,
@@ -41,6 +43,8 @@ export function registerTeamRoutes(on, context) {
     return json({
       knocks: state.knocking,
       pokes,
+      bonds: bondRows(),
+      door: await atTheDoor(),
       moved,
       lent: [...keyboards.entries()].filter(([, keyboard]) => grantLive(keyboard)).map(([seat, keyboard]) => ({ seat, with: keyboard.with, until: keyboard.until }))
     });
@@ -56,7 +60,7 @@ export function registerTeamRoutes(on, context) {
     if (wanted) {
       if (!asked.ok) {
         const dev = getDev();
-        await noteToPeer(from, "answer", answerOf(dev, wanted.agent, "not now", now(), id)).catch(() => {});
+        await noteToPeer(from, "answer", answerOf(dev, wanted.agent, "not now", now(), id), ...(wanted.key ? [wanted.key] : [])).catch(() => {});
         return json({ ok: true, lent: false });
       }
       if (!isSeatName(seat)) return json({ error: "that seat has a name I cannot address" }, 400);
@@ -64,7 +68,7 @@ export function registerTeamRoutes(on, context) {
       if (!landed.ok) return json({ error: landed.error }, 502);
       let turns = [];
       try { turns = await turnsOfSeat(seat); } catch {}
-      owing.set(seat, { ...owedOf(seat, from, wanted.agent, id, now()), mark: turns.length });
+      owing.set(seat, { ...owedOf(seat, from, wanted.agent, id, now()), mark: turns.length, ...(wanted.key ? { key: wanted.key } : {}) });
       keepOwed();
       return json({ ok: true, lent: false, answering: true });
     }

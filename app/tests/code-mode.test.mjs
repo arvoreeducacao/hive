@@ -10,6 +10,7 @@ import { PT_BR } from "../assets/i18n.mjs";
 const HERE = fileURLToPath(new URL("..", import.meta.url));
 const server = readFileSync(join(HERE, "server.mjs"), "utf8");
 const driver = readFileSync(join(HERE, "..", "server", "engine", "driver.mjs"), "utf8");
+const launch = readFileSync(join(HERE, "..", "server", "engine", "claude-options.mjs"), "utf8");
 const html = readFileSync(join(HERE, "app.html"), "utf8");
 
 test("the Code Mode setting reaches the chats on this machine as the hive's own variable, and leaves when it is off", () => {
@@ -51,13 +52,13 @@ test("Code Mode goes in the env of the SDK settings, next to what the hub and th
 test("the driver remembers the mode a session is born with and reads it back only on a resume", () => {
   assert.match(driver, /const codeMode = codeModeWanted\(\{ env: process\.env, anonymous, bornWith: resumeId \? storedSession\.codeMode : undefined \}\);/);
   assert.match(driver, /if \(!resumeId && !anonymous\) persistSession\(\{ codeMode \}\);/);
-  assert.match(driver, /if \(codeMode\) \{\n  options\.settings = withCodeMode\(options\.settings\);/);
-  const mode = driver.indexOf("options.settings = withCodeMode(options.settings)");
-  assert.ok(mode > driver.indexOf("Object.assign(options, withHubSettings("), "the hub settings would overwrite the env");
+  assert.match(launch, /if \(codeMode\) \{\n    options\.settings = withCodeMode\(options\.settings\);/);
+  const mode = launch.indexOf("options.settings = withCodeMode(options.settings)");
+  assert.ok(mode > launch.indexOf("Object.assign(options, withHubSettings("), "the hub settings would overwrite the env");
 });
 
 test("a Code Mode chat opens without remote control, which turns the mode off with no warning", () => {
-  assert.match(driver, /if \(process\.env\.HIVE_REMOTE_CONTROL !== "0" && !anonymous && !codeMode\) extraArgs\["remote-control"\] = name;/);
+  assert.match(launch, /if \(process\.env\.HIVE_REMOTE_CONTROL !== "0" && !anonymous && !codeMode\) extraArgs\["remote-control"\] = name;/);
 });
 
 test("the chat says why when Claude Code refuses the mode", () => {
@@ -65,7 +66,7 @@ test("the chat says why when Claude Code refuses the mode", () => {
   assert.equal(codeModeRefusal(said), "Code Mode (experimental) isn't available: the model claude-x can't run it. Starting with the ordinary tools.");
   assert.equal(codeModeRefusal("Warning: this sign-in ends soon\n"), "");
   assert.equal(codeModeRefusal(""), "");
-  assert.match(driver, /options\.stderr = \(text\) => \{/);
+  assert.match(launch, /options\.stderr = \(text\) => \{/);
 });
 
 test("the settings row has a switch, a state line and every phrase in portuguese", () => {
@@ -74,8 +75,8 @@ test("the settings row has a switch, a state line and every phrase in portuguese
   assert.match(html, /<button class="ghost flip" id="t-code-mode" type="button"><\/button>/);
   for (const phrase of [
     "start Claude chats in Code Mode",
-    "A new Claude chat on this machine writes JavaScript that makes several tool calls at once. Experimental.",
-    "On, a new Claude chat on this machine starts with",
+    "A new Claude chat on this computer writes JavaScript that makes several tool calls at once. Experimental.",
+    "On, a new Claude chat on this computer starts with",
     "new Claude chats start in Code Mode",
     "new Claude chats start with the ordinary tools"
   ]) assert.ok(PT_BR[phrase], `no portuguese for: ${phrase}`);

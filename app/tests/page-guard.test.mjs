@@ -8,6 +8,7 @@ const { PAGES_PARTITION, guardDefaultSession, guardPageFrames, guardPagesSession
 
 const appFrame = { url: "hive://app/", origin: "hive://app", parent: null };
 const pageFrame = { url: "about:srcdoc", origin: "null", parent: appFrame };
+const movedFrame = { url: "about:srcdoc#part-2", origin: "null", parent: appFrame };
 const shelfFrame = { url: "hive://app/api/shelf/page?slug=x", origin: "null", parent: appFrame };
 const nestedFrame = { url: "https://example.com/", origin: "https://example.com", parent: pageFrame };
 
@@ -30,6 +31,9 @@ test("a page reaches public https and nothing of this machine or its network", (
 test("only frames that live inside a page are held to the page's rules", () => {
   assert.equal(insidePage(pageFrame), true);
   assert.equal(insidePage(nestedFrame), true, "a frame the page embeds is the page too");
+  assert.equal(insidePage(movedFrame), true, "a page that moved to one of its own anchors is still the page");
+  assert.equal(insidePage({ url: "about:srcdoc", origin: "hive://app", parent: null }), false);
+  assert.equal(insidePage({ url: "about:blank", origin: "null", parent: appFrame }), false, "a frame that has not loaded yet is nobody's page");
   assert.equal(insidePage(appFrame), false);
   assert.equal(insidePage(shelfFrame), false, "the shelf pane keeps its own rules");
   assert.equal(insidePage(null), false);
@@ -45,6 +49,9 @@ test("a page frame never navigates anywhere, so no request leaves before the pol
   const outside = navigation({ isMainFrame: false, frame: pageFrame, url: "https://example.com/" });
   contents.emit("will-frame-navigate", outside);
   assert.equal(outside.prevented, true, "not even to a public site");
+  const moved = navigation({ isMainFrame: false, frame: movedFrame, url: "hive://app/api/state" });
+  contents.emit("will-frame-navigate", moved);
+  assert.equal(moved.prevented, true, "an anchor in the address does not lift the rule");
   const redraw = navigation({ isMainFrame: false, frame: pageFrame, url: "about:srcdoc" });
   contents.emit("will-frame-navigate", redraw);
   assert.equal(redraw.prevented, false, "the app may draw the page again");
@@ -62,6 +69,7 @@ test("requests from a page frame to this machine are cancelled, and the app's ow
   const answer = (details) => { let said = null; listener(details, (value) => { said = value; }); return said; };
   assert.deepEqual(answer({ url: "http://127.0.0.1:8790/api/say", frame: pageFrame }), { cancel: true });
   assert.deepEqual(answer({ url: "https://localhost:5173/", frame: nestedFrame }), { cancel: true });
+  assert.deepEqual(answer({ url: "hive://app/api/state", frame: movedFrame }), { cancel: true });
   assert.deepEqual(answer({ url: "https://cdn.example.com/chart.js", frame: pageFrame }), { cancel: false });
   assert.deepEqual(answer({ url: "http://localhost:3000/shot.png", frame: appFrame }), { cancel: false }, "a chat may still show a dev server's picture");
   assert.deepEqual(answer({ url: "http://localhost:3000/x", frame: null }), { cancel: false });

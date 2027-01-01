@@ -4,14 +4,17 @@ import { appendFile, mkdir, readFile, rm } from "node:fs/promises";
 import { existsSync, readFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { join } from "node:path";
-import { eventLine, lastSeq, compactLine, sayEvent, sayGate, queueMiss, resayCommand, seatTitle, staleInterrupt, peerSayText, seatPreamble, answerHold, birthBudget, queueKeeper, FORCE_STOPPED } from "./protocol.mjs";
+import { eventLine, lastSeq, compactLine, sayEvent, sayGate, queueMiss, resayCommand, seatTitle, staleInterrupt, peerSayText, seatPreamble, answerHold, birthBudget, queueKeeper, FORCE_STOPPED, answersAQuestion } from "./protocol.mjs";
 import { agents, autocompactTokens } from "./agents.mjs";
 import { stateDir, sideOf, seatSockPath } from "./paths.mjs";
 import { accountFailover } from "./failover.mjs";
+import { internetWait } from "./internet.mjs";
 import { accountDirFromEnv, providerEnv, providerEnvName, providerRanDry } from "./providers.mjs";
 import { aBirthCarriesAMission, aFullPaneMustNeverWedgeTheSeat, arg, forgetWhatTheNameHeld, missionShots, tailOfFile, makeSessionStore, makeWarnOnce, makeEventsTrouble, createSeatServer, makeDirsTrail, toolDirs } from "./seat-core.mjs";
 import { shellEnvFileFor } from "./shell-env.mjs";
-import { DEFAULT_PORT, ensureGateway, gatewayPaths, hubFor } from "../gateway/mcp-gateway.mjs";
+import { DEFAULT_PORT, GATEWAY_TOKEN_ENV, ensureGateway, hubFor } from "../gateway/mcp-gateway.mjs";
+import { gatewayLinkFor, mcpPeerEvent, peerServerFor } from "./mcp-routing.mjs";
+import { peerEntry } from "./peer-module.mjs";
 import { remoteMcpServers } from "./codex-app-server.mjs";
 import { createChildRest } from "./child-rest.mjs";
 import {
@@ -121,6 +124,10 @@ function initEvent(extra = {}) {
 }
 
 const gate = sayGate({ kept: loadedMeta.queue, onChange: queueKeeper(persistSession, (event) => emit(event)) });
+const internet = internetWait({
+  emit: (event) => emit(event),
+  resume: (text) => dispatchSay({ text, images: [], cid: null }),
+});
 const expecting = answerHold({
   deliver: ({ from, text, images, side }) => {
     const item = gate.push({ text: peerSayText(from, text, side), images, cid: null });
@@ -183,16 +190,22 @@ async function theServerWentMute() {
 
 let interruptAskedAt = 0;
 
-function endTurn(resultEvent) {
+function endTurn(resultEvent, trouble = null, weighed = false) {
+  const spent = resultEvent?.is_error ? providerRanDry(AGENT, resultEvent.result) : null;
+  if (!weighed && resultEvent && !spent && !interruptAskedAt && internet.weighs([resultEvent], () => endTurn(resultEvent, trouble, true))) {
+    heardFromServer();
+    return;
+  }
+  internet.drop();
   rest.touch();
   ctx = carryOver(ctx);
   heardFromServer();
+  if (trouble) emit(trouble);
   if (resultEvent) emit(resultEvent);
   if (interruptAskedAt) {
     emit({ type: "driver", subtype: "interrupted", ms: Date.now() - interruptAskedAt });
     interruptAskedAt = 0;
   }
-  const spent = resultEvent?.is_error ? providerRanDry(AGENT, resultEvent.result) : null;
   logins.turnEnded(spent).then((moved) => {
     if (moved) return;
     const next = gate.turnEnded();
@@ -208,13 +221,11 @@ function withPreamble(text) {
   return `${seatPreamble(name, side)}\n\n${text}`;
 }
 
-function hubServers(hub) {
-  try { return Object.keys(JSON.parse(readFileSync(gatewayPaths(hub).servers, "utf8")).servers || {}); } catch { return []; }
-}
-
 const gateway = await ensureGateway({ hub: hubFor(cwd) }).catch((e) => ({ ok: false, reason: String(e?.message || e) }));
 emit({ type: "driver", subtype: "mcp_gateway", ok: !!gateway.ok, started: !!gateway.started, replaced: gateway.replaced || null, port: gateway.port || null, reason: gateway.reason || null });
-const gatewayLink = gateway.ok ? { port: gateway.port, servers: hubServers(hubFor(cwd)), hub: gateway.hub } : null;
+if (gateway.token) childEnv[GATEWAY_TOKEN_ENV] = gateway.token;
+const gatewayLink = gatewayLinkFor(gateway, cwd);
+emit(mcpPeerEvent(peerServerFor({ seat: name, side, home: base, entry: peerEntry(), gateway: gatewayLink, env: childEnv }), gateway));
 
 function hubRemoteServers(hub) {
   try { return remoteMcpServers(readFileSync(join(hub, ".mcp.json"), "utf8"), gateway.port || DEFAULT_PORT); } catch { return []; }
@@ -348,7 +359,7 @@ async function openServer() {
   opening = (async () => {
     const port = await freePort();
     const password = newPassword();
-    const env = { ...childEnv, ...serveEnv({ seat: name, base, gateway: gatewayLink, remote: remoteLink, password, env: childEnv }) };
+    const env = { ...childEnv, ...serveEnv({ seat: name, side, base, gateway: gatewayLink, remote: remoteLink, password, env: childEnv }) };
     const child = spawnProgram("opencode", serveArgs({ port }), { cwd, env, stdio: ["ignore", "pipe", "pipe"] });
     let seen = "";
     let tail = "";
@@ -500,6 +511,7 @@ function dismissQuestions(text) {
 
 function dispatchSay(item) {
   if (!item) return;
+  internet.drop();
   rest.wake();
   rest.touch();
   if (!item.providerContext) item = { ...item, text: transferText(item.text, sessionStore), providerContext: true };
@@ -517,8 +529,8 @@ function dispatchSay(item) {
       return api(held, `/session/${encodeURIComponent(sessionId)}/prompt_async`, { method: "POST", body: promptParams({ messageID: newMessageId(), text: withPreamble(item.text), images: item.images, model, effort }) });
     })
     .catch((e) => {
-      emit({ type: "driver", subtype: "error", error: `opencode: ${String(e?.message || e)}` });
-      endTurn({ type: "result", subtype: "error", is_error: true, num_turns: 0, session_id: sessionId, result: String(e?.message || e) });
+      const said = String(e?.message || e);
+      endTurn({ type: "result", subtype: "error", is_error: true, num_turns: 0, session_id: sessionId, result: said }, { type: "driver", subtype: "error", error: `opencode: ${said}` });
     });
 }
 
@@ -566,7 +578,7 @@ function compactAtTheCeiling() {
 }
 
 async function interruptTurn() {
-  if (!client?.alive || !gate.busy) return false;
+  if (!client?.alive || !gate.busy || internet.waiting) return false;
   await api(client, `/session/${encodeURIComponent(sessionId)}/abort`, { method: "POST", timeoutMs: 10000 });
   return true;
 }
@@ -604,7 +616,7 @@ function handleCommand(cmd, reply) {
       return reply({ ok: true, consumed: true });
     }
     emit(sayEvent(text, images, cmd.cid, from));
-    const dropped = dismissQuestions(text);
+    const dropped = answersAQuestion({ from, aside: cmd.aside, text }) ? dismissQuestions(text) : [];
     const goes = !dropped.length || images.length > 0;
     const item = goes ? gate.push({ text: from ? peerSayText(from, text, cmd.side) : text, images, cid: cmd.cid || null }) : null;
     if (item) dispatchSay(item);
@@ -636,7 +648,7 @@ function handleCommand(cmd, reply) {
     return reply({ ok: true });
   }
   if (cmd.type === "saynow") {
-    const idle = !gate.busy;
+    const idle = !gate.busy || internet.waiting;
     const item = gate.take(cmd.target);
     if (!item) return reply(gate.alreadyLeft(cmd.target) ? { ok: true, already: true } : queueMiss(gate, cmd.target));
     if (!client?.alive || idle) {
@@ -773,7 +785,7 @@ emit(initEvent({ replayed: true }));
 rest.start();
 persistSession({ asleep: bornAsleep });
 if (!bornAsleep) openServer().catch((e) => emit({ type: "driver", subtype: "error", error: `opencode: ${String(e?.message || e)}` }));
-const goingHome = setInterval(() => { logins.goHome().catch(() => {}); }, 60000);
+const goingHome = setInterval(() => { logins.lookForRoom().catch(() => {}); }, 60000);
 goingHome.unref?.();
 
 if (!arg("--resume-id") && !sessionStore.meta.turns_started && promptFile && existsSync(promptFile)) {

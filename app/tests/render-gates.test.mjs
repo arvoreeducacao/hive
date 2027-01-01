@@ -417,14 +417,14 @@ test("the same threads and the same team twice are written once and painted once
   await pullThreads(false);
   assert.equal(st.threads, threads, "the same threads are not written again");
   assert.equal(painted(), after, "and nothing is painted for them");
-  served.team = { me: "art", devs: [{ dev: "art", seats: [{ name: "a" }] }] };
+  served.team = { me: "ari", devs: [{ dev: "ari", seats: [{ name: "a" }] }] };
   await pullTeam(false);
   const team = st.team;
   const then = painted();
   await pullTeam(false);
   assert.equal(st.team, team, "the same team is not written again");
   assert.equal(painted(), then, "and nothing is painted for it");
-  served.team = { me: "art", devs: [{ dev: "art", seats: [{ name: "a" }, { name: "b" }] }] };
+  served.team = { me: "ari", devs: [{ dev: "ari", seats: [{ name: "a" }, { name: "b" }] }] };
   await pullTeam(false);
   assert.notEqual(st.team, team, "a team that changed is written");
   assert.equal(painted(), then + 1, "and painted once");

@@ -1,0 +1,12 @@
+{
+  "order": 0,
+  "title": { "en": "The Hive waits for the internet", "pt-BR": "O Hive espera a internet voltar" },
+  "text": { "en": "When the connection drops, the chats wait and go on by themselves. What you write goes out later.", "pt-BR": "Se a conexão cai, os chats esperam e continuam sozinhos. O que você escreve sai depois." },
+  "words": {
+    "lost": { "en": "No internet", "pt-BR": "Sem internet" },
+    "back": { "en": "Back online", "pt-BR": "De volta" },
+    "asked": { "en": "Print the banner of the fair", "pt-BR": "Imprime a faixa da feira" },
+    "waits": { "en": "Waiting", "pt-BR": "Esperando" },
+    "works": { "en": "Working", "pt-BR": "Trabalhando" }
+  }
+}

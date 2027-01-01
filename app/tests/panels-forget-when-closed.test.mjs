@@ -14,7 +14,7 @@ globalThis.fetch = async () => ({ ok: true, text: async () => "{}", json: async 
 const el = (id) => document.getElementById(id);
 
 const page = () => ({
-  slug: "hive-mais-leve", title: "Hive mais leve", description: "RFC", owner: "artemis", label: "decided", at: 1_700_000_000_000,
+  slug: "hive-mais-leve", title: "Hive mais leve", description: "RFC", owner: "amanda", label: "decided", at: 1_700_000_000_000,
   tabs: { documento: { versions: [{ n: 1, label: "decided", at: 1 }] } }
 });
 

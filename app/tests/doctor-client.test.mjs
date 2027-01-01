@@ -16,7 +16,7 @@ function fakeDoctor(dir, items) {
   writeFileSync(script, `import { existsSync } from "node:fs";
 const green = ${JSON.stringify(join(dir, "green"))};
 const items = ${JSON.stringify(items)}.map((item) => (item.greenWhenFixed && existsSync(green) ? { ...item, state: "ok", detail: "all set", fix: null } : item));
-process.stdout.write(JSON.stringify({ dev: "renata", pod: "ws-renata-0", generatedAt: new Date().toISOString(), items }));
+process.stdout.write(JSON.stringify({ dev: "renan", pod: "ws-renan-0", generatedAt: new Date().toISOString(), items }));
 `);
   return { script, green: join(dir, "green") };
 }
@@ -179,7 +179,7 @@ async function countingClient() {
 appendFileSync(${at("runs")}, "x");
 if (existsSync(${at("broken")})) { process.stderr.write("the doctor broke\\n"); process.stdout.write("not json"); process.exit(1); }
 const detail = existsSync(${at("moved")}) ? "moved" : "first";
-process.stdout.write(JSON.stringify({ dev: "renata", pod: "ws-renata-0", generatedAt: new Date().toISOString(), items: [{ id: "disk", title: "disk", state: "ok", detail, fix: null }] }));
+process.stdout.write(JSON.stringify({ dev: "renan", pod: "ws-renan-0", generatedAt: new Date().toISOString(), items: [{ id: "disk", title: "disk", state: "ok", detail, fix: null }] }));
 `);
   process.env.HIVE_DOCTOR = script;
   const client = await import(`../lib/doctor-client.mjs?fresh=${++dispensed}`);

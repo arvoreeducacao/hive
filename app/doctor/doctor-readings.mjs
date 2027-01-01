@@ -1,6 +1,6 @@
 import { AVD_RECIPE, DEFAULT_AVD } from "../lib/device.mjs";
 import { NATIVE, asPosixPath } from "./fix-shell.mjs";
-import { DEPLOYMENT_DIR, EXPECTED_REPOS as REPOS_WANTED, HUB_FOLDER, POD_HUB, REPO_FOLDER, REPOS_OWNER } from "../lib/env.mjs";
+import { DEPLOYMENT_DIR, EXPECTED_REPOS as REPOS_WANTED, HUB_FOLDER, POD_HUB, REPO_FOLDER, REPOS_OWNER, deploymentScriptIn } from "../lib/env.mjs";
 
 export const EXPECTED_REPOS = REPOS_WANTED;
 export const TRUSTED_DIRS = [...new Set([POD_HUB, `/workspace/repos/${REPO_FOLDER}`, "/workspace/hive"])].filter((one) => one && one !== "/workspace/repos/");
@@ -12,8 +12,7 @@ export const CLOUD_SESSIONS_ON_POD = "/workspace/hive/cloud-sessions.mjs";
 export const SIGNATURE_WINDOW = 90;
 
 export function deploymentScript(ctx, name) {
-  const dir = ctx.deploymentDir ?? DEPLOYMENT_DIR;
-  return dir && ctx.repo ? `${ctx.repo}/${dir}/scripts/${name}` : "";
+  return deploymentScriptIn({ repo: ctx.repo, hub: ctx.hub, dir: ctx.deploymentDir ?? DEPLOYMENT_DIR, name }).replaceAll("\\", "/");
 }
 
 function runsDeploymentScript(ctx, name, label, tail = "") {
@@ -64,7 +63,7 @@ const onWindows = (ctx) => ctx?.platform === "win32";
 /* setup is a shell script, and on windows the shell that runs it is the one Git
    for Windows ships — so the path it is given is spelled the way that shell
    reads a path, and the label says where to paste it. */
-export const CHECKOUT_UNKNOWN = "<path-to-the-dev-workspaces-checkout>";
+export const CHECKOUT_UNKNOWN = "<path-to-the-hive-checkout>";
 
 /* an installed app is not a checkout of anything, so when the folder it guessed
    holds no setup.sh the command says which folder it is waiting for instead of
@@ -96,10 +95,21 @@ export function wingetCommand(packages) {
   return ids.map((id) => `winget install --id ${id} -e --accept-source-agreements --accept-package-agreements`).join(" && ");
 }
 
+const killable = (row) => Number.isInteger(row?.pid) && row.pid > 1 && /^[A-Za-z0-9._-]+$/.test(String(row.seat || ""));
+
+function killIfStill(ctx, { pid, seat }) {
+  const env = ctx?.platform === "darwin" ? `ps -Eww -p ${pid} -o command= 2>/dev/null` : `tr '\\0' ' ' 2>/dev/null </proc/${pid}/environ`;
+  return `case " $(${env}) " in *" HIVE_SEAT=${seat} "*) kill ${pid};; esac`;
+}
+
 export const fixes = {
   runSetup: (ctx) => ({ label: setupLabel(ctx, "prepare this machine"), command: setupCommand(ctx, ctx.dev || "<your-name>") }),
   pointHub: (ctx) => ({ label: setupLabel(ctx, "run setup again, so this machine learns where things are"), command: setupCommand(ctx, `${ctx.dev || "<your-name>"} ${ctx.hub || "<path-to-your-workspace>"}`) }),
-  killLeftovers: (_ctx, pids = []) => ({ label: "stop the processes those chats left behind", command: `kill ${pids.join(" ")}` }),
+  killLeftovers: (ctx, rows = []) => ({
+    label: "stop the processes those chats left behind",
+    command: rows.filter(killable).map((row) => killIfStill(ctx, row)).join("; "),
+    heals: true
+  }),
   installDeps: (ctx, packages) => {
     const winget = onWindows(ctx) ? wingetCommand(packages) : "";
     if (winget) return { label: "install the missing tools", command: winget, shell: NATIVE };
@@ -218,6 +228,21 @@ export const NOT_ON_A_CLUSTER = "skipped — this hive reaches its server at its
 export const ONLY_ON_A_CLUSTER = "skipped — a server reached at its address trusts the key it was started with and the people invited in";
 export const HUB_RITUAL_ONLY_ON_A_CLUSTER = "skipped — this server is not part of a hosted deployment, so there is no hub contract or session sync to keep";
 
+export const NO_CHAT_RUNS_THERE = "skipped — no chat runs on this server; sign in to Claude on it when you want to open one there";
+
+const ONLY_FOR_CHATS_THERE = new Set(["last-boot", "credential", "flags", "remote-control", "repos", "gh"]);
+
+export function restIdleServer(items, ctx) {
+  const list = Array.isArray(items) ? items : [];
+  const neverSignedIn = list.some((entry) => entry?.id === "credential" && entry.neverSignedIn);
+  const idle = neverSignedIn && ctx.onACluster === false && ctx.cloudChats === 0;
+  return list.map((entry) => {
+    const { neverSignedIn: _, ...rest } = entry || {};
+    if (!idle || rest.state === "ok" || !ONLY_FOR_CHATS_THERE.has(rest.id)) return rest;
+    return { ...rest, state: "skip", detail: NO_CHAT_RUNS_THERE, fix: null };
+  });
+}
+
 export function podUnavailable(id, title, ctx) {
   const waited = ctx.probeSeconds ? ` within ${ctx.probeSeconds}s` : "";
   if (!ctx.onACluster) return { ...item(id, title, "skip", NOT_ON_A_CLUSTER), dependsOn: "pod" };
@@ -285,7 +310,7 @@ export function checkLeftovers(data, ctx) {
   const shown = rows.slice(0, 4).map((row) => `${String(row.command || "").slice(0, 60)} (pid ${row.pid}, up ${row.etime}, chat ${row.seat})`).join("; ");
   const more = rows.length > 4 ? ` and ${rows.length - 4} more` : "";
   const noun = rows.length === 1 ? "process" : "processes";
-  return item(id, title, "warn", `${rows.length} ${noun} left by chats that are closed, still running: ${shown}${more}`, fixes.killLeftovers(ctx, rows.map((row) => row.pid)));
+  return item(id, title, "warn", `${rows.length} ${noun} left by chats that are closed, still running: ${shown}${more}`, rows.some(killable) ? fixes.killLeftovers(ctx, rows) : null);
 }
 
 function packageOf(dep) {
@@ -378,7 +403,10 @@ export function checkCredential(text, ctx) {
   const title = "Claude credential on the server";
   if (text === null) return podUnavailable(id, title, ctx);
   const data = readJson(text);
-  if (!data || !data.token) return item(id, title, "fail", "the server's ~/.claude/.credentials.json is missing, empty or carries no token", fixes.loginClaude(ctx));
+  if (!data || !data.token) {
+    const broken = item(id, title, "fail", "the server's ~/.claude/.credentials.json is missing, empty or carries no token", fixes.loginClaude(ctx));
+    return data?.absent ? { ...broken, neverSignedIn: true } : broken;
+  }
   const expired = !data.expires || data.expires < Date.now();
   if (expired && !data.refresh) {
     return item(id, title, "fail", "the credential on the volume expired and carries no refresh token — nothing here can talk to Claude, remote control included", fixes.loginClaude(ctx));

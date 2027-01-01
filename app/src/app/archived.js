@@ -1,12 +1,24 @@
-import { $, phrase, solidMounts, st } from "./core.js";
+import { mountArchivedPage } from "../panels/archived-page.jsx";
+import { archivedPage as page, archivedPageModel, archivedWords, chatOf, forgetPage, nameOf, placeOf, whyNotBack } from "./archived-page.js";
+import { cellOn } from "./cell-on.js";
+import { $, paintHooks, phrase, solidMounts, st } from "./core.js";
 import { releaseKeyboard } from "./focus-navigation.js";
-import { shortDir } from "./history.js";
+import { readMessages } from "./history-place.js";
+import { askPreview, shortDir } from "./history.js";
 import { archKey, reviveArchived, reviving } from "./mirror.js";
 import { ago } from "./pod.js";
 import { askToErase } from "./seat-marks-menu.js";
 import { markUp, rankSessions } from "/assets/archive-search.mjs";
 
 let archivedSolid = null;
+
+let pageSolid = null;
+
+const PICK_REST = 140;
+
+let pickTimer = 0;
+
+let asked = "";
 
 const picked = new Set();
 
@@ -18,6 +30,7 @@ const projectOf = (entry) => {
 
 solidMounts.push((hive) => {
   archivedSolid = hive.mountArchived($("arch-list"));
+  pageSolid = mountArchivedPage($("arch-page"), { actions: PAGE_ACTIONS });
 });
 
 function archivedOnScreen() {
@@ -66,7 +79,82 @@ function archivedViewModel() {
   return { count, hint: "", bar, groups };
 }
 
+const everyArchived = () => st.data.archived || [];
+
+const foundNow = () => archivedFound(everyArchived(), asked.trim());
+
+function dropGone() {
+  const held = new Set(everyArchived().map(archKey));
+  for (const key of [...picked]) if (!held.has(key)) picked.delete(key);
+}
+
+function paintPage() {
+  dropGone();
+  const found = foundNow();
+  if (!found.some((entry) => archKey(entry) === page.pick)) pickRow(found.length ? archKey(found[0]) : "", { paint: false });
+  pageSolid?.show({ ...archivedPageModel({ all: everyArchived(), found, asked, picked, known: st.seatsKnown }), words: archivedWords() });
+}
+
+function pickRow(key, { paint = true, rest = 0 } = {}) {
+  if (page.pick === key && page.read.key === key) return;
+  page.pick = key;
+  clearTimeout(pickTimer);
+  if (key) pickTimer = setTimeout(() => readRow(key), rest);
+  if (paint) paintPage();
+}
+
+async function readRow(key) {
+  const entry = entryOf(key);
+  if (!entry || page.read.key === key) return;
+  const mine = { key, waiting: true, trouble: "", messages: [] };
+  page.read = mine;
+  paintPage();
+  let read;
+  try {
+    const said = await askPreview(chatOf(entry));
+    if (!said.ok) throw new Error(said.error || "?");
+    read = { key, waiting: false, trouble: "", messages: readMessages(said.messages || []) };
+  } catch (wrong) {
+    read = { key, waiting: false, trouble: String(wrong?.message || "?"), messages: [] };
+  }
+  if (page.read !== mine) return;
+  page.read = read;
+  paintPage();
+}
+
+function stepRow(by) {
+  const found = foundNow();
+  const at = found.findIndex((entry) => archKey(entry) === page.pick);
+  const next = found[Math.min(found.length - 1, Math.max(0, at + by))];
+  if (next) pickRow(archKey(next), { rest: PICK_REST });
+}
+
+async function resumeRow() {
+  const key = page.pick;
+  const entry = entryOf(key);
+  if (!entry || reviving.has(key)) return;
+  page.trouble = { key: "", said: "" };
+  const back = reviveArchived(entry.name, entry.where);
+  paintPage();
+  const trouble = await back;
+  if (!trouble) return closeArchived();
+  page.trouble = { key, said: whyNotBack(trouble) };
+  paintPage();
+}
+
+const PAGE_ACTIONS = {
+  search(text) { asked = text; paintPage(); },
+  pick: pickRow,
+  step: stepRow,
+  enter: () => void resumeRow(),
+  resume: () => void resumeRow(),
+  check(key, on) { if (on) picked.add(key); else picked.delete(key); paintPage(); },
+  clear() { picked.clear(); paintPage(); },
+  erase: (keys, at) => void eraseArchived(keys, at)
+};
+
 function renderArchived() {
+  if (cellOn()) return paintPage();
   if (!archivedSolid) return;
   const model = archivedViewModel();
   $("arch-count").textContent = model.count;
@@ -77,20 +165,23 @@ function openArchived() {
   releaseKeyboard();
   $("archived").classList.add("on");
   $("arch-search").value = "";
-  $("arch-search").focus();
+  asked = "";
   renderArchived();
+  $(cellOn() ? "ar-search" : "arch-search").focus();
 }
 
 function closeArchived() {
   $("archived").classList.remove("on");
   picked.clear();
+  clearTimeout(pickTimer);
+  forgetPage();
 }
 
 const entryOf = (key) => (st.data.archived || []).find((entry) => archKey(entry) === key);
 
-async function eraseArchived(keys) {
-  const list = keys.map(entryOf).filter(Boolean).map((entry) => ({ name: entry.name, where: entry.where === "cloud" ? "cloud" : "local", title: entry.title || entry.name }));
-  const done = await askToErase(list);
+async function eraseArchived(keys, at = null) {
+  const list = keys.map(entryOf).filter(Boolean).map((entry) => ({ name: entry.name, where: placeOf(entry), title: cellOn() ? nameOf(entry) : entry.title || entry.name }));
+  const done = await askToErase(list, at);
   if (done) for (const key of keys) picked.delete(key);
   renderArchived();
 }
@@ -140,5 +231,9 @@ $("rail-sessions").addEventListener("click", (e) => {
 $("arch-ok").addEventListener("click", closeArchived);
 
 $("archived").addEventListener("click", (e) => { if (e.target === $("archived")) closeArchived(); });
+
+paintHooks.push(() => { if (cellOn() && archivedOnScreen()) paintPage(); });
+
+document.addEventListener("hive:look", () => { if (archivedOnScreen()) renderArchived(); });
 
 export { archivedOnScreen, archivedViewModel, closeArchived, openArchived, renderArchived };

@@ -73,6 +73,20 @@ test("an answered question with nothing to say has no drop note", () => {
   assert.equal(card.querySelector(".qsum-a").textContent, "CloudFront");
 });
 
+test("in the Conversation look the answer is a message of the person, with the whole question quoted above it", () => {
+  document.body.classList.add("look-cell");
+  try {
+    const { e, card } = asked("question-card-bubble");
+    svEvent(e, { type: "driver", subtype: "question_answered", id: "q-7", ts: "2026-12-26T03:12:00.000Z", answers: { "por onde o áudio volta?": 'CloudFront (Recomendado)\n\nAttached image "Image #1": "/tmp/a.png"' } });
+    assert.equal(card.querySelector(".qsum-q").textContent.trim(), "por onde o áudio volta?");
+    assert.equal(card.querySelector(".qsum-a").textContent, "CloudFront\nattachments: 1");
+    assert.match(card.querySelector(".qsum").dataset.clock, /\d/);
+    assert.equal(card.inert, false, "the words of the answer can be selected and copied");
+  } finally {
+    document.body.classList.remove("look-cell");
+  }
+});
+
 test("closing a card that held the focus hands it to the chat box; the composer's own answer leaves the focus alone", () => {
   const closed = questionCard(ONE, () => ({ ok: true }));
   const one = inAChat(closed);

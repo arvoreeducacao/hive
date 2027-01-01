@@ -21,23 +21,22 @@ The Hive stores the path as `HIVE_HUB` in `~/.hive/config`. The environment vari
 4. Write `~/work/CLAUDE.md` with the single line `@AGENTS.md`, so Claude reads the same file. A symbolic link also works.
 5. Optional: write `~/work/hive.json` with `{"repos": ["your-org/api", "your-org/web"]}` to turn on the workspace panel's add and fix buttons.
 6. Optional: add `.env` and `.mcp.json` for tools (see the "mcp" topic), and `.gitignore` lines for `.env` and `.hive/`.
-7. Point the Hive at the folder: type its path in the welcome field "where your workspace lives on this machine" (see "Point the Hive at the hub").
+7. Point the Hive at the folder: choose it when the welcome asks for your project (see "Point the Hive at the hub").
 
 ## Point the Hive at the hub
 
-On the first run, the welcome screen asks for it in the field "where your workspace lives on this machine".
+On the first run, the welcome asks for it as your project.
 
-- Type the whole path, starting at `/` or `~`. A relative path answers "use the whole path, starting at / or ~".
-- The folder must exist. Otherwise the field says "that folder does not exist".
-- "found it — chats open here and read the instructions it holds": the folder has `AGENTS.md`, `CLAUDE.md` or `hub.yaml`.
-- "found it — chats open here, next to your repositories": the folder exists but has none of those files. It still works.
-- On a cluster-hosted server, the hint is "found it, with a .env" or "found it — no .env yet, the server will need one".
+- It offers the folder it already knows, or the project of your team on GitHub: the most recently used repository with a `hive.json` at its root. A downloaded project goes to `~/Hive/<project>`.
+- "Choose another one" lists your repositories. "Use a folder of mine" picks a folder of this computer: the desktop app opens the system's folder picker, and the browser takes the whole path, starting at `/` or `~`.
+- The folder must exist. Otherwise the field says "that folder does not exist". It works with or without `AGENTS.md`, `CLAUDE.md` or `hub.yaml`.
 
-If this machine is not set up yet, the welcome step "your key" has a "Create my key" button. It runs `setup.sh <name> <hub>`, which writes `HIVE_DEV`, `HIVE_HUB` and `HIVE_REPO` into `~/.hive/config` (mode 600) and makes the signing key `~/.hive/key-<name>`. On a machine that is already set up, the welcome skips that step, so typing a new path there does not move the hub.
+On a computer that is not set up yet, the welcome then runs `setup.sh <name> <hub>`, which writes `HIVE_DEV`, `HIVE_HUB` and `HIVE_REPO` into `~/.hive/config` (mode 600) and makes the signing key `~/.hive/key-<name>`. On a computer that is already set up, only the `HIVE_HUB` line changes: the short name, the key and the server address stay.
 
 To change the hub later:
 
-- Edit the `HIVE_HUB=` line in `~/.hive/config`. This is the safe way when you use a server.
+- Open the welcome again ("shortcuts and settings", then "setup and tour") and choose another folder.
+- Or edit the `HIVE_HUB=` line in `~/.hive/config`. Both ways keep the server address.
 - Or run setup again with the new path. If `HIVE_HUB` points at a folder that does not exist, the doctor shows the exact command as "run setup again, so this machine learns where things are". On Windows, run it in Git Bash. Setup rewrites `HIVE_DEV`, `HIVE_HUB` and `HIVE_REPO`, and drops `HIVE_POD` and `HIVE_SERVER_URL` unless the deployment's own setup writes them back; check those lines afterwards.
 - Then reopen the app. Many paths under the hub are read once, when the app starts.
 
@@ -45,8 +44,8 @@ On Windows, the Hive rewrites a path like `/c/work` as `C:/work`.
 
 ## How the Hive recognizes a hub
 
-- A folder with `hub.yaml`, `CLAUDE.md` or `AGENTS.md` at its top counts as a hub with instructions. These files only change the welcome hint and the first guess.
-- The first guess for the welcome field is `HIVE_HUB`, if that folder exists. Otherwise, when the Hive runs from a source checkout, it is the folder that holds that checkout, if that folder has one of the marker files.
+- A folder with `hub.yaml`, `CLAUDE.md` or `AGENTS.md` at its top counts as a hub with instructions. These files only change the first guess.
+- The first guess of the welcome is `HIVE_HUB`, if that folder exists. Otherwise, when the Hive runs from a source checkout, it is the folder that holds that checkout, if that folder has one of the marker files.
 - A repository is a folder at the top of the hub with a `.git` inside. Clone repositories directly there: the workspace panel and the file finder look for `<hub>/<name>/.git`.
 
 ## What goes in the hub
@@ -104,6 +103,7 @@ The workspace panel writes into these two files only between its markers:
 
 - `repos` (required): a list of `org/name`. The folder is the part after the slash.
 - `skills` and `mcps`: a name mapped to a scope. A scope is `"*"` (every repository), one repository name, a list of names, or `{ "repo": ..., "path": <glob> }`.
+- `drive`: the company Drive where `publish` puts pages, as `{ "url": "https://…", "folder": "<folder id>", "help": "…" }`; see "Publish a page" in the team-and-cloud topic. A `drive` in `~/.hive/config.jsonc` overrides it on one computer.
 - `router`: the team's defaults for the model and effort router: `model` (`routine`, `other`, `readOnly`, `writes`; `default` is the account's own model), `certainty` (`routine`, `hard`, `readOnly`, a whole percent from 50 to 99) and `effort` (`light`, `regular`, `hard`; `low` to `max`). For example `{ "certainty": { "routine": 60 } }`. A person's own `router` wins, value by value; a value neither sets keeps the built-in default. A value out of shape is reported and ignored. See "Model and effort routing" in the providers topic.
 - `autocompact`: the team's default for how far a chat's conversation runs before it is summed up, `"auto"` (left to the agent) or `"100k"` to `"1000k"`. A person's own `autocompact` in `~/.hive/config.jsonc` wins over it; with neither, chats compact at `400k`. Chats take it when they open or come back. Any other value is reported as "autocompact should be auto or a size from 100k to 1000k" and the app uses 400k. See "Compaction and the context window" in the seats topic.
 - `models`: models the team adds to a provider's list before its CLI lists them. Only `claude`, as a list of ids, for example `{ "claude": ["claude-opus-5-6", "claude-sonnet-5-6"] }`. Chats read it when they list their models, so a change shows on the next pick. An id the CLI already lists is not added twice. See "Models: where the list comes from" in the providers topic.
@@ -180,7 +180,7 @@ The Hive writes per-person state about the hub in `<hub>/.hive/`. Keep it out of
 - `status/<seat>.md`: the status file a chat writes and its tile reads (see the "seats" topic).
 - `prompts/<seat>.md`: the first message of a chat.
 - `assets/`: pictures attached to chats.
-- `titles.json`, `fleet.json`, `archive.json`, `archive-index.json`, `archived-seats.json`, `prs.json`, `pr-notes.json`, `threads.json`.
+- `titles.json`, `fleet.json`, `archive.json`, `archive-index.json`, `archived-seats.json`, `closed-seats.json`, `prs.json`, `pr-notes.json`, `threads.json`.
 
 ## extensions/
 
@@ -188,7 +188,7 @@ The Hive writes per-person state about the hub in `<hub>/.hive/`. Keep it out of
 
 ## The deployment folder
 
-A deployment folder is any folder with a `hive.defaults` file in it. It names how a team hosts its servers. In this build, `setup.sh` looks for it at the top of the Hive's own source checkout (`HIVE_REPO`), not in the hub; the build also ships a copy of each one inside the app. Setup records the folder name as `HIVE_DEPLOYMENT_DIR` in `~/.hive/config`. See the "team-and-cloud" topic.
+A deployment folder is any folder with a `hive.defaults` file in it. It names how a team hosts its servers. `setup.sh` looks for it at the top of the hub, then at the top of the Hive's own source checkout (`HIVE_REPO`), and records the folder name as `HIVE_DEPLOYMENT_DIR` in `~/.hive/config`. If that folder is not in the hub any more, the app takes the one folder of the hub that has a `hive.defaults` and is not a repository of its own. See the "team-and-cloud" topic.
 
 ## What the Hive adds to a chat
 
@@ -211,13 +211,17 @@ The hub's instructions, skills and settings reach the chat only because the prov
 
 ## Worktrees on this machine
 
-The Hive does not create worktrees for local chats; a chat or a person makes them with `git worktree add`. Put them under `<hub>/.worktrees/` (for example `<hub>/.worktrees/api/fix-login`). The file finder and autopush look there, and in no other place outside the repositories at the top of the hub.
+The Hive does not create worktrees for local chats; a chat or a person makes them with `git worktree add`. Put them under `<hub>/.worktrees/` (for example `<hub>/.worktrees/api/fix-login`). The file finder looks there, and in no other place outside the repositories at the top of the hub.
 
 The panel "the worktrees on this machine" (command palette) lists every worktree of every repository at the top of the hub, wherever the worktree lives.
 
 - "idle after" 1, 3, 6 or 24 hours (1 hour by default): a worktree nobody touched for that long and no seat uses is idle.
-- A worktree is never swept while it has a seat in it, "{n} files nobody committed", "{n} commits nobody pushed", or a lock ("locked on purpose").
+- A worktree is never swept while it has a seat in it, "{n} files nobody committed", "{n} commits nobody pushed", or a lock ("locked on purpose"). One that git could not read ("git could not read it") stays too.
+- "Commits nobody pushed" are the ones no branch of the remote has, whether or not the branch was ever pushed. Before it says so, the Hive asks `origin` for the last commit of each PR: a branch deleted after its PR merged is not held. With no network it stays held. In a repository with no remote, they are the commits no other local branch has.
+- The Hive never pushes a branch by itself, on this machine or on the server. It goes up when you or a chat push it, with `git push` or `pull_request_create`.
+- A seat holds a worktree only while the worktree was touched in the last 3 days. A chat left open that once worked in a worktree no longer holds it after that, so the sweep, the 3-day button and "delete" all reach it.
 - "sweep the {n} idle ones · frees {size}" removes only the folders. "Only the folder goes — the branch and its commits stay where they are."
+- "Delete the {n} untouched for 3+ days · frees {size}" sweeps, with the same rules, only the worktrees nobody touched for 3 days or more, whatever "idle after" says. Each of them shows how many days it sat untouched in orange next to its size.
 - "delete" removes one worktree with `git worktree remove --force`. A worktree that still holds work asks again ("delete anyway").
 
 ## Worktrees on the server
@@ -230,17 +234,6 @@ A cloud chat opened with a repository gets a worktree at `/workspace/worktrees/<
 - A seat that opens again with the same name reuses its worktree.
 - The worktree's Claude memory folder links to the hub's (when the hub has one), so the worktrees share one memory.
 - The server expects the hub's repository at `/workspace/repos/<hub folder>`. The folder name is the hub's name on your machine, or `HIVE_HUB_FOLDER`.
-
-## Autopush
-
-The Hive pushes branches for you, both on this machine and on the server.
-
-- Every 120 seconds (`HIVE_AUTOPUSH_EVERY`, in seconds, on this machine), it walks each git checkout at the top of the hub and one level below, and the same under `<hub>/.worktrees/`.
-- On the server it walks `/workspace/repos` and `/workspace/worktrees`.
-- For each checkout on a branch other than `main`, `master` or `develop`, whose commit changed since the last pass, it runs `git push --set-upstream origin <branch>`.
-- It keeps what it pushed in `~/.hive/autopush-state`.
-- On macOS and Linux it runs in a tmux session named `autopush`, which keeps running after the app quits. `tmux kill-session -t autopush` stops it until the app starts again. On Windows it is a child process of the app.
-- No setting turns it off. A branch named `main`, `master` or `develop` is never pushed by it.
 
 ## The hub on the server
 
@@ -279,6 +272,6 @@ Keep the hub in a private git repository. Then every person and every server sta
 - `infra/docker/workspace-boot.sh`
 - `server/worktree.mjs`
 - `server/seats.mjs`
-- `server/autopush.mjs`
+- `app/lib/unpushed.mjs`
 - `server/engine/protocol.mjs`
 - `server/gateway/hub-facade.mjs`

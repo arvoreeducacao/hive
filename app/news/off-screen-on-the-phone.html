@@ -1,0 +1,16 @@
+<style>
+.face{position:absolute;left:91px;top:12px;width:182px;height:188px;border-radius:22px;overflow:hidden;background:var(--paper);color:var(--pen);font-size:12.5px;box-shadow:0 14px 34px rgba(0,0,0,.3)}
+.comb{position:absolute;left:0;top:6px;width:182px;height:106px;fill:currentColor;fill-opacity:.05;stroke:currentColor;stroke-opacity:.2}
+.seal{fill:none;stroke-opacity:1;stroke-width:3;stroke-linecap:round;stroke-linejoin:round}
+.said{position:absolute;left:0;right:0;top:114px;text-align:center;font-weight:600}
+.eye,.plus{position:absolute;bottom:12px;width:32px;height:32px;border-radius:50%;box-sizing:border-box;display:grid;place-items:center;border:1px solid currentColor}
+.eye{right:52px;animation:press 6s infinite both var(--spring)}
+.plus{right:12px;background:var(--pen);color:var(--paper)}
+.eye b{position:absolute;top:-7px;right:-5px;min-width:16px;height:16px;border-radius:8px;background:var(--pen);color:var(--paper);font-size:10px;line-height:16px;text-align:center}
+.page{position:absolute;inset:0;padding:14px 16px;background:var(--paper);animation:page 6s infinite both var(--out)}
+.page b{display:block;margin-bottom:10px}
+.page div{padding:10px 0;border-top:1px solid rgba(128,128,128,.3)}
+@keyframes press{0%,28%{transform:none}33%{transform:scale(.86)}39%,100%{transform:none}}
+@keyframes page{0%,38%{transform:translateX(100%)}50%,94%{transform:none}100%{transform:translateX(100%)}}
+</style>
+<div class="face"><svg class="comb" viewBox="0 0 182 106" aria-hidden="true"><path d="M0-15.5 13.4-7.7V7.7L0 15.5-13.4 7.7V-7.7Z" transform="translate(76 27)"/><path d="M0-15.5 13.4-7.7V7.7L0 15.5-13.4 7.7V-7.7Z" transform="translate(106 27)"/><path d="M0-15.5 13.4-7.7V7.7L0 15.5-13.4 7.7V-7.7Z" transform="translate(61 53)"/><path d="M0-15.5 13.4-7.7V7.7L0 15.5-13.4 7.7V-7.7Z" transform="translate(121 53)"/><path d="M0-15.5 13.4-7.7V7.7L0 15.5-13.4 7.7V-7.7Z" transform="translate(76 79)"/><path d="M0-15.5 13.4-7.7V7.7L0 15.5-13.4 7.7V-7.7Z" transform="translate(106 79)"/><path class="seal" d="M102.5 50.5V46.5L91 40 79.5 46.5V59.5L91 66 96.5 63"/><circle cx="102" cy="58" r="3.6" fill="var(--dot)" style="fill-opacity:1;stroke:none"/></svg><div class="said">{{quiet}}</div><div class="eye"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M3 12q9-13 18 0-9 13-18 0M4 4l16 16"/></svg><b>2</b></div><div class="plus"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></div><div class="page"><b>{{off}}</b><div>{{one}}</div><div>{{two}}</div></div></div>

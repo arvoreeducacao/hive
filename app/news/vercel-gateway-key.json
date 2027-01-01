@@ -1,0 +1,12 @@
+{
+  "order": 0,
+  "title": { "en": "Pay for Claude through the Vercel AI Gateway", "pt-BR": "Pague o Claude pelo gateway da Vercel" },
+  "text": { "en": "Paste a gateway key in Accounts and it takes over when your plans run out, up to your monthly limit.", "pt-BR": "Cole uma chave do gateway em Contas, e ela assume quando os planos acabam, até o seu limite do mês." },
+  "words": {
+    "work": { "en": "Work", "pt-BR": "Trabalho" },
+    "home": { "en": "Personal", "pt-BR": "Pessoal" },
+    "full": { "en": "Full", "pt-BR": "Sem espaço" },
+    "using": { "en": "In use", "pt-BR": "Em uso" },
+    "spent": { "en": "$12 of $300", "pt-BR": "US$ 12 de US$ 300" }
+  }
+}

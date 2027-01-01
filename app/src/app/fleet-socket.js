@@ -6,9 +6,13 @@ export const HIVE_BEAT = 2500;
 
 export const HIVE_BEAT_PUSHED = 15000;
 
+export const HIVE_ANSWER_MS = 20000;
+
 export const FLEET_RETRY_FIRST = 1000;
 
 export const FLEET_RETRY_CEILING = 30000;
+
+export const askHive = (get, patience = HIVE_ANSWER_MS) => get("/api/hive", { signal: AbortSignal.timeout(patience) });
 
 export function oneAtATime(pull) {
   let running = null;

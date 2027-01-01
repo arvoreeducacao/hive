@@ -26,7 +26,7 @@ const seatWith = (watch) => ({ name: "turmas", where: "local", state: "idle", ki
 test("a wake-up from the watch is its own row with the events, and any other note from the hive stays a message", () => {
   const woke = wakeText([
     { key: KEYS[0], kind: "check-failed", detail: "test" },
-    { key: KEYS[2], kind: "comment", detail: 'marina-lima: "a coluna de total pode ir para a direita?"' }
+    { key: KEYS[2], kind: "comment", detail: 'marina-souza: "a coluna de total pode ir para a direita?"' }
   ], 2, 12);
   const out = rows.deriveTimelineRows([{ ...ask(woke, 1000), wake: readWake(woke) }, ask("[hive] You were parked and the hive woke you.", 2000)], { say, busy: false });
   const [first, second] = out.filter((row) => row.block?.kind === "bubble");

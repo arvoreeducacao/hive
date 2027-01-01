@@ -155,7 +155,7 @@ test("the ghostty terminal sends its answers to queries and its raw mouse bytes 
   given.onReply("\x1b[?62;22c");
   given.onBinary("\x1b[M #!");
   assert.deepEqual(sent, ["ls", "\x1b[?62;22c", "\x1b[M #!"]);
-  assert.equal(given.canActivateLink("https://example.com/a"), true);
+  assert.equal(given.canActivateLink("https://acme.example/a"), true);
   assert.equal(given.canActivateLink("/tmp/shot.png"), true);
   assert.equal(given.canActivateLink("src/app/core.js:12:3"), false, "a path the app cannot open is plain text, so a click on it selects instead");
   const heard = [];

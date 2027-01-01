@@ -129,9 +129,7 @@ function adoptThreadSettings(r) {
   paintThreadSettings();
 }
 
-$("pref-nav")?.addEventListener("click", (event) => {
-  if (event.target.closest("button[data-pane]")?.dataset.pane === "threads") paintThreadSettings();
-});
+document.addEventListener("hive:pref-pane", (event) => { if (event.detail === "threads") paintThreadSettings(); });
 
 $("f-list-click")?.addEventListener("change", (event) => save({ listClick: event.target.value === "beside" ? "beside" : "main" }));
 $("f-limit-reached")?.addEventListener("change", (event) => save({ limitReached: event.target.value === "snooze" ? "snooze" : "resume" }));

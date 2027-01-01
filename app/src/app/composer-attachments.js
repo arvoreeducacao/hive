@@ -1,18 +1,18 @@
 import { esc, phrase } from "./core.js";
-import { ATTACHMENT_LIMIT, IMAGE_BYTES, IMAGE_MAX_EDGE, admitAttachments, formatAttachmentSize, isHeic } from "/assets/drops.mjs";
+import { ATTACHMENT_LIMIT, IMAGE_BYTES, admitAttachments, formatAttachmentSize } from "/assets/drops.mjs";
+import { prepareImage } from "/assets/image-fit.mjs";
 import { attachmentIcon, fileIconName } from "./attachment-icons.js";
 import { middleCut } from "./context-chips.js";
 import { filePreviewKind } from "./file-preview.js";
 import { toast } from "./composer-toast.js";
 import { openAttachmentPreview } from "./attachment-preview.js";
+import { cellOn } from "./cell-on.js";
+import { carryFacts, dropFacts, knownFacts, learnFacts } from "./media-facts.js";
+import { hasPages, mediaItem, mediaKind, mediaName, mentionsLifted } from "./media-face.js";
+import { fieldFaceHtml } from "./media-card.js";
+import { markMedia, openMedia } from "./media-open.js";
 
 const FILE_MARK_RE = /\[File #(\d+)\]/g;
-
-const QUALITY_STEPS = [0.92, 0.85, 0.78, 0.68];
-
-const EDGE_STEPS = [1, 0.75, 0.55];
-
-const SAME_FORMAT = new Set(["image/png", "image/jpeg"]);
 
 let recordSeq = 0;
 
@@ -39,71 +39,8 @@ function outboundFileMarks(text, records) {
   });
 }
 
-function fitWithin(width, height, edge = IMAGE_MAX_EDGE) {
-  const longest = Math.max(width, height);
-  if (!longest || longest <= edge) return { width, height, scaled: false };
-  const scale = edge / longest;
-  return { width: Math.max(1, Math.round(width * scale)), height: Math.max(1, Math.round(height * scale)), scaled: true };
-}
-
-const jpegNameOf = (name) => `${String(name || "image").replace(/\.[A-Za-z0-9]{1,8}$/, "") || "image"}.jpg`;
-
-async function decodeBitmap(blob) {
-  if (typeof createImageBitmap !== "function" || typeof OffscreenCanvas !== "function") return null;
-  try { return await createImageBitmap(blob, { imageOrientation: "from-image" }); } catch { return null; }
-}
-
-async function encodeBitmap(bitmap, { width, height, type, quality, matte = false }) {
-  const canvas = new OffscreenCanvas(width, height);
-  const paint = canvas.getContext("2d");
-  if (matte) {
-    paint.fillStyle = "#fff";
-    paint.fillRect(0, 0, width, height);
-  }
-  paint.imageSmoothingQuality = "high";
-  paint.drawImage(bitmap, 0, 0, width, height);
-  return canvas.convertToBlob({ type, quality });
-}
-
-async function squeezeWithin(bitmap, { forceJpeg = false } = {}) {
-  const probe = forceJpeg ? null : await encodeBitmap(bitmap, { width: 1, height: 1, type: "image/webp", quality: 0.9 }).catch(() => null);
-  const type = probe?.type === "image/webp" ? "image/webp" : "image/jpeg";
-  const edge = Math.min(IMAGE_MAX_EDGE, Math.max(bitmap.width, bitmap.height));
-  for (const step of EDGE_STEPS) {
-    const size = fitWithin(bitmap.width, bitmap.height, Math.round(edge * step));
-    for (const quality of QUALITY_STEPS) {
-      const blob = await encodeBitmap(bitmap, { ...size, type, quality, matte: type === "image/jpeg" });
-      if (blob.size <= IMAGE_BYTES) return { blob, type };
-    }
-  }
-  return null;
-}
-
-const renamedTo = (name, type) => (type === "image/jpeg" ? jpegNameOf(name) : type === "image/webp" ? `${String(name).replace(/\.[A-Za-z0-9]{1,8}$/, "")}.webp` : name);
-
-async function prepareImage(file) {
-  const heic = isHeic(file);
-  const bitmap = await decodeBitmap(file);
-  if (!bitmap) {
-    if (heic) return { blob: file, name: jpegNameOf(file.name), convert: true, sourceName: file.name };
-    if (typeof createImageBitmap === "function" && typeof OffscreenCanvas === "function") return { error: "unreadable" };
-    return file.size <= IMAGE_BYTES ? { blob: file, name: file.name } : { error: "too-large" };
-  }
-  try {
-    const type = heic ? "image/jpeg" : String(file.type || "").toLowerCase();
-    const size = fitWithin(bitmap.width, bitmap.height);
-    let blob = file;
-    let name = file.name;
-    if (heic || (size.scaled && SAME_FORMAT.has(type))) {
-      blob = await encodeBitmap(bitmap, { ...size, type: heic ? "image/jpeg" : type, quality: 0.92 });
-      name = heic ? jpegNameOf(file.name) : file.name;
-    }
-    if (blob.size <= IMAGE_BYTES) return { blob, name };
-    const squeezed = await squeezeWithin(bitmap, { forceJpeg: heic });
-    return squeezed ? { blob: squeezed.blob, name: renamedTo(file.name, squeezed.type) } : { error: "too-large" };
-  } finally {
-    bitmap.close?.();
-  }
+function filesAsMarks(files, text) {
+  return mentionsLifted(text, (path) => fileMark(files.merge([[1, { path, name: mediaName(path) }]]).get(1)));
 }
 
 function sendOverXhr(blob, query, onProgress) {
@@ -153,7 +90,7 @@ function chipSuffix(rec) {
   return "";
 }
 
-function chipHtml(rec, { thumb = "" } = {}) {
+function chipHtml(rec, { thumb = "", item = null } = {}) {
   const size = rec.size ? formatAttachmentSize(rec.size) : "";
   const suffix = chipSuffix(rec);
   const kind = filePreviewKind(rec.name, rec.type);
@@ -162,9 +99,9 @@ function chipHtml(rec, { thumb = "" } = {}) {
     : phrase("File attachment, {name}, {size}", { name: rec.name, size });
   const icon = rec.state === "missing" ? attachmentIcon("dashed") : thumb ? `<img alt="" src="${esc(thumb)}">` : attachmentIcon(fileIconName(rec.name, kind));
   const tip = rec.n ? `${rec.name} · ${fileMark(rec.n)}` : rec.name;
+  const face = item && fieldFaceHtml(item, { suffix, missing: rec.state === "missing" });
   return `<button type="button" class="af-open" aria-label="${esc(suffix ? `${label}, ${suffix}` : label)}" title="${esc(tip)}"${rec.state === "missing" ? " disabled" : ""}>`
-    + `<span class="af-icon">${icon}</span><span class="af-name">${esc(middleCut(rec.name, 36))}</span>`
-    + `${size ? `<span class="af-size">${esc(size)}</span>` : ""}${suffix ? `<span class="af-suffix">${esc(suffix)}</span>` : ""}</button>`
+    + (face || `<span class="af-icon">${icon}</span><span class="af-name">${esc(middleCut(rec.name, 36))}</span>${size ? `<span class="af-size">${esc(size)}</span>` : ""}${suffix ? `<span class="af-suffix">${esc(suffix)}</span>` : ""}`) + "</button>"
     + (rec.state === "failed" && rec.retryable ? `<button type="button" class="af-retry" aria-label="${esc(phrase("Retry upload for {name}", { name: rec.name }))}" title="${esc(rec.error || "")}">${attachmentIcon("retry")}</button>` : "")
     + `<button type="button" class="ax" aria-label="${esc(phrase("Remove {name}", { name: rec.name }))}" title="${esc(phrase("Remove {name}", { name: rec.name }))}">×</button>`;
 }
@@ -185,9 +122,22 @@ function composerAttachments({ tray, box, images, target, scope = () => null, bu
     const at = target(rec.kind);
     return rec.path ? `/api/image?path=${encodeURIComponent(rec.path)}&where=${at.where}&name=${encodeURIComponent(at.name || "")}` : "";
   };
+  const itemOf = (rec) => {
+    const at = target(rec.kind);
+    const kind = rec.kind === "image" ? "image" : mediaKind(rec.name, rec.type);
+    const blob = rec.path && hasPages(rec.name) ? null : rec.blob;
+    return { ...mediaItem(rec.path, { seat: at.name || "", where: at.where || "local", name: rec.name, size: rec.size }), kind, type: rec.type, blob, remove: () => removeRecord(rec) };
+  };
+  const seen = (rec) => {
+    if (!cellOn() || rec.state === "missing" || (!rec.blob && !rec.path)) return null;
+    const item = itemOf(rec);
+    if (!knownFacts(item)) learnFacts(item).then(() => { if (!rec.dropped) paint(); });
+    return item;
+  };
   const forget = (rec) => {
     rec.abort?.();
     rec.dropped = true;
+    dropFacts(rec.blob);
     if (thumbs.has(rec.id)) {
       try { URL.revokeObjectURL(thumbs.get(rec.id)); } catch {}
       thumbs.delete(rec.id);
@@ -211,7 +161,8 @@ function composerAttachments({ tray, box, images, target, scope = () => null, bu
       if (rec.n) chip.dataset.file = String(rec.n);
       else delete chip.dataset.file;
       chip.title = chipTitle(rec);
-      const html = chipHtml(rec, { thumb: thumbOf(rec) });
+      if (rec.path) chip.dataset.path = rec.path;
+      const html = chipHtml(rec, { thumb: thumbOf(rec), item: seen(rec) });
       if (chip.dataset.html !== html) {
         chip.dataset.html = html;
         chip.innerHTML = html;
@@ -239,6 +190,7 @@ function composerAttachments({ tray, box, images, target, scope = () => null, bu
   };
 
   function wireChip(chip, rec) {
+    markMedia(chip, () => itemOf(rec));
     chip.addEventListener("pointerdown", (ev) => { if (ev.target.closest("button")) ev.preventDefault(); });
     chip.addEventListener("click", (ev) => {
       const hit = ev.target.closest("button");
@@ -247,6 +199,7 @@ function composerAttachments({ tray, box, images, target, scope = () => null, bu
       if (hit.classList.contains("ax")) return removeRecord(rec);
       if (hit.classList.contains("af-retry")) return void upload(rec);
       if (hit.classList.contains("af-open") && rec.state !== "missing") {
+        if (cellOn()) return openMedia(chip, itemOf(rec));
         const at = target(rec.kind);
         openAttachmentPreview({ fileName: rec.name, size: rec.size, type: rec.type, blob: rec.blob, path: rec.path, seat: at.name || "", where: at.where || "local", origin: "draft", remove: () => removeRecord(rec) });
       }
@@ -268,6 +221,7 @@ function composerAttachments({ tray, box, images, target, scope = () => null, bu
     rec.size = Number(said.size) || rec.size;
     rec.state = "ready";
     rec.progress = 1;
+    if (rec.blob) carryFacts({ ...itemOf(rec), blob: rec.blob });
     const list = scope();
     if (rec.kind === "image" && !rec.n && !(list && list.includes(rec)) && loose.includes(rec)) {
       loose.splice(loose.indexOf(rec), 1);
@@ -482,4 +436,4 @@ function blockedSend(e) {
 
 const attachmentLimitReached = (e) => (e?.files?.count() || 0) + (e?.tray?.count() || 0) >= ATTACHMENT_LIMIT;
 
-export { FILE_MARK_RE, attachmentLimitReached, attachmentTransport, blockedSend, composerAttachments, fileMark, fileMarkInk, fileMarkSpans, fitWithin, jpegNameOf, mentionOf, outboundFileMarks, prepareImage, takeAttachments, wireAttachments };
+export { FILE_MARK_RE, attachmentLimitReached, attachmentTransport, blockedSend, composerAttachments, fileMark, fileMarkInk, fileMarkSpans, filesAsMarks, mentionOf, outboundFileMarks, takeAttachments, wireAttachments };

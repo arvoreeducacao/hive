@@ -226,7 +226,7 @@ test("warming reports the copy it made and sweeps behind it", () => {
 test("the driver picks its claude before it opens the session", () => {
   const driver = readFileSync(join(HERE, "engine/driver.mjs"), "utf8");
   const asked = driver.indexOf("chosenClaude(");
-  const opened = driver.indexOf("pathToClaudeCodeExecutable");
+  const opened = driver.indexOf("  claudePath,\n");
   const session = driver.indexOf("query({ prompt: input");
   assert.ok(asked > 0, "driver.mjs never picks between the machine claude and the bundled one");
   assert.ok(opened > asked, "driver.mjs never hands the binary to the sdk");

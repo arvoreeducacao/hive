@@ -282,20 +282,20 @@ test("a login the plan reads with room left loses a stale signed-out mark and th
   const now = Date.parse("2026-12-04T12:00:00Z");
   const roomy = (account) => ({ account, signedIn: true, error: "", limits: [{ kind: "five_hour", model: "", percent: 10, resets_at: "2026-12-04T15:00:00Z" }, { kind: "weekly", model: "", percent: 2, resets_at: "2026-12-08T15:00:00Z" }] });
   const ledger = {
-    vera: { until: 0, why: "login", says: "Failed to authenticate: this login reached its time limit and cannot be renewed" },
-    "acme-jade": { until: now + 3600000, why: "spent", says: "the plan says this login is out of its five-hour window" },
+    vitu: { until: 0, why: "login", says: "Failed to authenticate: this login reached its time limit and cannot be renewed" },
+    "acme-jzin": { until: now + 3600000, why: "spent", says: "the plan says this login is out of its five-hour window" },
     "art-api": { until: Date.UTC(2027, 0, 1), why: "spent", says: "API Error: 400 You have reached your specified API usage limits. You will regain access on 2027-01-01 at 00:00 UTC." },
     org: { until: now + 3600000, why: "spent", says: "You've hit your org's monthly spend limit" },
     full: { until: now + 3600000, why: "spent", says: "the plan says this login is out of its five-hour window" },
     gone: { until: 0, why: "login", says: "OAuth session expired" },
   };
   const rows = [
-    roomy("vera"),
-    roomy("acme-jade"),
+    roomy("vitu"),
+    roomy("acme-jzin"),
     { account: "art-api", signedIn: true, apiKey: true, limits: [{ kind: "monthly", model: "", percent: 40, resets_at: "2027-01-01T00:00:00Z" }] },
     roomy("org"),
     { account: "full", signedIn: true, error: "", limits: [{ kind: "five_hour", model: "", percent: 100, resets_at: "2026-12-04T13:00:00Z" }] },
     { account: "gone", signedIn: false, limits: [], error: "not signed in" },
   ];
-  assert.deepEqual(revivedAccounts(rows, ledger, { now }), ["vera", "acme-jade"]);
+  assert.deepEqual(revivedAccounts(rows, ledger, { now }), ["vitu", "acme-jzin"]);
 });

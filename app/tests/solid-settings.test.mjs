@@ -165,7 +165,7 @@ test("every dropdown in the settings offers what the app knows and marks what is
   const model = run({
     LANGUAGES: [{ id: "en", short: "EN", name: "english" }, { id: "pt-BR", short: "PT", name: "português" }],
     PET_NAMES: { blob: "the little you", off: "none, thanks" },
-    BRAND_NAMES: { always: "always", auto: "not when the rail wears it" },
+    BRAND_NAMES: { always: "always", auto: "not when the little you is on" },
     GAZE_NAMES: { off: "no, let it be", screen: "anywhere on the screen" },
     LAYOUTS: ["grid", "row"],
     LAYOUT_NAMES: { grid: "in a grid", row: "side by side, in one row" },
@@ -173,6 +173,7 @@ test("every dropdown in the settings offers what the app knows and marks what is
     VISUAL_NAMES: { lean: "lean: nothing moves, no blur", full: "full: motion and blur, costs memory and battery" }, visualWorn: () => "full",
     PET_ON: "blob", PET_OFF: "off", brandFace: "auto",
     TOOL_CALLS_NAMES: { all: "Show all", failed: "Hide successful", none: "Hide all", zen: "Zen" },
+    cellOn: () => false, MESSAGES_NAMES: { all: "Every message", zen: "Only the answers" }, TOOL_CALLS_DEFAULT: "all",
     TIME_FORMATS: ["system", "12h", "24h"], TIME_FORMAT_NAMES: { system: "System default", "12h": "12-hour", "24h": "24-hour" },
     SCREEN_READER_NAMES: { status: "Status only", messages: "Status and messages", everything: "Everything" },
     st: { language: "pt-BR", petChoice: "blob", gazeMode: "screen", seatLayout: "row", LIMIT: 4, toolCalls: "zen", timeFormat: "24h", screenReaderAnnouncements: "messages", screenReaderWindowTitle: true }
@@ -198,7 +199,7 @@ test("the eyes cannot be aimed when there is nobody to aim them", () => {
   const model = run({
     LANGUAGES: [], PET_NAMES: {}, BRAND_NAMES: {}, GAZE_NAMES: {}, LAYOUTS: [], LAYOUT_NAMES: {},
     LOOK_NAMES: {}, LOOK_DEFAULT: "classic", VISUAL_NAMES: {}, visualWorn: () => "lean",
-    PET_ON: "blob", PET_OFF: "off", brandFace: "auto", TOOL_CALLS_NAMES: {}, TIME_FORMATS: [], TIME_FORMAT_NAMES: {}, SCREEN_READER_NAMES: {},
+    PET_ON: "blob", PET_OFF: "off", brandFace: "auto", TOOL_CALLS_NAMES: {}, MESSAGES_NAMES: {}, TOOL_CALLS_DEFAULT: "all", cellOn: () => false, TIME_FORMATS: [], TIME_FORMAT_NAMES: {}, SCREEN_READER_NAMES: {},
     st: { language: "en", petChoice: "off", gazeMode: "screen", seatLayout: "grid", LIMIT: 4 }
   }, choices, "choicesViewModel")();
   assert.equal(model.gazeOff, true);
@@ -331,7 +332,7 @@ const sheet = slice("face-door", "let faceSheetSolid = null;");
 test("the sheet the mug opens carries the same picker, a roll of its own and a way to take it all off", () => {
   const model = run({ ...faceWorld(), facePickerViewModel: () => [1, 2, 3] }, sheet, "faceSheetViewModel")();
   assert.match(model.mug, /data-salt="sheet"/);
-  assert.equal(model.head, "your face in the hive");
+  assert.equal(model.head, "your face in the Hive");
   assert.match(model.say, /the screen is free, and so is what it wears/);
   assert.equal(model.roll, "Another");
   assert.equal(model.strip, "take it all off");
@@ -366,8 +367,10 @@ function keysWorld(over = {}) {
     },
     DEFAULT_LEADER: { code: "KeyB", ctrl: true },
     IS_MAC: false,
+    cellOn: () => over.cell === true,
     THEME_RESCUE_KEY: { ctrl: true, alt: true, shift: true, code: "KeyT" },
     silenced: (a) => a === "new" && over.silenced === true,
+    actionHidden: (a) => a === over.hidden,
     digitSpan: () => 4,
     keyLabel: (b) => (b ? b.code : "—"),
     keyHint: (a) => `hint:${a}`
@@ -429,6 +432,12 @@ test("an action with no key yet says so on the cell, so the click is an offer an
   assert.equal(model.summary, "1 of 2 actions answer a key — the rest are one click from having one");
 });
 
+test("an action the hive hides leaves the list and the count", () => {
+  const model = run(keysWorld({ hidden: "seat" }), keysPanel, "keysGridModel")();
+  assert.deepEqual(rowsOf(model).filter((row) => !row.fixed).map((row) => row.action), ["new"]);
+  assert.equal(model.summary, "1 of 1 actions answer a key — the rest are one click from having one");
+});
+
 test("the search narrows the list by what it does or by the key, and says so when nothing is left", () => {
   const model = run(keysWorld({ filter: "seat" }), keysPanel, "keysGridModel")();
   assert.deepEqual(rowsOf(model).map((row) => row.action || row.key), ["seat", "swap"]);
@@ -467,6 +476,21 @@ test("the direct shortcuts handed to Claude Code say so, with the way back", () 
   assert.equal(model.flip, "bring them back");
 });
 
+test("in the conversation look the leader is a switch with its key beside it, and the list says its count plainly", () => {
+  const on = run(keysWorld({ cell: true, directMode: "off" }), keysPanel, "keysLeaderModel")();
+  assert.equal(on.on, true);
+  assert.equal(on.label, "KeyB");
+  assert.equal(on.directOn, false);
+  assert.equal(on.directSays, "Off, every ctrl combination goes to Claude Code.");
+  const off = run(keysWorld({ cell: true, leader: null }), keysPanel, "keysLeaderModel")();
+  assert.equal(off.on, false);
+  assert.equal(off.label, "");
+  assert.equal(off.says, "One prefix, KeyB, and then a single key, as in tmux.");
+  const list = run(keysWorld({ cell: true }), keysPanel, "keysGridModel")();
+  assert.equal(list.summary, "2 of 2 actions have a shortcut.");
+  assert.equal(list.edit, "Click a shortcut to change it. Esc cancels.");
+});
+
 /* ── the release notes ── */
 
 const relnotes = slice("tour", "let relnotesSolid = null;");
@@ -476,8 +500,12 @@ function notesWorld(over = {}) {
     st: {
       updateState: over.state || { behind: 4, tag: "hive-2026.08.23-7712d0d5", number: 814, via: "release", packaged: true, assetSize: 2097152, notes: [] },
       showAllNotes: !!over.all,
-      held: over.held || null
+      held: over.held || null,
+      updating: !!over.work,
+      updateWork: over.work || null
     },
+    cellOn: () => !!over.cell,
+    sentence: (text) => text.charAt(0).toUpperCase() + text.slice(1),
     notesIn: (d) => d.notes || [],
     versionOf: (tag, number) => (number > 0 ? `#${number}` : String(tag || "")),
     changesSaid: (n) => (n === 1 ? "1 change" : `${n} changes`),
@@ -523,13 +551,30 @@ test("the housekeeping left out of the list is counted at the foot of it", () =>
   assert.match(model.sub, /3 housekeeping commits stayed out of this list\./);
 });
 
+test("in the conversation look the panel says what happens to the chats and how far the download is", () => {
+  const waiting = run(notesWorld({ cell: true }), relnotes, "relnotesViewModel")();
+  assert.equal(waiting.sub, "The Hive closes and opens again by itself.");
+  assert.equal(waiting.busy, false);
+  const packed = run(notesWorld({ cell: true, state: { behind: 1, tag: "t", number: 9, via: "pack", quiet: 3, notes: [note("a")] } }), relnotes, "relnotesViewModel")();
+  assert.equal(packed.sub, "Your chats keep running.");
+  const working = run(notesWorld({ cell: true, work: { step: "downloading", share: 40 } }), relnotes, "relnotesViewModel")();
+  assert.equal(working.busy, true);
+  assert.equal(working.go, "Downloading, 40%");
+  const held = run(notesWorld({ cell: true, held: { lead: "update failed", why: "no zip" } }), relnotes, "relnotesViewModel")();
+  assert.equal(held.go, "Try again");
+});
+
 /* ── the tour ── */
 
 const tour = slice("tour", "let tourSolid = null;");
 
-function tourWorld(at, said) {
+function tourWorld(at, said, cell = false) {
+  const stops = [{ el: "#a", title: "the rail", text: "up to {limit} seats" }, { el: "#b", title: "the plane", text: "everything at once" }];
   return {
-    TOUR: [{ el: "#a", title: "the rail", text: "up to {limit} seats" }, { el: "#b", title: "the plane", text: "everything at once" }],
+    TOUR: stops,
+    tourStops: () => stops,
+    cellOn: () => cell,
+    sentence: (text) => text.charAt(0).toUpperCase() + text.slice(1),
     st: { tourAt: at, LIMIT: 4 },
     tourSaid: new Map(said ? [[at, said]] : []),
     keyHint: (a) => `hint:${a}`
@@ -552,6 +597,17 @@ test("the coach counts the steps, asks whether it helped, and only offers back o
 test("a step already answered thanks you instead of asking again", () => {
   assert.equal(run(tourWorld(0, "yes"), tour, "tourViewModel")().thanks, "glad it helped");
   assert.equal(run(tourWorld(0, "no"), tour, "tourViewModel")().thanks, "noted — this one gets rewritten");
+});
+
+test("in the conversation look the tour speaks in sentences and drops the skip on its last step", () => {
+  const first = run(tourWorld(0, null, true), tour, "tourViewModel")();
+  assert.equal(first.count, "1 of 2");
+  assert.equal(first.next, "Next");
+  assert.equal(first.skip, "Skip the tour");
+  const last = run(tourWorld(1, "no", true), tour, "tourViewModel")();
+  assert.equal(last.next, "Got it");
+  assert.equal(last.skip, "");
+  assert.equal(last.thanks, "Thank you. This one gets written again.");
 });
 
 /* ── the hooks themselves ── */

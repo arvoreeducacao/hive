@@ -40,7 +40,7 @@ test("the app revives the server and reloads the window", () => {
   const onExit = main.slice(main.indexOf('server.on("exit"'), main.indexOf("if (await waitForServer())"));
   assert.match(onExit, /const death = readDeath\(/);
   const bail = onExit.indexOf("if (death.verdict === \"revive\") return reviveServer(death);");
-  const dialog = onExit.indexOf("showErrorBox");
+  const dialog = onExit.indexOf("sayBroken(\"failed\", withLastLines(death.said))");
   assert.ok(bail > 0 && dialog > bail, "the death dialog fires before the revival");
   const revive = main.slice(main.indexOf("async function reviveServer"), main.indexOf("async function startServer"));
   assert.match(revive, /await startServer\(\)/);
@@ -63,4 +63,13 @@ test("no server here answers to the pkill everyone types", () => {
   for (const [name, line] of Object.entries(scripts)) {
     assert.ok(!/node server\.mjs/.test(line), `npm run ${name} starts a server a pattern kill can find`);
   }
+});
+
+test("the side dock opens the page of the version the window shows, and follows it when the server comes back in another one", () => {
+  const main = readFileSync(join(require("node:path").join(__dirname, ".."), "main.js"), "utf8");
+  const showBase = main.slice(main.indexOf("function showBase"), main.indexOf("function bootFailed"));
+  const taken = showBase.indexOf("if (spawnedHere) pageRoot = jsRoot;");
+  assert.ok(taken > 0 && taken < showBase.indexOf("return;"), "the version is taken even with no window open");
+  const page = main.slice(main.indexOf("function sideDockPage"), main.indexOf("const macDockSaid"));
+  assert.match(page, /join\(pageRoot, "app", "assets", "side-dock\.html"\)/);
 });

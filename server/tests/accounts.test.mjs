@@ -228,12 +228,12 @@ test("a new chat passes over an API key at its monthly limit even before the led
 
 test("display labels and paused marks persist per provider, clean control characters and clear on removal", async () => {
   const base = machine(["work", "spare"]);
-  assert.equal(await writeAccountLabel(base, DEFAULT_ACCOUNT, "  ana-pro  "), "ana-pro");
+  assert.equal(await writeAccountLabel(base, DEFAULT_ACCOUNT, "  rute-pro  "), "rute-pro");
   assert.equal(await writeAccountLabel(base, "work", "Work Team"), "Work Team");
   await writeAccountPaused(base, DEFAULT_ACCOUNT, true);
   await writeAccountPaused(base, "work", true);
   assert.deepEqual(await readAccountMeta(base), {
-    labels: { default: "ana-pro", work: "Work Team" },
+    labels: { default: "rute-pro", work: "Work Team" },
     paused: ["default", "work"],
   });
   assert.equal(await writeAccountLabel(base, DEFAULT_ACCOUNT, ""), "");
@@ -257,13 +257,13 @@ test("paused logins are skipped by new chats and failover while manual picks sti
 test("concurrent metadata updates serialize so labels and pauses never overwrite each other", async () => {
   const base = machine(["work", "spare"]);
   await Promise.all([
-    writeAccountLabel(base, DEFAULT_ACCOUNT, "ana-pro"),
+    writeAccountLabel(base, DEFAULT_ACCOUNT, "rute-pro"),
     writeAccountPaused(base, "work", true),
     writeAccountLabel(base, "spare", "Backup"),
     writeAccountPaused(base, DEFAULT_ACCOUNT, true),
   ]);
   assert.deepEqual(await readAccountMeta(base), {
-    labels: { default: "ana-pro", spare: "Backup" },
+    labels: { default: "rute-pro", spare: "Backup" },
     paused: ["work", "default"],
   });
 });

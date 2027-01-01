@@ -63,23 +63,23 @@ test("a local MCP redirect is trimmed, capped and written into the running termi
 test("a local OAuth redirect completes via completeRedirect when present on the job", async () => {
   const hive = mcpHarness();
   const seen = [];
-  hive.mcpLogins.set("cedro|team-drive", {
+  hive.mcpLogins.set("cedro|desk-drive", {
     state: "running",
     where: "local",
     completeRedirect: async (value) => { seen.push(value); },
   });
 
-  assert.deepEqual(await hive.call("POST", { name: "cedro", server: "team-drive", redirect: " http://127.0.0.1:9999/callback?code=1&state=s " }), [
+  assert.deepEqual(await hive.call("POST", { name: "cedro", server: "desk-drive", redirect: " http://127.0.0.1:9999/callback?code=1&state=s " }), [
     { value: { ok: true }, status: 200 }
   ]);
   assert.deepEqual(seen, ["http://127.0.0.1:9999/callback?code=1&state=s"]);
 
-  hive.mcpLogins.set("cedro|team-drive", {
+  hive.mcpLogins.set("cedro|desk-drive", {
     state: "running",
     where: "local",
     completeRedirect: async () => { throw new Error("OAuth state mismatch"); },
   });
-  assert.deepEqual(await hive.call("POST", { name: "cedro", server: "team-drive", redirect: "http://127.0.0.1:9999/callback?code=1&state=bad" }), [
+  assert.deepEqual(await hive.call("POST", { name: "cedro", server: "desk-drive", redirect: "http://127.0.0.1:9999/callback?code=1&state=bad" }), [
     { value: { error: "OAuth state mismatch" }, status: 400 }
   ]);
 });

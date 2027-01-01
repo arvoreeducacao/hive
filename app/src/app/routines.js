@@ -1,5 +1,7 @@
+import { cellOn } from "./cell-on.js";
 import { $, esc, every, phrase, raycastOn, solidMounts, st, stopBeat } from "./core.js";
 import { goTo, pull, releaseKeyboard } from "./focus-navigation.js";
+import { hud } from "./hud.js";
 import { followRaycast, footModel, leavePanel, openActions, panelOf, registerPanel, runAction } from "./panel-window.js";
 import { ask, closePortaria, portariaOnScreen } from "./pod.js";
 import { closePrs, prsOnScreen } from "./thread.js";
@@ -7,7 +9,7 @@ import { closeUsage, usageOnScreen } from "./usage.js";
 import { closeWorktrees, worktreesOnScreen } from "./worktrees.js";
 import { providerName, readyAgents } from "./providers.js";
 import { clockOptions } from "./clock-format.js";
-import { openWebPage } from "./chat-and-panes.js";
+import { routinesPageModel } from "./routines-page.js";
 
 const RT_BEAT = 30000;
 
@@ -29,6 +31,8 @@ const TRIGGER_SAY = {
   cron: (r) => `cron ${r.cron}`,
   webhook: () => phrase("when its webhook is called")
 };
+
+const scheduleSay = (r) => (TRIGGER_SAY[r.trigger] || (() => ""))(r);
 
 const hookLine = (r) => (r.trigger === "webhook" && r.hookToken
   ? `curl --unix-socket ~/.hive/hive.sock -X POST "http://hive/api/hooks?routine=${r.id}&token=${r.hookToken}" -d '{"text":"..."}'`
@@ -52,8 +56,6 @@ st.routineQuery = "";
 
 st.routineService = null;
 
-st.hiveAgent = null;
-st.agentScreenTrouble = "";
 
 const routinesOnScreen = () => !$("routines").hidden;
 
@@ -87,7 +89,7 @@ function routineRowModel(r, now) {
     key: r.id, id: r.id, name: r.name, on: !!r.enabled, editing: st.routineEdit?.id === r.id,
     state: r.enabled ? phrase("on") : phrase("off"),
     where: r.where === "cloud" ? phrase("remote") : "",
-    schedule: (TRIGGER_SAY[r.trigger] || (() => ""))(r),
+    schedule: scheduleSay(r),
     conversation: conversationSay(r), chatSeat: r.chat === "continue" || r.chat === "fresh" ? r.seat || "" : "",
     next: r.enabled && r.nextAt ? phrase("next {when}", { when: inSay(r.nextAt - now) }) : "",
     precheck: r.precheck || "", precheckHint: phrase("runs first — a non-zero exit skips the round"),
@@ -123,28 +125,9 @@ const routineShown = () => (st.routines || []).filter((r) => {
 
 const routineWindowRow = (r, now) => ({ ...routineRowModel(r, now), here: r.id === st.routinePick, agent: providerName(r.agent || "claude"), prompt: r.prompt || "" });
 
-const AGENT_PICK = "hive-agent";
-const AGENT_LEVELS = [["alone", "Alone"], ["ask", "Asks first"], ["never", "Never"]];
-
-function agentRulesModel() {
-  const v = st.hiveAgent;
-  if (!v?.agent || !Array.isArray(v.sources)) return null;
-  return {
-    title: phrase("Hive Agent rules"),
-    watchCap: phrase("What it watches"),
-    doCap: phrase("What it does alone"),
-    wakeCap: phrase("When it wakes"),
-    sources: v.sources.map((one) => ({ key: one.key, label: phrase(one.label), hint: phrase(one.hint), on: !!one.on, flipSay: phrase("watch {name}", { name: phrase(one.label) }) })),
-    actions: (v.actions || []).map((one) => ({ key: one.key, label: phrase(one.label), levels: AGENT_LEVELS.map(([key, say]) => ({ key, say: phrase(say), on: one.level === key })) })),
-    locked: (v.locked || []).map((one) => ({ key: one.key, label: phrase(one.label), say: one.level === "alone" ? phrase("always alone") : phrase("always asks"), icon: one.level === "alone" ? "i-check" : "i-lock" })),
-    morning: { label: phrase("Morning summary"), hint: phrase("weekdays, before you open the Hive"), value: v.agent.morning || "" }
-  };
-}
-
 function routineChrome(title, rows) {
-  const agentHere = st.routinePick === AGENT_PICK && !!st.hiveAgent?.agent;
-  if (!agentHere && !rows.some((row) => row.id === st.routinePick)) st.routinePick = rows[0]?.id || "";
-  const picked = agentHere ? null : rows.find((row) => row.id === st.routinePick) || null;
+  if (!rows.some((row) => row.id === st.routinePick)) st.routinePick = rows[0]?.id || "";
+  const picked = rows.find((row) => row.id === st.routinePick) || null;
   return {
     raycast: true,
     head: {
@@ -155,9 +138,7 @@ function routineChrome(title, rows) {
     rows: rows.map((row) => ({ ...row, here: row.id === st.routinePick })),
     picked, editing: !!st.routineEdit, loaded: !!st.routines,
     labels: { where: phrase("Where it runs"), local: st.routineService?.on ? phrase("local · your machine, also with the Hive closed") : phrase("local · your machine"), conversation: phrase("Conversation"), agent: phrase("Agent"), precheck: phrase("Precheck"), last: phrase("Last round"), never: phrase("never ran"), mission: phrase("The mission") },
-    rules: agentHere ? agentRulesModel() : null,
-    agentRow: st.hiveAgent?.agent ? { id: AGENT_PICK, title: "Hive Agent", state: st.hiveAgent.agent.on ? phrase("on") : phrase("off"), on: !!st.hiveAgent.agent.on, here: agentHere } : null,
-    bar: footModel(panelOf("routines"), { icon: "i-clock", title, trail: [agentHere ? "Hive Agent" : picked?.name || ""] })
+    bar: footModel(panelOf("routines"), { icon: "i-clock", title, trail: [picked?.name || ""] })
   };
 }
 
@@ -175,14 +156,10 @@ function routinesWindowModel() {
   const service = st.routineService?.supported
     ? { on: !!st.routineService.on, title: phrase("Background server"), say: phrase("stays on with the Hive closed and starts at login, so routines fire on time"), toggleSay: st.routineService.on ? phrase("turn the background server off") : phrase("turn the background server on") }
     : null;
-  const agent = st.hiveAgent?.agent
-    ? { on: !!st.hiveAgent.agent.on, title: "Hive Agent", say: phrase("your engineering agent: watches your pull requests, Slack and alerts, solves what its rules allow and asks you the rest"), toggleSay: st.hiveAgent.agent.on ? phrase("turn the Hive Agent off") : phrase("turn the Hive Agent on"), seat: st.hiveAgent.agent.on && st.hiveAgent.alive ? st.hiveAgent.seat : "", openSay: phrase("open its chat"), screenSay: phrase("see its computer"), screenTrouble: st.agentScreenTrouble }
-    : null;
   return {
     ...routinesViewModel(),
     ...routineChrome(title, rows),
     service,
-    agent,
     ...(service ? { foot: "" } : {}),
     blank: list.length
       ? { icon: "i-clock", head: phrase("Nothing matches"), say: phrase("No routine by that name.") }
@@ -193,6 +170,7 @@ function routinesWindowModel() {
 let routinesSolid = null;
 
 function paintRoutines() {
+  if (cellOn()) return routinesSolid.show(routinesPageModel());
   if (raycastOn()) routinesSolid.show(routinesWindowModel());
   else routinesSolid.show(routinesViewModel());
   paintRoutineForm();
@@ -214,47 +192,8 @@ async function turnService(on) {
   if (routinesOnScreen()) paintRoutines();
 }
 
-async function pullAgent() {
-  try {
-    st.hiveAgent = await (await fetch("/api/hive-agent")).json();
-  } catch {
-    st.hiveAgent = null;
-  }
-}
-
-async function turnAgent(on) {
-  const d = await fetch("/api/hive-agent", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ on }) })
-    .then((r) => r.json()).catch((e) => ({ error: e.message }));
-  if (d.error) st.routineTrouble = d.error;
-  else st.hiveAgent = d;
-  await pullRoutines();
-  if (on && d.alive && d.seat) { closeRoutines(); goTo(d.seat); }
-}
-
-async function setAgent(patch) {
-  const d = await fetch("/api/hive-agent", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(patch) })
-    .then((r) => r.json()).catch((e) => ({ error: e.message }));
-  if (!d.error) st.hiveAgent = d;
-  if (routinesOnScreen()) paintRoutines();
-}
-
-async function showAgentScreen() {
-  const seat = st.hiveAgent?.seat || "";
-  const d = await fetch("/api/hive-agent/screen", { method: "POST" }).then((r) => r.json()).catch((e) => ({ error: e.message }));
-  if (d.error || !d.url || !seat) {
-    st.agentScreenTrouble = phrase(d.error || "the cloud computer would not show its screen");
-    if (routinesOnScreen()) paintRoutines();
-    return;
-  }
-  st.agentScreenTrouble = "";
-  closeRoutines();
-  goTo(seat);
-  openWebPage(seat, d.url);
-}
-
 async function pullRoutines() {
   pullService().then(() => { if (routinesOnScreen()) paintRoutines(); });
-  pullAgent().then(() => { if (routinesOnScreen()) paintRoutines(); });
   try {
     const r = await fetch("/api/routines");
     const d = await r.json();
@@ -375,6 +314,18 @@ function openRoutineForm(routine) {
   st.routineEdit = { id: routine?.id || "", error: "", draft: { ...BLANK, ...(routine || {}) } };
   paintRoutines();
   $("rt-form")?.scrollIntoView({ block: "nearest" });
+  if (cellOn()) $("routines").querySelector(`[data-rt="${routine ? "prompt" : "name"}"]`)?.focus();
+}
+
+const writtenDraft = () => ($("rt-editor") ? readRoutineForm() : Object.fromEntries(Object.keys(BLANK).map((key) => [key, st.routineEdit.draft[key]])));
+
+function keepDraft(change) {
+  if (!st.routineEdit) return;
+  const draft = { ...st.routineEdit.draft, ...change };
+  if (draft.where === "cloud") draft.chat = "new";
+  if (draft.trigger === "once" && !draft.date) draft.date = todayDate();
+  st.routineEdit = { ...st.routineEdit, error: "", draft };
+  paintRoutines();
 }
 
 function closeRoutineForm() {
@@ -384,11 +335,12 @@ function closeRoutineForm() {
 
 async function saveRoutine() {
   if (!st.routineEdit) return;
-  const body = { ...readRoutineForm(), id: st.routineEdit.id || undefined };
+  const body = { ...writtenDraft(), id: st.routineEdit.id || undefined };
   const d = await fetch("/api/routines", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) })
     .then((r) => r.json()).catch((e) => ({ error: e.message }));
   if (!d.ok) { st.routineEdit.error = d.error || phrase("the server did not take it"); st.routineEdit.draft = { ...st.routineEdit.draft, ...body }; return paintRoutines(); }
   st.routineEdit = null;
+  if (d.routine?.id) st.routinePick = d.routine.id;
   await pullRoutines();
 }
 
@@ -399,10 +351,12 @@ async function tellRoutines(path, body) {
   return d;
 }
 
-async function removeRoutine(id) {
+async function removeRoutine(id, at = null) {
   const r = (st.routines || []).find((one) => one.id === id);
   if (!r) return;
-  const yes = await ask(phrase("remove {name}?", { name: r.name }), esc(phrase("the routine stops for good — the chats it already opened stay where they are")), phrase("remove"));
+  const yes = cellOn()
+    ? await ask(phrase("Remove {who}?", { who: r.name }), esc(phrase("It stops for good. The chats it opened stay.")), phrase("Remove"), { at })
+    : await ask(phrase("remove {name}?", { name: r.name }), esc(phrase("the routine stops for good — the chats it already opened stay where they are")), phrase("remove"));
   if (!yes) return;
   await tellRoutines("/api/routines/remove", { id });
 }
@@ -464,7 +418,8 @@ function openRoutines() {
 }
 
 function closeRoutines() {
-  if (raycastOn()) leavePanel($("routines"));
+  if (raycastOn() && !cellOn()) leavePanel($("routines"));
+  if (cellOn()) st.routineEdit = null;
   $("routines").hidden = true;
   stopBeat("routines");
 }
@@ -475,29 +430,48 @@ solidMounts.push((hive) => {
       create: () => openRoutineForm(null),
       edit: (id) => openRoutineForm((st.routines || []).find((one) => one.id === id)),
       toggle: (id, enabled) => tellRoutines("/api/routines/toggle", { id, enabled }),
-      remove: (id) => removeRoutine(id),
+      remove: (id, at) => removeRoutine(id, at),
       run: (id) => runRoutineNow(id),
       goto: (name) => { closeRoutines(); goTo(name); },
       close: () => closeRoutines(),
       pick: (id) => { pickRoutine(id); $("routines").querySelector("[data-pw-search]")?.focus(); },
       search: (text) => { st.routineQuery = text; paintRoutines(); },
       service: (on) => turnService(on),
-      agent: (on) => turnAgent(on),
-      screen: () => showAgentScreen(),
-      watch: (key, on) => setAgent({ sources: { [key]: on } }),
-      level: (key, level) => setAgent({ actions: { [key]: level } }),
-      morning: (time) => setAgent({ morning: time }),
+      draft: keepDraft,
+      save: () => saveRoutine(),
+      shut: () => closeRoutineForm(),
+      hush: () => { st.routineTrouble = ""; paintRoutines(); },
+      again: () => { st.routineTrouble = ""; paintRoutines(); pullRoutines(); },
+      copy: (text) => navigator.clipboard?.writeText(text).then(() => hud({ icon: "i-copy", text: phrase("Copied") })).catch(() => {}),
       act: (key) => runAction(panelOf("routines"), key),
       more: () => openActions(panelOf("routines"))
     }
   });
 });
 
-followRaycast((on) => {
-  $("routines").classList.toggle("pw", on);
+function dressRoutines() {
+  $("routines").classList.toggle("pw", raycastOn() && !cellOn());
   if (routinesSolid && routinesOnScreen()) paintRoutines();
-});
+}
+
+followRaycast(dressRoutines);
+
+document.addEventListener("hive:look", dressRoutines);
+
+function routineKeys(e) {
+  const typing = e.target?.closest?.("[data-rt-form]");
+  const bare = !(e.altKey || e.ctrlKey || e.metaKey);
+  if (e.key === "Escape" && st.routineEdit) closeRoutineForm();
+  else if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
+    if (st.routineEdit) saveRoutine();
+    else if (st.routinePick) runRoutineNow(st.routinePick);
+  } else if (e.code === NEW_ROUTINE_KEY.code && e.altKey && !e.ctrlKey && !e.metaKey && !st.routineEdit) openRoutineForm(null);
+  else if (bare && !typing && (e.key === "ArrowDown" || e.key === "ArrowUp")) stepRoutine(e.key === "ArrowDown" ? 1 : -1);
+  else return false;
+  e.preventDefault();
+  return true;
+}
 
 $("btn-routines")?.addEventListener("click", () => (routinesOnScreen() ? closeRoutines() : openRoutines()));
 
-export { AGENT_PICK, agentRulesModel, setAgent, showAgentScreen, turnAgent, turnService, pickRoutine, routineActions, routinesWindowModel, stepRoutine, RT_BEAT, closeRoutines, inSay, lastRunModel, openRoutineForm, openRoutines, paintRoutines, pullRoutines, routineFormHtml, routineRowModel, routinesOnScreen, routinesViewModel, saveRoutine };
+export { chatChoices, conversationSay, hookLine, ROUTINE_AGENTS, routineKeys, routineShown, sameChat, scheduleSay, todayDate, TRIGGERS, WEEKDAYS, weekdaySay, turnService, pickRoutine, routineActions, routinesWindowModel, stepRoutine, RT_BEAT, closeRoutines, inSay, lastRunModel, openRoutineForm, openRoutines, paintRoutines, pullRoutines, routineFormHtml, routineRowModel, routinesOnScreen, routinesViewModel, saveRoutine };

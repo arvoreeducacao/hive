@@ -28,16 +28,32 @@ test("the seat's own tools and the hub's gateway servers reach opencode through 
   assert.equal(parsed.mcp.hub.url, "http://127.0.0.1:4671/mcp/hub");
   assert.equal(parsed.mcp.hub.headers.Authorization, "Bearer gw-secret");
   assert.equal(parsed.mcp.metrics.headers.Authorization, "Bearer sz-secret");
+
+  const viaGw = JSON.parse(serveEnv({
+    seat: "orca",
+    side: "local",
+    base: "/home/me/.hive",
+    password: "pw",
+    gateway: { ok: true, peer: true, port: 4671, servers: ["linear"], hub: true },
+    env: { HIVE_MCP_GATEWAY_TOKEN: "gw-secret" },
+  }).OPENCODE_CONFIG_CONTENT);
+  assert.deepEqual(viaGw.mcp.hive, {
+    type: "remote",
+    url: "http://127.0.0.1:4671/mcp/hive",
+    enabled: true,
+    headers: { Authorization: "Bearer gw-secret", "X-Hive-Seat": "orca", "X-Hive-Side": "local", "X-Hive-State-Dir": "/home/me/.hive" },
+  });
   assert.equal(serveEnv({}).OPENCODE_CONFIG_CONTENT, undefined, "with nothing to hand over there is no config to force on the person");
 });
 
 test("the driver starts the gateway and hands each server the config env plus a fresh password", () => {
   assert.match(driver, /const gateway = await ensureGateway\(\{ hub: hubFor\(cwd\) \}\)/);
   assert.match(driver, /subtype: "mcp_gateway"/);
-  assert.match(driver, /const gatewayLink = gateway\.ok \? \{ port: gateway\.port, servers: hubServers\(hubFor\(cwd\)\), hub: gateway\.hub \} : null;/);
+  assert.match(driver, /const gatewayLink = gatewayLinkFor\(gateway, cwd\);/);
+  assert.match(driver, /emit\(mcpPeerEvent\(peerServerFor\(\{ seat: name, side, home: base, entry: peerEntry\(\), gateway: gatewayLink, env: childEnv \}\), gateway\)\);/);
   const open = cut("async function openServer()", "function startStream(");
   assert.match(open, /const password = newPassword\(\);/);
-  assert.match(open, /serveEnv\(\{ seat: name, base, gateway: gatewayLink, remote: remoteLink, password, env: childEnv \}\)/);
+  assert.match(open, /serveEnv\(\{ seat: name, side, base, gateway: gatewayLink, remote: remoteLink, password, env: childEnv \}\)/);
 });
 
 test("a message from a peer arrives with the hive header, and an expected answer is consumed instead of queued", () => {
@@ -55,7 +71,7 @@ test("a message from a peer arrives with the hive header, and an expected answer
 
 test("the seat introduces itself once, before the first thing it is told, and remembers having done so", () => {
   assert.match(driver, /let preambleSaid = !!loadedMeta\.preamble_said;/);
-  const pre = cut("function withPreamble(text) {", "function hubServers(");
+  const pre = cut("function withPreamble(text) {", "const gateway = await ensureGateway(");
   assert.match(pre, /persistSession\(\{ preamble_said: true \}\)/);
   assert.match(pre, /seatPreamble\(name, side\)/);
   assert.match(driver, /text: withPreamble\(item\.text\)/);

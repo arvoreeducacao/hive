@@ -1,4 +1,5 @@
 import { $, IS_MAC, esc, phrase } from "./core.js";
+import { tickWhereItWasPressed } from "./cell-say.js";
 
 const HUD_STAYS = 2400;
 
@@ -33,6 +34,7 @@ function arm(stays) {
 function hud({ icon = "i-check", text, mono = "", tone = "ok", act = null, busy = false, stays } = {}) {
   const box = $("hud");
   if (!box || !text) return null;
+  if (tone === "ok" && !act && !busy && tickWhereItWasPressed()) return null;
   clearTimeout(leaving);
   const more = shown && !box.hidden ? shown.more + 1 : 0;
   if (shown) clearTimeout(shown.timer);

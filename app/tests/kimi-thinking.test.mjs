@@ -24,9 +24,9 @@ test("a new K3 native chat offers its thinking levels and sends the clicked choi
     assert.equal(d.e.host.querySelector(".sv-pill-effort").disabled, false);
     openSeatPicker(d.e, "effort");
     const rows = [...d.e.menu.el.querySelectorAll(".sv-row")];
-    assert.deepEqual(rows.map((row) => row.querySelector("b").textContent), ["Thinking low", "Thinking high", "Thinking max", "Thinking on"]);
+    assert.deepEqual(rows.map((row) => row.querySelector("b").textContent), ["Low", "High", "Maximum", "On"]);
     rows[2].click();
-    assert.equal(d.e.host.querySelector(".sv-pill-effort .txt").textContent, "Max");
+    assert.equal(d.e.host.querySelector(".sv-pill-effort .txt").textContent, "Maximum");
     assert.equal(spawnPayloadOf(d, "fix it").effort, "max");
     d.where = "cloud";
     assert.equal(spawnPayloadOf(d, "fix it").effort, "max");

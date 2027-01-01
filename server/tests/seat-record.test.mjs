@@ -47,3 +47,31 @@ test("a record lands in the transcript as the driver event it carries, whatever 
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("the server knows how many commands wait for an answer, so a seat never leaves in the middle of one", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "hive-answering-"));
+  const sock = join(dir, "seat.sock");
+  const held = [];
+  const server = createSeatServer({ sockFile: sock, handleCommand: (cmd, reply) => { held.push(reply); }, emit: () => 1 });
+  const until = async (check) => {
+    for (let tries = 0; tries < 200 && !check(); tries += 1) await new Promise((done) => setTimeout(done, 5));
+    assert.ok(check());
+  };
+  try {
+    await new Promise((done) => (server.listening ? done() : server.once("listening", done)));
+    assert.equal(server.answering(), 0);
+    const said = askOnce(sock, { type: "say", text: "hi" });
+    await until(() => held.length === 1);
+    assert.equal(server.answering(), 1);
+    held[0]({ ok: true });
+    assert.equal(server.answering(), 0);
+    assert.deepEqual(await said, { ok: true });
+    const left = createConnection(sock, () => left.write(`${JSON.stringify({ type: "say", text: "bye" })}\n`));
+    await until(() => server.answering() === 1);
+    left.destroy();
+    await until(() => server.answering() === 0);
+  } finally {
+    await new Promise((done) => server.close(done));
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

@@ -1,4 +1,6 @@
 import { $, phrase } from "./core.js";
+import { lift, putDown } from "./cell-lift.js";
+import { cellOn } from "./cell-on.js";
 import { releaseKeyboard } from "./focus-navigation.js";
 
 const peekCache = new Map();
@@ -47,6 +49,7 @@ function hidePeek() {
 
 let shotUrl = "";
 let shotSeq = 0;
+let shotFrom = null;
 function toggleShotZoom() {
   $("shot-floor").classList.toggle("full");
 }
@@ -72,22 +75,26 @@ function paintGallery() {
 }
 
 function closeShot() {
-  shotSeq++;
+  const tag = ++shotSeq;
   gallery = null;
   paintGallery();
   $("shot-img").onload = null;
+  if (shotOnScreen()) putDown($("shot-img"), shotFrom, () => { if (tag === shotSeq) $("shot-img").removeAttribute("src"); });
+  else $("shot-img").removeAttribute("src");
   $("shot").classList.remove("on");
-  $("shot-img").removeAttribute("src");
   if (shotUrl) URL.revokeObjectURL(shotUrl);
   shotUrl = "";
 }
 
 function stageShot(name, say) {
   const img = $("shot-img");
+  const fresh = !shotOnScreen();
   releaseKeyboard();
   if (shotUrl) URL.revokeObjectURL(shotUrl);
   shotUrl = "";
-  $("shot-name").textContent = name;
+  $("shot-name").textContent = cellOn() ? name.split("/").pop() : name;
+  $("shot-name").dataset.path = name;
+  $("shot-name").title = name;
   $("shot-say").textContent = say;
   $("shot-floor").classList.remove("full");
   img.onload = null;
@@ -95,6 +102,7 @@ function stageShot(name, say) {
   img.removeAttribute("src");
   paintGallery();
   $("shot").classList.add("on");
+  img.dataset.fresh = fresh ? "1" : "";
   return ++shotSeq;
 }
 
@@ -103,6 +111,7 @@ function landShot(tag, url, where) {
   shotUrl = url;
   img.onload = () => {
     if (tag !== shotSeq) return;
+    if (img.dataset.fresh) lift(img, shotFrom);
     $("shot-say").textContent = [`${img.naturalWidth} × ${img.naturalHeight}`, where, phrase("click the image for actual size")].filter(Boolean).join(" · ");
   };
   img.src = url;
@@ -134,21 +143,29 @@ async function showShot(path, where, name) {
   }
 }
 
-function openShot(path, where, name, list = null) {
+function openShot(path, where, name, list = null, from = null) {
+  shotFrom = from;
   const pictures = Array.isArray(list) ? [...new Set(list.filter(Boolean))] : [];
   const at = pictures.indexOf(path);
   gallery = pictures.length > 1 && at >= 0 ? { list: pictures, at, where, name } : null;
   return showShot(path, where, name);
 }
 
+let beside = null;
+
+function onPictureBeside(open) {
+  beside = open;
+}
+
 function openShotFrom(el, path, where, name) {
-  return openShot(path, where, name, picturesAround(el));
+  return beside?.(el, path, where, name) || openShot(path, where, name, picturesAround(el), el);
 }
 
 function stepShot(direction) {
   if (!gallery || !shotOnScreen()) return false;
   const n = gallery.list.length;
   gallery.at = (((gallery.at + direction) % n) + n) % n;
+  shotFrom = null;
   showShot(gallery.list[gallery.at], gallery.where, gallery.name);
   return true;
 }
@@ -197,6 +214,7 @@ function openDiagram(stage) {
   const svg = stage?.querySelector?.("svg");
   if (!svg) return false;
   gallery = null;
+  shotFrom = stage;
   const markup = diagramPicture(svg, surfaceOf(stage));
   const tag = stageShot(phrase("Mermaid diagram"), "");
   landShot(tag, URL.createObjectURL(new Blob([markup], { type: "image/svg+xml" })), "");
@@ -253,4 +271,4 @@ $("shot").addEventListener("mousedown", (ev) => {
 
 $("shot-img").addEventListener("click", toggleShotZoom);
 
-export { arrowShot, closeShot, hidePeek, openDiagram, openShot, openShotFrom, picturesAround, stepShot, toggleShotZoom, peekCache, peekSeq, peekSrc, placePeek, shotOnScreen, shotUrl, showPeek, wireMdShots, wireShelfLinks };
+export { arrowShot, closeShot, hidePeek, onPictureBeside, openDiagram, openShot, openShotFrom, picturesAround, stepShot, toggleShotZoom, peekCache, peekSeq, peekSrc, placePeek, shotOnScreen, shotUrl, showPeek, wireMdShots, wireShelfLinks };

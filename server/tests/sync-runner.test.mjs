@@ -6,9 +6,11 @@ import { join } from "node:path";
 import { createSyncBroker } from "../sync/broker.mjs";
 import { Device, memoryStore } from "../sync/device.mjs";
 import { localFetch } from "../sync/mount.mjs";
-import { createRunner, firstWindowOf, slim, targetOf } from "../sync/runner.mjs";
+import { SHOT_CEILING, createRunner, firstWindowOf, picturesNamed, slim, targetOf, withKin } from "../sync/runner.mjs";
+import { onlyTalk } from "../sync/only-talk.mjs";
 import { fileStore } from "../sync/store.mjs";
 import { aadOf, decrypt, rawOfSsh, textOf } from "../sync/crypto.mjs";
+import { missedCallText } from "../phone/calls.mjs";
 import { newIdentity } from "../identity.mjs";
 
 const waitFor = (check, ms = 5000) => new Promise((done, fail) => {
@@ -55,8 +57,17 @@ test("what the driver writes becomes slim events: text, tools, questions, pictur
   assert.equal(asked[0].type, "question");
   assert.equal(asked[0].questions[0].options[0].label, "sim");
   assert.deepEqual(slim({ seq: 6, type: "driver", subtype: "question_answered", id: "q1" }), [{ hiveSeq: 6, ts: "", type: "question-closed", id: "q1" }]);
+  assert.deepEqual(slim({ seq: 7, type: "driver", subtype: "question_answered", id: "q1", answers: { "Which?": "Now", "Days?": ["Mon", "Tue"], "Odd?": { not: "text" } } }), [{ hiveSeq: 7, ts: "", type: "question-closed", id: "q1", said: "Now, Mon, Tue" }]);
   const shot = slim({ seq: 7, type: "user", message: { content: [{ type: "tool_result", content: [{ type: "image", path: "/x/shots/a/1.png" }] }] } });
   assert.deepEqual(shot, [{ hiveSeq: 7, ts: "", type: "shot", path: "/x/shots/a/1.png" }]);
+  const told = slim({ seq: 7, type: "assistant", told: { id: 3, edits: true }, message: { content: [{ type: "text", text: "live" }] } });
+  assert.deepEqual(told, [{ hiveSeq: 7, ts: "", type: "assistant", text: "live", told: 3, edits: true }]);
+  assert.deepEqual(slim({ seq: 7, type: "assistant", told: { id: 3, gone: true }, unsays: true, message: { content: [] } }), [{ hiveSeq: 7, ts: "", type: "note", subtype: "unsaid", text: "message taken back", told: 3 }]);
+  assert.deepEqual(slim({ seq: 7, type: "assistant", message: { content: [{ type: "aside", text: "looking" }] } }), [{ hiveSeq: 7, ts: "", type: "note", subtype: "aside", text: "looking" }]);
+  const dropped = (stop_reason) => slim({ seq: 7, type: "assistant", error: "server_error", message: { model: "<synthetic>", stop_reason, content: [{ type: "text", text: "API Error: Connection lost" }] } });
+  assert.deepEqual(dropped("tool_use"), [{ hiveSeq: 7, ts: "", type: "note", subtype: "aside", text: "API Error: Connection lost" }]);
+  assert.equal(dropped("stop_sequence")[0].type, "assistant");
+  assert.equal(slim({ seq: 7, type: "result", result: "", quiet: true })[0].quiet, true);
   const typed = slim({ seq: 8, type: "user", subtype: "say", message: { content: [{ type: "text", text: "faz isso" }] } });
   assert.equal(typed[0].type, "user");
   assert.equal(typed[0].text, "faz isso");
@@ -67,6 +78,230 @@ test("what the driver writes becomes slim events: text, tools, questions, pictur
   assert.equal(targetOf("Read", { file_path: "/a/b/c/d.mjs" }), "c/d.mjs");
   assert.equal(targetOf("Edit", { file_path: "C:\\Users\\ana\\c\\d.mjs" }), "c/d.mjs", "the phone shows a windows path as its folder and file, not the whole of it");
   assert.equal(targetOf("Write", { file_path: "C:/Users/ana/c/d.mjs" }), "c/d.mjs");
+});
+
+test("what a side chat says carries who opened it, and a note or a tool does not", () => {
+  assert.deepEqual(withKin({ type: "assistant", text: "ok" }, "favo"), { type: "assistant", text: "ok", by: "favo" });
+  assert.deepEqual(withKin({ type: "assistant", text: "ok" }, ""), { type: "assistant", text: "ok" });
+  assert.deepEqual(withKin({ type: "tool", name: "Read" }, "favo"), { type: "tool", name: "Read" });
+});
+
+test("a phone that shows only the conversation gets no step, no screen and no note: one light beat says there was work", () => {
+  const all = [
+    { hiveSeq: 1, ts: "a", type: "user", text: "look" },
+    { hiveSeq: 2, ts: "b", type: "note", subtype: "aside", text: "looking" },
+    { hiveSeq: 2, ts: "b", type: "tool", name: "Bash", target: "ls" },
+    { hiveSeq: 3, ts: "c", type: "shot", path: "/x/1.png" },
+    { hiveSeq: 4, ts: "d", type: "assistant", text: "found it", told: 1 },
+    { hiveSeq: 5, ts: "e", type: "tool", name: "AskUserQuestion", target: "" },
+    { hiveSeq: 6, ts: "f", type: "question", id: "q", questions: [] },
+    { hiveSeq: 7, ts: "g", type: "note", subtype: "unsaid", told: 1 },
+    { hiveSeq: 8, ts: "h", type: "tool", name: "Read", target: "a.md" }
+  ];
+  const { kept, worked } = onlyTalk(all);
+  assert.deepEqual(kept.map((one) => one.type), ["user", "tool", "assistant", "question", "note", "tool"]);
+  assert.deepEqual(kept[1], { hiveSeq: 2, ts: "b", type: "tool", name: "", target: "" });
+  assert.equal(kept[2], all[4], "what is said travels as it is");
+  assert.equal(worked, true);
+  assert.deepEqual(onlyTalk([{ hiveSeq: 9, ts: "i", type: "tool", name: "Bash", target: "ls" }], worked).kept, [], "the same stretch of work was told twice");
+});
+
+test("the conversation look keeps the steps of a chat on the computer", async () => {
+  const { root, base, mac, broker, fetchImpl } = stage();
+  const events = join(base, "events", "favo.ndjson");
+  writeFileSync(events, line(1, { type: "user", subtype: "say", message: { content: [{ type: "text", text: "look" }] } }));
+  const device = await Device.fromIdentity({ name: "mac", secret: mac.secret, publicSsh: mac.publicSsh, store: fileStore(join(root, "mac-store")), fetchImpl, lean: true });
+  await device.enroll("http://sync/sync");
+  const runner = createRunner({ device, base, seats: async () => [{ name: "favo", title: "Favo" }], say: async () => ({ ok: true }), profile: () => ({ look: "cell" }), pollMs: 50, fleetMs: 100 });
+  const phone = await Device.create({ name: "phone", fetchImpl });
+  try {
+    await runner.start();
+    await phone.pair("http://sync/sync", (await device.openCode()).code);
+    phone.listen(() => {});
+    const step = (command) => ({ type: "assistant", message: { content: [{ type: "tool_use", id: command, name: "Bash", input: { command } }] } });
+    appendFileSync(events, line(2, step("ls")));
+    await waitFor(() => phone.replica.get("favo")?.events.some((one) => one.value?.type === "tool"));
+    appendFileSync(events, line(3, step("pwd")));
+    appendFileSync(events, line(4, { type: "assistant", message: { content: [{ type: "text", text: "found it" }] } }));
+    await waitFor(() => phone.replica.get("favo").events.some((one) => one.value?.text === "found it"));
+    const heard = phone.replica.get("favo").events.map((one) => one.value);
+    assert.deepEqual(heard.map((one) => one.type), ["user", "tool", "assistant"]);
+    assert.equal(heard[1].target, "", "what the chat ran reached the phone");
+  } finally {
+    runner.stop();
+    phone.stream?.stop();
+    broker.close();
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("a side chat whose words went up before its parent was known still says who opened it, and the words stay sealed", async () => {
+  const { root, base, mac, broker, fetchImpl } = stage();
+  const said = (text) => line(1, { type: "assistant", message: { content: [{ type: "text", text }] } });
+  for (const name of ["favo", "agenda"]) writeFileSync(join(base, "events", `${name}.ndjson`), said(name));
+  const device = await Device.fromIdentity({ name: "mac", secret: mac.secret, publicSsh: mac.publicSsh, store: fileStore(join(root, "mac-store")), fetchImpl, lean: true });
+  await device.enroll("http://sync/sync");
+  const fleet = (by) => async () => [{ name: "favo", title: "Favo" }, { name: "agenda", title: "Agenda", by }];
+  const first = createRunner({ device, base, seats: fleet(""), say: async () => ({ ok: true }), pollMs: 50, fleetMs: 100 });
+  const phone = await Device.create({ name: "phone", fetchImpl });
+  let second = null;
+  try {
+    await first.start();
+    await phone.pair("http://sync/sync", (await device.openCode()).code);
+    phone.listen(() => {});
+    await waitFor(() => phone.replica.get("agenda")?.events.length);
+    first.stop();
+    assert.equal(phone.replica.get("agenda").parent, null);
+    assert.equal(phone.replica.get("agenda").events.at(-1).value.by, undefined);
+    let by = "favo";
+    second = createRunner({ device, base, seats: async () => fleet(by)(), say: async () => ({ ok: true }), pollMs: 50, fleetMs: 100 });
+    await second.start();
+    await waitFor(() => phone.replica.get("agenda").parent === "favo");
+    assert.equal(phone.replica.get("favo").parent, null);
+    const kept = readFileSync(join(root, "broker", readdirSync(join(root, "broker")).find((one) => one.endsWith(".json") && readFileSync(join(root, "broker", one), "utf8").includes('"parent"'))), "utf8");
+    assert.ok(!/"parent":\s*"favo"/.test(kept), "the server can read who opened a chat");
+    by = "";
+    await waitFor(() => phone.replica.get("agenda").parent === "");
+  } finally {
+    first.stop();
+    second?.stop();
+    phone.stream?.stop();
+    broker.close();
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("a computer also says who opened a chat that runs in the cloud, and only for a chat this hive follows", async () => {
+  const { root, base, mac, broker, fetchImpl } = stage();
+  const device = await Device.fromIdentity({ name: "mac", secret: mac.secret, publicSsh: mac.publicSsh, store: fileStore(join(root, "mac-store")), fetchImpl, lean: true });
+  await device.enroll("http://sync/sync");
+  await device.openSeat({ id: "nuvem", title: "Nuvem" });
+  const runner = createRunner({ device, base, seats: async () => [], parents: async () => [{ name: "nuvem", by: "favo" }, { name: "outro", by: "favo" }], say: async () => ({ ok: true }), pollMs: 50, fleetMs: 10000 });
+  try {
+    await runner.start();
+    await waitFor(() => device.replica.get("nuvem").parent === "favo");
+    assert.ok(!device.seats.has("outro"));
+  } finally {
+    runner.stop();
+    broker.close();
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("a computer says where each chat stands on its screen, sealed, and says it again only when the screen changes", async () => {
+  const { root, base, mac, broker, fetchImpl } = stage();
+  for (const name of ["favo", "agenda", "painel", "novo"]) writeFileSync(join(base, "events", `${name}.ndjson`), line(1, { type: "assistant", message: { content: [{ type: "text", text: name }] } }));
+  const device = await Device.fromIdentity({ name: "mac", secret: mac.secret, publicSsh: mac.publicSsh, store: fileStore(join(root, "mac-store")), fetchImpl, lean: true });
+  await device.enroll("http://sync/sync");
+  let places = { on: ["agenda", "favo"], off: ["painel", "sumido"] };
+  const told = [];
+  const setPlace = device.setPlace.bind(device);
+  device.setPlace = (...one) => { told.push(one); return setPlace(...one); };
+  const runner = createRunner({ device, base, seats: async () => ["favo", "agenda", "painel", "novo"].map((name) => ({ name, title: name })), places: async () => places, say: async () => ({ ok: true }), pollMs: 50, fleetMs: 100 });
+  const phone = await Device.create({ name: "phone", fetchImpl });
+  const seen = (name) => phone.replica.get(name)?.place;
+  try {
+    await runner.start();
+    await phone.pair("http://sync/sync", (await device.openCode()).code);
+    phone.listen(() => {});
+    await waitFor(() => seen("agenda") === "0" && seen("favo") === "1" && seen("painel") === "" && seen("novo") !== undefined);
+    assert.equal(seen("novo"), null, "a chat the window did not place yet has no place");
+    const board = (await phone.call("GET", "/board")).seats.find((one) => one.id === "agenda");
+    assert.ok(board.place.ct && board.wraps[board.place.keyId], "the board carries the place and the key that opens it");
+    assert.equal(told.length, 3);
+    places = { on: ["favo"], off: ["agenda", "painel"] };
+    await runner.tellPlaces();
+    await waitFor(() => seen("favo") === "0" && seen("agenda") === "");
+    assert.deepEqual(told.slice(3), [["favo", "0"], ["agenda", ""]]);
+    await device.openSeat({ id: "favo", title: "favo", fresh: true });
+    await waitFor(() => seen("favo") === "0" && told.length === 6);
+  } finally {
+    runner.stop();
+    phone.stream?.stop();
+    broker.close();
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("the pictures an answer names are the ones with a full path and a picture's ending", () => {
+  assert.deepEqual(picturesNamed("Done: /tmp/a.png and `/tmp/b.jpg`, again /tmp/a.png. See (/tmp/c.webp)."), ["/tmp/a.png", "/tmp/b.jpg", "/tmp/c.webp"]);
+  assert.deepEqual(picturesNamed("https://x.dev/a.png shots/b.png /tmp/notes.md"), []);
+  assert.deepEqual(picturesNamed("/tmp/a.png ![the list](</tmp/my list.png>) ![one](/tmp/other%20one.jpg) ![web](https://x.dev/z.png) ![film](/tmp/v.mp4)"), ["/tmp/my list.png", "/tmp/other one.jpg", "/tmp/a.png"], "what the message shows goes first");
+});
+
+test("a picture reaches the phone with its size, a heavy one goes smaller, and one that is gone says so", async () => {
+  const { root, base, mac, broker, fetchImpl } = stage();
+  const png = (w, h) => { const one = Buffer.alloc(24); one.write("\x89PNG\r\n\x1a\n", "binary"); one.writeUInt32BE(w, 16); one.writeUInt32BE(h, 20); return one; };
+  const at = (name) => join(base, "shots", name);
+  writeFileSync(at("fine.png"), png(900, 1900));
+  writeFileSync(at("heavy.png"), Buffer.concat([png(4000, 3000), Buffer.alloc(SHOT_CEILING)]));
+  const shot = (seq, name) => line(seq, { type: "user", message: { content: [{ type: "tool_result", tool_use_id: `t${seq}`, content: [{ type: "image", path: at(name) }] }] } });
+  writeFileSync(join(base, "events", "favo.ndjson"), [
+    line(1, { type: "user", subtype: "say", images: [at("fine.png"), at("never.png")], message: { content: [{ type: "text", text: "look" }] } }),
+    shot(2, "heavy.png"),
+    shot(3, "never.png"),
+    line(4, { type: "assistant", message: { content: [{ type: "text", text: `Here it is: ${at("fine.png")}` }] } })
+  ].join(""));
+  const device = await Device.fromIdentity({ name: "mac", secret: mac.secret, publicSsh: mac.publicSsh, store: fileStore(join(root, "mac-store")), fetchImpl, lean: true });
+  await device.enroll("http://sync/sync");
+  let sent = 0;
+  const putBlob = device.putBlob.bind(device);
+  device.putBlob = async (...all) => { sent += 1; if (sent === 1) throw new TypeError("fetch failed"); return putBlob(...all); };
+  const runner = createRunner({ device, base, seats: async () => [{ name: "favo", title: "Favo" }], say: async () => ({ ok: true }), shrink: async () => png(1600, 1200), shotRests: [1], pollMs: 50, fleetMs: 1000 });
+  const phone = await Device.create({ name: "phone", fetchImpl });
+  try {
+    await runner.start();
+    await phone.pair("http://sync/sync", (await device.openCode()).code);
+    phone.listen(() => {});
+    await waitFor(() => phone.replica.get("favo")?.events.length === 4);
+    const [said, heavy, gone, answer] = phone.replica.get("favo").events.map((one) => one.value);
+    assert.deepEqual([said.pictures[0].w, said.pictures[0].h, said.pictures[0].mime], [900, 1900, "image/png"]);
+    assert.deepEqual(said.pictures[1], { gone: "missing" });
+    assert.deepEqual([heavy.w, heavy.h, heavy.mime], [1600, 1200, "image/jpeg"]);
+    assert.equal(gone.gone, "missing");
+    assert.equal(gone.blob, undefined);
+    assert.equal(answer.pictures[0].id, said.pictures[0].id);
+    assert.equal(answer.pictures[0].path, at("fine.png"));
+    assert.equal(sent, 3);
+  } finally {
+    runner.stop();
+    phone.stream?.stop();
+    broker.close();
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("a side chat reaches the phone with its parent on it, and its end wakes nobody while the parent is there", async () => {
+  const { root, base, mac, broker, fetchImpl } = stage();
+  const say = (at, text) => line(at, { type: "assistant", message: { content: [{ type: "text", text }] } });
+  writeFileSync(join(base, "events", "favo.ndjson"), say(1, "abri um chat"));
+  writeFileSync(join(base, "events", "agenda.ndjson"), say(1, "li a agenda"));
+  writeFileSync(join(base, "events", "orphan.ndjson"), say(1, "sigo sozinho"));
+  const device = await Device.fromIdentity({ name: "mac", secret: mac.secret, publicSsh: mac.publicSsh, store: fileStore(join(root, "mac-store")), fetchImpl, lean: true });
+  await device.enroll("http://sync/sync");
+  const waking = [];
+  const write = device.write.bind(device);
+  device.write = (seat, event, options) => { waking.push([seat, options?.wake || ""]); return write(seat, event, options); };
+  const seats = [{ name: "favo", title: "Favo" }, { name: "agenda", title: "Agenda", by: "favo" }, { name: "orphan", title: "Orphan", by: "closed" }];
+  const runner = createRunner({ device, base, seats: async () => seats, say: async () => ({ ok: true }), pollMs: 50, fleetMs: 100 });
+  const phone = await Device.create({ name: "phone", fetchImpl });
+  try {
+    await runner.start();
+    await phone.pair("http://sync/sync", (await device.openCode()).code);
+    phone.listen(() => {});
+    await waitFor(() => ["favo", "agenda", "orphan"].every((name) => phone.replica.get(name)?.events.length));
+    assert.equal(phone.replica.get("agenda").events.at(-1).value.by, "favo");
+    assert.equal(phone.replica.get("favo").events.at(-1).value.by, undefined);
+    for (const name of ["favo", "agenda", "orphan"]) appendFileSync(join(base, "events", `${name}.ndjson`), line(2, { type: "result", num_turns: 1 }));
+    await waitFor(() => ["favo", "agenda", "orphan"].every((name) => phone.replica.get(name).events.at(-1).value.type === "result"));
+    assert.ok(!waking.some(([seat, wake]) => seat === "agenda" && wake), "a side chat that ended buzzed the phone");
+    await waitFor(() => waking.some(([seat, wake]) => seat === "orphan" && wake === "done"));
+  } finally {
+    runner.stop();
+    phone.stream?.stop();
+    broker.close();
+    rmSync(root, { recursive: true, force: true });
+  }
 });
 
 test("the first window opens on a turn the person started, reads only the tail of a long file, and caps how much goes up", () => {
@@ -138,6 +373,16 @@ test("the runner mirrors a chat from its tail, keeps following it, hands what th
   assert.equal(textOf(await phone.getBlob("cadencia", shot.value.blob)), "PNGDATA");
   assert.equal(kept.events.find((one) => one.value?.text === "**markdown** chegou").seq, shot.seq - 1);
 
+  appendFileSync(events, line(53, { type: "user", subtype: "say", images: [join(base, "shots", "grande.png"), join(base, "shots", "sumiu.png")], message: { content: [{ type: "text", text: "olha o print" }] } }));
+  appendFileSync(events, line(54, { type: "user", subtype: "say", images: [join(base, "shots", "grande.png")], message: { content: [{ type: "text", text: "" }] } }));
+  await waitFor(() => kept.events.filter((one) => one.value?.pictures).length === 2);
+  const [withWords, alone] = kept.events.filter((one) => one.value?.pictures).map((one) => one.value);
+  assert.equal(withWords.text, "olha o print");
+  assert.equal(withWords.images, undefined, "the phone was told a path of the computer");
+  assert.deepEqual(withWords.pictures[1], { gone: "missing" }, "a picture that is gone left no sign");
+  assert.equal(textOf(await phone.getBlob("cadencia", withWords.pictures[0].id)), "PNGDATA");
+  assert.equal(alone.text, "", "a message of pictures alone never reached the phone");
+
   await phone.intend("cadencia", { type: "say", text: "pode ir" });
   await waitFor(() => said.length === 1);
   assert.deepEqual(said[0], { seat: "cadencia", cmd: { type: "say", text: "pode ir" } });
@@ -149,7 +394,7 @@ test("the runner mirrors a chat from its tail, keeps following it, hands what th
   const written = readdirSync(join(base, "shots", "cadencia")).find((one) => one.startsWith("celular-"));
   assert.ok(written, "the phone's picture was not written next to the seat's shots");
   assert.equal(readFileSync(join(base, "shots", "cadencia", written), "utf8"), "JPEGDATA");
-  assert.equal(said[1].cmd.text, `olha ${join(base, "shots", "cadencia", written)}`);
+  assert.deepEqual(said[1].cmd, { type: "say", text: "olha [Image #1]", images: [join(base, "shots", "cadencia", written)] }, "the chat got a path to read instead of the picture");
 
   await phone.intend("cadencia", { type: "answer", id: "q1", answers: { "vai?": "sim" } });
   await waitFor(() => said.length === 3);
@@ -158,6 +403,15 @@ test("the runner mirrors a chat from its tail, keeps following it, hands what th
   await phone.intend("cadencia", { type: "interrupt" });
   await waitFor(() => said.length === 4);
   assert.deepEqual(said[3].cmd, { type: "interrupt" });
+
+  await phone.intend("cadencia", { type: "call", id: "r1", ended: "missed", set: true, line: "hora de sair" });
+  await phone.intend("cadencia", { type: "call", id: "c1", ended: "answered", seconds: 12, line: "o banco caiu" });
+  await phone.intend("cadencia", { type: "call", id: "c2", ended: "missed", line: "o banco caiu" });
+  await waitFor(() => said.length === 5);
+  assert.deepEqual(said[4].cmd, { type: "say", text: missedCallText("o banco caiu") }, "only a call made now, and not picked up, wakes the chat");
+  await phone.intend("cadencia", { type: "call", id: "c3", ended: "declined", line: "o site caiu" });
+  await waitFor(() => said.length === 6);
+  assert.deepEqual(said[5].cmd, { type: "say", text: missedCallText("o site caiu") }, "a call they declined is not left in silence");
 
   seats[0].title = "renomeado";
   await waitFor(() => kept.title === "renomeado");
@@ -300,6 +554,21 @@ test("what the chat runs on travels with the first turn and every change of mode
   assert.equal(slim({ type: "driver", subtype: "account_changed", account: "acme" })[0].account, "acme");
 });
 
+const LIMIT_SAYS = "You've hit your 5-hour limit · resets 2pm";
+const refusedByLimit = (at) => line(at, { type: "assistant", error: "rate_limit", message: { content: [{ type: "text", text: LIMIT_SAYS }] } }) + line(at + 1, { type: "result", is_error: true, terminal_reason: "api_error", api_error_status: 429, result: LIMIT_SAYS });
+
+test("a turn that ended on a limit travels marked, and so does what the hive did about it", () => {
+  const events = refusedByLimit(1).trim().split("\n").flatMap((one) => slim(JSON.parse(one)));
+  assert.deepEqual(events.map((one) => [one.type, one.spent]), [["assistant", true], ["result", true]]);
+  const about = (subtype, more = {}) => slim({ seq: 3, type: "driver", subtype, ...more })[0];
+  assert.equal(about("account_changed", { account: "work", why: "spent" }).passed, true);
+  assert.equal(about("account_changed", { account: "work", why: "asked" }).passed, undefined, "an account the person picked is news");
+  assert.deepEqual(["every_account_spent", "resume_planned", "resume_cancelled", "resumed_after_limit"].map((one) => about(one, { why: "spent" }).state), ["out", "planned", "cancelled", "back"]);
+  assert.equal(about("every_account_spent", { why: "spent", until: "2026-12-23T14:00:00Z" }).until, Date.parse("2026-12-23T14:00:00Z"));
+  assert.equal(about("every_account_spent", { why: "login" }), undefined, "a login that ended is not a limit");
+  assert.equal(slim({ seq: 4, type: "result", result: "ok" })[0].spent, undefined);
+});
+
 test("what the chat already said does not ring the phone, and a turn rings it once with the line the person will read", async () => {
   const root = mkdtempSync(join(tmpdir(), "hive-runner-"));
   const base = join(root, "state");
@@ -349,8 +618,21 @@ test("what the chat already said does not ring the phone, and a turn rings it on
   assert.equal(said.text, "li a fila inteira, são 135");
 
   rang.length = 0;
-  appendFileSync(events, line(42, { type: "driver", subtype: "question", id: "q1", questions: [{ question: "posso mexer no schema?", header: "schema", options: [] }] }));
-  appendFileSync(events, line(43, { type: "result", total_cost_usd: 0.1, num_turns: 1 }));
+  appendFileSync(events, refusedByLimit(44));
+  await new Promise((done) => setTimeout(done, 150));
+  appendFileSync(events, line(46, { type: "driver", subtype: "account_changed", account: "work", why: "spent" }));
+  await new Promise((done) => setTimeout(done, 150));
+  assert.equal(rang.length, 0, "a limit another account takes over rings nobody");
+  appendFileSync(events, refusedByLimit(47));
+  await new Promise((done) => setTimeout(done, 150));
+  appendFileSync(events, line(49, { type: "driver", subtype: "every_account_spent", account: "work", why: "spent" }));
+  await waitFor(() => rang.length === 1);
+  await phone.sync();
+  assert.equal((await openNotice(phone, "fila", rang[0])).text, "No account has room left. The chat waits for an account to have room again");
+
+  rang.length = 0;
+  appendFileSync(events, line(52, { type: "driver", subtype: "question", id: "q1", questions: [{ question: "posso mexer no schema?", header: "schema", options: [] }] }));
+  appendFileSync(events, line(53, { type: "result", total_cost_usd: 0.1, num_turns: 1 }));
   await waitFor(() => rang.length === 1);
   await new Promise((done) => setTimeout(done, 120));
   assert.equal(rang.length, 1, "a question and the turn that ends on it are one interruption, not two");
@@ -358,6 +640,65 @@ test("what the chat already said does not ring the phone, and a turn rings it on
   await phone.sync();
   assert.equal((await openNotice(phone, "fila", rang[0])).text, "posso mexer no schema?");
 
+  await runner.stop();
+  broker.close();
+  rmSync(root, { recursive: true, force: true });
+});
+
+test("a chat asked from the phone is there as soon as it writes, long before the computer finishes opening it", async () => {
+  const { root, base, mac, broker, fetchImpl } = stage();
+  const device = await Device.fromIdentity({ name: "mac", secret: mac.secret, publicSsh: mac.publicSsh, store: fileStore(join(root, "mac-store")), fetchImpl, lean: true });
+  await device.enroll("http://sync/sync");
+  const seats = [];
+  let settle;
+  const settled = new Promise((done) => { settle = done; });
+  const spawn = async (mission, { named }) => {
+    named({ name: "feira", title: mission.prompt });
+    if (/fail/.test(mission.prompt)) return { error: "no room" };
+    writeFileSync(join(base, "events", "feira.ndjson"), line(1, { type: "user", subtype: "say", message: { content: [{ type: "text", text: mission.prompt }] } }));
+    await settled;
+    seats.push({ name: "feira", title: "plan the fair" });
+    return { id: "n1", name: "feira", where: "local" };
+  };
+  const runner = createRunner({ device, base, seats: async () => seats, say: async () => ({ ok: true }), spawn, pollMs: 20, fleetMs: 40, newbornLookMs: 10 });
+  await runner.start();
+  const phone = await Device.create({ name: "phone", fetchImpl });
+  await phone.pair("http://sync/sync", (await device.openCode()).code);
+  const heard = [];
+  phone.listen((note) => { if (note.kind === "birth-done") heard.push(note); });
+
+  await phone.askBirth(mac.fingerprint, { prompt: "plan the fair", where: "local" });
+  await waitFor(() => heard.length === 1);
+  assert.equal(heard[0].name, "feira", "the phone waited for the whole opening");
+  await waitFor(() => phone.replica.get("feira")?.events.length === 1);
+  await new Promise((done) => setTimeout(done, 200));
+  assert.ok(phone.seats.has("feira") && !phone.seats.get("feira").closedAt, "a chat not yet on the list was closed as if it had gone");
+  settle();
+  await waitFor(() => runner.following.includes("feira"));
+  await new Promise((done) => setTimeout(done, 80));
+  assert.equal(heard.length, 1, "the phone was told twice");
+
+  phone.stream?.stop();
+  await runner.stop();
+  broker.close();
+  rmSync(root, { recursive: true, force: true });
+});
+
+test("a chat that fails to open says why, even after its name was known", async () => {
+  const { root, base, mac, broker, fetchImpl } = stage();
+  const device = await Device.fromIdentity({ name: "mac", secret: mac.secret, publicSsh: mac.publicSsh, store: fileStore(join(root, "mac-store")), fetchImpl, lean: true });
+  await device.enroll("http://sync/sync");
+  const spawn = async (mission, { named }) => { named({ name: "feira" }); return { error: "no room" }; };
+  const runner = createRunner({ device, base, seats: async () => [], say: async () => ({ ok: true }), spawn, pollMs: 20, fleetMs: 40, newbornLookMs: 10 });
+  await runner.start();
+  const phone = await Device.create({ name: "phone", fetchImpl });
+  await phone.pair("http://sync/sync", (await device.openCode()).code);
+  const heard = [];
+  phone.listen((note) => { if (note.kind === "birth-done") heard.push(note); });
+  await phone.askBirth(mac.fingerprint, { prompt: "plan the fair", where: "local" });
+  await waitFor(() => heard.length === 1);
+  assert.equal(heard[0].error, "no room");
+  phone.stream?.stop();
   await runner.stop();
   broker.close();
   rmSync(root, { recursive: true, force: true });

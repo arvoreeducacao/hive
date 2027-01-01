@@ -3,13 +3,17 @@ import { useCallback, useEffect, useState } from "react";
 import { hiveClient } from "./hive.mjs";
 import { answersOf, groupChats, seatLink } from "./shape.mjs";
 
-const TINT = { waiting: Color.Orange, working: Color.Blue, quiet: Color.SecondaryText };
+const TINT = { waiting: Color.Orange, working: Color.Blue, quiet: Color.SecondaryText, inside: Color.SecondaryText };
+
+function tintOf(section, chat) {
+  return section === "inside" && chat.state === "working" ? TINT.working : TINT[section];
+}
 
 function accessory(section, chat) {
   if (section === "waiting") return { tag: { value: chat.questions.length ? "question" : "waiting", color: Color.Orange } };
   if (chat.state === "starting") return { tag: { value: "starting", color: Color.Blue } };
   if (chat.state === "failed") return { tag: { value: "failed", color: Color.Red } };
-  if (section === "working") return { tag: { value: "working", color: Color.Blue } };
+  if (chat.state === "working") return { tag: { value: "working", color: Color.Blue } };
   return { text: chat.where === "cloud" ? "cloud" : "" };
 }
 
@@ -131,21 +135,22 @@ export default function GoToChat() {
           {section.chats.map((chat) => (
             <List.Item
               key={`${chat.where}:${chat.name}`}
-              icon={{ source: Icon.CircleFilled, tintColor: TINT[section.key] }}
+              icon={{ source: Icon.CircleFilled, tintColor: tintOf(section.key, chat) }}
               title={chat.title}
               keywords={[chat.name, chat.mission.slice(0, 120)]}
               accessories={[accessory(section.key, chat)]}
-              subtitle={section.key === "waiting" && chat.questions[0] ? chat.questions[0].header || "" : ""}
+              subtitle={section.key === "waiting" && chat.questions[0]?.header ? chat.questions[0].header : chat.parent}
               detail={
                 <List.Item.Detail
                   markdown={detailOf(chat)}
                   metadata={
                     <List.Item.Detail.Metadata>
                       <List.Item.Detail.Metadata.TagList title="State">
-                        <List.Item.Detail.Metadata.TagList.Item text={accessory(section.key, chat).tag?.value || "quiet"} color={TINT[section.key]} />
+                        <List.Item.Detail.Metadata.TagList.Item text={accessory(section.key, chat).tag?.value || "quiet"} color={tintOf(section.key, chat)} />
                       </List.Item.Detail.Metadata.TagList>
                       {chat.model ? <List.Item.Detail.Metadata.Label title="Model" text={chat.model} icon={Icon.ComputerChip} /> : null}
                       <List.Item.Detail.Metadata.Label title="Runs on" text={chat.where === "cloud" ? "Cloud" : "This Mac"} icon={chat.where === "cloud" ? Icon.Cloud : Icon.Desktop} />
+                      {chat.parent ? <List.Item.Detail.Metadata.Label title="Opened by" text={chat.parent} icon={Icon.Message} /> : null}
                       <List.Item.Detail.Metadata.Label title="Seat" text={chat.name} />
                     </List.Item.Detail.Metadata>
                   }

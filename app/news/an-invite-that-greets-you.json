@@ -1,0 +1,10 @@
+{
+  "order": 0,
+  "title": { "en": "An invite says who sent it", "pt-BR": "O convite diz quem chamou" },
+  "text": { "en": "Paste the whole message in People. You see who invited you and what they will see before you come in.", "pt-BR": "Cole a mensagem inteira em Pessoas. Você vê quem convidou e o que a pessoa vai enxergar antes de entrar." },
+  "words": {
+    "title": { "en": "Rita invited you", "pt-BR": "Rita convidou você" },
+    "go": { "en": "Come in", "pt-BR": "Entrar" },
+    "met": { "en": "You and Rita are connected", "pt-BR": "Conexão feita com Rita" }
+  }
+}

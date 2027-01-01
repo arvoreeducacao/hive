@@ -1,0 +1,12 @@
+{
+  "order": 4,
+  "title": { "en": "The right click knows the message", "pt-BR": "O botão direito conhece a mensagem" },
+  "text": { "en": "Copy, reply and go back are there, and nothing covers the text.", "pt-BR": "Copiar, responder e voltar ficam ali, e nada cobre o texto." },
+  "words": {
+    "said": { "en": "The report is ready. Twelve deliveries this week, and the new version goes out on Monday.", "pt-BR": "O relatório está pronto. Foram doze entregas na semana, e a versão nova sai na segunda." },
+    "copy": { "en": "Copy", "pt-BR": "Copiar" },
+    "reply": { "en": "Reply", "pt-BR": "Responder" },
+    "back": { "en": "Go back to here", "pt-BR": "Voltar para aqui" },
+    "done": { "en": "Copied", "pt-BR": "Copiado" }
+  }
+}

@@ -1,0 +1,66 @@
+{
+  "node": {
+    "version": "22.24.0",
+    "builds": {
+      "mac-arm64": {
+        "url": "https://nodejs.org/dist/v22.24.0/node-v22.24.0-darwin-arm64.tar.gz",
+        "sha256": "3c50870c74752340f1413be9b5005f1b1d71dbbe8e1a890a9425568614a75b5b"
+      },
+      "linux-x64": {
+        "url": "https://nodejs.org/dist/v22.24.0/node-v22.24.0-linux-x64.tar.gz",
+        "sha256": "041b90ba23e6cdf953295aa9eb437e4eba1e161eb492d52b63c1860ae428a463"
+      },
+      "win-x64": {
+        "url": "https://nodejs.org/dist/v22.24.0/node-v22.24.0-win-x64.zip",
+        "sha256": "4263b6f719b291ceec663d4416100e745429f3981e76eb97d362409e635e3366"
+      }
+    }
+  },
+  "git": {
+    "version": "2.56.1-1",
+    "builds": {
+      "mac-arm64": {
+        "url": "https://github.com/desktop/dugite-native/releases/download/v2.56.1-1/dugite-native-v2.56.1-43cd244-macOS-arm64.tar.gz",
+        "sha256": "50d3cc0c2370304a137f52083912607b458fd05b2e1fed323379a8d264b5582a"
+      },
+      "linux-x64": {
+        "url": "https://github.com/desktop/dugite-native/releases/download/v2.56.1-1/dugite-native-v2.56.1-43cd244-ubuntu-x64.tar.gz",
+        "sha256": "ec5d29407d0cf0a0cbd00bbd89b79a91a8213c03581893fcc5e3709387c9ca19"
+      },
+      "win-x64": {
+        "url": "https://github.com/git-for-windows/git/releases/download/v2.56.1.windows.2/PortableGit-2.56.1.2-64-bit.7z.exe",
+        "sha256": "61c3b2828a05e801c8b0f70abfd6df3d8af8c25dfd117d96aadb28f6f326f391"
+      }
+    }
+  },
+  "gh": {
+    "version": "2.108.0",
+    "builds": {
+      "mac-arm64": {
+        "url": "https://github.com/cli/cli/releases/download/v2.108.0/gh_2.108.0_macOS_arm64.zip",
+        "sha256": "1d64e18a3b08c9c22109179b4c7e71efee59851afdcf36a67f0dbedbb77dc509"
+      },
+      "linux-x64": {
+        "url": "https://github.com/cli/cli/releases/download/v2.108.0/gh_2.108.0_linux_amd64.tar.gz",
+        "sha256": "09e70fd99387e52be0194131aafbac111d3404970ccc0a936f77654bba5f691e"
+      },
+      "win-x64": {
+        "url": "https://github.com/cli/cli/releases/download/v2.108.0/gh_2.108.0_windows_amd64.zip",
+        "sha256": "fbf16c540c4c167fd0b55da15e52cd62ee47a36bdb54e3092583699eff301ef7"
+      }
+    }
+  },
+  "tmux": {
+    "version": "3.8a",
+    "builds": {
+      "mac-arm64": {
+        "url": "https://github.com/tmux/tmux-builds/releases/download/v3.8a/tmux-3.8a-macos-arm64.tar.gz",
+        "sha256": "548ea629c0439c44d8fdae413af509aa26e1ede9fc579fd9bdd731ef7d918aa9"
+      },
+      "linux-x64": {
+        "url": "https://github.com/tmux/tmux-builds/releases/download/v3.8a/tmux-3.8a-linux-x86_64.tar.gz",
+        "sha256": "246a351ab97115f5ed73b76e34cf483e7fdfbee36ba0b1d2ccac6b3210b59c20"
+      }
+    }
+  }
+}

@@ -71,8 +71,6 @@ function shootShelfPage({ slug, tab, v }) {
   });
 }
 
-const shrinkProposal = (job) => shrink(`/api/shelf/thumb/source?id=${encodeURIComponent(job.id)}`, "image/webp", THUMB_QUALITY);
-
 function remember(id) {
   answered.add(id);
   if (answered.size > REMEMBERED) answered.delete(answered.values().next().value);
@@ -86,12 +84,12 @@ function hand(id, data) {
   }).catch(() => {});
 }
 
-function takeShelfThumbs(jobs, { shoot = shootShelfPage, picture = shrinkProposal, send = hand, here = inTheApp } = {}) {
+function takeShelfThumbs(jobs, { shoot = shootShelfPage, send = hand, here = inTheApp } = {}) {
   if (taking || !Array.isArray(jobs) || !jobs.length || !here()) return null;
   const job = jobs.find((one) => one && !answered.has(one.id));
   if (!job) return null;
   taking = job.id;
-  return (job.kind === "proposal" ? picture(job) : shoot(job))
+  return shoot(job)
     .then((data) => send(job.id, data), () => send(job.id, ""))
     .finally(() => {
       remember(job.id);

@@ -1,4 +1,5 @@
 const { dirname, join, resolve } = require("node:path");
+const { newsIn } = require("./news.js");
 
 const MAC_BUNDLE = /^(.*\.app)[/\\]Contents[/\\]MacOS[/\\][^/\\]+$/;
 
@@ -166,7 +167,7 @@ function quietOf(body) {
   return 0;
 }
 
-const RELEASE_NUMBER = /^Hive (\d+)$/;
+const RELEASE_NUMBER = /^Hive (?:Nightly )?(\d+)$/;
 
 const numberOf = (release) => Number((RELEASE_NUMBER.exec(String(release?.name || "").trim()) || ["", 0])[1]) || 0;
 
@@ -177,13 +178,38 @@ function assetIn(release, name) {
 
 const publishedAt = (release) => Date.parse(release?.published_at || release?.created_at || "") || 0;
 
-const liveReleases = (releases) => (releases || [])
-  .filter((r) => r && r.tag_name && !r.draft && !r.prerelease)
+const CHANNELS = ["stable", "nightly"];
+const NIGHTLY_TAG = /^hive-nightly-/;
+
+const channelOf = (value) => (CHANNELS.includes(value) ? value : "stable");
+
+const inChannel = (release, channel) => (channelOf(channel) === "nightly"
+  ? !!release.prerelease && NIGHTLY_TAG.test(release.tag_name)
+  : !release.prerelease);
+
+const liveReleases = (releases, channel = "stable") => (releases || [])
+  .filter((r) => r && r.tag_name && !r.draft && inChannel(r, channel))
   .sort((one, other) => publishedAt(other) - publishedAt(one));
+
+const listed = (live, sha) => !!sha && live.some((r) => sameCommit(shaOfTag(r.tag_name), sha));
+
+const otherChannel = (channel) => (channelOf(channel) === "nightly" ? "stable" : "nightly");
+
+const channelsFrom = (prefer) => [channelOf(prefer), otherChannel(prefer)];
+
+const channelOfBuild = (stamp) => (stamp?.branch === "nightly" ? "nightly" : "stable");
+
+function stampedTagOf(stamp) {
+  const sha = String(stamp?.sha || "");
+  const day = String(stamp?.at || "").slice(0, 10).replace(/-/g, ".");
+  if (!sha || !day) return "";
+  return `${channelOfBuild(stamp) === "nightly" ? "hive-nightly" : "hive"}-${day}-${sha.slice(0, 8)}`;
+}
 
 const readSpan = (span) => ({
   notes: span.flatMap((r) => notesOf(r.body)),
-  quiet: span.reduce((sum, r) => sum + quietOf(r.body), 0)
+  quiet: span.reduce((sum, r) => sum + quietOf(r.body), 0),
+  news: newsIn(span)
 });
 
 function spanAfterMine(live, at, mine, since) {
@@ -193,21 +219,22 @@ function spanAfterMine(live, at, mine, since) {
   return numbered.length ? numbered : [live[at]];
 }
 
-function updateFromReleases(releases, mine, wanted, since = 0) {
-  const live = liveReleases(releases);
+function updateFromReleases(releases, mine, wanted, since = 0, channel = "stable") {
+  const live = liveReleases(releases, channel);
   const at = live.findIndex((release) => assetIn(release, wanted).asset);
   if (at < 0) return null;
   const takeable = live[at];
   const found = { tag: takeable.tag_name, number: numberOf(takeable), ...assetIn(takeable, wanted) };
-  if (sameCommit(shaOfTag(takeable.tag_name), mine)) return { ...found, behind: 0, commits: [], notes: [], quiet: 0 };
+  if (sameCommit(shaOfTag(takeable.tag_name), mine)) return { ...found, behind: 0, commits: [], notes: [], quiet: 0, news: [] };
   const span = spanAfterMine(live, at, mine, Number(since) || 0);
-  const { notes, quiet } = readSpan(span);
+  const { notes, quiet, news } = readSpan(span);
   return {
     ...found,
     behind: notes.length || span.length,
     notes: notes.slice(0, 40),
     commits: notes.map((note) => note.text).slice(0, 12),
-    quiet
+    quiet,
+    news
   };
 }
 
@@ -216,24 +243,43 @@ function releasesQuery(slug) {
   return /^[A-Za-z0-9._-]+\/[A-Za-z0-9._-]+$/.test(named) ? `repos/${named}/releases?per_page=100` : "";
 }
 
-function updatePicked(releases, mine, { pack, bundle, number = 0 }) {
-  const live = liveReleases(releases);
+const BUILDS_WITHIN = 24 * 60 * 60 * 1000;
+
+function stillBuilding(live, mine, now) {
+  const mineAt = live.findIndex((release) => sameCommit(shaOfTag(release.tag_name), mine));
+  const newer = mineAt < 0 ? [] : live.slice(0, mineAt);
+  return newer.length > 0 && now - publishedAt(newer[newer.length - 1]) < BUILDS_WITHIN ? newer.length : 0;
+}
+
+function updatePicked(releases, mine, { pack, bundle, number = 0, channel = "stable", now = Date.now() }) {
+  const live = liveReleases(releases, channel);
   const packAt = pack ? live.findIndex((r) => assetIn(r, pack).asset && assetIn(r, `${pack}.sig`).asset) : -1;
   const bundleAt = bundle ? live.findIndex((r) => assetIn(r, bundle).asset) : -1;
   if (packAt < 0 && bundleAt < 0) return null;
   const takePack = packAt >= 0 && (bundleAt < 0 || packAt <= bundleAt);
-  const found = updateFromReleases(releases, mine, takePack ? pack : bundle, number);
+  const switching = !listed(live, mine) && listed(liveReleases(releases, otherChannel(channel)), mine);
+  const found = updateFromReleases(releases, mine, takePack ? pack : bundle, switching ? 0 : number, channel);
   if (!found) return null;
-  if (number > 0 && found.number > 0 && found.number < number) return null;
-  if (found.behind === 0 && live.length && !sameCommit(shaOfTag(live[0].tag_name), mine)) return null;
+  if (!switching && number > 0 && found.number > 0 && found.number < number) return null;
+  if (!switching && found.behind === 0 && live.length && !sameCommit(shaOfTag(live[0].tag_name), mine)) {
+    const coming = stillBuilding(live, mine, now);
+    return coming ? { ...found, via: "", coming } : null;
+  }
   if (!takePack) return { ...found, via: "release" };
   const signed = assetIn(live[packAt], `${pack}.sig`);
   return { ...found, via: "pack", signature: signed.asset, signatureUrl: signed.assetUrl };
 }
 
-function releaseOf(releases, mine) {
-  const found = mine ? liveReleases(releases).find((r) => sameCommit(shaOfTag(r.tag_name), mine)) : null;
-  return found ? { tag: found.tag_name, number: numberOf(found), at: found.published_at || found.created_at || "" } : null;
+function releaseOf(releases, mine, prefer = "stable") {
+  if (!mine) return null;
+  for (const channel of channelsFrom(prefer)) {
+    const live = liveReleases(releases, channel);
+    const at = live.findIndex((r) => sameCommit(shaOfTag(r.tag_name), mine));
+    if (at < 0) continue;
+    const found = live[at];
+    return { tag: found.tag_name, number: numberOf(found), at: found.published_at || found.created_at || "", news: newsIn(live.slice(at)) };
+  }
+  return null;
 }
 
 function downloadScript({ url, zip }) {
@@ -315,4 +361,4 @@ function unpackedBundle(dir, entries, exists) {
   return builtBundle(dir, entries, exists);
 }
 
-module.exports = { pickRepo, runsFromBundle, bundleOf, builtBundle, swapScript, appImageOf, swapAppImage, rpmInstallOf, swapRpm, installedExeOf, installerArgs, shaOfTag, sameCommit, numberOf, kindOf, sentence, prOf, mergedPr, noteOf, notesFromSubjects, writeNotes, notesOf, quietOf, updateFromReleases, updatePicked, releasesQuery, releaseOf, downloadScript, verifyScript, unpackScript, unpackedBundle };
+module.exports = { CHANNELS, channelOf, channelOfBuild, stampedTagOf, pickRepo, runsFromBundle, bundleOf, builtBundle, swapScript, appImageOf, swapAppImage, rpmInstallOf, swapRpm, installedExeOf, installerArgs, shaOfTag, sameCommit, numberOf, kindOf, sentence, prOf, mergedPr, noteOf, notesFromSubjects, writeNotes, notesOf, quietOf, updateFromReleases, updatePicked, releasesQuery, releaseOf, downloadScript, verifyScript, unpackScript, unpackedBundle };

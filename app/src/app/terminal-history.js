@@ -150,13 +150,15 @@ class HiveSocket {
   close() { this.readyState = 3; this.link.close(); }
 }
 
+const openSocket = (path) => (window.hiveLink ? new HiveSocket(path) : new WebSocket(`${location.protocol === "https:" ? "wss" : "ws"}://${location.host}${path}`));
+
 const lookingBack = () => [...pool.values()].find((x) => x.lookingBack) || null;
 
 function connect(e) {
   const cols = e.term.cols || 120;
   const rows = e.term.rows || 30;
   const path = `/pty?name=${encodeURIComponent(e.name)}&where=${e.where}&cols=${cols}&rows=${rows}${e.root ? "&target=pod" : ""}`;
-  const ws = window.hiveLink ? new HiveSocket(path) : new WebSocket(`${location.protocol === "https:" ? "wss" : "ws"}://${location.host}${path}`);
+  const ws = openSocket(path);
   ws.binaryType = "arraybuffer";
   e.ws = ws;
   e.since = Date.now();
@@ -292,7 +294,7 @@ const boxText = (pre) => (pre.classList.contains("md-diff")
   : pre.textContent);
 
 function blockText(block) {
-  const buttons = [...block.querySelectorAll(".md-copy, .md-codehead, .md-tablebar"), ...block.querySelectorAll(".sv-stamp, .tx-cf")];
+  const buttons = [...block.querySelectorAll(".md-copy, .md-codehead, .md-tablebar"), ...block.querySelectorAll(".sv-stamp, .sv-was, .sv-was-list, .cell-ghost")];
   const drawn = [...block.querySelectorAll("[data-md-copy]")].filter((one) => !one.parentElement?.closest("[data-md-copy]"));
   const written = drawn.map((one) => {
     const said = document.createElement("span");
@@ -383,4 +385,4 @@ function reconnect(name) {
   connect(e);
 }
 
-export { HiveSocket, RETRY_AFTER, atBottom, backToLive, paintWellKeys, blockText, boxText, connect, copySelection, dropStructured, dropTerminal, focusedTerminal, historyOf, htmlToClipboard, keepTerminalsUp, lookBack, lookingBack, mount, navigateTerminal, notches, observer, onWheel, reconnect, refit, selectEverything, terminalSelection, toClipboard, tracksMouse, wheelReports, wheelToPane };
+export { HiveSocket, RETRY_AFTER, atBottom, backToLive, paintWellKeys, blockText, boxText, connect, copySelection, dropStructured, dropTerminal, focusedTerminal, historyOf, htmlToClipboard, keepTerminalsUp, lookBack, lookingBack, mount, navigateTerminal, notches, observer, onWheel, openSocket, reconnect, refit, selectEverything, terminalSelection, toClipboard, tracksMouse, wheelReports, wheelToPane };

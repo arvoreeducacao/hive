@@ -1,7 +1,7 @@
 import { itemOf } from "./blocks.js";
 import { $, phrase, st } from "./core.js";
-import { closeTile, goTo } from "./focus-navigation.js";
-import { hud, hudCopied } from "./hud.js";
+import { closesSettled, closeTile, goTo, pull, welcomeSeatBack } from "./focus-navigation.js";
+import { dismissHud, HUD_ACT_STAYS, hud, hudCopied } from "./hud.js";
 import { focusedSeat } from "./mirror.js";
 import { prOfChat } from "./seat-menu.js";
 import { seatSection, settleSeats, togglePinSeat, unsettleSeats } from "./seat-marks.js";
@@ -76,4 +76,34 @@ function pinFocused() {
   return seat ? togglePinSeat(seat.name) : null;
 }
 
-export { chatOrder, copyChatLink, copyPrNumber, pinFocused, readingPr, settleFocused, stepChat, toggleSidebar };
+const REOPEN_SAYS_AFTER = 500;
+
+async function askToReopen() {
+  try { return await (await fetch("/api/seat/reopen", { method: "POST", headers: { "content-type": "application/json" }, body: "{}" })).json(); }
+  catch { return { error: phrase("the app could not reach its own server — try again") }; }
+}
+
+async function reopenClosedChat() {
+  let waiting = null;
+  const slow = setTimeout(() => { waiting = hud({ busy: true, text: phrase("Reopening the last closed chat…") }); }, REOPEN_SAYS_AFTER);
+  await closesSettled();
+  const said = await askToReopen();
+  clearTimeout(slow);
+  if (said.error) {
+    const why = String(said.error);
+    const text = said.title ? phrase("Could not reopen “{title}” — {why}", { title: said.title, why }) : phrase("Could not reopen the chat — {why}", { why });
+    hud({ icon: "i-warn", tone: "warn", text, stays: HUD_ACT_STAYS });
+    return false;
+  }
+  if (said.none) {
+    hud({ icon: "i-warn", tone: "warn", text: phrase("No closed chat to reopen") });
+    return false;
+  }
+  welcomeSeatBack(said.name, said.was || said.name);
+  await pull();
+  goTo(said.name);
+  if (waiting) dismissHud();
+  return true;
+}
+
+export { chatOrder, copyChatLink, copyPrNumber, pinFocused, readingPr, reopenClosedChat, settleFocused, stepChat, toggleSidebar };

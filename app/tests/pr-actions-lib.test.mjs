@@ -77,18 +77,18 @@ test("the labels keep name, color and description, sorted by name whatever the c
 
 test("a page of assignable users gives its logins and the next cursor only while GitHub says there is more", () => {
   const page = (nodes, pageInfo) => ({ repository: { assignableUsers: { nodes, pageInfo } } });
-  assert.deepEqual(assignablePageOf(page([{ login: "jonasc" }, null, { login: "" }, { login: 7 }, { login: "marina-lima" }], { hasNextPage: true, endCursor: "Y3Vyc29yOjI=" })), { logins: ["jonasc", "marina-lima"], next: "Y3Vyc29yOjI=" });
+  assert.deepEqual(assignablePageOf(page([{ login: "juno" }, null, { login: "" }, { login: 7 }, { login: "marina-souza" }], { hasNextPage: true, endCursor: "Y3Vyc29yOjI=" })), { logins: ["juno", "marina-souza"], next: "Y3Vyc29yOjI=" });
   assert.deepEqual(assignablePageOf(page([], { hasNextPage: false, endCursor: "Y3Vyc29yOjI=" })), { logins: [], next: null });
-  assert.deepEqual(assignablePageOf(page([{ login: "jonasc" }], { hasNextPage: true, endCursor: null })), { logins: ["jonasc"], next: null });
-  assert.deepEqual(assignablePageOf(page([{ login: "jonasc" }])), { logins: ["jonasc"], next: null });
+  assert.deepEqual(assignablePageOf(page([{ login: "juno" }], { hasNextPage: true, endCursor: null })), { logins: ["juno"], next: null });
+  assert.deepEqual(assignablePageOf(page([{ login: "juno" }])), { logins: ["juno"], next: null });
   assert.equal(assignablePageOf({ repository: null }), null);
   assert.equal(assignablePageOf({ repository: { assignableUsers: { nodes: null } } }), null);
   assert.equal(assignablePageOf(undefined), null);
 });
 
 test("the reviewers are every assignable login once, sorted, without the author", () => {
-  assert.deepEqual(reviewersOf(["zeca", "Jonas208", "anab", "jonasc", "anab"], "jonas208"), [{ name: "anab" }, { name: "jonasc" }, { name: "zeca" }]);
-  assert.deepEqual(reviewersOf(["zeca", "jonasc"], ""), [{ name: "jonasc" }, { name: "zeca" }]);
+  assert.deepEqual(reviewersOf(["zeca", "Jonas208", "anabela", "juno", "anabela"], "jonas208"), [{ name: "anabela" }, { name: "juno" }, { name: "zeca" }]);
+  assert.deepEqual(reviewersOf(["zeca", "juno"], ""), [{ name: "juno" }, { name: "zeca" }]);
   assert.deepEqual(reviewersOf([]), []);
   assert.equal(authorOf({ author: { login: "Jonas208", is_bot: false } }), "Jonas208");
   assert.equal(authorOf({ author: null }), "");
@@ -96,7 +96,7 @@ test("the reviewers are every assignable login once, sorted, without the author"
 });
 
 test("the state of a pull request is its node id and state, or nothing if either is odd", () => {
-  assert.deepEqual(pullRequestStateOf({ id: "PR_kwDOAbc1234567", state: "MERGED" }), { id: "PR_kwDOAbc1234567", state: "MERGED" });
+  assert.deepEqual(pullRequestStateOf({ id: "PR_kwDOT4XBNc8AAAABSz-lcQ", state: "MERGED" }), { id: "PR_kwDOT4XBNc8AAAABSz-lcQ", state: "MERGED" });
   assert.equal(pullRequestStateOf({ id: "PR x\" }", state: "MERGED" }), null);
   assert.equal(pullRequestStateOf({ id: "PR_1" }), null);
   assert.equal(pullRequestStateOf({ state: "MERGED" }), null);

@@ -1,9 +1,11 @@
-import { $, fullThemeDef, phrase, raycastOn, screenOpens, st, themeDef, wornThemeName } from "./core.js";
-import { closeDay, dayOnScreen, openDay } from "./day.js";
+import { cellOn } from "./cell-on.js";
+import { $, fullThemeDef, phrase, raycastOn, screenOpens, shelfHidden, st, themeDef, wornThemeName } from "./core.js";
 import { releaseKeyboard } from "./focus-navigation.js";
+import { hud } from "./hud.js";
 import { closeMore } from "./new-chat.js";
 import { copyWithWord, followRaycast, footModel, leavePanel, openActions, panelOf, registerPanel, runAction } from "./panel-window.js";
 import { giveTheScreenBack, takeTheScreen, whenTheScreenGoesBack } from "./screen-alone.js";
+import { shelfPageModel } from "./shelf-page.js";
 import { bytes, closePortaria, portariaOnScreen } from "./pod.js";
 import { artClock } from "./subagents-dock.js";
 import { toClipboard } from "./terminal-history.js";
@@ -11,6 +13,8 @@ import { closePrs, prsOnScreen } from "./thread.js";
 import { closeUsage, usageOnScreen } from "./usage.js";
 import { closeWorktrees, worktreesOnScreen } from "./worktrees.js";
 import { SHELF_THUMB_W, mountPageChrome, mountShelf, shelfViewClosed } from "../panels/shelf.jsx";
+
+const windowed = () => raycastOn() && !cellOn();
 
 const SHELF_STATES = ["draft", "in-review", "decided", "delivered", "closed"];
 
@@ -159,6 +163,7 @@ function paintPageChrome(host, { page, tab, version, onTab, onVersion }) {
 }
 
 function openShelf() {
+  if (shelfHidden()) return;
   screenOpens();
   releaseKeyboard();
   if (prsOnScreen()) closePrs();
@@ -167,13 +172,13 @@ function openShelf() {
   if (portariaOnScreen()) closePortaria();
   st.shelfShown = true;
   paintShelf();
-  if (raycastOn()) $("sh-search").focus();
+  if (windowed()) $("sh-search").focus();
   pullShelf(!st.shelfAsked);
   st.shelfAsked = true;
 }
 
 function closeShelf() {
-  if (raycastOn()) leavePanel($("shelf"));
+  if (windowed()) leavePanel($("shelf"));
   giveTheScreenBack("shelf");
   st.shelfShown = false;
   st.shelfOpen = null;
@@ -195,7 +200,7 @@ function setShelfWide(wide) {
   if (st.shelfWide) takeTheScreen("shelf", { eatsEscape: true });
   else giveTheScreenBack("shelf");
   paintShelf();
-  $(st.shelfWide ? "sh-narrow" : "sh-wide").focus();
+  $(st.shelfWide ? "sh-narrow" : "sh-wide")?.focus();
 }
 
 function toggleShelfWide() {
@@ -211,6 +216,7 @@ whenTheScreenGoesBack(screenWentBackToAWindow);
 window.hiveWindow?.onLeaveReading?.(() => setShelfWide(false));
 
 async function pullShelf(fresh) {
+  if (shelfHidden()) return;
   try {
     const r = await fetch(`/api/shelf${fresh ? "?pull=1" : ""}`);
     st.shelf = await r.json();
@@ -252,7 +258,7 @@ function shelfWords() {
     words: {
       shelf: phrase("Shelf"), search: phrase("search"), label: phrase("The pages this team published"),
       find: phrase("Search by title, author or slug"), close: phrase("close"), list: phrase("pages on the shelf"),
-      web: phrase("the screenbook proposal of this page")
+      web: phrase("the screens proposal of this page")
     }
   };
   return wordsSaid.words;
@@ -266,11 +272,12 @@ function shelfCountSay(pages) {
 const openedPage = () => (st.shelf?.pages || []).find((p) => p.slug === st.shelfOpen) || null;
 
 function shelfScreenModel() {
+  if (cellOn()) return { open: shelfOnScreen(), raycast: false, on: "page", wide: st.shelfOpen && st.shelfWide ? "yes" : "no", words: shelfWords(), cell: shelfPageModel() };
   const raycast = raycastOn();
   const pages = st.shelf?.pages || [];
   const gallery = raycast ? shelfGalleryWindowModel() : shelfGalleryViewModel();
   return {
-    open: shelfOnScreen(), raycast,
+    open: shelfOnScreen(), raycast, cell: null,
     on: st.shelfOpen ? "view" : "gallery",
     wide: st.shelfOpen && st.shelfWide ? "yes" : "no",
     count: shelfCountSay(pages),
@@ -285,8 +292,15 @@ function shelfScreenModel() {
   };
 }
 
+function openFirstPage() {
+  const [page] = shelfShownRows();
+  if (!page) return;
+  Object.assign(st, { shelfOpen: page.slug, shelfTab: shelfMainTab(page), shelfVersion: 0, shelfAt: "", shelfWide: false });
+}
+
 function paintShelf() {
   if (st.shelfOpen && !openedPage()) st.shelfOpen = null;
+  if (cellOn() && shelfOnScreen() && !st.shelfOpen) openFirstPage();
   const page = openedPage();
   if (page) settleOpenPage(page);
   shelfSolid?.show(shelfScreenModel());
@@ -473,7 +487,7 @@ function shelfPreviewModel() {
       trail: flow.map((one) => ({ key: one, say: phrase(one), on: one === state })),
       loose: state && flow.includes(state) ? "" : state ? phrase(state) : (page.label || ""),
       linkSay: "Link", link, linkShort: link.replace(/^https?:\/\//, ""), copySay: phrase("copy link"),
-      fileSay: proposal ? "Screenbook" : phrase("File"), file: proposal ? proposal.url : `a/${page.slug}/${tab}.v${top?.n || 0}.html`
+      fileSay: proposal ? "Drive" : phrase("File"), file: proposal ? proposal.url : `a/${page.slug}/${tab}.v${top?.n || 0}.html`
     }
   };
 }
@@ -645,6 +659,7 @@ const paintShelfView = () => paintShelf();
 function copyOpenLink() {
   const page = openedPage();
   if (page) toClipboard(shelfDeepLink(page, st.shelfTab, st.shelfVersion));
+  if (page && cellOn()) hud({ icon: "i-check", text: phrase("Link copied") });
 }
 
 function openOnGithub() {
@@ -657,7 +672,7 @@ function openOnGithub() {
 
 function searchTyped(text) {
   st.shelfQuery = text;
-  if (raycastOn() && st.shelfOpen) shelfBack();
+  if (windowed() && st.shelfOpen) shelfBack();
   else paintShelf();
 }
 
@@ -872,11 +887,12 @@ shelfSolid = mountShelf($("shelf-screen"), {
   actions: {
     search: searchTyped,
     close: () => closeShelf(),
+    again: () => { st.shelf = null; paintShelf(); pullShelf(true); },
     filters: {
       pick: (key) => {
         if (!raycastOn()) return shelfPickFilter(key);
         shelfPickWindowFilter(key);
-        $("sh-search").focus();
+        if (windowed()) $("sh-search").focus();
       }
     },
     gallery: {
@@ -884,7 +900,9 @@ shelfSolid = mountShelf($("shelf-screen"), {
       pick: (slug) => { pickShelf(slug); $("sh-search").focus(); },
       open: (slug, tab) => {
         const page = (st.shelf?.pages || []).find((p) => p.slug === slug);
-        if (page) openShelfPage(page, tab);
+        if (!page) return;
+        if (cellOn()) st.shelfAt = "";
+        openShelfPage(page, tab || shelfMainTab(page));
       }
     },
     preview: {
@@ -920,9 +938,33 @@ shelfSolid = mountShelf($("shelf-screen"), {
 
 followRaycast(() => paintShelf());
 
+document.addEventListener("hive:look", () => paintShelf());
+
+function stepOpenPage(step) {
+  const shown = shelfShownRows();
+  if (!shown.length) return;
+  const at = shown.findIndex((page) => page.slug === st.shelfOpen);
+  const next = shown[at < 0 ? (step > 0 ? 0 : shown.length - 1) : (at + step + shown.length) % shown.length];
+  st.shelfAt = "";
+  openShelfPage(next, shelfMainTab(next));
+  $("sh-gal")?.querySelector(`[data-slug="${CSS.escape(next.slug)}"]`)?.scrollIntoView?.({ block: "nearest" });
+}
+
+function shelfKeys(e) {
+  const typing = ["INPUT", "SELECT", "TEXTAREA"].includes(e.target?.tagName);
+  const plain = !(e.altKey || e.ctrlKey || e.metaKey);
+  if (e.key === "Escape") {
+    if (shelfWideOn()) toggleShelfWide();
+    else if (talk().pinning) setPinning(false);
+    else closeShelf();
+  } else if (plain && (e.key === "ArrowDown" || e.key === "ArrowUp") && (!typing || e.target.id === "sh-search")) stepOpenPage(e.key === "ArrowDown" ? 1 : -1);
+  else return false;
+  e.preventDefault();
+  return true;
+}
+
 $("btn-shelf").addEventListener("click", () => { closeMore(); shelfOnScreen() ? closeShelf() : openShelf(); });
 
-$("btn-day").addEventListener("click", () => { closeMore(); dayOnScreen() ? closeDay() : openDay(); });
 
 window.addEventListener("message", (ev) => {
   const said = ev.data;
@@ -931,4 +973,4 @@ window.addEventListener("message", (ev) => {
   heardFromPage(said);
 });
 
-export { shelfLinkTab, shelfMainTab, shelfNewestProposal, shelfPickedProposal, shelfProposalsOf, shelfThumbModel, pickShelf, shelfActions, shelfFiltersWindowModel, shelfGalleryWindowModel, shelfPreviewModel, shelfRowModel, shelfShownRows, stepShelf, commentsHere, heardFromPage, paintTalk, pinsHere, postPins, pullComments, sendComment, settleComment, talkParts, GITHUB_SHELF_URL, SHELF_BANDS, SHELF_STATES, SHELF_STATE_WAS, SHELF_TABS, SHELF_THUMB_W, closeShelf, openShelf, openShelfPage, setShelfWide, shelfWideOn, toggleShelfWide, paintPageChrome, paintShelf, paintShelfView, pullShelf, shelfBack, shelfBandOf, shelfBandShut, shelfCardChips, shelfCardModel, shelfDeepLink, shelfFiltersViewModel, shelfFoldBand, shelfGalleryViewModel, shelfGithubUrl, shelfLabelState, shelfOnScreen, shelfPickFilter, shelfRows, shelfStatesOf, shelfTabLabel, shelfTabState, shelfTabsOf, shelfTopVersion, shelfVersionsOf };
+export { openedPage, pageChromeModel, shelfKeys, shelfViewModel, shelfLinkTab, shelfMainTab, shelfNewestProposal, shelfPickedProposal, shelfProposalsOf, shelfThumbModel, pickShelf, shelfActions, shelfFiltersWindowModel, shelfGalleryWindowModel, shelfPreviewModel, shelfRowModel, shelfShownRows, stepShelf, commentsHere, heardFromPage, paintTalk, pinsHere, postPins, pullComments, sendComment, settleComment, talkParts, GITHUB_SHELF_URL, SHELF_BANDS, SHELF_STATES, SHELF_STATE_WAS, SHELF_TABS, SHELF_THUMB_W, closeShelf, openShelf, openShelfPage, setShelfWide, shelfWideOn, toggleShelfWide, paintPageChrome, paintShelf, paintShelfView, pullShelf, shelfBack, shelfBandOf, shelfBandShut, shelfCardChips, shelfCardModel, shelfDeepLink, shelfFiltersViewModel, shelfFoldBand, shelfGalleryViewModel, shelfGithubUrl, shelfLabelState, shelfOnScreen, shelfPickFilter, shelfRows, shelfStatesOf, shelfTabLabel, shelfTabState, shelfTabsOf, shelfTopVersion, shelfVersionsOf };

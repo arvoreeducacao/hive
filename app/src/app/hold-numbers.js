@@ -1,25 +1,27 @@
 import { arrangeKeys, arrangeOn } from "./arrange.js";
-import { welcomeKeys } from "./avatars.js";
+import { welcomeKeys } from "./entrance.js";
 import { activeItems } from "./blocks.js";
 import { codeOf, hasMod, isLeader, keyLabel, modsMatch, silenced, whichAction } from "./brand-face.js";
-import { closeBrowser, closeCockpit, closeDevice, closeEveryPicker, structuredCtrlC } from "./chat-and-panes.js";
+import { closeCockpit, closeDevice, closeEveryPicker, structuredCtrlC } from "./chat-and-panes.js";
 import { attachFilesToSeat, seatReceiving } from "./chat-stretches.js";
 import { ROOM_KEYS } from "./composer-head.js";
 import { readlineChord } from "./composer-readline.js";
 import { $, CHAT_SCROLLS, DIGIT_ACTIONS, FOCUS_MOVES, IS_MAC, MOVE_DIRS, isImageName, phrase, raycastOn, solidMounts, st } from "./core.js";
-import { closeDay, dayOnScreen } from "./day.js";
 import { draftFrom, draftInFocus } from "./draft-seat.js";
 import { takeAttachments } from "./composer-attachments.js";
 import { faceSheetOpen, toggleFaceSheet } from "./face-door.js";
-import { closeTile, pull, releaseKeyboard } from "./focus-navigation.js";
+import { backToWall, pull, releaseKeyboard } from "./focus-navigation.js";
 import { closeHistory, closePreview, closeReviveHow, reviveAs } from "./history.js";
 import { archivedOnScreen, closeArchived } from "./archived.js";
 import { armLeader, captureKey, literalOf, paintKeys, pool, resolveLeader, tiles } from "./leader-key.js";
 import { closeLimPop, limPopOpen } from "./limit-chip.js";
 import { closeMirrorChat, paintBlocks } from "./mirror.js";
 import { closeMore } from "./new-chat.js";
-import { closeProviders, providersOnScreen } from "./providers.js";
-import { closeExtensions, extensionsOnScreen } from "./extensions.js";
+import { closeProviders, providersOnScreen, stepBackInProviders } from "./providers.js";
+import { cellOn } from "./cell-on.js";
+import { fontFieldTakes } from "./font-picker.js";
+import { settingsGuest } from "./settings-frame.js";
+import { closeExtensions, extensionsOnScreen, stepBackInExtensions } from "./extensions.js";
 import { palKeys, palOn } from "./palette.js";
 import { panelKeys } from "./panel-window.js";
 import { arrowShot, closeShot, openShot, shotOnScreen, toggleShotZoom } from "./picture-preview.js";
@@ -28,7 +30,7 @@ import { roomTakesKey } from "./pure-helpers.js";
 import { answerWithDigit, stepQuestionCard } from "./seat-layout.js";
 import { closeFinish, closePrPop, closeSeatMenu, finishOn, prPopOpen, seatMenuBack, seatMenuOn } from "./seat-menu.js";
 import { aloneOn, setAlone } from "./canvas-alone.js";
-import { closeShelf, shelfBack, shelfOnScreen, shelfWideOn, toggleShelfWide } from "./shelf.js";
+import { closeShelf, shelfBack, shelfKeys, shelfOnScreen, shelfWideOn, toggleShelfWide } from "./shelf.js";
 import { structPool } from "./structured-seats.js";
 import { TALK_TAP_MS, startTalking, stopTalking, talking } from "./stt.js";
 import { answerNudge } from "./team.js";
@@ -37,13 +39,12 @@ import { terminalKeepsKey } from "./terminal-keys.js";
 import { backToThemeBrowse, closeHelp, closeThemes, run, showThemeView, themesOn } from "./themes.js";
 import { stepArea } from "./focus-areas.js";
 import { closePrs, closeThreadPanel, exitReview, markCurrent, pickPrTab, prsOnScreen, stepFile, stepPr, threadVisible, unmarkLast } from "./thread.js";
-import { tasksOn } from "./tasks.js";
+import { taskKeys, tasksOn } from "./tasks.js";
 import { tourKeys } from "./tour.js";
-import { closeUsage, usageOnScreen } from "./usage.js";
-import { closeRoutines, routinesOnScreen } from "./routines.js";
-import { closeMeetings, meetingsOnScreen } from "./meetings.js";
+import { closeUsage, stepUsage, usageOnScreen } from "./usage.js";
+import { closeRoutines, routineKeys, routinesOnScreen } from "./routines.js";
 import { closeMemories, inMemoryEditor, memoriesOnScreen, memoryEscape, stepMemory } from "./memories.js";
-import { sidePanelHoldsDevice, sidePanelHoldsWeb } from "./side-panel.js";
+import { sidePanelHoldsDevice } from "./side-panel.js";
 import { welcomeOn } from "./welcome.js";
 import { closeWorktrees, worktreesOnScreen } from "./worktrees.js";
 
@@ -95,6 +96,10 @@ function heldLevel(e) {
 const holdSpan = (a) => (a === "seat" ? activeItems().length : st.blocks.length);
 
 const aMessageBoxKeepsKey = (e) => (codeOf(e) === "Enter" || !!readlineChord(e)) && !!e.target?.closest?.(".sv-composer, .sv-edit");
+
+const FILE_PIECES = "button.mc, .ms-open, .ms video, .ms audio, .ctx-chip.opens";
+
+const aFileKeepsKey = (e) => codeOf(e) === "Enter" && !(e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) && !!e.target?.matches?.(FILE_PIECES);
 
 function seatNumbersModel() {
   if (st.holding !== "seat") return [];
@@ -207,6 +212,8 @@ document.addEventListener("visibilitychange", () => { if (document.hidden) dropH
 
 const overlayOn = (id) => $(id).matches(".on");
 
+const reopenLeavesTerminal = (key) => hasMod(key) && (key.shift || !literalOf(key));
+
 const AREA_STEPS = { nextArea: 1, prevArea: -1 };
 
 const FUNCTION_KEY = /^F([1-9]|1[0-9]|2[0-4])$/;
@@ -273,7 +280,8 @@ document.addEventListener("keydown", (e) => {
     }
     return;
   }
-  if (overlayOn("help")) {
+  if (overlayOn("help") && !settingsGuest()) {
+    if (fontFieldTakes(e)) return;
     const area = AREA_STEPS[whichAction(e)?.action];
     if (area) { e.preventDefault(); return void stepArea(area); }
     if (raycastOn() && panelKeys(e, "help")) return;
@@ -304,7 +312,7 @@ document.addEventListener("keydown", (e) => {
     if (e.key === "Escape") { e.preventDefault(); closeHistory(); }
     return;
   }
-  if (archivedOnScreen()) {
+  if (archivedOnScreen() && !overlayOn("confirm")) {
     if (e.key === "Escape") { e.preventDefault(); closeArchived(); }
     return;
   }
@@ -313,7 +321,11 @@ document.addEventListener("keydown", (e) => {
     if (e.key === "Enter") { e.preventDefault(); closeConfirm(true); }
     return;
   }
-  if (raycastOn() && tasksOn() && panelKeys(e, "tasks")) return;
+  if (cellOn() && tasksOn()) {
+    if (taskKeys(e)) return e.stopPropagation();
+    if (!(e.altKey || e.ctrlKey || e.metaKey)) return;
+  }
+  if (raycastOn() && !cellOn() && tasksOn() && panelKeys(e, "tasks")) return;
   if (shotOnScreen()) {
     if (e.key === "Escape") { e.preventDefault(); return closeShot(); }
     if (e.key === " " || e.key === "Enter") { e.preventDefault(); return toggleShotZoom(); }
@@ -338,20 +350,15 @@ document.addEventListener("keydown", (e) => {
   }
 
   if (usageOnScreen()) {
-    if (raycastOn() && panelKeys(e, "usage")) return;
+    if (raycastOn() && !cellOn() && panelKeys(e, "usage")) return;
     const m = whichAction(e);
     if (e.key === "Escape" || m?.action === "usage") { e.preventDefault(); return closeUsage(); }
-    if (!(e.altKey || e.ctrlKey || e.metaKey)) return;
-  }
-
-  if (meetingsOnScreen()) {
-    const m = whichAction(e);
-    if (e.key === "Escape" || m?.action === "meetings") { e.preventDefault(); return closeMeetings(); }
+    if (cellOn() && (e.key === "ArrowDown" || e.key === "ArrowUp") && !(e.altKey || e.ctrlKey || e.metaKey)) { e.preventDefault(); return stepUsage(e.key === "ArrowDown" ? 1 : -1); }
     if (!(e.altKey || e.ctrlKey || e.metaKey)) return;
   }
 
   if (routinesOnScreen()) {
-    if (raycastOn() && panelKeys(e, "routines")) return;
+    if (cellOn() ? routineKeys(e) : raycastOn() && panelKeys(e, "routines")) return;
     const m = whichAction(e);
     if (e.key === "Escape" || m?.action === "routines") { e.preventDefault(); return closeRoutines(); }
     if (!(e.altKey || e.ctrlKey || e.metaKey)) return;
@@ -359,18 +366,20 @@ document.addEventListener("keydown", (e) => {
 
   if (providersOnScreen() && !overlayOn("confirm")) {
     const m = whichAction(e);
+    if (e.key === "Escape" && stepBackInProviders()) { e.preventDefault(); return e.stopPropagation(); }
     if (e.key === "Escape" || m?.action === "accounts") { e.preventDefault(); return closeProviders(); }
     if (!(e.altKey || e.ctrlKey || e.metaKey)) return;
   }
 
   if (extensionsOnScreen()) {
     const m = whichAction(e);
+    if (e.key === "Escape" && stepBackInExtensions()) { e.preventDefault(); return e.stopPropagation(); }
     if (e.key === "Escape" || m?.action === "extensions") { e.preventDefault(); return closeExtensions(); }
     if (!(e.altKey || e.ctrlKey || e.metaKey)) return;
   }
 
   if (worktreesOnScreen()) {
-    if (raycastOn() && panelKeys(e, "worktrees")) return;
+    if (raycastOn() && !cellOn() && panelKeys(e, "worktrees")) return;
     const m = whichAction(e);
     if (e.key === "Escape" || m?.action === "worktrees") { e.preventDefault(); return closeWorktrees(); }
     if (!(e.altKey || e.ctrlKey || e.metaKey)) return;
@@ -385,7 +394,7 @@ document.addEventListener("keydown", (e) => {
   }
 
   if (shelfOnScreen()) {
-    if (raycastOn() && panelKeys(e, "shelf")) return;
+    if (cellOn() ? shelfKeys(e) : raycastOn() && panelKeys(e, "shelf")) return;
     const m = whichAction(e);
     if (e.key === "Escape") {
       e.preventDefault();
@@ -396,13 +405,7 @@ document.addEventListener("keydown", (e) => {
     if (!(e.altKey || e.ctrlKey || e.metaKey)) return;
   }
 
-  if (dayOnScreen()) {
-    if (raycastOn() && panelKeys(e, "day")) return;
-    if (e.key === "Escape") { e.preventDefault(); return closeDay(); }
-    if (!(e.altKey || e.ctrlKey || e.metaKey)) return;
-  }
-
-  if (e.key === "Escape" && document.querySelector(".sv-menu")) {
+  if (e.key === "Escape" && document.querySelector(".sv-menu:not(.leaving)")) {
     e.preventDefault();
     return closeEveryPicker();
   }
@@ -413,10 +416,6 @@ document.addEventListener("keydown", (e) => {
 
   if (aloneOn() && !inField && !st.cockChat && !st.webChat && !st.deviceChat && !st.reviewChat) {
     if (e.key === "Escape") { e.preventDefault(); return setAlone(false); }
-  }
-
-  if (st.webChat && !inField) {
-    if (e.key === "Escape" && !sidePanelHoldsWeb(st.webChat)) { e.preventDefault(); return closeBrowser(); }
   }
 
   if (st.deviceChat && !inField) {
@@ -475,6 +474,7 @@ document.addEventListener("keydown", (e) => {
     return backToLive(back);
   }
 
+  if (aFileKeepsKey(e)) return;
   if (terminalKeepsKey(e, whichAction(e)?.action || "")) return;
   const m = aMessageBoxKeepsKey(e) ? null : whichAction(e);
 
@@ -496,6 +496,11 @@ document.addEventListener("keydown", (e) => {
       e.preventDefault();
       e.stopPropagation();
       run(m.action);
+    }
+    if (m?.action === "reopenChat" && reopenLeavesTerminal(st.keys.reopenChat)) {
+      e.preventDefault();
+      e.stopPropagation();
+      if (!e.repeat) run(m.action);
     }
     if (m?.action === "fullscreen" && hasMod(st.keys[m.action]) && !literalOf(st.keys[m.action])) {
       e.preventDefault();
@@ -525,11 +530,12 @@ document.addEventListener("keydown", (e) => {
     if (m.action === "copy" && !terminalSelection()) return;
     e.preventDefault();
     e.stopPropagation();
+    if (e.repeat && m.action === "reopenChat") return;
     return run(m.action, m.digit);
   }
 
   if (e.key === "Escape" && !inField && st.mirrorOpen) { e.preventDefault(); return closeMirrorChat(); }
-  if (e.key === "Escape" && !inField && st.open) { e.preventDefault(); closeTile(); }
+  if (e.key === "Escape" && !inField && st.open) { e.preventDefault(); backToWall(); }
 }, true);
 
 const SHOT_EDGE = 1600;

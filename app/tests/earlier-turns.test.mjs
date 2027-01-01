@@ -48,7 +48,7 @@ test("the bar says how much of the chat is on screen", () => {
 });
 
 test("reaching the top of the scroll asks for the page before, once at a time", () => {
-  assert.match(modules, /if \(y < SV_EARLIER_NEAR && e\.earlier && !e\.earlier\.loading\) svLoadEarlier\(e\);/);
+  assert.match(modules, /if \(y < SV_EARLIER_NEAR && e\.earlier && !e\.earlier\.loading && !e\.reaching\) \{\s*e\.reaching = true;\s*svReachEarlier\(e\)/);
   const load = between("async function svLoadEarlier(e) {", "\nfunction svEarlierBlocks(");
   assert.match(load, /if \(!held \|\| held\.loading\) return;\s*if \(e\.conv\.shownFrom\) return svUnfoldTurns\(e\);\s*if \(!held\.more \|\| !e\.firstSeq\) return;/, "memory is unfolded before the server is asked, and a bar with nothing beyond never fetches");
   assert.match(load, /\/api\/seat\/earlier\?name=/);
@@ -57,12 +57,11 @@ test("reaching the top of the scroll asks for the page before, once at a time", 
 });
 
 test("older events are shaped through the same svEvent, on a scratch conversation, and the live one is put back whole", () => {
-  const fn = between("function svEarlierBlocks(e, events, page) {", "\nfunction svEarlier(e, ev) {");
-  assert.match(fn, /e\.conv = svConvSeed\(\);/);
-  assert.match(fn, /e\.conv\.seq = -page \* 1000000;/, "keys of a page never collide with the live ones or with another page");
-  assert.match(fn, /e\.lastSeq = 0;/, "older seqs must not be refused as already painted");
+  const fn = between("function svSetLiveAside(e, page) {", "\nfunction svEarlier(e, ev) {");
+  assert.match(fn, /conv: Object\.assign\(svConvSeed\(\), \{ seq: -page \* 1000000 \}\)/, "keys of a page never collide with the live ones or with another page");
+  assert.match(fn, /lastSeq: 0/, "older seqs must not be refused as already painted");
   assert.match(fn, /svEvent\(e, \{ \.\.\.ev, replayed: true \}\)/, "an old event never rings, runs or scrolls");
-  for (const field of ["conv", "lastSeq", "atBottom", "draft", "run", "sent", "firstSeq", "convView"]) assert.match(fn, new RegExp(`e\\.${field} = kept\\.${field};`));
+  assert.match(fn, /finally \{\s*return bringLiveBack\(\);/, "the live chat comes back even when the page breaks halfway");
 });
 
 test("the app answers a page of earlier turns from whichever door holds the seat", () => {
@@ -76,20 +75,33 @@ test("the app answers a page of earlier turns from whichever door holds the seat
 const { SV_KEEP_BLOCKS, SV_KEEP_TURNS, svTrimTurns, svLoadEarlier, svEarlierBar } = await app("chat-stretches");
 const hive = await app("conversation-model");
 
-const seat = (topOfCut = 0) => {
+const SCREEN = 600;
+
+const seat = (rowHeight = 200, heightOf = () => rowHeight) => {
   const painted = [];
   const scroll = document.createElement("div");
-  const mirror = (blocks) => scroll.replaceChildren(...blocks.map(() => {
-    const el = document.createElement("div");
-    el.getBoundingClientRect = () => ({ top: topOfCut });
-    return el;
-  }));
-  return {
-    name: "rafa", tag: "t", where: "local", at: Date.now(), atBottom: true, firstSeq: 0, earlier: null,
+  let heights = [];
+  const tall = () => heights.reduce((sum, one) => sum + one, 0);
+  Object.defineProperty(scroll, "clientHeight", { value: SCREEN });
+  Object.defineProperty(scroll, "scrollHeight", { get: () => Math.max(SCREEN, tall()) });
+  Object.defineProperty(scroll, "scrollTop", { get: () => (e.atBottom ? scroll.scrollHeight - SCREEN : 0), set() {} });
+  scroll.getBoundingClientRect = () => ({ top: 0, height: SCREEN });
+  const mirror = (rows) => {
+    heights = rows.map(heightOf);
+    scroll.replaceChildren(...rows.map((row, at) => {
+      const el = document.createElement("div");
+      const above = heights.slice(0, at).reduce((sum, one) => sum + one, 0);
+      el.getBoundingClientRect = () => (heights[at] ? { top: above - scroll.scrollTop, height: heights[at] } : { top: 0, height: 0 });
+      return el;
+    }));
+  };
+  const e = {
+    name: "rute", tag: "t", where: "local", at: Date.now(), atBottom: true, firstSeq: 0, earlier: null,
     scroll, host: document.createElement("div"),
     tools: new Map(), subs: new Map(), conv: hive.svConvSeed(), subsView: null,
     convView: { show(next) { painted.push(next); mirror(next.rows); }, painted }
   };
+  return e;
 };
 
 const talk = (e, turns) => { for (let i = 0; i < turns; i++) { hive.svConvLine(e, "sv-user", `pergunta ${i}`); hive.svConvSaid(e, `resposta ${i}`); } };
@@ -146,12 +158,28 @@ test("nothing is folded while the person is reading up the chat", () => {
 });
 
 test("a chat short enough to fit on screen is never folded, even at the bottom", () => {
-  const e = seat(120);
+  const e = seat(20);
   talk(e, 12);
   assert.equal(svTrimTurns(e), false);
   assert.equal(e.earlier, null);
   assert.equal(onScreen(e).length, 24, "the 9th turn from the end is still visible, so nothing above it is hidden");
   assert.equal(e.conv.shownFrom, null);
+});
+
+test("what the fold leaves always fills the screen, so folding never brings the reader back to the top", () => {
+  const hidden = (row) => (row.block?.kind === "bubble" && row.from ? 0 : 200);
+  const e = seat(200, hidden);
+  talk(e, 4);
+  const hear = (at) => {
+    hive.svConvPeer(e, "agenda", false, "agenda");
+    hive.svConvLine(e, "sv-user peer", `note ${at}`);
+  };
+  for (let at = 0; at < SV_KEEP_TURNS * 2; at += 1) hear(at);
+  assert.equal(svTrimTurns(e), true, "the first turns of the person go under the bar");
+  const { rows } = (svConvFlushAll(), e.convView).painted.at(-1);
+  assert.ok(e.scroll.scrollHeight >= SCREEN + 80, "the notes of another chat take no room, so older turns stay");
+  assert.ok(rows.every((row) => row.block?.kind !== "bubble" || !row.block.peer || row.from), "a note is never cut from the name of who sent it");
+  assert.equal(svTrimTurns(e), false, "a second look folds nothing more");
 });
 
 test("scrolling to the top brings five turns back from memory, and only asks the server when memory is empty", async () => {

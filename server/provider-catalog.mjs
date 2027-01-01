@@ -1,20 +1,27 @@
-import { execFile } from "node:child_process";
+import { execFile, spawn } from "node:child_process";
 import { agents, normalizeClaudeModels, withHubClaudeModels } from "./engine/agents.mjs";
 import { hubClaudeModels } from "./engine/hub-models.mjs";
 import { builtinClaudePath, chosenClaudeAsync } from "./engine/claude-binary.mjs";
 import { spawnProgram, spawnable } from "./engine/spawnable.mjs";
 
-export async function seatClaudeOptions({ builtin = builtinClaudePath(), choose = chosenClaudeAsync } = {}) {
+export async function seatClaudeChoice({ builtin = builtinClaudePath(), choose = chosenClaudeAsync } = {}) {
   const chosen = await choose({ builtin });
-  return chosen.path && chosen.path !== builtin ? { pathToClaudeCodeExecutable: chosen.path } : {};
+  return {
+    options: chosen.path && chosen.path !== builtin ? { pathToClaudeCodeExecutable: chosen.path } : {},
+    version: chosen.version || "",
+  };
+}
+
+export async function seatClaudeOptions(io) {
+  return (await seatClaudeChoice(io)).options;
 }
 
 export async function providerCatalog(agent, cwd) {
   if (agent === "claude") {
     const { query } = await import("@anthropic-ai/claude-agent-sdk");
-    const seatClaude = await seatClaudeOptions();
+    const { options: seatClaude, version } = await seatClaudeChoice();
     const session = query({ prompt: (async function* () {})(), options: { cwd, permissionMode: "bypassPermissions", ...seatClaude } });
-    try { return normalizeClaudeModels(withHubClaudeModels(await session.supportedModels(), hubClaudeModels())); }
+    try { return normalizeClaudeModels(withHubClaudeModels(await session.supportedModels(), hubClaudeModels()), { version }); }
     finally { session.close(); }
   }
   const spec = agents[agent];

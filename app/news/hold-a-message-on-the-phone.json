@@ -1,0 +1,37 @@
+{
+  "order": 0,
+  "title": {
+    "en": "Hold a message on the phone",
+    "pt-BR": "No celular, segure a mensagem"
+  },
+  "text": {
+    "en": "Reply, copy or listen. Hold the microphone, talk and let go to send. In Apiário, from version 1.2.",
+    "pt-BR": "Responda, copie ou ouça. Segure o microfone, fale e solte para enviar. No Apiário, a partir da versão 1.2."
+  },
+  "words": {
+    "chat": {
+      "en": "Trip in March",
+      "pt-BR": "Viagem de março"
+    },
+    "me": {
+      "en": "Found the hotel?",
+      "pt-BR": "Achou o hotel?"
+    },
+    "said": {
+      "en": "Two rooms are free, by the beach.",
+      "pt-BR": "Há dois quartos livres, na praia."
+    },
+    "reply": {
+      "en": "Reply to this",
+      "pt-BR": "Responder a esta"
+    },
+    "copy": {
+      "en": "Copy",
+      "pt-BR": "Copiar"
+    },
+    "listen": {
+      "en": "Listen",
+      "pt-BR": "Ouvir"
+    }
+  }
+}

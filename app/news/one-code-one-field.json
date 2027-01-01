@@ -1,0 +1,9 @@
+{
+  "order": 0,
+  "title": { "en": "A code is one field", "pt-BR": "Código agora é um campo só" },
+  "text": { "en": "Type it or paste the whole message. The Hive fills every box of the site.", "pt-BR": "Digite ou cole a mensagem inteira. O Hive preenche todas as caixinhas do site." },
+  "words": {
+    "message": { "en": "Your code is 482 913", "pt-BR": "Seu código é 482 913" },
+    "title": { "en": "Code for the store", "pt-BR": "Código para a loja" }
+  }
+}

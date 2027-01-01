@@ -2,20 +2,26 @@ import { transferText, transferResult, transferEvent } from "./transfer-context.
 import { spawnProgram } from "./spawnable.mjs";
 import { appendFile, mkdir, readFile, rm } from "node:fs/promises";
 import { existsSync, readFileSync } from "node:fs";
+import { homedir } from "node:os";
 import { join } from "node:path";
-import { eventLine, lastSeq, compactLine, sayEvent, sayGate, queueMiss, resayCommand, seatTitle, staleInterrupt, peerSayText, seatPreamble, answerHold, birthBudget, queueKeeper, FORCE_STOPPED } from "./protocol.mjs";
+import { buildCodexMemoryPrompt, combineSystemPrompts } from "./antigravity-memory.mjs";
+import { createMemoryWriteTracker } from "./memory-writes.mjs";
+import { eventLine, lastSeq, compactLine, sayEvent, sayGate, queueMiss, resayCommand, seatTitle, staleInterrupt, peerSayText, seatPreamble, answerHold, birthBudget, queueKeeper, FORCE_STOPPED, answersAQuestion } from "./protocol.mjs";
 import { parseCodexCatalog, autocompactTokens } from "./agents.mjs";
 import { stateDir, sideOf, seatSockPath } from "./paths.mjs";
 import { accountFailover } from "./failover.mjs";
+import { internetWait } from "./internet.mjs";
 import { accountDirFromEnv, providerEnv, providerEnvName, providerRanDry } from "./providers.mjs";
 import { aBirthCarriesAMission, aFullPaneMustNeverWedgeTheSeat, arg, forgetWhatTheNameHeld, missionShots, tailOfFile, makeSessionStore, makeWarnOnce, makeEventsTrouble, createSeatServer, makeDirsTrail } from "./seat-core.mjs";
 import { shellEnvFileFor } from "./shell-env.mjs";
 import { createRpcClient } from "./rpc-stdio.mjs";
 import { createChildRest } from "./child-rest.mjs";
 import { hasConversationEvents, replayCodexThread } from "./codex-history.mjs";
-import { DEFAULT_PORT, ensureGateway, gatewayPaths, hubFor } from "../gateway/mcp-gateway.mjs";
+import { DEFAULT_PORT, ensureGateway, hubFor } from "../gateway/mcp-gateway.mjs";
+import { gatewayLinkFor, mcpPeerEvent, peerServerFor } from "./mcp-routing.mjs";
+import { peerEntry } from "./peer-module.mjs";
 import {
-  SLASH_COMMANDS, EFFORT_LEVELS, appServerArgs, mcpStatusList, remoteMcpServers, codexConfigPath, codexStdioServers, codexServersToDisable, contextUsage, initializeParams, threadParams, resumeParams, turnParams, steerParams,
+  SLASH_COMMANDS, EFFORT_LEVELS, GATEWAY_TOKEN_ENV, appServerArgs, mcpStatusList, remoteMcpServers, codexConfigPath, codexStdioServers, codexServersToDisable, contextUsage, initializeParams, threadParams, resumeParams, turnParams, steerParams,
   newThreadContext, translate, questionFromRequest, answersForCodex, dismissalForCodex, stderrTrouble, serverRequestReply, itemDirs,
 } from "./codex-app-server.mjs";
 
@@ -89,6 +95,7 @@ persistSession({ agent: AGENT, cwd, model: model || null, model_id: model || nul
 dirsTrail.note(cwd);
 
 let childEnv = { ...process.env };
+const memoryWrites = createMemoryWriteTracker({ cwd, home: childEnv.HOME || homedir() });
 let lastSaid = null;
 const logins = accountFailover({
   base,
@@ -119,6 +126,10 @@ function initEvent(extra = {}) {
 }
 
 const gate = sayGate({ kept: loadedMeta.queue, onChange: queueKeeper(persistSession, (event) => emit(event)) });
+const internet = internetWait({
+  emit: (event) => emit(event),
+  resume: (text) => dispatchSay({ text, images: [], cid: null }),
+});
 const expecting = answerHold({
   deliver: ({ from, text, images, side }) => {
     const item = gate.push({ text: peerSayText(from, text, side), images, cid: null });
@@ -175,16 +186,22 @@ function theServerWentMute() {
 
 let interruptAskedAt = 0;
 
-function endTurn(resultEvent) {
+function endTurn(resultEvent, trouble = null, weighed = false) {
+  const spent = resultEvent?.is_error ? providerRanDry(AGENT, resultEvent.result) : null;
+  if (!weighed && resultEvent && !spent && !interruptAskedAt && internet.weighs([resultEvent], () => endTurn(resultEvent, trouble, true))) {
+    activeTurnId = "";
+    return;
+  }
+  internet.drop();
   rest.touch();
   activeTurnId = "";
   ctx = { ...newThreadContext(), lastUsage: ctx.lastUsage || null, contextWindow: ctx.contextWindow || 0 };
+  if (trouble) emit(trouble);
   if (resultEvent) emit(resultEvent);
   if (interruptAskedAt) {
     emit({ type: "driver", subtype: "interrupted", ms: Date.now() - interruptAskedAt });
     interruptAskedAt = 0;
   }
-  const spent = resultEvent?.is_error ? providerRanDry(AGENT, resultEvent.result) : null;
   logins.turnEnded(spent).then((moved) => { if (!moved) dispatchSay(gate.turnEnded()); });
 }
 
@@ -196,7 +213,7 @@ function onNotification(method, params, msg) {
   const ended = out.find((e) => e.type === "result");
   for (const e of out) {
     if (e === ended) continue;
-    emit(e);
+    emit(memoryWrites.observe(e));
   }
   if (ended) endTurn(ended);
 }
@@ -258,13 +275,11 @@ function onStderr(line) {
 
 const MCP_STATUS_TIMEOUT_MS = 120000;
 
-function hubServers(hub) {
-  try { return Object.keys(JSON.parse(readFileSync(gatewayPaths(hub).servers, "utf8")).servers || {}); } catch { return []; }
-}
-
 const gateway = await ensureGateway({ hub: hubFor(cwd) }).catch((e) => ({ ok: false, reason: String(e?.message || e) }));
 emit({ type: "driver", subtype: "mcp_gateway", ok: !!gateway.ok, started: !!gateway.started, replaced: gateway.replaced || null, port: gateway.port || null, reason: gateway.reason || null });
-const gatewayLink = gateway.ok ? { port: gateway.port, servers: hubServers(hubFor(cwd)), hub: gateway.hub } : null;
+if (gateway.token) childEnv[GATEWAY_TOKEN_ENV] = gateway.token;
+const gatewayLink = gatewayLinkFor(gateway, cwd);
+emit(mcpPeerEvent(peerServerFor({ seat: name, side, home: base, entry: peerEntry(), gateway: gatewayLink, env: childEnv }), gateway));
 
 function hubRemoteServers(hub) {
   try { return remoteMcpServers(readFileSync(join(hub, ".mcp.json"), "utf8"), gateway.port || DEFAULT_PORT); } catch { return []; }
@@ -281,16 +296,24 @@ function stdioServersTheGatewayServes() {
   return disabled;
 }
 
+function threadPreamble() {
+  const home = childEnv.HOME || homedir();
+  return combineSystemPrompts(
+    seatPreamble(name, side),
+    buildCodexMemoryPrompt(cwd, { home, teamMemoryDir: join(base, "team-memory") }),
+  );
+}
+
 async function openAppServer() {
   if (client?.alive) return client;
   if (opening) return opening;
   opening = (async () => {
-    const child = spawnProgram("codex", appServerArgs({ seat: name, base, gateway: gatewayLink, remote: remoteLink, disabled: stdioServersTheGatewayServes(), autocompact: autocompactAt }), { cwd, env: childEnv, stdio: ["pipe", "pipe", "pipe"] });
+    const child = spawnProgram("codex", appServerArgs({ seat: name, side, base, gateway: gatewayLink, remote: remoteLink, disabled: stdioServersTheGatewayServes(), autocompact: autocompactAt, env: childEnv }), { cwd, env: childEnv, stdio: ["pipe", "pipe", "pipe"] });
     const rpc = createRpcClient({ child, onNotification, onRequest, onExit, onStderr });
     try {
       await rpc.request("initialize", initializeParams());
       rpc.notify("initialized", {});
-      const params = { cwd, model, preamble: seatPreamble(name, side) };
+      const params = { cwd, model, preamble: threadPreamble() };
       let thread;
       if (sessionId) {
         thread = await rpc.request("thread/resume", resumeParams(sessionId, params));
@@ -329,6 +352,7 @@ async function openAppServer() {
 
 function dispatchSay(item) {
   if (!item) return;
+  internet.drop();
   rest.wake();
   rest.touch();
   if (!item.providerContext) item = { ...item, text: transferText(item.text, sessionStore), providerContext: true };
@@ -338,14 +362,15 @@ function dispatchSay(item) {
     emit({ type: "driver", subtype: "dispatched", cid: item.cid });
   }
   ctx = { ...newThreadContext(), lastUsage: ctx.lastUsage || null, contextWindow: ctx.contextWindow || 0 };
+  memoryWrites.startTurn();
   watchForSilence(item);
   openAppServer()
     .then((rpc) => rpc.request("turn/start", turnParams({ threadId: sessionId, text: item.text, images: item.images, model, effort })))
     .then((turn) => { if (turn?.turn?.id) activeTurnId = turn.turn.id; })
     .catch((e) => {
       heardFromServer();
-      emit({ type: "driver", subtype: "error", error: `codex: ${String(e?.message || e)}` });
-      endTurn({ type: "result", subtype: "error", is_error: true, num_turns: 0, session_id: sessionId, result: String(e?.message || e) });
+      const said = String(e?.message || e);
+      endTurn({ type: "result", subtype: "error", is_error: true, num_turns: 0, session_id: sessionId, result: said }, { type: "driver", subtype: "error", error: `codex: ${said}` });
     });
 }
 
@@ -429,7 +454,7 @@ function handleCommand(cmd, reply) {
       return reply({ ok: true, consumed: true });
     }
     emit(sayEvent(text, images, cmd.cid, from));
-    const dropped = dismissQuestions(text);
+    const dropped = answersAQuestion({ from, aside: cmd.aside, text }) ? dismissQuestions(text) : [];
     const goes = !dropped.length || images.length > 0;
     const item = goes ? gate.push({ text: from ? peerSayText(from, text, cmd.side) : text, images, cid: cmd.cid || null }) : null;
     if (item) dispatchSay(item);
@@ -601,7 +626,7 @@ emit(initEvent({ replayed: true }));
 rest.start();
 persistSession({ asleep: bornAsleep });
 if (!bornAsleep) openAppServer().catch((e) => emit({ type: "driver", subtype: "error", error: `codex: ${String(e?.message || e)}` }));
-const goingHome = setInterval(() => { logins.goHome().catch(() => {}); }, 60000);
+const goingHome = setInterval(() => { logins.lookForRoom().catch(() => {}); }, 60000);
 goingHome.unref?.();
 
 if (!arg("--resume-id") && !sessionStore.meta.turns_started && promptFile && existsSync(promptFile)) {

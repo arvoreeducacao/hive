@@ -1,6 +1,9 @@
 import { toastStackView } from "../views.js";
 import { phrase } from "./core.js";
 import { attachmentIcon } from "./attachment-icons.js";
+import { settleNotices } from "./cell-notice.js";
+import { chatAround, placeAtChat } from "./cell-say.js";
+import { structPool } from "./structured-seats.js";
 
 const TOAST_STAYS_MS = 6000;
 
@@ -19,8 +22,10 @@ const stackModel = () => ({
 });
 
 function paint() {
-  stack ||= toastStackView(stackModel(), { close: (key) => shown.find((one) => one.key === key)?.close() });
-  stack.show(stackModel());
+  stack ||= toastStackView(stackModel(), { close: (key) => shown.find((one) => one.key === key)?.close() }, (el) => placeAtChat(el));
+  const host = chatAround();
+  const e = [...structPool.values()].find((one) => one.host === host) || { host };
+  settleNotices(e, stack.el, () => stack.show(stackModel()));
 }
 
 function toast({ title, description = "", tone = "error", stays = TOAST_STAYS_MS } = {}) {

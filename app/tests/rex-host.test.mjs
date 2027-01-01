@@ -289,7 +289,7 @@ test("the app takes a Rex host through Rex, lists Rex hosts only with Rex on, an
   assert.match(server, /refreshRexHosts\(\)\.catch\(\(\) => \{\}\);\nif \(SSH_ASKED\)/);
   assert.match(draft, /tag: one\.rex \? "Rex" : ""/);
   assert.match(draft, /!one\.seed && !one\.seats && one\.kept !== false \?/);
-  for (const phrase of ["{host}, a host you set up in Rex", "On, the hosts you set up in Rex also show up as hosts for a new chat. The Hive reaches them through Rex instead of its own ssh, and their chats run in the Rex of that machine."]) {
+  for (const phrase of ["{host}, a host you set up in Rex", "On, the hosts you set up in Rex also show up as hosts for a new chat. The Hive reaches them through Rex instead of its own ssh, and their chats run in the Rex of that computer."]) {
     assert.ok(PT_BR[phrase], `no portuguese for: ${phrase}`);
   }
 });

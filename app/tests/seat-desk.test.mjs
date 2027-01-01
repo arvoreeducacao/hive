@@ -100,7 +100,8 @@ test("the phone's picture is kept on the machine that runs the seat, and travels
 
   const [, , cmd] = sessions.asked.find(([what]) => what === "command");
   assert.equal(cmd.type, "say");
-  assert.equal(cmd.text, "olha isso /casa/shots/meu-assento/celular-111.jpg");
+  assert.equal(cmd.text, "olha isso [Image #1]");
+  assert.deepEqual(cmd.images, ["/casa/shots/meu-assento/celular-111.jpg"]);
 });
 
 test("a picture that cannot be read is refused before it becomes a say", async () => {

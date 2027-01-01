@@ -1,5 +1,7 @@
 import { questionCardView } from "../views.js";
-import { phrase, raycastOn, svgIcon } from "./core.js";
+import { cellOn } from "./cell-on.js";
+import { phrase, raycastOn, renderMarkdown, svgIcon } from "./core.js";
+import { clockOf } from "./timeline-rows.js";
 
 const questionCards = new WeakMap();
 
@@ -65,6 +67,8 @@ function questionModel(card) {
     refocus: card.refocus,
     summed: card.summed,
     summary: card.summary,
+    bubble: card.bubble,
+    clock: card.clock,
     note: card.note
   };
 }
@@ -142,7 +146,7 @@ function putOff(card, off) {
 function questionCard(questions, send, id) {
   const card = {
     id, questions, send, raycast: raycastOn(), at: 0, chosen: new Map(), typed: new Map(), sending: false, error: "",
-    later: false, wake: null, answered: false, refocus: false, summed: false, summary: [], note: "", view: null
+    later: false, wake: null, answered: false, refocus: false, summed: false, summary: [], bubble: false, clock: "", note: "", view: null
   };
   card.view = questionCardView(questionModel(card), {
     pick: (qi, oi) => pickOption(card, qi, oi),
@@ -173,11 +177,24 @@ function dropQuestion(el, note) {
   paint(card);
 }
 
-function sumQuestion(el, rows) {
+const ATTACHED = /^Attached (?:image|file) ".*": ".*"$/;
+
+const ADVISED = /\s*\((?:recommended|recomendad[oa])\)/gi;
+
+function saidInTheirWords(answer) {
+  const lines = String(answer ?? "").split("\n");
+  const words = lines.filter((line) => !ATTACHED.test(line.trim())).join("\n").replace(ADVISED, "").trim();
+  const files = lines.filter((line) => ATTACHED.test(line.trim())).length;
+  return [words, files ? phrase("attachments: {count}", { count: files }) : ""].filter(Boolean).join("\n");
+}
+
+function sumQuestion(el, rows, at = 0) {
   const card = questionCards.get(el);
   if (!card) return;
   card.summed = true;
-  card.summary = rows.map((row, at) => ({ key: String(at), question: row.question, answer: row.answer }));
+  card.bubble = cellOn();
+  card.clock = card.bubble && at ? clockOf(at, phrase) : "";
+  card.summary = rows.map((row, n) => ({ key: String(n), question: row.question, quote: card.bubble ? renderMarkdown(row.question) : "", answer: card.bubble ? saidInTheirWords(row.answer) : row.answer }));
   paint(card);
 }
 

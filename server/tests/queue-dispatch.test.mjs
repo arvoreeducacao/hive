@@ -15,10 +15,11 @@ function dispatcher({ budgetGone = null, route = async () => {} } = {}) {
   const emitted = [];
   const handed = [];
   const refused = [];
+  const heard = [];
   const gate = sayGate();
-  const dispatchSay = new Function(
-    "transferText", "sessionStore", "emit", "ensureAwake", "watchForSilence", "userMessage", "input", "gate", "budgetGoneHere", "refuseForBudget", "routeTheTurn",
-    "let sending = Promise.resolve();\n" + source + "return dispatchSay;"
+  const { dispatchSay, enterTheTurn } = new Function(
+    "transferText", "sessionStore", "emit", "ensureAwake", "watchForSilence", "userMessage", "input", "gate", "budgetGoneHere", "refuseForBudget", "routeTheTurn", "heardThem", "internet",
+    "let sending = Promise.resolve();\n" + source + "return { dispatchSay, enterTheTurn };"
   )(
     transferText,
     { meta: {} },
@@ -30,9 +31,11 @@ function dispatcher({ budgetGone = null, route = async () => {} } = {}) {
     gate,
     () => budgetGone,
     (item, refusal) => refused.push({ item, refusal }),
-    route
+    route,
+    (text) => heard.push(text),
+    { drop: () => false }
   );
-  return { dispatchSay, emitted, handed, gate, refused };
+  return { dispatchSay, enterTheTurn, emitted, handed, gate, refused, heard };
 }
 
 const ticks = () => new Promise((done) => setTimeout(done, 5));
@@ -52,6 +55,28 @@ test("the seat says the moment a queued message enters the turn, with the cid th
   const d = dispatcher();
   d.dispatchSay({ text: "typed while it ran", images: [], cid: "c7-ab12x" });
   assert.deepEqual(d.emitted, [{ type: "driver", subtype: "dispatched", cid: "c7-ab12x" }]);
+  assert.deepEqual(d.heard, ["typed while it ran"], "the chat now owes the person a message");
+});
+
+test("a queued message the board brings enters the turn once, and a paused queue keeps it", async () => {
+  const d = dispatcher();
+  d.gate.push({ text: "the turn under way", cid: "c0-aa" });
+  d.gate.push({ text: "typed while it ran", images: ["/a.png"], cid: "c1-bb", uuid: "u1" });
+  d.gate.push({ text: "from the phone", images: [], cid: null, uuid: "u2" });
+  assert.equal(d.enterTheTurn("c1-bb"), true);
+  assert.equal(d.enterTheTurn("u2"), true);
+  assert.equal(d.enterTheTurn("c1-bb"), false);
+  await ticks();
+  assert.deepEqual(d.handed, [{ text: "typed while it ran", images: ["/a.png"] }, { text: "from the phone", images: [] }]);
+  assert.deepEqual(d.emitted, [{ type: "driver", subtype: "dispatched", cid: "c1-bb" }, { type: "driver", subtype: "said_now", cid: "c1-bb" }]);
+  assert.deepEqual(d.heard, ["typed while it ran", "from the phone"]);
+  assert.equal(d.gate.turnEnded(), null);
+  const paused = dispatcher();
+  paused.gate.push({ text: "the turn under way", cid: "c0-aa" });
+  paused.gate.push({ text: "wait", images: [], cid: "c1-bb" });
+  paused.gate.hold();
+  assert.equal(paused.enterTheTurn("c1-bb"), false);
+  assert.equal(paused.gate.queued, 1);
 });
 
 test("a message with no cid — the mission the seat is born with — announces nothing", () => {
@@ -132,4 +157,20 @@ test("a routed effort the session refuses is not recorded nor shown as worn", as
   await taken.wear("medium", { source: "rule" });
   assert.equal(taken.routed(), "medium");
   assert.equal(taken.emitted[0].subtype, "effort_routed");
+});
+
+test("what the person writes goes before the messages of other chats that already wait", () => {
+  const note = (n) => ({ text: `[hive] message from seat agenda. Answer it by name.\n\nnote ${n}`, cid: null });
+  const said = (text) => ({ text, cid: text });
+  const gate = sayGate();
+  gate.push(said("first"));
+  for (const item of [note(1), said("is it live?"), note(2), said("and the phone?"), { text: "(the hive, for agenda: it finished)", cid: null }]) gate.push(item);
+  const order = [];
+  for (let item = gate.turnEnded(); item; item = gate.turnEnded()) order.push(item.text.split("\n").at(-1));
+  assert.deepEqual(order, ["is it live?", "and the phone?", "note 1", "note 2", "(the hive, for agenda: it finished)"]);
+});
+
+test("a queue kept from before the restart puts the person first too", () => {
+  const gate = sayGate({ kept: [{ text: "[hive] message from seat agenda.", cid: null }, { text: "is it live?", cid: "a" }] });
+  assert.deepEqual(gate.items().map((one) => one.text), ["is it live?", "[hive] message from seat agenda."]);
 });

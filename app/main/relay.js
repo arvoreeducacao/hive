@@ -50,7 +50,16 @@ function headersToAnswer(raw) {
     if (HOP_BY_HOP.has(low)) continue;
     out[low] = Array.isArray(value) ? value.join(", ") : String(value);
   }
+  const length = lengthOfFile(raw);
+  if (length) out["content-length"] = length;
   return out;
+}
+
+function lengthOfFile(raw) {
+  const said = {};
+  for (const [key, value] of Object.entries(raw || {})) said[String(key).toLowerCase()] = String(value);
+  if (said["accept-ranges"] !== "bytes" || said["content-encoding"] || said["transfer-encoding"]) return "";
+  return /^\d+$/.test(said["content-length"] || "") ? said["content-length"] : "";
 }
 
 function isNamedPipe(path) {
@@ -124,15 +133,41 @@ async function askTheSocket(request, socketPath) {
   });
 }
 
-function serveOverSocket(socketPath) {
+function serveOverSocket(socketPath, door = null) {
   const { protocol } = require("electron");
-  protocol.handle(SCHEME, (request) => askTheSocket(request, socketPath).catch((wrong) =>
-    new Response(`the hive server is not answering: ${wrong.message}`, { status: 502 })));
+  protocol.handle(SCHEME, async (request) => {
+    const early = await door?.(request);
+    if (early) return early;
+    return askTheSocket(request, socketPath).catch((wrong) =>
+      new Response(`the hive server is not answering: ${wrong.message}`, { status: 502 }));
+  });
+}
+
+const MAC_HOST = /^mac-([a-f0-9]{12})$/;
+
+const macPage = (id) => `${SCHEME}://mac-${id}/`;
+
+function macIn(rawUrl) {
+  try {
+    const url = new URL(String(rawUrl));
+    return url.protocol === `${SCHEME}:` ? MAC_HOST.exec(url.hostname)?.[1] || "" : "";
+  } catch { return ""; }
+}
+
+function serveOneMac(session, { id, socketPath, door }) {
+  if (session.protocol.isProtocolHandled(SCHEME)) session.protocol.unhandle(SCHEME);
+  session.protocol.handle(SCHEME, async (request) => {
+    if (macIn(request.url) !== id) return new Response("this window only shows one computer", { status: 403 });
+    const early = await door(request);
+    if (early) return early;
+    return askTheSocket(request, socketPath()).catch((wrong) =>
+      new Response(`the other computer is not answering: ${wrong.message}`, { status: 502 }));
+  });
 }
 
 const linkKey = (page, id) => `${page}\u0000${id}`;
 
-function wireTerminals({ ipcMain, socketPath }) {
+function wireTerminals({ ipcMain, socketPath, gate = null, elsewhere = () => null }) {
   const WebSocket = require("ws");
   const links = new Map();
 
@@ -140,7 +175,7 @@ function wireTerminals({ ipcMain, socketPath }) {
     const held = links.get(key);
     if (!held) return;
     links.delete(key);
-    try { held.link.close(); } catch {}
+    try { held.link?.close(); } catch {}
   };
 
   const dropPagesBefore = (sender, page) => {
@@ -154,22 +189,29 @@ function wireTerminals({ ipcMain, socketPath }) {
     const speak = (channel, payload) => {
       if (!event.sender.isDestroyed()) event.sender.send(channel, id, payload, page);
     };
-    let link;
-    try { link = new WebSocket(socketUrlFor(socketPath, rawUrl)); } catch (wrong) { return speak("hive:error", wrong.message); }
-    links.set(key, { link, sender: event.sender, page });
-    link.on("open", () => speak("hive:open"));
-    link.on("message", (raw, binary) => speak("hive:data", binary ? raw : raw.toString()));
-    link.on("close", () => { if (links.get(key)?.link === link) links.delete(key); speak("hive:close"); });
-    link.on("error", (wrong) => speak("hive:error", wrong.message));
+    const other = elsewhere(event.sender);
+    const dial = () => {
+      let link;
+      try { link = new WebSocket(socketUrlFor(other ? other() : socketPath, rawUrl)); } catch (wrong) { return speak("hive:error", wrong.message); }
+      links.set(key, { link, sender: event.sender, page });
+      link.on("open", () => speak("hive:open"));
+      link.on("message", (raw, binary) => speak("hive:data", binary ? raw : raw.toString()));
+      link.on("close", () => { if (links.get(key)?.link === link) links.delete(key); speak("hive:close"); });
+      link.on("error", (wrong) => speak("hive:error", wrong.message));
+    };
+    if (other || !gate || gate.isOpen()) return dial();
+    const waiting = { link: null, sender: event.sender, page };
+    links.set(key, waiting);
+    gate.opened.then(() => { if (links.get(key) === waiting) dial(); });
   });
 
   ipcMain.on("hive:send", (_event, id, text, page) => {
     const held = links.get(linkKey(page, id));
-    if (held && held.link.readyState === 1) held.link.send(text);
+    if (held?.link?.readyState === 1) held.link.send(text);
   });
 
   ipcMain.on("hive:close", (_event, id, page) => drop(linkKey(page, id)));
   return { links, drop };
 }
 
-module.exports = { SUN_PATH_CEILING, socketPathFor, SCHEME, SHELF_SCHEME, SHELF_SLUG, HOST, HOME_PAGE, shelfPagePath, serveShelfPages, pathOf, headersToSend, headersToAnswer, socketUrlFor, isNamedPipe, HOP_BY_HOP, registerScheme, serveOverSocket, askTheSocket, wireTerminals };
+module.exports = { macIn, macPage, serveOneMac, SUN_PATH_CEILING, socketPathFor, SCHEME, SHELF_SCHEME, SHELF_SLUG, HOST, HOME_PAGE, shelfPagePath, serveShelfPages, pathOf, headersToSend, headersToAnswer, socketUrlFor, isNamedPipe, HOP_BY_HOP, registerScheme, serveOverSocket, askTheSocket, wireTerminals };

@@ -133,7 +133,7 @@ test("a seat that cannot take a message mid-turn keeps it queued, and the next o
 
 test("while the conversation compacts, enter queues and the button says so", async () => {
   const { e, sent, box } = seat({ busy: true });
-  e.activity = "compacting the conversation…";
+  e.activity = "summarizing the conversation…";
   cp.paintComposer(e);
   assert.equal(form(e).dataset.cpMode, "queue");
   assert.equal(e.host.querySelector(".sv-send").getAttribute("aria-label"), "Queue message");

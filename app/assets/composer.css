@@ -218,6 +218,7 @@ body.experience-raycast .sv-composer .sv-btns .sv-talk { width: 32px; height: 32
 .sv .cp-q-btn:focus-visible { outline: 2px solid color-mix(in srgb, var(--cp-primary) 70%, transparent); outline-offset: -2px; }
 .sv .cp-q-btn:disabled { opacity: .64; background: none; cursor: default; }
 .sv .cp-q-icon { width: 24px; padding: 0; }
+.sv .cp-q-grip { display: none; }
 .sv .cp-q-editing { padding: 0 4px; color: var(--cp-fg); }
 .sv .cp-q-more { all: unset; align-self: flex-end; display: inline-flex; align-items: center; gap: 2px; margin-right: 4px; font: 500 12px/16px var(--cp-font); color: var(--cp-muted); cursor: pointer; }
 .sv .cp-q-more:hover { color: var(--cp-fg); text-decoration: underline; text-underline-offset: 2px; }
@@ -308,6 +309,10 @@ body.experience-raycast .sv-composer .sv-bar > .sv-ctx .pct .short { display: in
 .sv-pill .cp-fast { display: inline-flex; align-items: center; color: var(--yellow, currentColor); }
 .sv-pill .cp-fast .cp-i { width: 12px; height: 12px; }
 
+.sv-row .nm .tag { flex: none; align-self: center; padding: 1px 2px; border: 1px solid color-mix(in srgb, var(--blue, var(--cp-primary)) 35%, transparent); border-radius: 4px; background: color-mix(in srgb, var(--blue, var(--cp-primary)) 15%, transparent); color: var(--blue, var(--cp-primary)); font-size: 10px; font-weight: 700; line-height: 1; letter-spacing: .025em; text-transform: uppercase; }
+.sv-row.older .nm b, body.experience-raycast .sv-composer .sv-menu.cp-pick .sv-row.older .nm b { color: var(--cp-muted, var(--txt-2)); }
+.sv-row.older:is(:hover, .cursor, :focus-visible) .nm b, body.experience-raycast .sv-composer .sv-menu.cp-pick .sv-row.older:is(:hover, .cursor, :focus-visible) .nm b { color: var(--cp-fg, var(--txt)); }
+.sv-menu .sv-update { flex: none; margin: 0; padding: 8px 12px; border-top: 1px solid var(--cp-border, var(--line)); font-size: 12px; line-height: 1.375; color: var(--cp-muted, var(--txt-2)); }
 .sv-menu .cp-pick-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 6px 8px; border-top: 1px solid var(--cp-border); font-size: 12px; color: var(--cp-muted); }
 .sv-menu .cp-pick-foot .cp-foot-fill { flex: 1; }
 .sv-menu .cp-pick-foot .cp-i { width: 13px; height: 13px; }

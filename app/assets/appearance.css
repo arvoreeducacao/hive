@@ -48,3 +48,24 @@ html[data-smoothing="thin"] body { -webkit-font-smoothing: antialiased; -moz-osx
 :where(body.experience-raycast) #help .thm-mark { display: inline-grid; place-items: center; width: 16px; height: 16px; color: var(--txt-3); }
 :where(body.experience-raycast) #help .thm-mark svg { width: 13px; height: 13px; }
 :where(body.experience-raycast) #help .thm-mark.worn { color: var(--accent); }
+
+#help .set-row .set-ctl input.font-field[role="combobox"] { padding-right: 34px; background-image: linear-gradient(45deg, transparent calc(50% - .75px), var(--txt-2) calc(50% - .75px), var(--txt-2) calc(50% + .75px), transparent calc(50% + .75px)), linear-gradient(-45deg, transparent calc(50% - .75px), var(--txt-2) calc(50% - .75px), var(--txt-2) calc(50% + .75px), transparent calc(50% + .75px)); background-position: right 18px center, right 14px center; background-size: 5px 5px; background-repeat: no-repeat; text-overflow: ellipsis; cursor: pointer; }
+#help .set-row .set-ctl input.font-field[aria-expanded="true"] { cursor: text; }
+.font-list { position: fixed; inset: auto; z-index: 80; box-sizing: border-box; display: flex; flex-direction: column; margin: 0; padding: 0; border: 1px solid var(--line-2); border-radius: 10px; background: var(--panel-2); box-shadow: 0 18px 44px rgba(0, 0, 0, .35); color: var(--txt); font: 400 14px/1.4 var(--sans); overflow: hidden; }
+.font-list[hidden] { display: none; }
+.fl-rows { min-height: 0; padding: 6px; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
+.fl-head { padding: 10px 10px 4px; font: 500 12px/1.4 var(--sans); color: var(--txt-2); }
+.fl-one { box-sizing: border-box; display: flex; align-items: center; gap: 10px; height: 34px; padding: 0 10px; border-radius: 7px; content-visibility: auto; contain-intrinsic-size: auto 34px; cursor: pointer; }
+.fl-one:hover { background: color-mix(in srgb, var(--txt) 6%, transparent); }
+.fl-one.at { background: color-mix(in srgb, var(--txt) 12%, transparent); }
+.fl-name { flex: 1; min-width: 0; overflow: hidden; font-size: 15px; line-height: 34px; text-overflow: ellipsis; white-space: nowrap; }
+.fl-one svg { flex: none; width: 14px; height: 14px; }
+.fl-note { flex: none; margin: 0; padding: 10px 16px 12px; font-size: 13px; line-height: 1.45; color: var(--txt-2); }
+.fl-note[hidden] { display: none; }
+body.look-cell .font-list { border-color: var(--k-line-2); border-radius: 18px; background: var(--k-sheet-2); color: var(--k-ink); }
+body.look-cell .fl-rows { padding: 8px; }
+body.look-cell .fl-one { height: 36px; padding: 0 12px; border-radius: 12px; }
+body.look-cell .fl-one.at { background: var(--k-raise); }
+body.look-cell :is(.fl-head, .fl-note) { font-size: 13px; color: var(--k-ink-2); }
+body.look-cell .fl-head { padding: 12px 12px 4px; }
+@media (forced-colors: active) { .fl-one.at { outline: 2px solid Highlight; outline-offset: -2px; } }

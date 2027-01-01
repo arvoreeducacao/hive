@@ -10,6 +10,7 @@ export function createPeers({
   read,
   write,
   fetchImpl = fetch,
+  streamHeaders = () => ({}),
   openStream = null,
   onPeerEvent = () => {},
   now = () => Date.now(),
@@ -42,7 +43,10 @@ export function createPeers({
     try { known?.stream?.stop?.(); } catch {}
     const dial = openStream
       ? () => openStream(peer)
-      : () => new WebSocket(createBrokerClient({ url: peer.url, identity, audience: peer.fingerprint, fetchImpl }).streamUrl());
+      : () => {
+        const at = createBrokerClient({ url: peer.url, identity, audience: peer.fingerprint, fetchImpl }).streamUrl();
+        return new WebSocket(at, { headers: streamHeaders(at) });
+      };
     const stream = attachStream({
       open: dial,
       onEnvelope: (envelope) => onPeerEvent(peer.fingerprint, envelope),

@@ -19,7 +19,7 @@ test("catches a GitHub token", () => {
 });
 
 test("catches an Anthropic key", () => {
-  const key = fragment("sk-ant-", "api03-", "7hK2mNpQ4rStUvWxYz", "8aBcDeFgHiJkLmNo");
+  const key = fragment("sk-ant-", "api03-", "aB3dE".repeat(3), "7xY9z".repeat(4));
   assert.ok(matched(`ANTHROPIC_API_KEY=${key}`, "anthropic-key"));
 });
 

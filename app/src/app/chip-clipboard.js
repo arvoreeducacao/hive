@@ -2,6 +2,7 @@ import { esc, phrase } from "./core.js";
 import { FILE_MARK_RE, takeAttachments } from "./composer-attachments.js";
 import { notePick, pickedPr } from "./pr-mentions.js";
 import { toast } from "./composer-toast.js";
+import { foldLinks, linksOut } from "./link-pills.js";
 
 const CONTEXT_MIME = "web application/x-hive-context-fragment+json";
 
@@ -145,11 +146,14 @@ function wireChipClipboard(box, adapter) {
     const whole = picked.start === 0 && picked.end === box.value.length;
     const records = selectionRecords(picked.text, adapter, { whole });
     const json = encodeFragment(records, { where: adapter.where(), seat: adapter.seat() });
-    if (!json) return;
+    const plain = linksOut(picked.text);
+    if (!json && plain === picked.text) return;
     ev.preventDefault();
-    ev.clipboardData.setData("text/plain", picked.text);
-    ev.clipboardData.setData(CONTEXT_MIME, json);
-    ev.clipboardData.setData("text/html", fragmentHtml(json, picked.text));
+    ev.clipboardData.setData("text/plain", plain);
+    if (json) {
+      ev.clipboardData.setData(CONTEXT_MIME, json);
+      ev.clipboardData.setData("text/html", fragmentHtml(json, plain));
+    }
     const blobs = new Map();
     for (const one of records) {
       const blob = one.kind === "file" ? adapter.file(one.mark)?.blob : null;
@@ -173,7 +177,7 @@ function pasteFragment(box, ev, adapter) {
   ev.stopImmediatePropagation?.();
   const made = importFragment(pasted, fragment, adapter);
   const { start, end } = selectionOf(box);
-  box.setRangeText(made.text, start, end, "end");
+  box.setRangeText(foldLinks(made.text), start, end, "end");
   box.dispatchEvent(new Event("input", { bubbles: true }));
   if (made.fetchLater.length) bringOver(made.fetchLater, made.source, adapter);
   return true;

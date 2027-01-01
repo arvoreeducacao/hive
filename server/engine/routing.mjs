@@ -172,7 +172,7 @@ function parseChatProbability(content) {
   return null;
 }
 
-export async function askJev({ key, input, questions, model = JEV_MODEL, fetchImpl = globalThis.fetch, timeoutMs = ROUTER_TIMEOUT_MS }) {
+export async function askJev({ key, input, questions, model = JEV_MODEL, options = null, fetchImpl = globalThis.fetch, timeoutMs = ROUTER_TIMEOUT_MS }) {
   if (!key) return { error: "no key" };
   const chosen = String(model || JEV_MODEL).trim() || JEV_MODEL;
   try {
@@ -210,7 +210,7 @@ export async function askJev({ key, input, questions, model = JEV_MODEL, fetchIm
     const answer = await fetchImpl(DECISIONS_URL, {
       method: "POST",
       headers: { authorization: `Bearer ${key}`, "content-type": "application/json" },
-      body: JSON.stringify({ model: chosen, input: clip(input), questions }),
+      body: JSON.stringify({ model: chosen, input: clip(input), questions, ...(options ? { providerOptions: options } : {}) }),
       signal: AbortSignal.timeout(timeoutMs),
     });
     if (!answer.ok) return { error: `HTTP ${answer.status}` };

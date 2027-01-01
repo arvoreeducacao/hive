@@ -69,14 +69,14 @@ test("the transcript is read from whichever login folder holds the session", asy
   ]);
 });
 
-function edits({ busy = false, anonymous = false } = {}) {
+function edits({ busy = false, anonymous = false, waiting = false } = {}) {
   const source = driver.slice(driver.indexOf('if (cmd.type === "edit") {'), driver.indexOf('if (cmd.type === "expect") {'));
   const gate = sayGate();
   if (busy) gate.push({ text: "trabalhando" });
   const seen = { interrupted: 0, edits: [], dismissed: [], dispatched: [], emitted: [] };
   const session = { interrupt: async () => { seen.interrupted += 1; } };
   const run = new Function(
-    "cmd", "reply", "gate", "session", "anonymous", "EDIT_NO_RECORD", "dismissQuestions", "editNow", "dispatchSay", "emit",
+    "cmd", "reply", "gate", "session", "anonymous", "EDIT_NO_RECORD", "dismissQuestions", "editNow", "dispatchSay", "emit", "internet",
     `let pendingEdit = null; ${source} return reply(null);`
   );
   return {
@@ -86,7 +86,8 @@ function edits({ busy = false, anonymous = false } = {}) {
       (text) => seen.dismissed.push(text),
       async (answer) => { seen.edits.push(cmd); answer({ ok: true }); return true; },
       (item) => seen.dispatched.push(item),
-      (event) => seen.emitted.push(event))),
+      (event) => seen.emitted.push(event),
+      { drop: () => waiting })),
   };
 }
 
@@ -105,6 +106,13 @@ test("a working chat stops the turn first and says so", async () => {
   assert.equal(b.seen.interrupted, 1);
   assert.equal(b.seen.edits.length, 0, "the conversation only goes back once the stopped turn has ended");
   assert.deepEqual(b.seen.dismissed, ["outra coisa"], "an open card cannot hold the turn the edit is stopping");
+});
+
+test("a chat that waits for the internet takes the edit at once, for there is no turn to stop", async () => {
+  const b = edits({ busy: true, waiting: true });
+  await b.ask({ type: "edit", target: "u3", text: "outra coisa" });
+  assert.equal(b.seen.edits.length, 1);
+  assert.equal(b.seen.interrupted, 0);
 });
 
 test("an edit with nothing in it, without the message it replaces, or in a chat that keeps no record is refused", async () => {

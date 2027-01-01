@@ -1,8 +1,14 @@
-import { existsSync, mkdirSync, readFileSync, appendFileSync, writeFileSync, readdirSync, rmSync } from "node:fs";
+import { closeSync, existsSync, mkdirSync, openSync, readFileSync, readSync, appendFileSync, writeFileSync, readdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { fingerprintOf, fromB64, publicSigner, random, toB64, verifyEntry, verifyRequest } from "./crypto.mjs";
+import { cleanDress } from "../phone/dress.mjs";
+import { CALLS_WAITING, callFor, callIn, callsOf, callsWaiting, createCalls } from "./calls.mjs";
+import { createLiveCards, takesChannels } from "./live-cards.mjs";
+import { createLinkRelay } from "./link-relay.mjs";
+import { replaceFile } from "./replace-file.mjs";
 
 export const MIN_CLIENT = 1;
+export const SEALS = 2;
 export const SKEW_MS = 60000;
 export const NONCES_KEPT = 8192;
 export const CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
@@ -12,9 +18,11 @@ export const CODE_TRIES = 5;
 export const HEARTBEAT_MS = 15000;
 export const EVENTS_CEILING = 4000;
 export const EVENTS_FLOOR = 2000;
+export const EVENTS_PAGE = 500;
 export const INTENTS_CEILING = 800;
 export const INTENTS_FLOOR = 400;
 export const CLOSED_SHOWN_MS = 7 * 24 * 60 * 60 * 1000;
+export const CLOSED_SHOWN = 50;
 export const NAME_CEILING = 40;
 export const SEAT_ID = /^[a-z0-9][a-z0-9_-]{0,79}$/i;
 export const BLOB_ID = /^[a-f0-9]{16,64}$/;
@@ -23,19 +31,34 @@ export const BIRTH_TTL_MS = 30 * 60 * 1000;
 export const SERVICE_BIRTH_TTL_MS = 24 * 60 * 60 * 1000;
 export const BIRTHS_KEPT = 200;
 export const BOX_CEILING = 64 * 1024;
-export const ASK_KINDS = new Set(["shelf", "files", "people", "providers"]);
+export const STATUS_CEILING = 8 * 1024;
+export const PLACE_CEILING = 64;
+export const NAME_BOX_CEILING = 512;
+export const LIVE_CEILING = 2800;
+export const HEAVY_BOX_CEILING = 7 << 20;
+export const ASK_KINDS = new Set(["door", "shelf", "files", "people", "providers", "picture", "dictation", "seen", "board", "file", "warm", "place"]);
+export const HEAVY_ASKS = new Set(["picture", "dictation"]);
+export const READ_ONCE_ASKS = new Set(["file", "place"]);
 export const ASK_TTL_MS = 10 * 60 * 1000;
+export const ORDER_TTL_MS = 15000;
 export const ASKS_KEPT = 200;
 export const ANSWER_CEILING = 8 << 20;
 export const OPEN_ROUTES = new Set(["/hello", "/pair"]);
-export const KINDS = new Set(["mac", "pod", "phone", "service"]);
-export const CODE_KINDS = new Set(["phone", "service"]);
+export const KINDS = new Set(["mac", "pod", "phone", "service", "screen"]);
+export const CODE_KINDS = new Set(["phone", "service", "screen"]);
+export const NEVER_READS = new Set(["pod", "service", "screen"]);
+export const COMES_BY_CODE = new Set(["phone", "service", "screen"]);
+export const LANES = ["title", "name", "parent", "place", "status", "draft"];
+const HEAD_BYTES = 256;
+
+export const screenMay = (method, path) => method === "GET" && (path === "/me" || path === "/link");
 
 export function serviceMay(method, path) {
   if (path === "/me" || path === "/seats") return method === "GET";
   return path === "/births" && (method === "GET" || method === "POST");
 }
-export const WAKES = new Set(["done", "needs"]);
+export const WAKES = new Set(["done", "needs", "buzz", "call"]);
+const ANNOUNCED = new Set(["needs", "buzz"]);
 export const DONE_FLOOR_MS = 5 * 60 * 1000;
 export const NOTICE_FIELD_CEILING = 1200;
 export const ENDPOINT_CEILING = 800;
@@ -60,21 +83,35 @@ function readLog(file) {
   return out;
 }
 
+function keyOfBlob(file) {
+  const fd = openSync(file, "r");
+  try {
+    const head = Buffer.alloc(HEAD_BYTES);
+    return /"keyId":"([^"]*)"/.exec(head.toString("utf8", 0, readSync(fd, head, 0, HEAD_BYTES, 0)))?.[1] || "";
+  } finally { closeSync(fd); }
+}
+
+function proofOf({ fields, signature }, ct) {
+  const cut = fields.body.indexOf(ct);
+  if (cut < 0) return null;
+  return { at: fields.at, nonce: fields.nonce, signature, head: fields.body.slice(0, cut), tail: fields.body.slice(cut + ct.length) };
+}
+
 const lowerHeaders = (headers) => {
   const out = {};
   for (const [key, value] of Object.entries(headers || {})) out[String(key).toLowerCase()] = Array.isArray(value) ? value[0] : value;
   return out;
 };
 
-export function createSyncBroker({ dataDir, audience, owner = "owner", trusted = () => null, notices = null, doneFloorMs = DONE_FLOOR_MS, now = () => Date.now(), log = () => {} } = {}) {
+export function createSyncBroker({ dataDir, audience, owner = "owner", trusted = () => null, notices = null, announce = null, deliverLive = null, doneFloorMs = DONE_FLOOR_MS, now = () => Date.now(), log = () => {} } = {}) {
   if (!audience) throw new Error("the sync broker needs the fingerprint requests are addressed to");
   mkdirSync(join(dataDir, "log"), { recursive: true });
   mkdirSync(join(dataDir, "blobs"), { recursive: true });
   mkdirSync(join(dataDir, "asks"), { recursive: true });
   const stateFile = join(dataDir, "state.json");
-  let state = { devices: [], seats: {}, codes: [], births: [], notices: {} };
+  let state = { devices: [], seats: {}, codes: [], births: [], notices: {}, live: {} };
   if (existsSync(stateFile)) {
-    try { state = { devices: [], seats: {}, codes: [], births: [], notices: {}, ...JSON.parse(readFileSync(stateFile, "utf8")) }; } catch {}
+    try { state = { devices: [], seats: {}, codes: [], births: [], notices: {}, live: {}, ...JSON.parse(readFileSync(stateFile, "utf8")) }; } catch {}
   }
   const logs = new Map();
   const seen = new Map();
@@ -88,7 +125,9 @@ export function createSyncBroker({ dataDir, audience, owner = "owner", trusted =
   const loadLogs = (id) => logs.set(id, { events: readLog(logFile(id, "events")), intents: readLog(logFile(id, "intents")) });
   for (const id of Object.keys(state.seats)) loadLogs(id);
 
-  const save = () => writeFileSync(stateFile, JSON.stringify(state, null, 2));
+  const save = () => replaceFile(stateFile, JSON.stringify(state, null, 2));
+
+  const live = deliverLive ? createLiveCards({ cards: state.live, deliver: deliverLive, save }) : null;
 
   const onRoster = (fingerprint) => state.devices.find((one) => one.fingerprint === fingerprint) || null;
   const liveDevices = () => state.devices.filter((one) => !one.revokedAt);
@@ -122,11 +161,11 @@ export function createSyncBroker({ dataDir, audience, owner = "owner", trusted =
     return signers.get(key);
   }
 
-  function openCode({ person = owner, ttlMs = CODE_TTL_MS, kind = "phone" } = {}) {
+  function openCode({ person = owner, ttlMs = CODE_TTL_MS, kind = "phone", via = "", host = "" } = {}) {
     const code = mintCode();
     const lasts = Math.min(CODE_TTL_CEILING_MS, Math.max(60000, Number(ttlMs) || CODE_TTL_MS));
     state.codes = state.codes.filter((one) => one.expiresAt > now());
-    state.codes.push({ code, person, kind: CODE_KINDS.has(kind) ? kind : "phone", expiresAt: now() + lasts, tries: 0 });
+    state.codes.push({ code, person, kind: CODE_KINDS.has(kind) ? kind : "phone", ...(via ? { via } : {}), ...(host ? { host } : {}), expiresAt: now() + lasts, tries: 0 });
     save();
     return { code, expiresAt: now() + lasts };
   }
@@ -148,12 +187,23 @@ export function createSyncBroker({ dataDir, audience, owner = "owner", trusted =
   };
   const broadcast = (kind, body) => { for (const fp of streams.keys()) push(fp, kind, body); };
 
+  const isHost = (fingerprint) => fingerprint === audience || onRoster(fingerprint)?.kind === "pod";
+  const mayHold = (runner, fingerprint) => {
+    if (fingerprint === runner) return true;
+    const held = onRoster(fingerprint);
+    return !!held && !held.revokedAt && !isHost(fingerprint) && !NEVER_READS.has(held.kind);
+  };
+  const heldBy = (runner, wraps) => Object.fromEntries(Object.entries(wraps && typeof wraps === "object" ? wraps : {}).filter(([fp]) => mayHold(runner, fp)));
+
   const personView = (one) => ({
     fingerprint: one.fingerprint,
     person: one.person,
     name: one.name,
     kind: one.kind,
+    signer: one.signer || "",
     agreer: one.agreer || "",
+    pairedAt: one.pairedAt || 0,
+    ...(one.hosted ? { hosted: true } : {}),
     online: online(one.fingerprint),
     profile: one.profile || null
   });
@@ -166,6 +216,9 @@ export function createSyncBroker({ dataDir, audience, owner = "owner", trusted =
       runner: seat.runner,
       runnerKind: onRoster(seat.runner)?.kind || deviceOf(seat.runner)?.kind || "mac",
       title: seat.title,
+      name: forDevice.person === seat.person ? seat.name || null : null,
+      parent: forDevice.person === seat.person ? seat.parent || null : null,
+      place: forDevice.person === seat.person ? seat.place || null : null,
       draft: forDevice.person === seat.person ? seat.draft || null : null,
       keyId: seat.keyId,
       wraps: Object.fromEntries(Object.entries(seat.keys).map(([keyId, key]) => [keyId, key.wraps[forDevice.fingerprint]]).filter(([, box]) => box)),
@@ -177,13 +230,31 @@ export function createSyncBroker({ dataDir, audience, owner = "owner", trusted =
       lastIntent: held.intents.at(-1)?.n || seat.lastIntent || 0,
       online: online(seat.runner),
       closedAt: seat.closedAt || 0,
+      ...(seat.calls ? { calls: callsOf(seat) } : {}),
       at: seat.at
     };
   };
 
-  const validBox = (box) => !!box && typeof box === "object" && [box.epk, box.nonce, box.ct].every((one) => typeof one === "string" && one) && box.ct.length <= BOX_CEILING;
+  const boardView = (seat, forDevice) => {
+    const used = [seat.title, seat.parent, seat.place, seat.status].map((box) => box?.keyId).filter(Boolean);
+    return {
+      id: seat.id,
+      title: seat.title,
+      parent: seat.parent || null,
+      place: seat.place || null,
+      status: seat.status || null,
+      wraps: Object.fromEntries([...new Set(used)].map((keyId) => [keyId, seat.keys[keyId]?.wraps[forDevice.fingerprint]]).filter(([, box]) => box)),
+      runner: seat.runner,
+      online: online(seat.runner)
+    };
+  };
+
+  const hostView = (one) => ({ fingerprint: one.fingerprint, kind: one.kind, name: one.name, online: online(one.fingerprint), lastSeen: one.lastSeen || 0 });
+
+  const validBox = (box, ceiling = BOX_CEILING) => !!box && typeof box === "object" && [box.epk, box.nonce, box.ct].every((one) => typeof one === "string" && one) && box.ct.length <= ceiling;
+  const said = (word) => (typeof word === "string" ? word : undefined);
   const boxOf = (box) => ({ epk: box.epk, nonce: box.nonce, ct: box.ct });
-  const birthView = (one) => ({ id: one.id, from: one.from, fromKind: one.fromKind || "", to: one.to, box: one.box, at: one.at, done: one.done || null });
+  const birthView = (one) => ({ id: one.id, from: one.from, fromKind: one.fromKind || "", to: one.to, box: one.box, at: one.at, done: one.done || null, ...(one.proof ? { proof: one.proof } : {}) });
 
   const askFile = (id, part = "") => join(dataDir, "asks", `${id}${part}.json`);
   const asks = new Map();
@@ -192,11 +263,11 @@ export function createSyncBroker({ dataDir, audience, owner = "owner", trusted =
     try { const one = JSON.parse(readFileSync(join(dataDir, "asks", name), "utf8")); if (one?.id) asks.set(one.id, one); } catch {}
   }
   const wipeAsk = (id) => { for (const part of ["", ".answer"]) { try { rmSync(askFile(id, part), { force: true }); } catch {} } };
-  const askView = (one, { box = true } = {}) => ({ id: one.id, from: one.from, to: one.to, kind: one.kind, at: one.at, done: one.done || 0, size: one.size || 0, ...(box ? { box: one.box } : {}) });
+  const askView = (one, { box = true } = {}) => ({ id: one.id, from: one.from, to: one.to, kind: one.kind, at: one.at, done: one.done || 0, size: one.size || 0, ...(box ? { box: one.box, ...(one.proof ? { proof: one.proof } : {}) } : {}) });
 
   function freshAsks() {
-    const floor = now() - ASK_TTL_MS;
-    for (const [id, one] of asks) if (one.at <= floor) { asks.delete(id); wipeAsk(id); }
+    const lives = (one) => (one.kind === "place" ? ORDER_TTL_MS : ASK_TTL_MS);
+    for (const [id, one] of asks) if (one.at <= now() - lives(one)) { asks.delete(id); wipeAsk(id); }
     while (asks.size > ASKS_KEPT) { const [id] = asks.keys(); asks.delete(id); wipeAsk(id); }
     return asks;
   }
@@ -215,8 +286,22 @@ export function createSyncBroker({ dataDir, audience, owner = "owner", trusted =
   const asJson = (payload, status = 200) => ({ status, headers: { "content-type": "application/json", "cache-control": "no-store", "x-hive-min-client": String(MIN_CLIENT) }, body: JSON.stringify(payload) });
   const refuse = (error, status = 400, extra = {}) => asJson({ error, ...extra }, status);
 
-  const stillShown = (seat) => !seat.closedAt || now() - seat.closedAt < CLOSED_SHOWN_MS;
-  const readable = (device) => Object.values(state.seats).filter((seat) => mayRead(seat, device) && stillShown(seat));
+  function pastShowing() {
+    const past = new Set();
+    const counted = new Map();
+    const closed = Object.values(state.seats).filter((seat) => seat.closedAt && !seat.archived && !callsWaiting(seat)).sort((a, b) => b.closedAt - a.closedAt);
+    for (const seat of closed) {
+      const nth = (counted.get(seat.person) || 0) + 1;
+      counted.set(seat.person, nth);
+      if (nth > CLOSED_SHOWN || now() - seat.closedAt >= CLOSED_SHOWN_MS) past.add(seat.id);
+    }
+    return past;
+  }
+
+  function readable(device) {
+    const past = pastShowing();
+    return Object.values(state.seats).filter((seat) => mayRead(seat, device) && !past.has(seat.id));
+  }
 
   function checkSignature({ method, path, headers, body }) {
     const fingerprint = String(headers["x-hive-key"] || "");
@@ -262,12 +347,17 @@ export function createSyncBroker({ dataDir, audience, owner = "owner", trusted =
     const fingerprint = await fingerprintOf(signerRaw);
     if (onRoster(fingerprint)) return refuse("that key is already on the roster", 409);
     const kind = found.kind || "phone";
+    const host = kind === "screen" ? hostOf(found) : null;
+    if (kind === "screen" && !host) return refuse("the computer that made this code is not on this server any more", 409);
     const device = {
       fingerprint,
       name: cleanName(asked.name, kind),
       person: found.person,
       kind,
       admin: false,
+      ...(asked.hosted === true ? { hosted: true } : {}),
+      ...(kind === "phone" ? { via: found.via || "" } : {}),
+      ...(host ? { host: host.fingerprint } : {}),
       signer: toB64(signerRaw),
       agreer: toB64(agreerRaw),
       client: Number(asked.client || 0),
@@ -280,7 +370,12 @@ export function createSyncBroker({ dataDir, audience, owner = "owner", trusted =
     save();
     log(`sync: paired ${device.name} of ${device.person} (${fingerprint})`);
     broadcast("roster", { fingerprint, person: device.person, name: device.name, kind: device.kind });
-    return asJson({ paired: true, fingerprint: audience, device: fingerprint, person: device.person, kind: device.kind });
+    return asJson({ paired: true, fingerprint: audience, device: fingerprint, person: device.person, kind: device.kind, ...(host ? { host: { fingerprint: host.fingerprint, name: host.name, signer: host.signer } } : {}) });
+  }
+
+  function hostOf(one) {
+    const host = onRoster(String(one.host || ""));
+    return host && !host.revokedAt && host.kind === "mac" && host.person === one.person ? host : null;
   }
 
   function cutOff(target) {
@@ -290,6 +385,8 @@ export function createSyncBroker({ dataDir, audience, owner = "owner", trusted =
       seat.writers = seat.writers.filter((fp) => fp !== target.fingerprint);
     }
     state.births = state.births.filter((one) => one.from !== target.fingerprint && one.to !== target.fingerprint);
+    live?.drop(target.fingerprint);
+    links.cut(target.fingerprint);
     for (const [id, one] of asks) if (one.from === target.fingerprint || one.to === target.fingerprint) { asks.delete(id); wipeAsk(id); }
     save();
     for (const sink of streams.get(target.fingerprint) || []) { try { sink.write(`event: revoked\ndata: {}\n\n`); sink.end(); } catch {} }
@@ -336,7 +433,7 @@ export function createSyncBroker({ dataDir, audience, owner = "owner", trusted =
     if (held.length <= ceiling) return;
     const kept = held.slice(-floor);
     logs.get(seat.id)[lane] = kept;
-    writeFileSync(logFile(seat.id, lane), kept.map((one) => `${JSON.stringify(one)}\n`).join(""));
+    replaceFile(logFile(seat.id, lane), kept.map((one) => `${JSON.stringify(one)}\n`).join(""));
     if (lane === "events") seat.firstSeq = kept[0].seq;
     else seat.firstIntent = kept[0].n;
   }
@@ -349,6 +446,88 @@ export function createSyncBroker({ dataDir, audience, owner = "owner", trusted =
     else { seat.lastIntent = entry.n; compact(seat, lane, INTENTS_CEILING, INTENTS_FLOOR); }
   }
 
+  function dropSeat(id) {
+    wipeSeat(id);
+    logs.delete(id);
+    delete state.seats[id];
+  }
+
+  function shutTheHostOut() {
+    let changed = false;
+    const past = pastShowing();
+    for (const seat of Object.values(state.seats)) {
+      if (!isHost(seat.runner) && past.has(seat.id)) { dropSeat(seat.id); changed = true; continue; }
+      const held = new Set([...seat.readers, ...seat.writers, ...Object.values(seat.keys).flatMap((key) => Object.keys(key.wraps))]);
+      const out = [...held].filter((fp) => !mayHold(seat.runner, fp));
+      if (!out.length) continue;
+      changed = true;
+      seat.readers = seat.readers.filter((fp) => !out.includes(fp));
+      seat.writers = seat.writers.filter((fp) => !out.includes(fp));
+      for (const key of Object.values(seat.keys)) for (const fp of out) delete key.wraps[fp];
+    }
+    if (changed) save();
+  }
+
+  const blobsOf = (id) => (existsSync(blobDir(id)) ? readdirSync(blobDir(id)).filter((one) => one.endsWith(".json")) : []);
+  const underOldKeys = (seat) => {
+    const held = logs.get(seat.id);
+    const old = (one) => !!one?.keyId && one.keyId !== seat.keyId;
+    return {
+      lanes: Object.fromEntries(LANES.filter((lane) => old(seat[lane])).map((lane) => [lane, seat[lane]])),
+      events: held.events.filter(old).length,
+      intents: held.intents.filter(old).length,
+      blobs: blobsOf(seat.id).filter((one) => keyOfBlob(join(blobDir(seat.id), one)) !== seat.keyId).map((one) => one.slice(0, -5))
+    };
+  };
+
+  async function reseal(seat, device, asked) {
+    const held = logs.get(seat.id);
+    const boxed = (one) => ({ keyId: seat.keyId, nonce: String(one.nonce || ""), ct: String(one.ct || "") });
+    const fresh = (one) => one && String(one.keyId || "") === seat.keyId && one.nonce && one.ct;
+    let taken = 0;
+    for (const [lane, field] of [["events", "seq"], ["intents", "n"]]) {
+      const given = (Array.isArray(asked[lane]) ? asked[lane] : []).filter(fresh);
+      const swaps = new Map();
+      for (const one of given) {
+        const was = held[lane].find((each) => each[field] === Number(one[field]) && each.nonce === one.was);
+        if (!was || was.keyId === seat.keyId) continue;
+        const next = { ...was, ...boxed(one), sig: String(one.sig || ""), ...(was.by === device.fingerprint ? {} : { via: device.fingerprint }) };
+        if (!(await verifyEntry(await signerOf(device), next))) return refuse("that entry's signature does not match", 401);
+        swaps.set(was, next);
+      }
+      if (!swaps.size) continue;
+      logs.get(seat.id)[lane] = logs.get(seat.id)[lane].map((one) => swaps.get(one) || one);
+      replaceFile(logFile(seat.id, lane), logs.get(seat.id)[lane].map((one) => `${JSON.stringify(one)}\n`).join(""));
+      taken += swaps.size;
+    }
+    for (const one of (Array.isArray(asked.blobs) ? asked.blobs : []).filter(fresh)) {
+      const file = join(blobDir(seat.id), `${one.id}.json`);
+      if (!BLOB_ID.test(String(one.id || "")) || !existsSync(file)) continue;
+      const { by, at } = JSON.parse(readFileSync(file, "utf8"));
+      replaceFile(file, JSON.stringify({ id: one.id, ...boxed(one), by, at }));
+      taken += 1;
+    }
+    for (const lane of LANES) {
+      const one = asked.lanes?.[lane];
+      if (!fresh(one) || !seat[lane] || seat[lane].keyId === seat.keyId) continue;
+      if (Number(one.at || 0) !== Number(seat[lane].at || 0)) continue;
+      seat[lane] = { ...seat[lane], ...boxed(one) };
+      taken += 1;
+    }
+    save();
+    return asJson({ taken });
+  }
+
+  function forgetOldKeys(seat) {
+    const left = underOldKeys(seat);
+    const count = Object.keys(left.lanes).length + left.events + left.intents + left.blobs.length;
+    if (count) return asJson({ forgotten: 0, left: count });
+    const old = Object.keys(seat.keys).filter((keyId) => keyId !== seat.keyId);
+    for (const keyId of old) delete seat.keys[keyId];
+    if (old.length) { save(); tellSeat(seat); }
+    return asJson({ forgotten: old.length, left: 0 });
+  }
+
   function wipeSeat(id) {
     for (const lane of ["events", "intents"]) { try { rmSync(logFile(id, lane), { force: true }); } catch {} }
     try { rmSync(blobDir(id), { recursive: true, force: true }); } catch {}
@@ -356,8 +535,7 @@ export function createSyncBroker({ dataDir, audience, owner = "owner", trusted =
   }
 
   function wantsWake(kept, wake) {
-    if (wake === "needs") return kept.wants?.needs !== false;
-    return kept.wants?.done === true;
+    return wake === "done" ? kept.wants?.done === true : kept.wants?.needs !== false;
   }
 
   function noticeIn(asked) {
@@ -389,7 +567,9 @@ export function createSyncBroker({ dataDir, audience, owner = "owner", trusted =
         doneFloor.set(fingerprint, { at: now(), missed: new Set() });
       }
       const payload = { seat: seat.id, wake, at: now(), seq: entry.seq };
+      const wrap = notice && seat.keys[notice.keyId]?.wraps[fingerprint];
       if (notice) payload.n = notice;
+      if (wrap) payload.w = wrap;
       if (more) payload.more = more;
       notices.send(kept, payload).then((said) => {
         if (!said.gone) return;
@@ -407,7 +587,7 @@ export function createSyncBroker({ dataDir, audience, owner = "owner", trusted =
 
   async function answer({ method, path, query = "", headers = {}, body = "" }) {
     const heads = lowerHeaders(headers);
-    if (path === "/hello" && method === "GET") return asJson({ audience, person: owner, minClient: MIN_CLIENT, at: now() });
+    if (path === "/hello" && method === "GET") return asJson({ audience, person: owner, minClient: MIN_CLIENT, seals: SEALS, screens: true, at: now() });
     if (path === "/pair" && method === "POST") {
       let asked = {};
       try { asked = body ? JSON.parse(body) : {}; } catch { return refuse("unreadable body", 400); }
@@ -422,6 +602,7 @@ export function createSyncBroker({ dataDir, audience, owner = "owner", trusted =
     }
     const device = verdict.device;
     if (device.kind === "service" && !serviceMay(method, path)) return refuse("a service only asks for new chats", 403);
+    if (device.kind === "screen" && !screenMay(method, path)) return refuse("this device only opens the screen of its computer", 403);
     let asked = {};
     if (body) {
       try { asked = JSON.parse(body); } catch { return refuse("unreadable body", 400); }
@@ -436,7 +617,7 @@ export function createSyncBroker({ dataDir, audience, owner = "owner", trusted =
 
     if (path === "/roster" && method === "GET") {
       const mine = isAdmin(device) ? state.devices : state.devices.filter((one) => one.person === device.person);
-      return asJson({ devices: mine.map((one) => ({ ...personView(one), admin: !!one.admin, client: one.client || 0, pairedAt: one.pairedAt, lastSeen: one.lastSeen, revokedAt: one.revokedAt || 0 })) });
+      return asJson({ devices: mine.map((one) => ({ ...personView(one), admin: !!one.admin, client: one.client || 0, pairedAt: one.pairedAt, lastSeen: one.lastSeen, revokedAt: one.revokedAt || 0, ...(typeof one.via === "string" ? { via: one.via } : {}) })) });
     }
 
     if (path === "/roster/revoke" && method === "POST") {
@@ -450,13 +631,15 @@ export function createSyncBroker({ dataDir, audience, owner = "owner", trusted =
     if (path === "/pair/open" && method === "POST") {
       const person = String(asked.person || device.person);
       if (person !== device.person && !isAdmin(device)) return refuse("only an admin invites another person", 403);
-      return asJson(openCode({ person, ttlMs: asked.ttlMs, kind: asked.kind }));
+      const via = device.kind === "phone" && person === device.person ? device.fingerprint : "";
+      if (asked.kind === "screen" && (device.kind !== "mac" || person !== device.person)) return refuse("only a computer makes the code that opens it", 403);
+      return asJson(openCode({ person, ttlMs: asked.ttlMs, kind: asked.kind, via, host: asked.kind === "screen" ? device.fingerprint : "" }));
     }
 
     if (path === "/profile" && method === "POST") {
       const held = onRoster(device.fingerprint);
       if (!held) return refuse("enroll first", 409);
-      held.profile = { avatar: String(asked.avatar || "").slice(0, 80), wear: String(asked.wear || "").slice(0, 160), language: String(asked.language || "").slice(0, 12) };
+      held.profile = { avatar: String(asked.avatar || "").slice(0, 80), wear: String(asked.wear || "").slice(0, 160), language: String(asked.language || "").slice(0, 12), look: String(asked.look || "").slice(0, 12), dress: cleanDress(asked.dress) };
       save();
       broadcast("roster", { fingerprint: device.fingerprint, person: device.person, name: device.name, kind: device.kind, profile: held.profile });
       return asJson({ kept: true });
@@ -484,6 +667,31 @@ export function createSyncBroker({ dataDir, audience, owner = "owner", trusted =
       return asJson({ kept: true, wants: state.notices[device.fingerprint].wants });
     }
 
+    if (path === "/live" || path === "/live/phone") {
+      if (!live) return refuse("this hive does not keep a live card on a phone", 404);
+      if (path === "/live/phone" && method === "POST") {
+        if (device.kind !== "phone" || !onRoster(device.fingerprint)) return refuse("a phone says where its own card is", 403);
+        const proof = { at: verdict.fields.at, nonce: verdict.fields.nonce, signature: verdict.signature, body };
+        await live.tell(device.fingerprint, { start: said(asked.start), card: said(asked.card), key: said(asked.key), proof, app: said(asked.app), channels: takesChannels(heads["user-agent"]) });
+        return asJson({ kept: true });
+      }
+      if (device.kind !== "mac" && device.kind !== "pod") return refuse("only a computer writes on the live card", 403);
+      if (path === "/live" && method === "GET") {
+        const phones = live.phones().flatMap(({ key, ...one }) => {
+          const phone = onRoster(one.fingerprint);
+          return phone && !phone.revokedAt && phone.person === device.person ? [{ ...one, agreer: key || phone.agreer }] : [];
+        });
+        return asJson({ phones, room: LIVE_CEILING });
+      }
+      if (path === "/live" && method === "POST") {
+        const phone = onRoster(String(asked.to || ""));
+        if (!phone || phone.revokedAt || phone.person !== device.person || !state.live[phone.fingerprint]) return refuse("no phone of that person keeps a card", 404);
+        if (!validBox(asked.box, LIVE_CEILING)) return refuse("a card comes sealed for its phone", 400);
+        const box = boxOf(asked.box);
+        return asJson(await (asked.event === "end" ? live.end(phone.fingerprint, box) : live.show(phone.fingerprint, box, asked.loud === true, asked.asks === true)));
+      }
+    }
+
     if (path === "/notices" && method === "DELETE") {
       delete state.notices[device.fingerprint];
       save();
@@ -500,11 +708,11 @@ export function createSyncBroker({ dataDir, audience, owner = "owner", trusted =
       const target = onRoster(String(asked.to || ""));
       if (!target || target.revokedAt || !target.agreer) return refuse("no live device with that key", 404);
       if (target.person !== device.person && !isAdmin(device)) return refuse("only your own devices open a chat for you", 403);
-      if (target.kind === "phone" || target.kind === "service") return refuse(`a ${target.kind} does not open chats`, 400);
+      if (COMES_BY_CODE.has(target.kind)) return refuse(`a ${target.kind} does not open chats`, 400);
       if (!validBox(asked.box)) return refuse("a birth carries one sealed box", 400);
       const had = freshBirths().find((one) => one.id === id);
       if (had) return had.from === device.fingerprint ? asJson({ ...birthView(had), online: online(had.to) }) : refuse("that birth id is taken", 409);
-      const birth = { id, from: device.fingerprint, fromKind: device.kind, to: target.fingerprint, box: boxOf(asked.box), at: now(), done: null };
+      const birth = { id, from: device.fingerprint, fromKind: device.kind, to: target.fingerprint, box: boxOf(asked.box), at: now(), done: null, proof: proofOf(verdict, asked.box.ct) };
       state.births.push(birth);
       save();
       push(target.fingerprint, "birth", birthView(birth));
@@ -535,12 +743,15 @@ export function createSyncBroker({ dataDir, audience, owner = "owner", trusted =
       if (!ASK_KINDS.has(kind)) return refuse("that is not something a device can be asked", 400);
       const target = onRoster(String(asked.to || ""));
       if (!target || target.revokedAt || !target.agreer) return refuse("no live device with that key", 404);
-      if (target.person !== device.person && !isAdmin(device)) return refuse("only your own devices answer you", 403);
-      if (target.kind === "phone") return refuse("a phone does not answer asks", 400);
-      if (!validBox(asked.box)) return refuse("an ask carries one sealed box", 400);
+      const readOnce = READ_ONCE_ASKS.has(kind);
+      if (target.person !== device.person && (readOnce || !isAdmin(device))) return refuse("only your own devices answer you", 403);
+      if (target.kind === "phone" || target.kind === "screen") return refuse(`a ${target.kind} does not answer asks`, 400);
+      const heavy = HEAVY_ASKS.has(kind);
+      if (!validBox(asked.box, heavy ? HEAVY_BOX_CEILING : BOX_CEILING)) return refuse("an ask carries one sealed box", 400);
       const had = freshAsks().get(id);
       if (had) return had.from === device.fingerprint ? asJson({ ...askView(had, { box: false }), online: online(had.to) }) : refuse("that ask id is taken", 409);
-      const ask = { id, from: device.fingerprint, to: target.fingerprint, kind, box: boxOf(asked.box), at: now(), done: 0, size: 0 };
+      if ((heavy || readOnce) && !online(target.fingerprint)) return refuse("your computer is not listening right now", 409);
+      const ask = { id, from: device.fingerprint, to: target.fingerprint, kind, box: boxOf(asked.box), at: now(), done: 0, size: 0, proof: proofOf(verdict, asked.box.ct) };
       asks.set(id, ask);
       writeFileSync(askFile(id), JSON.stringify(ask));
       push(target.fingerprint, "ask", askView(ask));
@@ -558,6 +769,7 @@ export function createSyncBroker({ dataDir, audience, owner = "owner", trusted =
       writeFileSync(askFile(ask.id, ".answer"), JSON.stringify(boxOf(box)));
       ask.done = now();
       ask.size = box.ct.length;
+      if (HEAVY_ASKS.has(ask.kind)) ask.box = null;
       writeFileSync(askFile(ask.id), JSON.stringify(ask));
       push(ask.from, "ask-done", askView(ask, { box: false }));
       return asJson(askView(ask, { box: false }));
@@ -568,18 +780,20 @@ export function createSyncBroker({ dataDir, audience, owner = "owner", trusted =
       if (!ask) return refuse("no such ask", 404);
       if (ask.from !== device.fingerprint) return refuse("only the device that asked reads the answer", 403);
       if (!ask.done || !existsSync(askFile(ask.id, ".answer"))) return refuse("not answered yet", 404);
-      return asJson({ id: ask.id, kind: ask.kind, box: JSON.parse(readFileSync(askFile(ask.id, ".answer"), "utf8")) });
+      const answer = { id: ask.id, kind: ask.kind, box: JSON.parse(readFileSync(askFile(ask.id, ".answer"), "utf8")) };
+      if (READ_ONCE_ASKS.has(ask.kind)) { asks.delete(ask.id); wipeAsk(ask.id); }
+      return asJson(answer);
     }
 
     if (path === "/seats" && method === "GET") {
       const people = liveDevices().filter((one) => one.agreer && (device.kind !== "service" || (one.person === device.person && (one.kind === "mac" || one.kind === "pod"))));
-      return asJson({ seats: readable(device).map((seat) => seatView(seat, device)), people: people.map(personView) });
+      return asJson({ seats: readable(device).map((seat) => seatView(seat, device)), people: people.map(personView), seals: SEALS });
     }
 
     if (path === "/seats" && method === "POST") {
       const id = String(asked.id || "");
       if (!SEAT_ID.test(id)) return refuse("that is not a name a seat can have", 400);
-      const wraps = asked.wraps && typeof asked.wraps === "object" ? asked.wraps : {};
+      const wraps = heldBy(device.fingerprint, asked.wraps);
       if (!wraps[device.fingerprint]) return refuse("the runner wraps the key to itself at least", 400);
       const keyId = String(asked.keyId || "");
       if (!keyId) return refuse("a seat needs a key id", 400);
@@ -603,6 +817,7 @@ export function createSyncBroker({ dataDir, audience, owner = "owner", trusted =
         lastSeq: 0,
         lastIntent: 0,
         closedAt: 0,
+        ...(had?.calls ? { calls: had.calls } : {}),
         bornAt: now(),
         at: now()
       };
@@ -611,6 +826,13 @@ export function createSyncBroker({ dataDir, audience, owner = "owner", trusted =
       save();
       tellSeat(seat);
       return asJson(seatView(seat, device));
+    }
+
+    if (path === "/board" && method === "GET") {
+      const mine = readable(device).filter((seat) => seat.person === device.person && !seat.closedAt);
+      const hosts = liveDevices().filter((one) => one.person === device.person && (one.kind === "mac" || one.kind === "pod"));
+      const hidden = Object.values(state.seats).filter((seat) => seat.person === device.person && !seat.closedAt && !mayRead(seat, device)).map((seat) => seat.id);
+      return asJson({ at: now(), hosts: hosts.map(hostView), seats: mine.map((seat) => boardView(seat, device)), hidden });
     }
 
     const seatPath = path.match(/^\/seats\/([^/]+)(\/[a-z]+)?(?:\/([A-Za-z0-9_-]+))?$/);
@@ -626,7 +848,7 @@ export function createSyncBroker({ dataDir, audience, owner = "owner", trusted =
 
       if (!leaf && method === "DELETE") {
         if (!mayRun(seat, device) && !mayManage(seat, device)) return refuse("only the seat's runner or person closes it", 403);
-        if (!seat.closedAt) { seat.closedAt = now(); seat.at = now(); save(); tellSeat(seat); }
+        if (!seat.closedAt) { seat.closedAt = now(); seat.at = now(); save(); tellSeat(seat); shutTheHostOut(); }
         return asJson(seatView(seat, device));
       }
 
@@ -654,26 +876,96 @@ export function createSyncBroker({ dataDir, audience, owner = "owner", trusted =
         return asJson(seatView(seat, device));
       }
 
+      if (leaf === "/name" && method === "POST") {
+        if (!mayRun(seat, device)) return refuse("only the seat's runner says its name", 403);
+        if (!seat.keys[String(asked.keyId || "")]) return refuse("that key id is not one of this seat's", 400);
+        const ct = String(asked.ct || "");
+        if (ct.length > NAME_BOX_CEILING) return refuse("that is too long to be the name of a chat", 413);
+        seat.name = { keyId: String(asked.keyId), nonce: String(asked.nonce || ""), ct };
+        save();
+        tellSeat(seat);
+        return asJson(seatView(seat, device));
+      }
+
+      if (leaf === "/parent" && method === "POST") {
+        if (seat.person !== device.person || !mayWrite(seat, device)) return refuse("only that person's own devices say who opened it", 403);
+        if (!seat.keys[String(asked.keyId || "")]) return refuse("that key id is not one of this seat's", 400);
+        seat.parent = { keyId: String(asked.keyId), nonce: String(asked.nonce || ""), ct: String(asked.ct || "") };
+        save();
+        tellSeat(seat);
+        return asJson(seatView(seat, device));
+      }
+
+      if (leaf === "/place" && method === "POST") {
+        if (seat.person !== device.person || !mayWrite(seat, device)) return refuse("only that person's own devices say where it is on the screen", 403);
+        if (!seat.keys[String(asked.keyId || "")]) return refuse("that key id is not one of this seat's", 400);
+        const ct = String(asked.ct || "");
+        if (ct.length > PLACE_CEILING) return refuse("that is too long to be a place on the screen", 413);
+        seat.place = { keyId: String(asked.keyId), nonce: String(asked.nonce || ""), ct };
+        seat.archived = asked.archived === true;
+        save();
+        tellSeat(seat);
+        return asJson(seatView(seat, device));
+      }
+
+      if (leaf === "/status" && method === "POST") {
+        if (!mayRun(seat, device)) return refuse("only the seat's runner says what it is doing", 403);
+        if (!seat.keys[String(asked.keyId || "")]) return refuse("that key id is not one of this seat's", 400);
+        const ct = String(asked.ct || "");
+        if (ct.length > STATUS_CEILING) return refuse("that is too long to say what a chat is doing", 413);
+        seat.status = { keyId: String(asked.keyId), nonce: String(asked.nonce || ""), ct };
+        save();
+        return asJson({ kept: true });
+      }
+
       if (leaf === "/events" && method === "GET") {
-        const from = Number(new URLSearchParams(query).get("from") || 0);
-        return asJson({ events: held.events.filter((one) => one.seq > from), firstSeq: seat.firstSeq || 1, lastSeq: held.events.at(-1)?.seq || 0 });
+        const asks = new URLSearchParams(query);
+        const from = Number(asks.get("from") || 0);
+        const before = Number(asks.get("before") || 0);
+        const limit = Math.min(EVENTS_PAGE, Math.max(1, Math.floor(Number(asks.get("limit")) || EVENTS_PAGE)));
+        const page = before > 0 ? held.events.filter((one) => one.seq < before).slice(-limit) : held.events.filter((one) => one.seq > from);
+        return asJson({ events: page, firstSeq: seat.firstSeq || 1, lastSeq: held.events.at(-1)?.seq || 0 });
       }
 
       if (leaf === "/events" && method === "POST") {
         if (!mayRun(seat, device)) return refuse("only the seat's runner appends events", 403);
         if (seat.closedAt) { seat.closedAt = 0; save(); tellSeat(seat); }
         const entry = { seat: seat.id, lane: "events", seq: Number(asked.seq), keyId: String(asked.keyId || ""), nonce: String(asked.nonce || ""), ct: String(asked.ct || ""), by: device.fingerprint, sig: String(asked.sig || "") };
-        if (!seat.keys[entry.keyId]) return refuse("that key id is not one of this seat's", 400);
-        const last = held.events.at(-1)?.seq || 0;
-        if (entry.seq === last && held.events.at(-1)?.sig === entry.sig) return asJson({ seq: entry.seq, duplicate: true, lastSeq: last });
-        if (entry.seq !== last + 1) return refuse(`expected seq ${last + 1}`, 409, { lastSeq: last });
+        const outOfTurn = () => {
+          const last = held.events.at(-1)?.seq || 0;
+          if (entry.seq === last && held.events.at(-1)?.sig === entry.sig) return asJson({ seq: entry.seq, duplicate: true, lastSeq: last });
+          return entry.seq === last + 1 ? null : refuse(`expected seq ${last + 1}`, 409, { lastSeq: last });
+        };
+        const early = outOfTurn();
+        if (early) return early;
         if (!(await verifyEntry(await signerOf(device), entry))) return refuse("that entry's signature does not match", 401);
+        if (!seat.keys[entry.keyId]) return refuse("that key id is not one of this seat's", 400);
+        if (asked.wake === "call") {
+          const call = callIn(asked, now());
+          if (!call) return refuse("a call has an id, and a time at most 60 days ahead", 400);
+          if (seat.calls?.[call.id]) return refuse("this chat already has a call with that id", 409);
+          if (callsWaiting(seat) >= CALLS_WAITING) return refuse(`this chat already has ${CALLS_WAITING} calls waiting: take one off first`, 429);
+        }
+        const late = outOfTurn();
+        if (late) return late;
         entry.at = now();
         appendEntry(seat, "events", entry);
         save();
         pushReaders(seat, "event", { seat: seat.id, entry });
-        tellPhones(seat, String(asked.wake || ""), entry, noticeIn(asked));
+        if (asked.wake === "call") calls.take(seat, callIn(asked, now()), { entry, wraps: seat.keys[entry.keyId].wraps, notice: noticeIn(asked) });
+        else tellPhones(seat, String(asked.wake || ""), entry, noticeIn(asked));
+        if (ANNOUNCED.has(asked.wake) && seat.person === owner) announce?.({ seat: seat.id, at: entry.at, why: asked.wake });
         return asJson({ seq: entry.seq, lastSeq: entry.seq });
+      }
+
+      if (leaf === "/calls" && seatPath[3] && method === "GET") {
+        const call = callFor(seat, seatPath[3], device.fingerprint);
+        return call ? asJson(call) : refuse("no call with that id", 404);
+      }
+
+      if (leaf === "/calls" && seatPath[3] && method === "DELETE") {
+        if (!mayRun(seat, device) && !mayManage(seat, device)) return refuse("only the seat's runner or person takes a call off", 403);
+        return calls.off(seat, seatPath[3]) ? asJson({ off: true }) : refuse("no call waiting with that id", 404);
       }
 
       if (leaf === "/intents" && method === "GET") {
@@ -684,10 +976,10 @@ export function createSyncBroker({ dataDir, audience, owner = "owner", trusted =
       if (leaf === "/intents" && method === "POST") {
         if (!mayWrite(seat, device)) return refuse("that seat's keyboard is not lent to you", 403);
         const entry = { seat: seat.id, lane: "intents", seq: Number(asked.seq), keyId: String(asked.keyId || ""), nonce: String(asked.nonce || ""), ct: String(asked.ct || ""), by: device.fingerprint, sig: String(asked.sig || "") };
+        if (!(await verifyEntry(await signerOf(device), entry))) return refuse("that entry's signature does not match", 401);
         if (!seat.keys[entry.keyId]) return refuse("that key id is not one of this seat's", 400);
         const twice = held.intents.find((one) => one.by === entry.by && one.seq === entry.seq);
         if (twice) return asJson({ n: twice.n, duplicate: true, lastIntent: held.intents.at(-1)?.n || 0 });
-        if (!(await verifyEntry(await signerOf(device), entry))) return refuse("that entry's signature does not match", 401);
         entry.n = (held.intents.at(-1)?.n || seat.lastIntent || 0) + 1;
         entry.at = now();
         appendEntry(seat, "intents", entry);
@@ -698,12 +990,14 @@ export function createSyncBroker({ dataDir, audience, owner = "owner", trusted =
 
       if (leaf === "/grant" && method === "POST") {
         if (!mayManage(seat, device)) return refuse("only the seat's person shares it", 403);
-        const wraps = asked.wraps && typeof asked.wraps === "object" ? asked.wraps : {};
+        const wraps = mayRun(seat, device) ? heldBy(seat.runner, asked.wraps) : {};
+        if (!Object.keys(wraps).length) return asJson(seatView(seat, device));
         const current = seat.keys[seat.keyId];
         for (const [fp, box] of Object.entries(wraps)) {
           const target = onRoster(fp);
           if (!target || target.revokedAt) return refuse(`no live device ${fp}`, 404);
           current.wraps[fp] = box;
+          for (const [keyId, one] of Object.entries(asked.older?.[fp] || {})) if (Object.hasOwn(seat.keys, keyId)) seat.keys[keyId].wraps[fp] = one;
           if (!seat.readers.includes(fp)) seat.readers.push(fp);
           if (asked.write && !seat.writers.includes(fp)) seat.writers.push(fp);
         }
@@ -713,9 +1007,9 @@ export function createSyncBroker({ dataDir, audience, owner = "owner", trusted =
       }
 
       if (leaf === "/keys" && method === "POST") {
-        if (!mayManage(seat, device)) return refuse("only the seat's person rotates its key", 403);
+        if (!mayRun(seat, device)) return refuse("only the seat's runner rotates its key", 403);
         const keyId = String(asked.keyId || "");
-        const wraps = asked.wraps && typeof asked.wraps === "object" ? asked.wraps : {};
+        const wraps = heldBy(seat.runner, asked.wraps);
         if (!keyId || seat.keys[keyId]) return refuse("a rotation brings a new key id", 400);
         if (!wraps[seat.runner]) return refuse("the runner keeps a copy of every key", 400);
         const drop = String(asked.revoke || "");
@@ -727,6 +1021,13 @@ export function createSyncBroker({ dataDir, audience, owner = "owner", trusted =
         tellSeat(seat);
         if (drop) push(drop, "seat", { id: seat.id, gone: true });
         return asJson(seatView(seat, device));
+      }
+
+      if (leaf === "/reseal") {
+        if (!mayRun(seat, device)) return refuse("only the seat's runner seals it again", 403);
+        if (method === "GET") return asJson({ ...underOldKeys(seat), keyId: seat.keyId, keys: Object.keys(seat.keys) });
+        if (method === "POST") return reseal(seat, device, asked);
+        if (method === "DELETE") return forgetOldKeys(seat);
       }
 
       if (leaf === "/blobs" && method === "POST") {
@@ -771,11 +1072,12 @@ export function createSyncBroker({ dataDir, audience, owner = "owner", trusted =
       return { ok: false, error: verdict.error };
     }
     const device = verdict.device;
-    if (device.kind === "service") {
+    if (device.kind === "service" || device.kind === "screen") {
+      const why = device.kind === "service" ? "a service only asks for new chats" : "this device only opens the screen of its computer";
       sink.head(403, { "content-type": "application/json", "cache-control": "no-store" });
-      sink.write(JSON.stringify({ error: "a service only asks for new chats" }));
+      sink.write(JSON.stringify({ error: why }));
       sink.end();
-      return { ok: false, error: "a service only asks for new chats" };
+      return { ok: false, error: why };
     }
     let cursors = {};
     try { cursors = body ? JSON.parse(body) : JSON.parse(atob(new URLSearchParams(query).get("cursors") || "e30")); } catch {}
@@ -823,16 +1125,52 @@ export function createSyncBroker({ dataDir, audience, owner = "owner", trusted =
     return { ok: true, device };
   }
 
+  const links = createLinkRelay({ push, online, now });
+
+  async function admitLink({ query = "", headers = {} }) {
+    const verdict = await guard({ method: "GET", path: `/link?${query}`, headers: lowerHeaders(headers), body: "" });
+    if (verdict.error) return { ok: false, status: verdict.status, error: verdict.error, extra: verdict.extra || {} };
+    if (verdict.device.kind !== "screen" && verdict.device.kind !== "mac") return { ok: false, status: 403, error: "only a computer opens another one" };
+    return links.admit(verdict.device, String(new URLSearchParams(query).get("id") || ""), hostOf);
+  }
+
+  function markHosted(fingerprint) {
+    const held = onRoster(fingerprint);
+    if (!held || held.hosted) return;
+    held.hosted = true;
+    save();
+  }
+
+  const calls = createCalls({
+    seats: () => state.seats,
+    save,
+    tell: tellSeat,
+    now,
+    log,
+    ring: (seat, { id, seq, made, notice, late, first }) => {
+      if (first) tellPhones(seat, "call", { seq }, notice);
+      return seat.person !== owner || !announce || announce({ seat: seat.id, at: made, why: "call", call: { id, seq, late } });
+    }
+  });
+
+  shutTheHostOut();
+  calls.start();
+
   return {
     answer,
     stream,
     openCode,
     revoke,
+    markHosted,
+    admitLink,
+    joinLink: links.join,
     audience,
     owner,
     get state() { return state; },
     get online() { return [...streams.keys()]; },
     close() {
+      calls.stop();
+      links.close();
       for (const held of streams.values()) for (const sink of held) { try { sink.end(); } catch {} }
       streams.clear();
     }

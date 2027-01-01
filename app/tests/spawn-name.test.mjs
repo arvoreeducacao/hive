@@ -15,9 +15,9 @@ function slice(src, from, to) {
   return src.slice(a, b);
 }
 
-function naming({ seats = [], jobs = [], onScreen = [], lived = [] } = {}) {
-  const made = new Function("freeNameAmong", "namesThatLived", "HIVE_HOME", "spawning", "fleet", "cache", `
-    ${slice(server, "function namesOnTheBoard(exceptJob = \"\") {", "async function freeName(")}
+function naming({ seats = [], jobs = [], onScreen = [], lived = [], shut = [] } = {}) {
+  const made = new Function("freeNameAmong", "namesThatLived", "HIVE_HOME", "spawning", "fleet", "cache", "shutSeats", "seatKey", `
+    ${slice(server, "function namesOnTheBoard(exceptJob = \"\", returning = \"\") {", "async function freeName(")}
     return { namesOnTheBoard, freeNameNow, freshNameNow };
   `);
   return made(
@@ -26,7 +26,9 @@ function naming({ seats = [], jobs = [], onScreen = [], lived = [] } = {}) {
     "/hive",
     new Map(jobs.map((j) => [j.id, j])),
     new Map(seats.map((s) => [`${s.where}:${s.name}`, s])),
-    { at: 1, data: { sessions: onScreen } }
+    { at: 1, data: { sessions: onScreen } },
+    new Map(shut.map((s) => [`${s.where}:${s.name}`, s])),
+    (where, name) => `${where}:${name}`
   );
 }
 
@@ -54,16 +56,27 @@ test("the job renaming itself is not counted against itself", () => {
 });
 
 test("what the rail already shows counts too, whichever side of the fleet it runs on", () => {
-  const { freeNameNow } = naming({ onScreen: [{ name: "biblion-problemas", where: "cloud" }] });
-  assert.equal(freeNameNow("biblion-problemas"), "biblion-problemas-2",
+  const { freeNameNow } = naming({ onScreen: [{ name: "reader-problemas", where: "cloud" }] });
+  assert.equal(freeNameNow("reader-problemas"), "reader-problemas-2",
     "the rail keys a tile by the bare name, so a cloud seat and a local one cannot share it");
+});
+
+test("a chat reopened right after its close takes its own name back, while the rail still shows the old tile", () => {
+  const azul = { name: "chat-azul", where: "local" };
+  const closed = naming({ onScreen: [azul], shut: [azul] });
+  assert.equal(closed.namesOnTheBoard("", "chat-azul").has("chat-azul"), false);
+  assert.equal(closed.namesOnTheBoard().has("chat-azul"), true, "a new chat still keeps away from a tile on the rail");
+  const open = naming({ onScreen: [azul] });
+  assert.equal(open.namesOnTheBoard("", "chat-azul").has("chat-azul"), true, "a chat that is open keeps its name");
+  const elsewhere = naming({ onScreen: [{ ...azul, where: "cloud" }], shut: [azul] });
+  assert.equal(elsewhere.namesOnTheBoard("", "chat-azul").has("chat-azul"), true, "the same name open on the other side is another chat");
 });
 
 test("the name a chat is born with is free before the door answers, not after the seat opens", () => {
   const open = slice(server, "function openJob(body) {", "async function pushMissionAssets");
   assert.match(open, /name: named \? freeNameNow\(named\) : freshNameNow\(/,
     "/api/spawn answers with this name and the rail binds the tile to it — a colliding name here is a tile pointing at another chat");
-  const run = slice(server, "async function runJob(job, body) {", "\n}\n");
+  const run = slice(server, "async function runJob(job, body, ", "\n}\n");
   assert.match(run, /job\.name = await freeName\(job\.name, job\.where, job\.id\)/,
     "the live listing is still the last word, and it must not count the job against itself");
 });
@@ -75,7 +88,7 @@ function openJobWith({ seats = [], onScreen = [], lived = [] } = {}) {
   const made = new Function("freeNameAmong", "namesThatLived", "HIVE_HOME", "slug", "nameFromMission", "firstLine", "spawning", "fleet", "cache", "CLOUD", "podCache", `
     let jobCount = 0;
     const invalidateFleetCache = () => { cache.at = 0; };
-    ${slice(server, "function namesOnTheBoard(exceptJob = \"\") {", "async function freeName(")}
+    ${slice(server, "function namesOnTheBoard(exceptJob = \"\", returning = \"\") {", "async function freeName(")}
     ${slice(server, "function openJob(body) {", "async function pushMissionAsset")}
     return openJob;
   `);
@@ -112,7 +125,7 @@ test("two chats asked for in the same breath do not come out with one name", () 
 
 test("a chat closed a moment ago does not lend its name to the next mission with the same first words", () => {
   const { openJob } = openJobWith({ lived: ["o-que-houve-aq"] });
-  const job = openJob({ prompt: "https://github.com/acme/hive/pull/275\n\no que houve aq?", where: "local" });
+  const job = openJob({ prompt: "https://github.com/acme/pedtec-data-fixes/pull/275\n\no que houve aq?", where: "local" });
   assert.equal(job.name, "o-que-houve-aq-2",
     "the tile of the closed chat still answers to that name and drops every event of the newborn, so the person sees the old chat");
 });

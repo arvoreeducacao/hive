@@ -3,11 +3,14 @@ import { activeItems, labelOf, saveBlocks } from "./blocks.js";
 import { saveAvatar } from "./avatars.js";
 import { pickFace, stripWear } from "./brand-face.js";
 import { pullProviders } from "./providers.js";
+import { foldRail } from "./cell-motion.js";
+import { cellOn } from "./cell-on.js";
 import { askDeviceFrame, stopDeviceFrames } from "./chat-and-panes.js";
 import { $, IS_MAC, nearestFree, phrase, solidMounts, st } from "./core.js";
 import { faceSheetOpen, toggleFaceSheet } from "./face-door.js";
 import { releaseKeyboard } from "./focus-navigation.js";
 import { setBrandFace, setGaze, setLook } from "./preferences.js";
+import { calmly } from "./pure-helpers.js";
 import { answerNudge, nudge, takenSlots } from "./team.js";
 import { openHelp } from "./themes.js";
 import { paintAvatar, rollAvatar, toggleSettingsFace } from "./welcome.js";
@@ -66,7 +69,9 @@ document.addEventListener("visibilitychange", () => {
 });
 
 function setRailMin(min) {
-  $("shell").classList.toggle("rail-min", !!min);
+  const fold = () => $("shell").classList.toggle("rail-min", !!min);
+  if (cellOn() && !calmly() && $("shell").classList.contains("rail-min") !== !!min) foldRail(!!min, fold);
+  else fold();
   try { localStorage.setItem(RAIL_MIN_KEY, min ? "1" : ""); } catch {}
   paintRailToggle();
 }

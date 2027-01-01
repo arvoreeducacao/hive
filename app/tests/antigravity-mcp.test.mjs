@@ -6,7 +6,7 @@ const SAMPLE_LIST = [
   "NAME                       TYPE   STATUS   COMMAND/URL",
   "360dialog                  http   enabled  https://mcp.360dialog.com/mcp",
   "hub                        http   enabled  http://127.0.0.1:4671/mcp/hub",
-  "team-drive                http   enabled  https://drive.example.com/gateway/drive/mcp",
+  "desk-drive                http   enabled  https://drive.example.com/gateway/drive/mcp",
 ].join("\n");
 
 const HUB_MCP_JSON = JSON.stringify({
@@ -19,7 +19,7 @@ const HUB_MCP_JSON = JSON.stringify({
 });
 
 test("antigravityKnownServers parses agy mcp list table ignoring headers and ANSI escapes", () => {
-  assert.deepEqual(antigravityKnownServers(`\x1b[1m${SAMPLE_LIST}\x1b[0m`), ["360dialog", "hub", "team-drive"]);
+  assert.deepEqual(antigravityKnownServers(`\x1b[1m${SAMPLE_LIST}\x1b[0m`), ["360dialog", "hub", "desk-drive"]);
   assert.deepEqual(antigravityKnownServers(""), []);
 });
 

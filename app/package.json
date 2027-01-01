@@ -10,6 +10,7 @@
     "icon": "node assets/icon.mjs",
     "stamp": "node main/stamp.mjs",
     "build": "node build.mjs",
+    "tools": "node ../infra/scripts/fetch-tools.mjs",
     "deps:server": "npm --prefix ../server ci --no-audit --no-fund --omit=dev",
     "package": "npm run deps:server && npm run stamp && npm run build && CSC_IDENTITY_AUTO_DISCOVERY=false electron-builder --mac --dir",
     "package-release": "npm run deps:server && npm run stamp && npm run build && electron-builder --mac zip dmg --arm64 --publish never",
@@ -23,7 +24,7 @@
   "keywords": [],
   "author": "",
   "license": "Apache-2.0",
-  "homepage": "https://github.com/arvoreeducacao/hive",
+  "homepage": "https://github.com/arvoreeducacao-oss/hive",
   "dependencies": {
     "@xterm/addon-fit": "^0.11.0",
     "@xterm/addon-serialize": "^0.14.0",
@@ -50,13 +51,13 @@
   },
   "overrides": {
     "dompurify": "3.5.0",
-    "seroval": "1.6.8"
+    "seroval": "1.6.12"
   },
   "build": {
-    "appId": "dev.hive.app",
+    "appId": "dev.arvore.hive",
     "publish": {
       "provider": "github",
-      "owner": "arvoreeducacao",
+      "owner": "arvoreeducacao-oss",
       "repo": "hive"
     },
     "productName": "Hive",
@@ -68,7 +69,6 @@
       "boot.html",
       "app.html",
       "server.mjs",
-      "autopush.mjs",
       "package.json",
       "assets/**",
       "!assets/dist/lazy/*.map",
@@ -102,8 +102,10 @@
           "engine/*.mjs",
           "gateway/*.mjs",
           "peer/*.mjs",
+          "slack/*.mjs",
           "guide/*.md",
           "sync/*.mjs",
+          "remote-app/*.mjs",
           "phone/*",
           "package.json",
           "package-lock.json"
@@ -116,13 +118,17 @@
       {
         "from": "../infra/scripts/setup.sh",
         "to": "setup/setup.sh"
+      },
+      {
+        "from": ".tools/${os}-${arch}",
+        "to": "tools"
       }
     ],
     "mac": {
       "category": "public.app-category.developer-tools",
       "extendInfo": {
-        "NSMicrophoneUsageDescription": "Hive uses the microphone only when you press the microphone button in a chat or record a meeting, to turn what is said into text. The sound is transcribed on this machine and never leaves it.",
-        "NSAudioCaptureUsageDescription": "Hive listens to the computer's sound only while you record a meeting, to write down the other side of the call. The sound is transcribed on this machine and never leaves it."
+        "NSMicrophoneUsageDescription": "Hive uses the microphone only when you press the microphone button in a chat, to turn what is said into text. The sound is transcribed on this machine and never leaves it.",
+        "NSBluetoothAlwaysUsageDescription": "Hive uses Bluetooth only when a page asks for a passkey, to find the phone that scanned the code."
       },
       "entitlements": "build/entitlements.mac.plist",
       "entitlementsInherit": "build/entitlements.mac.plist",
@@ -138,9 +144,7 @@
       "artifactName": "${productName}-${arch}.${ext}"
     },
     "rpm": {
-      "fpm": [
-        "--rpm-rpmbuild-define=_build_id_links none"
-      ]
+      "fpm": ["--rpm-rpmbuild-define=_build_id_links none"]
     },
     "win": {
       "icon": "assets/icon.png",
@@ -156,7 +160,7 @@
     }
   },
   "allowScripts": {
-    "electron@44.4.2": true,
+    "electron@44.9.1": true,
     "node-pty@1.1.0": true,
     "electron-winstaller@5.4.0": true
   }

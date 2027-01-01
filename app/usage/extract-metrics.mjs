@@ -1,9 +1,12 @@
 import { createReadStream } from "node:fs";
-import { readdir, readFile, stat, writeFile, mkdir } from "node:fs/promises";
+import { readdir, readFile, writeFile, mkdir } from "node:fs/promises";
 import { createInterface } from "node:readline";
 import { homedir, hostname } from "node:os";
 import { join, basename, dirname } from "node:path";
+import { findChat, unfoldedPath } from "../lib/chat-fold.mjs";
+import { createChatSpend, replyLog } from "./chat-spend.mjs";
 import { firstHourOf, localDate } from "./cost-history.mjs";
+import { asUtf8, eachLine } from "./transcript-lines.mjs";
 
 const PROJECTS_ROOT = join(homedir(), ".claude", "projects");
 const HIVE_ROOT = process.env.HIVE_HOME || join(homedir(), ".hive");
@@ -13,7 +16,13 @@ const HOUR_MS = 3_600_000;
 
 const RE_TIMESTAMP = /"timestamp":"([^"]{20,30})"/;
 
-const OPENED_BY_HAND = ['"entrypoint":"cli"', '"entrypoint":"sdk-ts"', '"entrypoint":"claude-desktop"'];
+const SESSION_MARKS = ['-title"', '"type":"pr-link"', '"promptSource":"typed"', '"origin":{"kind":"human"', '"interruptedMessageId"'];
+
+const ENTRYPOINT_MARK = '"entrypoint":"';
+
+const OPENED_BY_HAND = ['cli"', 'sdk-ts"', 'claude-desktop"'];
+
+const ENVELOPE_CHARS = 2000;
 
 function minuteOf(iso) {
   const t = Date.parse(iso);
@@ -66,29 +75,40 @@ function addSpend(s, at, model, usage) {
   addToBucket(s.spendByHour, Math.floor(at / HOUR_MS) * HOUR_MS, model, usage);
 }
 
-async function listSessions(root) {
-  const projects = [];
-  let entries;
+async function listHelpers(sideDir) {
   try {
-    entries = await readdir(root, { withFileTypes: true });
+    const names = await readdir(join(sideDir, "subagents"), { recursive: true });
+    return names.filter((name) => name.endsWith(".jsonl")).map((name) => join(sideDir, "subagents", name));
   } catch {
-    return projects;
+    return [];
   }
-  for (const e of entries) {
-    if (!e.isDirectory()) continue;
-    const projectDir = join(root, e.name);
-    const files = await readdir(projectDir, { withFileTypes: true });
-    for (const f of files) {
-      if (f.isFile() && f.name.endsWith(".jsonl")) {
-        projects.push({ project: e.name, session: f.name.replace(/\.jsonl$/, ""), path: join(projectDir, f.name) });
+}
+
+async function listTranscripts(root) {
+  const found = [];
+  let projects;
+  try {
+    projects = await readdir(root, { withFileTypes: true });
+  } catch {
+    return found;
+  }
+  for (const project of projects) {
+    if (!project.isDirectory()) continue;
+    const projectDir = join(root, project.name);
+    for (const entry of await readdir(projectDir, { withFileTypes: true })) {
+      const path = join(projectDir, entry.name);
+      if (entry.isFile() && unfoldedPath(entry.name).endsWith(".jsonl")) {
+        found.push({ project: project.name, session: basename(unfoldedPath(entry.name), ".jsonl"), path, helper: false });
+      } else if (entry.isDirectory()) {
+        for (const helper of await listHelpers(path)) found.push({ project: project.name, session: entry.name, path: helper, helper: true });
       }
     }
   }
-  return projects;
+  return found;
 }
 
 async function countSubagents(jsonlPath) {
-  const sideDir = jsonlPath.replace(/\.jsonl$/, "");
+  const sideDir = unfoldedPath(jsonlPath).replace(/\.jsonl$/, "");
   try {
     const files = await readdir(join(sideDir, "subagents"));
     const metas = files.filter((f) => f.endsWith(".meta.json"));
@@ -111,13 +131,14 @@ async function countSubagents(jsonlPath) {
 /* the other agents keep no transcript under ~/.claude; what the hive holds for them is the
    record their driver writes and the events file, which carries every turn, every reply's
    usage and every tool call — enough to count them the way a Claude session is counted. */
-async function listOwnSessions(root) {
-  const found = [];
+async function listHiveChats(root) {
+  const own = [];
+  const seats = new Map();
   let files;
   try {
     files = await readdir(join(root, "sessions"), { withFileTypes: true });
   } catch {
-    return found;
+    return { own, seats };
   }
   for (const f of files) {
     if (!f.isFile() || !f.name.endsWith(".json")) continue;
@@ -128,14 +149,17 @@ async function listOwnSessions(root) {
       continue;
     }
     const agent = String(meta?.agent || "");
-    if (!OWN_AGENT.test(agent)) continue;
     const name = f.name.replace(/\.json$/, "");
-    found.push({ session: String(meta.session_id || name), project: "hive", path: join(root, "events", `${name}.ndjson`), agent, meta });
+    const session = String(meta?.session_id || name);
+    const seat = { name, title: meta?.title || "", cwd: meta?.cwd || "", model: meta?.model || "", updated: String(meta?.updated || ""), context: Number(meta?.idle_compact?.tokens || meta?.context_gauge?.used) || 0 };
+    if (!seats.has(session) || seats.get(session).updated <= seat.updated) seats.set(session, seat);
+    if (!OWN_AGENT.test(agent)) continue;
+    own.push({ session, project: "hive", path: join(root, "events", `${name}.ndjson`), agent, meta });
   }
-  return found;
+  return { own, seats };
 }
 
-async function readOwnSession(item) {
+async function readOwnSession(item, spend) {
   const s = {
     session: item.session,
     project: item.project,
@@ -203,6 +227,7 @@ async function readOwnSession(item) {
           s.models.set(model || "unknown", (s.models.get(model || "unknown") ?? 0) + 1);
           addSpend(s, Date.parse(o.ts || ""), model || "unknown", usage);
         }
+        spend.addTurn(item.session, { at: Date.parse(o.ts || ""), model: model || "unknown", tokens: usage || zeroTokens() });
       }
     }
   } catch {
@@ -211,13 +236,14 @@ async function readOwnSession(item) {
   return s;
 }
 
-async function readSession(item) {
-  const s = {
+function blankSession(item) {
+  return {
     session: item.session,
     project: item.project,
     path: item.path,
     agent: "claude",
     title: null,
+    named: "",
     cwds: new Set(),
     branches: new Set(),
     models: new Map(),
@@ -236,63 +262,85 @@ async function readSession(item) {
     spendByDay: new Map(),
     spendByHour: new Map(),
   };
+}
 
+function openedByHand(line) {
+  const at = line.indexOf(ENTRYPOINT_MARK);
+  return at !== -1 && OPENED_BY_HAND.some((mark) => line.startsWith(mark, at + ENTRYPOINT_MARK.length));
+}
+
+function isToolResult(line) {
+  const envelope = line.slice(0, ENVELOPE_CHARS);
+  return envelope.includes('"role":"user"') && envelope.includes('"type":"tool_result"');
+}
+
+function parsed(line) {
+  try {
+    return JSON.parse(line);
+  } catch {
+    return null;
+  }
+}
+
+async function readTranscript(item, { whole, insights, spend }) {
+  const s = whole ? blankSession(item) : null;
   const usageByRequest = new Map();
-  const stream = createReadStream(item.path, { encoding: "utf8" });
-  const reader = createInterface({ input: stream, crlfDelay: Infinity });
+  const log = replyLog();
 
-  for await (const line of reader) {
-    if (line.length < 2) continue;
-    s.lines += 1;
+  await eachLine(item.path, (line) => {
+    if (line.length < 2) return;
 
-    const mt = RE_TIMESTAMP.exec(line);
-    if (mt) {
-      const min = minuteOf(mt[1]);
-      if (min !== null) {
-        s.minutes.add(min);
-        if (s.first === null || min < s.first) s.first = min;
-        if (s.last === null || min > s.last) s.last = min;
+    if (s) {
+      s.lines += 1;
+      const mt = RE_TIMESTAMP.exec(line);
+      if (mt) {
+        const min = minuteOf(mt[1]);
+        if (min !== null) {
+          s.minutes.add(min);
+          if (s.first === null || min < s.first) s.first = min;
+          if (s.last === null || min > s.last) s.last = min;
+        }
+      }
+      if (!s.interactive && openedByHand(line)) s.interactive = true;
+    }
+
+    if (isToolResult(line)) return;
+    const isAssistant = line.includes('"type":"assistant"');
+    if (!isAssistant) {
+      if (spend && line.includes('"subtype":"compact_boundary"')) log.restart();
+      if (!s || !SESSION_MARKS.some((mark) => line.includes(mark))) return;
+    }
+
+    const o = parsed(line);
+    if (!o) return;
+
+    if (s) {
+      if (o.cwd) s.cwds.add(asUtf8(o.cwd));
+      if (o.gitBranch) s.branches.add(asUtf8(o.gitBranch));
+      if (o.type === "ai-title" && o.aiTitle && !s.title) s.title = asUtf8(o.aiTitle);
+      if (o.type === "custom-title" && o.customTitle) s.named = asUtf8(o.customTitle);
+      if (o.type === "pr-link" && o.prUrl) s.prs.add(asUtf8(o.prUrl));
+      if (o.type === "user") {
+        if ((o.promptSource === "typed" || o.origin?.kind === "human") && !o.isMeta) s.human_turns += 1;
+        if (o.interruptedMessageId) s.interruptions += 1;
       }
     }
 
-    if (!s.interactive && OPENED_BY_HAND.some((mark) => line.includes(mark))) s.interactive = true;
+    if (o.type !== "assistant") return;
 
-    const isAssistant = line.includes('"type":"assistant"');
-    const isTitle = line.includes('"type":"ai-title"');
-    const isPr = line.includes('"type":"pr-link"');
-    const isTurn = line.includes('"promptSource":"typed"') || line.includes('"origin":{"kind":"human"');
-    const hasInterruption = line.includes('"interruptedMessageId"');
+    const msg = o.message ?? {};
+    const tokens = tokensOf(msg.usage);
+    const at = Date.parse(o.timestamp ?? "");
 
-    if (!isAssistant && !isTitle && !isPr && !isTurn && !hasInterruption) continue;
-
-    let o;
-    try {
-      o = JSON.parse(line);
-    } catch {
-      continue;
-    }
-
-    if (o.cwd) s.cwds.add(o.cwd);
-    if (o.gitBranch) s.branches.add(o.gitBranch);
-
-    if (o.type === "ai-title" && o.aiTitle && !s.title) s.title = o.aiTitle;
-    if (o.type === "pr-link" && o.prUrl) s.prs.add(o.prUrl);
-    if (o.type === "user") {
-      if ((o.promptSource === "typed" || o.origin?.kind === "human") && !o.isMeta) s.human_turns += 1;
-      if (o.interruptedMessageId) s.interruptions += 1;
-    }
-
-    if (o.type !== "assistant") continue;
+    if (tokens && insights) insights.take(item, o, tokens, at);
+    if (tokens && spend) log.take({ key: msg.id || o.requestId || o.uuid, at, model: msg.model ?? "unknown", tokens, helper: o.isSidechain });
+    if (!s) return;
 
     if (o.isApiErrorMessage) s.api_errors += 1;
-    const msg = o.message ?? {};
     const key = o.requestId || o.uuid;
-    const usage = tokensOf(msg.usage);
-
-    if (usage && key) {
+    if (tokens && key) {
       const previous = usageByRequest.get(key);
-      const current = { usage, model: msg.model ?? "unknown", at: Date.parse(o.timestamp ?? "") };
-      if (!previous || totalOf(usage) > totalOf(previous.usage)) usageByRequest.set(key, current);
+      if (!previous || totalOf(tokens) > totalOf(previous.usage)) usageByRequest.set(key, { usage: tokens, model: msg.model ?? "unknown", at });
     }
 
     if (Array.isArray(msg.content)) {
@@ -302,7 +350,10 @@ async function readSession(item) {
         }
       }
     }
-  }
+  });
+
+  if (spend) spend.addTranscript(item.session, log, { helper: item.helper });
+  if (!s) return null;
 
   s.replies = usageByRequest.size;
   for (const { usage, model, at } of usageByRequest.values()) {
@@ -411,18 +462,6 @@ const SUBAGENT_REQUESTS_FROM = 3;
 const SUBAGENT_COST_SHARE = 0.5;
 const CRON_HOURS_FROM = 8;
 
-const RE_I_SESSION = /"session_?[iI]d":"([^"]+)"/;
-const RE_I_MODEL = /"model":"([^"]+)"/;
-const RE_I_REQUEST = /"requestId":"([^"]+)"/;
-const RE_I_MSGID = /"id":"(msg_[^"]+)"/;
-const RE_I_UUID = /"uuid":"([^"]+)"/;
-const RE_I_INPUT = /"input_tokens":(\d+)/;
-const RE_I_OUTPUT = /"output_tokens":(\d+)/;
-const RE_I_CACHE_W = /"cache_creation_input_tokens":(\d+)/;
-const RE_I_CACHE_R = /"cache_read_input_tokens":(\d+)/;
-const RE_I_SKILL = /"attributionSkill":"([^"]+)"/;
-const RE_I_MCP = /"attributionMcpServer":"([^"]+)"/;
-
 function modelTierOf(model) {
   const m = model.toLowerCase();
   if (m.includes("opus")) return 5;
@@ -430,84 +469,12 @@ function modelTierOf(model) {
   return 3;
 }
 
-function insightCostOf(r) {
-  return (r.cached + r.uncached * 10 + r.cacheCreate * 12.5 + r.output * 50) * r.tier;
+function insightCostOf(tokens, tier) {
+  return (tokens.cache_read + tokens.input * 10 + tokens.cache_write * 12.5 + tokens.output * 50) * tier;
 }
 
-async function listInsightFiles(root, cutoffMs) {
-  const found = [];
-  let projects;
-  try {
-    projects = await readdir(root, { withFileTypes: true });
-  } catch {
-    return found;
-  }
-  for (const p of projects) {
-    if (!p.isDirectory()) continue;
-    const projectDir = join(root, p.name);
-    let entries;
-    try {
-      entries = await readdir(projectDir, { withFileTypes: true });
-    } catch {
-      continue;
-    }
-    for (const e of entries) {
-      if (e.isFile() && e.name.endsWith(".jsonl")) {
-        found.push(join(projectDir, e.name));
-      } else if (e.isDirectory()) {
-        const subRoot = join(projectDir, e.name, "subagents");
-        try {
-          for (const f of await readdir(subRoot, { recursive: true })) {
-            if (String(f).endsWith(".jsonl")) found.push(join(subRoot, String(f)));
-          }
-        } catch {}
-      }
-    }
-  }
-  const kept = [];
-  for (const path of found) {
-    try {
-      const info = await stat(path);
-      if (info.isFile() && info.mtimeMs >= cutoffMs && info.size <= INSIGHT_OVERSIZED_BYTES) kept.push(path);
-    } catch {}
-  }
-  return kept;
-}
-
-async function readInsightRecords(path, cutoffMs) {
-  const records = [];
-  const stream = createReadStream(path, { encoding: "utf8" });
-  const reader = createInterface({ input: stream, crlfDelay: Infinity });
-  for await (const line of reader) {
-    if (!line.includes('"type":"assistant"') || !line.includes('"usage":{')) continue;
-    const ts = Date.parse(RE_TIMESTAMP.exec(line)?.[1] ?? "");
-    if (Number.isNaN(ts) || ts < cutoffMs) continue;
-    const uncached = Number(RE_I_INPUT.exec(line)?.[1] ?? 0);
-    const output = Number(RE_I_OUTPUT.exec(line)?.[1] ?? 0);
-    const cacheCreate = Number(RE_I_CACHE_W.exec(line)?.[1] ?? 0);
-    const cached = Number(RE_I_CACHE_R.exec(line)?.[1] ?? 0);
-    if (uncached + output + cacheCreate + cached === 0) continue;
-    records.push({
-      ts,
-      sessionId: RE_I_SESSION.exec(line)?.[1] ?? basename(path, ".jsonl"),
-      uncached,
-      output,
-      cacheCreate,
-      cached,
-      isSubagent: line.includes('"isSidechain":true') || line.includes('"isSidechain": true'),
-      tier: modelTierOf(RE_I_MODEL.exec(line)?.[1] ?? ""),
-      key: RE_I_REQUEST.exec(line)?.[1] ?? RE_I_MSGID.exec(line)?.[1] ?? RE_I_UUID.exec(line)?.[1] ?? "",
-      skill: RE_I_SKILL.exec(line)?.[1] ?? null,
-      mcp: RE_I_MCP.exec(line)?.[1] ?? null,
-    });
-  }
-  return records;
-}
-
-async function limitsInsights(root) {
-  const cutoffMs = Date.now() - INSIGHT_WINDOW_HOURS * 3_600_000;
-  const files = await listInsightFiles(root, cutoffMs);
-
+function limitsInsights(now) {
+  const cutoffMs = now - INSIGHT_WINDOW_HOURS * 3_600_000;
   const seen = new Set();
   let total = 0;
   let cacheMiss = 0;
@@ -517,49 +484,50 @@ async function limitsInsights(root) {
   const bySkill = new Map();
   const byServer = new Map();
 
-  for (const path of files) {
-    let records;
-    try {
-      records = await readInsightRecords(path, cutoffMs);
-    } catch {
-      continue;
+  const covers = (file) => file.mtimeMs >= cutoffMs && file.size <= INSIGHT_OVERSIZED_BYTES;
+
+  function take(item, o, tokens, ts) {
+    if (Number.isNaN(ts) || ts < cutoffMs || totalOf(tokens) === 0) return;
+    const key = o.requestId || o.message?.id || o.uuid;
+    if (key) {
+      if (seen.has(key)) return;
+      seen.add(key);
     }
-    for (const r of records) {
-      if (r.key) {
-        if (seen.has(r.key)) continue;
-        seen.add(r.key);
-      }
-      const cost = insightCostOf(r);
-      total += cost;
-      if (r.uncached > CACHE_MISS_TOKENS) cacheMiss += cost;
-      if (r.cached + r.cacheCreate + r.uncached > LONG_CONTEXT_TOKENS) longContext += cost;
+    const sessionId = o.sessionId || basename(unfoldedPath(item.path), ".jsonl");
+    const cost = insightCostOf(tokens, modelTierOf(o.message?.model ?? ""));
+    total += cost;
+    if (tokens.input > CACHE_MISS_TOKENS) cacheMiss += cost;
+    if (totalOf(tokens) - tokens.output > LONG_CONTEXT_TOKENS) longContext += cost;
 
-      let session = bySession.get(r.sessionId);
-      if (!session) {
-        session = { cost: 0, subCost: 0, subCount: 0, hours: new Set() };
-        bySession.set(r.sessionId, session);
-      }
-      session.cost += cost;
-      if (r.isSubagent) {
-        session.subCost += cost;
-        session.subCount += 1;
-      }
-      session.hours.add(Math.floor(r.ts / 3_600_000));
-
-      const bucketKey = Math.floor(r.ts / PARALLEL_BUCKET_MS);
-      let bucket = byBucket.get(bucketKey);
-      if (!bucket) {
-        bucket = { sids: new Set(), cost: 0 };
-        byBucket.set(bucketKey, bucket);
-      }
-      bucket.sids.add(r.sessionId);
-      bucket.cost += cost;
-
-      if (r.skill) bySkill.set(r.skill, (bySkill.get(r.skill) ?? 0) + cost);
-      if (r.mcp) byServer.set(r.mcp, (byServer.get(r.mcp) ?? 0) + cost);
+    let session = bySession.get(sessionId);
+    if (!session) {
+      session = { cost: 0, subCost: 0, subCount: 0, hours: new Set() };
+      bySession.set(sessionId, session);
     }
+    session.cost += cost;
+    if (o.isSidechain) {
+      session.subCost += cost;
+      session.subCount += 1;
+    }
+    session.hours.add(Math.floor(ts / 3_600_000));
+
+    const bucketKey = Math.floor(ts / PARALLEL_BUCKET_MS);
+    let bucket = byBucket.get(bucketKey);
+    if (!bucket) {
+      bucket = { sids: new Set(), cost: 0 };
+      byBucket.set(bucketKey, bucket);
+    }
+    bucket.sids.add(sessionId);
+    bucket.cost += cost;
+
+    if (o.attributionSkill) bySkill.set(o.attributionSkill, (bySkill.get(o.attributionSkill) ?? 0) + cost);
+    if (o.attributionMcpServer) byServer.set(o.attributionMcpServer, (byServer.get(o.attributionMcpServer) ?? 0) + cost);
   }
 
+  return { covers, take, summary: () => insightSummary({ total, cacheMiss, longContext, bySession, byBucket, bySkill, byServer }) };
+}
+
+function insightSummary({ total, cacheMiss, longContext, bySession, byBucket, bySkill, byServer }) {
   if (!total) return null;
 
   let highParallel = 0;
@@ -579,8 +547,8 @@ async function limitsInsights(root) {
     { kind: "subagent_heavy", percent: pct(subagentHeavy) },
     { kind: "high_parallel", percent: pct(highParallel) },
     { kind: "cron", percent: pct(cron) },
-    ...[...bySkill.entries()].map(([name, cost]) => ({ kind: "skill", name, percent: pct(cost) })),
-    ...[...byServer.entries()].map(([name, cost]) => ({ kind: "mcp", name, percent: pct(cost) })),
+    ...[...bySkill.entries()].map(([name, cost]) => ({ kind: "skill", name: asUtf8(name), percent: pct(cost) })),
+    ...[...byServer.entries()].map(([name, cost]) => ({ kind: "mcp", name: asUtf8(name), percent: pct(cost) })),
   ]
     .filter((i) => i.percent >= INSIGHT_MIN_PERCENT)
     .sort((a, b) => b.percent - a.percent);
@@ -646,6 +614,29 @@ function spendBuckets(active, chats, now) {
   };
 }
 
+function chatRows(spend, sessions, seats) {
+  const known = new Map(sessions.map((s) => [s.session, s]));
+  const chats = [];
+  const silent = [];
+  for (const { silent: unreported, ...row } of spend.rows()) {
+    const session = known.get(row.session);
+    const seat = seats.get(row.session);
+    if (!seat && !session?.interactive) continue;
+    const chat = {
+      ...row,
+      context: seat?.context || row.context,
+      seat: seat?.name || "",
+      title: seat?.title || session?.named || session?.title || "",
+      agent: session?.agent || "claude",
+      cwd: seat?.cwd || [...(session?.cwds || [])][0] || "",
+      model: seat?.model || "",
+    };
+    if (unreported) silent.push(chat);
+    else if (row.usd > 0) chats.push(chat);
+  }
+  return { days: spend.window.dates, rows: chats, silent };
+}
+
 function defaultPerson() {
   return (process.env.HIVE_PERSON || basename(homedir()) || "unknown")
     .normalize("NFD")
@@ -670,29 +661,31 @@ function parseArgs(argv) {
 }
 
 export async function extract({ since = null, person = defaultPerson(), limit = 0, root = PROJECTS_ROOT, hiveRoot = null, now = Date.now() } = {}) {
-  const items = await listSessions(root);
-  const own = hiveRoot ? await listOwnSessions(hiveRoot) : [];
+  const transcripts = await listTranscripts(root);
+  const { own, seats } = hiveRoot ? await listHiveChats(hiveRoot) : { own: [], seats: new Map() };
   const cutoff = since ? Date.parse(`${since}T00:00:00Z`) : null;
-
-  const candidates = [];
-  for (const item of [...items, ...own]) {
-    if (cutoff !== null) {
-      let info;
-      try {
-        info = await stat(item.path);
-      } catch {
-        continue;
-      }
-      if (info.mtimeMs < cutoff) continue;
-    }
-    candidates.push(item);
-  }
-  const targets = limit > 0 ? candidates.slice(0, limit) : candidates;
+  const insights = limitsInsights(now);
+  const spend = createChatSpend({ now });
 
   const sessions = [];
-  for (const item of targets) {
+  let counted = 0;
+  for (const listed of [...transcripts, ...own]) {
+    const found = await findChat(listed.path);
+    if (!found) continue;
+    const file = found.held;
+    const item = { ...listed, path: found.path };
+    const whole = !item.helper && (cutoff === null || file.mtimeMs >= cutoff) && (limit <= 0 || counted < limit);
+    if (whole) counted += 1;
+    const forInsights = !item.agent && insights.covers(file) ? insights : null;
+    const forSpend = file.mtimeMs >= spend.window.since ? spend : null;
+    if (!whole && !forInsights && !forSpend) continue;
     try {
-      sessions.push(item.agent ? await readOwnSession(item) : await readSession(item));
+      if (item.agent) {
+        if (whole) sessions.push(await readOwnSession(item, spend));
+        continue;
+      }
+      const session = await readTranscript(item, { whole, insights: forInsights, spend: forSpend });
+      if (session) sessions.push(session);
     } catch (error) {
       process.stderr.write(`failed ${item.session}: ${error.message}\n`);
     }
@@ -807,10 +800,11 @@ export async function extract({ since = null, person = defaultPerson(), limit = 
         : null,
     },
     concurrency: summary,
-    limits_insights: await limitsInsights(root),
+    limits_insights: insights.summary(),
     heatmap,
     hour_of_day: hourProfile(byMinute),
     cost_buckets: spendBuckets(active, withActivity, now),
+    chats: chatRows(spend, sessions, seats),
     sessions: withActivity
       .map((s) => ({
         session: s.session,

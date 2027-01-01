@@ -6,13 +6,14 @@ const st = await state();
 await views();
 const { svToolCard, svToolResult } = await app("subagents-dock");
 const { getStructured } = await app("chat-stretches");
-const { svConvSeed } = await app("conversation-model");
+const { svConvSay, svConvSeed, svConvShown } = await app("conversation-model");
+const { workSteps } = await app("work-steps");
 const { svEvent } = await app("chat-and-panes");
 const { createAppHost } = await app("mcp-apps");
 const { appPolicy } = await app("page-dress");
 
 const APP = "7c2f4e1a-5b3d-4e8f-9a6c-2d1b0e3f4a5b";
-const META = { id: APP, server: "metabase", tool: "sales_by_region", title: "Vendas por região", description: "Sales per region in a month", resourceUri: "ui://sales/app.html", csp: { connectDomains: ["https://api.example.com"], resourceDomains: ["https://cdn.example.com"] }, prefersBorder: true, toolUseId: "toolu_app", input: { month: "2026-10" }, result: { content: [{ type: "text", text: "rows" }], structuredContent: { rows: [1] } } };
+const META = { id: APP, server: "metabase", tool: "loans_by_network", title: "Empréstimos por rede", description: "Loans per network in a month", resourceUri: "ui://loans/app.html", csp: { connectDomains: ["https://api.example.com"], resourceDomains: ["https://cdn.example.com"] }, prefersBorder: true, toolUseId: "toolu_app", input: { month: "2026-10" }, result: { content: [{ type: "text", text: "rows" }], structuredContent: { rows: [1] } } };
 const fetched = [];
 const realFetch = globalThis.fetch;
 globalThis.fetch = async (url) => {
@@ -78,6 +79,22 @@ test("the host answers initialize, then hands the app the tool's input and resul
   assert.deepEqual(posted[2].params.structuredContent, { rows: [1] });
 });
 
+test("the pictures of a result reach the app as MCP pictures, and what only the agent reads stays out", async () => {
+  const content = [
+    { type: "image", source: { type: "base64", media_type: "image/webp", data: "AAAA" } },
+    { type: "text", text: "[Image: source: /Users/someone/tool-results/one.webp]" },
+    { type: "image", data: "BBBB", mimeType: "image/png" },
+    { type: "document", source: { type: "base64", media_type: "application/pdf", data: "CCCC" } },
+    { type: "text", text: "two screens" }
+  ];
+  const { host, posted } = hostFor({ toolCall: { arguments: {}, result: { content, structuredContent: { screens: [1, 2] } } } });
+  host.receive({ jsonrpc: "2.0", method: "ui/notifications/initialized", params: {} });
+  assert.deepEqual(posted.at(-1).params, {
+    content: [{ type: "image", data: "AAAA", mimeType: "image/webp" }, { type: "image", data: "BBBB", mimeType: "image/png" }, { type: "text", text: "two screens" }],
+    structuredContent: { screens: [1, 2] }
+  });
+});
+
 test("the host refuses what the protocol does not allow and what it does not know", async () => {
   const { host, posted } = hostFor();
   host.receive({ jsonrpc: "2.0", id: 2, method: "ui/update-model-context", params: {} });
@@ -106,9 +123,9 @@ test("the app policy reaches only the domains the app declared, over secure addr
 });
 
 async function appOnScreen(e) {
-  svToolCard(e, { id: "toolu_app", name: "mcp__metabase__sales_by_region", input: { month: "2026-10" } }, true);
+  svToolCard(e, { id: "toolu_app", name: "mcp__metabase__loans_by_network", input: { month: "2026-10" } }, true);
   svToolResult(e, { tool_use_id: "toolu_app", content: [{ type: "text", text: "rows" }] }, true);
-  svEvent(e, { type: "driver", subtype: "mcp_app", tool_use_id: "toolu_app", app: { id: APP, server: "metabase", tool: "sales_by_region", title: "Vendas por região", prefersBorder: true } });
+  svEvent(e, { type: "driver", subtype: "mcp_app", tool_use_id: "toolu_app", app: { id: APP, server: "metabase", tool: "loans_by_network", title: "Empréstimos por rede", prefersBorder: true } });
   await settle();
   const card = e.host.querySelector(".sv-mcp-app");
   return { card, frame: card?.querySelector("iframe.sv-mcp-app-frame") };
@@ -132,6 +149,22 @@ test("the app lands under its tool call, sandboxed away from the app and held to
   assert.match(card.querySelector(".sv-mcp-app-server").textContent, /metabase/);
 });
 
+test("in the conversation look the app stays out of the conversation and goes with the work, under its call", async () => {
+  document.body.classList.add("look-cell");
+  try {
+    const e = seatOf("apps-cell", () => ({ ok: true, data: {} }));
+    const { card } = await appOnScreen(e);
+    assert.equal(card, null, "the conversation holds only messages");
+    assert.equal(svConvShown(e.conv).some((one) => one.app), false);
+    const rows = workSteps(e.conv.blocks.map(svConvSay), { say: (text) => text });
+    const at = rows.findIndex((row) => row.block?.app);
+    assert.ok(at > 0, "the work has the call, then its app");
+    assert.match(rows[at].block.el.querySelector(".sv-mcp-app-server").textContent, /metabase/);
+  } finally {
+    document.body.classList.remove("look-cell");
+  }
+});
+
 test("the app learns its tool as a whole MCP tool, input schema included, so a strict app accepts the host context", async () => {
   const e = seatOf("apps-tool-info", () => ({ ok: true, data: {} }));
   const { frame } = await appOnScreen(e);
@@ -140,7 +173,7 @@ test("the app learns its tool as a whole MCP tool, input schema included, so a s
   frame.contentWindow.postMessage = (message) => said.push(message);
   fromApp(frame, { jsonrpc: "2.0", id: 1, method: "ui/initialize", params: { protocolVersion: "2026-01-26", appCapabilities: {} } });
   await settle();
-  assert.deepEqual(said.at(-1).result.hostContext.toolInfo, { tool: { name: "sales_by_region", title: "Vendas por região", description: "Sales per region in a month", inputSchema: { type: "object" } } });
+  assert.deepEqual(said.at(-1).result.hostContext.toolInfo, { tool: { name: "loans_by_network", title: "Empréstimos por rede", description: "Loans per network in a month", inputSchema: { type: "object" } } });
 });
 
 test("a tool that changes things waits for the person, and a refusal never reaches the chat", async () => {
@@ -167,7 +200,7 @@ test("a tool that changes things waits for the person, and a refusal never reach
   await settle();
   assert.deepEqual(said.at(-1), { jsonrpc: "2.0", id: 2, result: { content: [{ type: "text", text: "saved" }] } });
   assert.deepEqual(e.sent.filter((cmd) => cmd.op === "mcpAppCall").map((cmd) => [cmd.app, cmd.tool]), [[APP, "save_card"]]);
-  fromApp(frame, { jsonrpc: "2.0", id: 3, method: "tools/call", params: { name: "sales_by_region", arguments: { segment: "public" } } });
+  fromApp(frame, { jsonrpc: "2.0", id: 3, method: "tools/call", params: { name: "loans_by_network", arguments: { segment: "public" } } });
   await settle();
   assert.equal(ask.hidden, true, "a read-only tool runs without asking");
   assert.equal(said.at(-1).id, 3);

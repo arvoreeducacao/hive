@@ -1,4 +1,4 @@
-import { $, fontFromPanel, phrase, st, withTail } from "./core.js";
+import { $, fontFromPanel, phrase, st, wearFont, withTail } from "./core.js";
 import { saveConfig } from "./brand-face.js";
 import { applyFonts, applyTheme } from "./shared.js";
 import { paintAppearanceChoice, setAppearance } from "./themes.js";
@@ -39,7 +39,10 @@ function paintAppearancePanel() {
   const open = st.fontAreasOpen || hasAreas(font);
   paintFlip("t-font-areas", "s-font-areas-say", open, ["one font for each area", "one monospace for all"]);
   $("font-areas").hidden = !open;
-  for (const [id, field] of Object.entries(AREA_FIELDS)) fill(id, font[field] || "");
+  for (const [id, field] of Object.entries(AREA_FIELDS)) {
+    fill(id, font[field] || "");
+    wearFont($(id), field === "prompt" ? "sans" : "mono");
+  }
   for (const [id, field] of Object.entries(AREA_SIZES)) fill(id, font[field] ? String(font[field]) : "");
   paintFlip("t-font-thin", "s-font-thin-say", font.smoothing === "thin", ["thinner text", "the system's text"]);
   paintFontPreview(font);

@@ -154,11 +154,11 @@ test("the panel is wired where every other panel is: the page, the palette, the 
   assert.match(source("palette"), /one\.name === "linear" && one\.on/, "the Linear section of the palette shows only while the linear extension is on");
   assert.match(source("palette"), /if \(!st\.extensionsAsked\) pullExtensions\(\)/, "opening the palette asks the app which extensions are on");
   assert.match(source("core"), /"accounts", "extensions", "usage"/);
-  assert.match(source("core"), /extensions: "extensions — what this hive runs on top of the hive"/);
+  assert.match(source("core"), /extensions: "extensions — what you added to the Hive"/);
   assert.match(source("core"), /extensions: "shift\+e"/);
   assert.match(source("themes"), /case "extensions": return extensionsOnScreen\(\) \? closeExtensions\(\) : openExtensions\(\);/);
   assert.match(source("index"), /import "\.\/extensions\.js";/);
-  assert.match(source("hold-numbers"), /if \(extensionsOnScreen\(\)\) \{\n\s+const m = whichAction\(e\);\n\s+if \(e\.key === "Escape" \|\| m\?\.action === "extensions"\)/, "Escape closes the panel and single keys do not leak while it is open");
+  assert.match(source("hold-numbers"), /if \(extensionsOnScreen\(\)\) \{\n\s+const m = whichAction\(e\);\n\s+if \(e\.key === "Escape" && stepBackInExtensions\(\)\) \{[^\n]+\n\s+if \(e\.key === "Escape" \|\| m\?\.action === "extensions"\)/, "Escape closes the panel and single keys do not leak while it is open");
   assert.match(page, /#extensions \.pv-item\.off \.pv-item-body \{ opacity: 1; \}/, "an extension that is off still reads at AA contrast");
   assert.match(readFileSync(join(HERE, "src/views.js"), "utf8"), /mountExtensions/);
 });

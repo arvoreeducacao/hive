@@ -1,7 +1,7 @@
 import { closeSync, fstatSync, openSync, readSync } from "node:fs";
 import { open } from "node:fs/promises";
 import { setImmediate as yieldToLoop } from "node:timers/promises";
-import { isHumanTurn } from "./bridge.mjs";
+import { closesWords, isHumanTurn, wordsIn, wordsSoFar } from "./bridge.mjs";
 
 export const CHUNK_BYTES = 1 << 20;
 export const PARSE_SLICE_BYTES = 1 << 20;
@@ -104,13 +104,20 @@ export async function scanHistory(file, { from = 0, want = null, size = null, ch
   const tally = { humans: 0, results: 0, weight: 0, earliestResultAt: -1 };
   let seq = 0;
   let collecting = true;
+  let speaking = true;
+  const words = [];
   for await (const [line] of linesBackwardFrom(file, { chunkBytes, size })) {
     if (!line.trim()) continue;
     const at = seqOf(line);
     if (at !== null) seq = Math.max(seq, at);
     if (from > 0 && at !== null && at <= from) break;
     const event = parsed(line);
-    if (!event || event.type === "stream_event") continue;
+    if (!event) continue;
+    if (event.type === "stream_event") {
+      if (speaking && wordsIn(event)) words.push(event);
+      continue;
+    }
+    if (closesWords(event)) speaking = false;
     if (isHumanTurn(event)) tally.humans += 1;
     if (event.type === "result") {
       tally.results += 1;
@@ -124,10 +131,10 @@ export async function scanHistory(file, { from = 0, want = null, size = null, ch
     }
   }
   kept.reverse();
-  return { rows: kept, seq, whole: collecting };
+  return { rows: kept, seq, whole: collecting, begun: wordsSoFar(words.reverse()) };
 }
 
-export async function readRows(file, start, end, { before = 0, sliceBytes = PARSE_SLICE_BYTES } = {}) {
+export async function readRows(file, start, end, { before = 0, sliceBytes = PARSE_SLICE_BYTES, words = [] } = {}) {
   const length = Math.max(0, end - start);
   if (!length) return [];
   const handle = await open(file, "r");
@@ -149,6 +156,8 @@ export async function readRows(file, start, end, { before = 0, sliceBytes = PARS
       const skipped = !line.trim() || (before > 0 && at !== null && at >= before);
       const event = skipped ? null : parsed(line);
       if (event && event.type !== "stream_event") rows.push({ line, event });
+      if (closesWords(event)) words.length = 0;
+      else if (wordsIn(event)) words.push(event);
     }
     sinceYield += lineEnd + 1 - lineStart;
     lineStart = lineEnd + 1;
@@ -177,9 +186,11 @@ export function turnsCut({ marks, humans, size }, { turns, before = 0 }) {
 
 export async function readTurns(file, snapshot, { turns, before = 0, sliceBytes = PARSE_SLICE_BYTES }) {
   const cut = turnsCut(snapshot, { turns, before });
-  const rows = await readRows(file, cut.start, cut.end, { before, sliceBytes });
+  const words = [];
+  const rows = await readRows(file, cut.start, cut.end, { before, sliceBytes, words });
   return {
     rows,
+    begun: before > 0 ? null : wordsSoFar(words),
     seq: Math.max(snapshot.maxSeq, snapshot.pendingSeq),
     more: cut.more,
     shown: cut.shown,

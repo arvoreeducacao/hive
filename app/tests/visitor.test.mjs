@@ -25,7 +25,7 @@ test("the guest wears a play the engine draws, and stays long enough to finish i
 
 test("the hello says hi in every language the app speaks", () => {
   assert.equal(VISIT_LINE, "hi!");
-  for (const said of ["hi!", "say hi", "{who} says hi", "your face walks in at the foot of their rail, waving", "their face is waving at the foot of your rail"]) {
+  for (const said of ["hi!", "say hi", "{who} says hi", "your face walks in at the foot of their rail, waving", "That was the sound you heard. There is nothing to answer."]) {
     assert.ok(typeof PT_BR[said] === "string" && PT_BR[said], `"${said}" has no portuguese`);
   }
 });

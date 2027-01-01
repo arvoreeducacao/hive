@@ -1,6 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
+import { execFile } from "node:child_process";
+import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { promisify } from "node:util";
 import { createWorkspaceDomain } from "../routes/workspace.mjs";
 import { readManifest as readManifestForReal, workspaceOf as workspaceOfForReal } from "../lib/hub-workspace.mjs";
 
@@ -210,6 +214,34 @@ test("sync shapes both machines and keeps the walk cached until force or invalid
   hive.domain.invalidateSync();
   await hive.call("/api/sync");
   assert.equal(hive.commands.filter((call) => call.command === "bash").length, 3);
+});
+
+test("a folder renamed through a shortcut is counted once, under the name of the shortcut", async () => {
+  const run = promisify(execFile);
+  const hub = await mkdtemp(join(tmpdir(), "hub with space-"));
+  try {
+    for (const name of ["old-name", "other"]) {
+      await mkdir(join(hub, name));
+      await run("git", ["-C", join(hub, name), "init", "-q", "-b", "main"]);
+    }
+    await writeFile(join(hub, "old-name", "loose.txt"), "loose");
+    await symlink("old-name", join(hub, "new-name"));
+    const domain = createWorkspaceDomain({
+      sh: async (command, args) => (await run(command, args)).stdout,
+      inBash: (script) => ["bash", ["-c", script]],
+      podUp: async () => false,
+      onTheServer: async () => ({ out: "" }),
+      hub
+    });
+    const { here } = await domain.readSync(true);
+    assert.equal(here.loose, 1);
+    assert.deepEqual(here.every, [
+      { name: "new-name", branch: "main", loose: 1, ahead: 0, top: true },
+      { name: "other", branch: "main", loose: 0, ahead: 0, top: true }
+    ]);
+  } finally {
+    await rm(hub, { recursive: true, force: true });
+  }
 });
 
 test("workspace reads the four sources of the hub in process and hands them to the shaper with the disk", async () => {

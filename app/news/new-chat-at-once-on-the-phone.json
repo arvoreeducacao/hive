@@ -1,0 +1,9 @@
+{
+  "order": 1,
+  "title": { "en": "New chats open at once on your phone", "pt-BR": "O chat novo abre na hora no celular" },
+  "text": { "en": "Send, and your message is already in the chat. When a limit ends, the next account goes on without a warning.", "pt-BR": "Envie, e a mensagem já está no chat. Quando um limite acaba, a próxima conta continua sem aviso." },
+  "words": {
+    "ask": { "en": "Plan the garden day", "pt-BR": "Planeje o dia da horta" },
+    "answer": { "en": "I have three ideas. Here is the first:", "pt-BR": "Tenho três ideias. Aqui vai a primeira:" }
+  }
+}

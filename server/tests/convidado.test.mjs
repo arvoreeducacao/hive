@@ -237,3 +237,11 @@ test("the trust file also fixes a stale name, not only a stale side", () => {
   assert.equal(store.keepName(read.fingerprint, "").kept, true);
   assert.equal(publicView(store.all)[0].name, "jonas", "an empty name should not erase a good one");
 });
+
+test("a guest does not speak for this server: no event, no new chat, no panel", async () => {
+  const them = asServer(guest, mine);
+  for (const kind of ["event", "seat-born", "panel", "revoked"]) {
+    const said = await them.post("/api/peer-say", { kind, body: { session: "assento", event: { seq: 9e9, type: "assistant" } } });
+    assert.equal(said.status, 403, `a guest sent ${kind} as if it were this server`);
+  }
+});

@@ -28,7 +28,7 @@ function bench(block, name) {
   return { open, seen };
 }
 
-const PHONE = cut("  spawn: async (mission) => {", "\n  answer: async (kind", "the opener the phone asks for a chat with");
+const PHONE = cut("  spawn: async (mission, ", "\n  answer: async (kind", "the opener the phone asks for a chat with");
 const RELAY = cut("    openSeat: async (mission) => {", "\n    handBirth:", "the opener another device asks for a chat with");
 
 test("a chat asked from the phone is born as a chat, not as a terminal the phone cannot read", async () => {

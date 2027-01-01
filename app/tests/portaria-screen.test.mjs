@@ -9,11 +9,12 @@ const HERE = fileURLToPath(new URL("..", import.meta.url));
 const page = readFileSync(join(HERE, "app.html"), "utf8");
 const server = readFileSync(join(HERE, "server.mjs"), "utf8");
 const pod = readFileSync(join(HERE, "src", "app", "pod.js"), "utf8");
-const panel = readFileSync(join(HERE, "src", "panels", "portaria.jsx"), "utf8");
+const panel = ["portaria.jsx", "devices-page.jsx"].map((name) => readFileSync(join(HERE, "src", "panels", name), "utf8")).join("\n");
 
 const st = await state();
 await views();
 const { closePortaria, openPortaria, portariaViewModel } = await app("pod");
+const { devicesPageModel } = await app("devices-page");
 const { beatOn } = await app("core");
 const { mountPortaria } = await import(new URL("../src/views.js", import.meta.url).href);
 
@@ -46,6 +47,23 @@ const full = (extra = {}) => ({
   ...extra
 });
 
+test("a device that waits shows its code and a way to allow it, and a computer that waits is no exception", () => {
+  const waiting = { waiting: true, check: "ABCD EFGH JKLM" };
+  const devices = screen(full({ devices: [phone(waiting), { ...mac, fingerprint: "SHA256:other", name: "other mac", ...waiting }] })) && zoneOf(0);
+  for (const row of devices.querySelectorAll(".pt-row")) {
+    assert.match(row.querySelector("small").textContent, /waiting for you to allow it · the code on it must be ABCD EFGH JKLM/);
+    assert.equal(row.querySelector('[data-pt="allow"]').dataset.check, "ABCD EFGH JKLM");
+    assert.ok(row.querySelector('[data-pt="revoke"]'));
+  }
+});
+
+test("a service that waits says it will only open new chats, with no code to compare", () => {
+  const service = { fingerprint: "SHA256:queue", name: "the queue", kind: "service", waiting: true, check: "ABCD EFGH JKLM", pairedAt: NOW, lastSeen: NOW };
+  const devices = screen(full({ devices: [service] })) && zoneOf(0);
+  assert.match(devices.querySelector(".pt-row small").textContent, /waiting for you to allow it · it will only open new chats/);
+  assert.ok(devices.querySelector('[data-pt="allow"]'));
+});
+
 test("a phone row says when it paired, whether it is reading, and offers only to take it out", () => {
   const devices = screen(full()) && zoneOf(0);
   const row = devices.querySelector(".pt-row");
@@ -63,6 +81,12 @@ test("when the phones could not be listed the foot says why", () => {
   assert.match(devices.querySelector(".pt-foot").textContent, /no server to pair the phone with/);
 });
 
+test("a phone with an app on it names the app in the same row", () => {
+  const row = screen(full({ devices: [phone({ app: "Pocket", online: true })] })) && zoneOf(0).querySelector(".pt-row");
+  assert.match(row.querySelector("small").textContent, /^with the Pocket app · paired .* · reading now$/);
+  assert.equal(devicesPageModel().devices[0].said, "With the Pocket app · Reading now");
+});
+
 test("the open code is on screen with its countdown, and vanishes when there is none", () => {
   const open = screen(full({ pairing: { code: "KRQ7F2MJ", expiresAt: NOW + 277000 } })) && zoneOf(0);
   assert.equal(open.querySelector(".pt-code .num").textContent, "KRQ7F2MJ");
@@ -75,9 +99,9 @@ test("a phone code also comes as a QR of the link that pairs it, and a code nobo
   const open = screen(full({ pairing: { code: "KRQ7F2MJ", expiresAt: NOW + 277000 } })) && zoneOf(0);
   const qr = open.querySelector(".pt-code svg.pt-qr");
   assert.ok(qr, "the phone code has no QR to scan");
-  assert.equal(qr.getAttribute("data-link"), "https://pod-jonas.hive.hive.example/phone/?code=KRQ7F2MJ");
+  assert.equal(qr.getAttribute("data-link"), "https://pod-jonas.hive.hive.example/phone/?code=KRQ7F2MJ#token=KRQ7F2MJ");
   assert.match(qr.querySelector("path").getAttribute("d"), /^M\d/);
-  assert.match(open.querySelector(".pt-code small").textContent, /scan it with the phone camera, or open https:\/\/pod-jonas\.hive\.hive\.example\/phone\/ and type the code/);
+  assert.match(open.querySelector(".pt-code small").textContent, /scan it with the phone camera or inside the T3 Code app, or open https:\/\/pod-jonas\.hive\.hive\.example\/phone\/ and type the code/);
 
   const service = screen(full({ pairing: { code: "PT7KQ2MJ", expiresAt: NOW + 1700000, kind: "service" } })) && zoneOf(0);
   assert.equal(service.querySelector(".pt-qr"), null, "a service pairs by script, not by camera");
@@ -88,7 +112,7 @@ test("a phone code also comes as a QR of the link that pairs it, and a code nobo
 });
 
 test("a service is connected by a code of its own, says it only opens chats, and can be taken out", () => {
-  const service = { fingerprint: "SHA256:service", name: "ticket bot", kind: "service", pairedAt: NOW - 3600000, lastSeen: NOW, revoked: false };
+  const service = { fingerprint: "SHA256:service", name: "pedidos tech", kind: "service", pairedAt: NOW - 3600000, lastSeen: NOW, revoked: false };
   const devices = screen(full({ devices: [service], pairing: { code: "PT7KQ2MJ", expiresAt: NOW + 1700000, kind: "service" } })) && zoneOf(0);
   assert.ok(devices.querySelector('h3 [data-pt="pair-service"]'), "there is no way to connect a service");
   assert.match(devices.querySelector(".pt-code small").textContent, /give the service https:\/\/pod-jonas\.hive\.hive\.example\/sync and this code/);
@@ -146,21 +170,23 @@ test("every element the screen reaches for exists in the page", () => {
 test("the two doors the screen knocks on are open on the server", () => {
   assert.match(server, /registerPortariaRoutes\(on,/);
   assert.doesNotMatch(server, /url\.pathname === "\/api\/portaria/);
-  for (const op of ["pair", "unpair", "revoke", "invite", "cancel", "forget"]) {
+  for (const op of ["pair", "pair-screen", "unpair", "revoke", "invite", "cancel", "forget"]) {
     assert.ok(server.includes(`op === "${op}"`), `the server does not know how to ${op}`);
   }
 });
 
-test("opening the screen starts both clocks and closing it stops them", () => {
+test("opening the screen starts its clocks and closing it stops them", () => {
   const was = globalThis.fetch;
   globalThis.fetch = async () => ({ ok: true, json: async () => full() });
   screen(full());
   openPortaria();
   assert.equal(beatOn("portaria"), true);
   assert.equal(beatOn("portaria-tick"), true);
+  assert.equal(beatOn("portaria-pairing"), true, "a used code waits for the slow refresh to leave the screen");
   closePortaria();
   assert.equal(beatOn("portaria"), false);
   assert.equal(beatOn("portaria-tick"), false);
+  assert.equal(beatOn("portaria-pairing"), false);
   assert.equal(document.getElementById("portaria").hidden, true);
   globalThis.fetch = was;
 });
@@ -220,4 +246,93 @@ test("a link with nothing in it leaves the box alone", async () => {
   assert.equal(st.portariaLink, "");
   assert.equal(st.portariaSaid, "");
   assert.equal(document.getElementById("portaria").hidden, true);
+});
+
+const wait = async (check) => { for (let tries = 0; tries < 200 && !check(); tries += 1) await new Promise((done) => setTimeout(done, 5)); assert.ok(check()); };
+
+const inTheTalk = async (portaria, work) => {
+  document.body.classList.add("look-cell");
+  st.portaria = portaria;
+  st.portariaSaid = "";
+  try { return await work(devicesPageModel()); } finally { document.body.classList.remove("look-cell"); }
+};
+
+test("the code for another computer is a link to copy, with the code where no server log sees it", async () => {
+  const pairing = { code: "KRQ7F2MJ", expiresAt: NOW + 277000, kind: "screen" };
+  assert.match(screen(full({ pairing })).querySelector('[data-pt="copy"]').dataset.link, /^https:\/\/pod-jonas\.hive\.hive\.example\/#code=KRQ7F2MJ$/);
+  assert.equal(body.querySelector(".pt-qr"), null, "a phone camera has nothing to do with this code");
+  await inTheTalk(full({ pairing }), ({ code, screenSay }) => {
+    assert.equal(code.copies, "https://pod-jonas.hive.hive.example/#code=KRQ7F2MJ");
+    assert.equal(code.link, "");
+    assert.equal(screenSay, "Connect another computer");
+  });
+});
+
+test("a computer that waits says how much it will open, and one that is in can be removed", async () => {
+  const laptop = { fingerprint: "SHA256:laptop", name: "laptop", kind: "screen", pairedAt: NOW, lastSeen: NOW, online: true };
+  await inTheTalk(full({ devices: [{ ...laptop, waiting: true, check: "ABCD EFGH JKLM" }] }), ({ devices }) => {
+    assert.match(devices[0].said, /this whole Hive, with the files and the terminal/);
+    assert.match(devices[0].said, /ABCD\u00a0EFGH\u00a0JKLM/, "the code breaks in the middle of a line");
+    assert.deepEqual(devices[0].acts.map((one) => one.op), ["allow", "revoke"]);
+  });
+  await inTheTalk(full({ devices: [laptop] }), ({ devices }) => {
+    assert.match(devices[0].said, /Opens this whole Hive · Connected now/);
+    assert.deepEqual(devices[0].acts.map((one) => one.op), ["revoke"]);
+  });
+});
+
+test("the computers this one opens show up only in the app, and a pasted link connects and opens one", async () => {
+  assert.equal(devicesPageModel().macs, null, "a browser has no window to open another computer in");
+  const was = globalThis.fetch;
+  const opened = [];
+  const sent = [];
+  const mac = { id: "aaaaaaaaaaaa", name: "mini", state: "waiting", check: "ABCD EFGH JKLM" };
+  let macs = [];
+  window.hiveOtherMac = { open: async (id) => { opened.push(id); return { ok: true }; } };
+  globalThis.fetch = async (url, options = {}) => {
+    const answer = () => {
+      if (url !== "/api/macs") return full();
+      if (!options.body) return { macs };
+      const asked = JSON.parse(options.body);
+      sent.push(asked);
+      if (!asked.code) return { error: "the code has eight letters", reason: "no-code" };
+      if (asked.code !== "KRQ7F2MJ") return { error: "that code is wrong or expired", reason: "wrong-code" };
+      macs = [mac];
+      return { mac };
+    };
+    const said = answer();
+    return { ok: true, json: async () => said, text: async () => JSON.stringify(said) };
+  };
+  document.body.classList.add("look-cell");
+  try {
+    openPortaria();
+    await wait(() => body.querySelector('[data-pt="mac-new"]'));
+    body.querySelector('[data-pt="mac-new"]').click();
+    await wait(() => body.querySelector("#mac-link"));
+    const type = (id, value) => { const box = body.querySelector(id); box.value = value; box.dispatchEvent(new Event("input", { bubbles: true })); };
+    const submit = () => body.querySelector(".kp-mac").dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+    type("#mac-link", "hive.example.com");
+    submit();
+    await wait(() => body.querySelector("#mac-code"));
+    type("#mac-code", "ZZZZZZZZ");
+    submit();
+    await wait(() => /does not work any more/.test(body.querySelector("#mac-why").textContent));
+    type("#mac-code", "KRQ7F2MJ");
+    submit();
+    await wait(() => opened.length);
+    assert.deepEqual(opened, [mac.id]);
+    assert.deepEqual(sent.at(-1), { address: "hive.example.com", code: "KRQ7F2MJ" });
+    assert.equal(body.querySelector(".kp-mac"), null, "the form stayed open after it worked");
+    await wait(() => /The code must be ABCD EFGH JKLM/.test(body.textContent));
+    window.hiveOtherMac.open = async () => ({ error: "no window" });
+    body.querySelector('[data-pt="mac-open"]').click();
+    await wait(() => /Its window did not open/.test(body.textContent));
+  } finally {
+    closePortaria();
+    delete window.hiveOtherMac;
+    st.macs = [];
+    st.macStuck = "";
+    document.body.classList.remove("look-cell");
+    globalThis.fetch = was;
+  }
 });

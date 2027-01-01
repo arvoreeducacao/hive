@@ -8,11 +8,14 @@ let iosDriver = null;
 let deviceSeq = 0;
 
 export const DEVICE_BUSY_FOR = 5000;
+export const ACTS_KEPT = 4;
+export const ACT_FRESH = 4000;
+export const HAND_WAIT = 700;
 
 export const deviceState = (name, now = Date.now()) => {
   const d = deviceOfSeat.get(name);
   if (!d) return null;
-  return { platform: d.platform, avd: d.avd, serial: d.serial, booted: d.booted, app: d.app, width: d.width, height: d.height, at: d.at, want: d.want, busy: now - (d.usedAt || 0) < DEVICE_BUSY_FOR };
+  return { platform: d.platform, avd: d.avd, serial: d.serial, booted: d.booted, app: d.app, width: d.width, height: d.height, at: d.at, want: d.want, busy: now - (d.usedAt || 0) < DEVICE_BUSY_FOR, usedAt: d.usedAt || 0, acts: (d.acts || []).filter((act) => now - act.at < ACT_FRESH) };
 };
 
 const bySeat = (asked) => asked.where !== undefined;
@@ -20,6 +23,26 @@ const bySeat = (asked) => asked.where !== undefined;
 function markUse(asked) {
   const d = deviceOfSeat.get(asked.name);
   if (d && bySeat(asked)) d.usedAt = Date.now();
+}
+
+function noteAct(asked, act, moved) {
+  const d = deviceOfSeat.get(asked.name);
+  if (!d || !bySeat(asked)) return 0;
+  const at = Math.max(Date.now(), (d.acts?.at(-1)?.at || 0) + 1);
+  d.acts = [...(d.acts || []), { ...act, at }].slice(-ACTS_KEPT);
+  moved();
+  return at;
+}
+
+async function handLands(asked, act, moved) {
+  const at = noteAct(asked, act, moved);
+  const d = deviceOfSeat.get(asked.name);
+  if (!at || !d.watched) return;
+  d.watched = await new Promise((done) => {
+    const late = setTimeout(() => done(false), HAND_WAIT);
+    d.landing = { at, done: () => { clearTimeout(late); done(true); } };
+  });
+  d.landing = null;
 }
 
 function androidOf() {
@@ -205,6 +228,7 @@ export function registerDeviceRoutes(on, ctx) {
     const refused = await deviceRefusal(asked, switches);
     if (refused) return json({ error: refused }, 403);
     markUse(asked);
+    noteAct(asked, { kind: "shot" }, moved);
     const got = await deviceShot(asked.name, { fresh: 0 });
     if (got.error) return json(got, 502);
     return json({ ok: true, image: `data:image/png;base64,${got.png.toString("base64")}`, width: got.width, height: got.height });
@@ -248,6 +272,7 @@ export function registerDeviceRoutes(on, ctx) {
     if (!Number.isFinite(x) || !Number.isFinite(y) || x < 0 || y < 0) return json({ error: "give x and y in device pixels" }, 400);
     const onDevice = withDevice(got.asked, json);
     if (onDevice.refused) return;
+    await handLands(got.asked, { kind: "tap", x, y }, moved);
     const done = deviceReply(got.asked.name, await onDevice.drive.tap(onDevice.d.serial, x, y, onDevice.d.width, onDevice.d.height), "tap");
     if (!done.error) onDevice.d.shot = null;
     return json(done.error ? done : { ok: true, x, y }, done.error ? 502 : 200);
@@ -261,6 +286,7 @@ export function registerDeviceRoutes(on, ctx) {
     const ms = Math.min(5000, Math.max(50, Math.round(Number(got.asked.ms) || 300)));
     const onDevice = withDevice(got.asked, json);
     if (onDevice.refused) return;
+    await handLands(got.asked, { kind: "swipe", x: at[0], y: at[1], x2: at[2], y2: at[3], ms }, moved);
     const done = deviceReply(got.asked.name, await onDevice.drive.swipe(onDevice.d.serial, ...at, ms, onDevice.d.width, onDevice.d.height), "swipe");
     if (!done.error) onDevice.d.shot = null;
     return json(done.error ? done : { ok: true, ms }, done.error ? 502 : 200);
@@ -274,6 +300,7 @@ export function registerDeviceRoutes(on, ctx) {
     if (text.length > 500) return json({ error: "type at most 500 characters at a time" }, 400);
     const onDevice = withDevice(got.asked, json);
     if (onDevice.refused) return;
+    noteAct(got.asked, { kind: "type" }, moved);
     const done = deviceReply(got.asked.name, await onDevice.drive.type(onDevice.d.serial, text), "type");
     if (!done.error) onDevice.d.shot = null;
     return json(done.error ? done : { ok: true, typed: text.length }, done.error ? 502 : 200);
@@ -287,6 +314,7 @@ export function registerDeviceRoutes(on, ctx) {
     const resolved = onDevice.drive.keyOf(got.asked.key);
     if (resolved.error) return json(resolved, 400);
     const said = resolved.button || String(resolved.code);
+    noteAct(got.asked, { kind: "key", key: String(got.asked.key).toUpperCase().replace(/^KEYCODE_/, "").slice(0, 20) }, moved);
     const done = deviceReply(got.asked.name, await onDevice.drive.key(onDevice.d.serial, resolved), `key ${said}`);
     if (!done.error) onDevice.d.shot = null;
     return json(done.error ? done : { ok: true, key: said }, done.error ? 502 : 200);
@@ -297,9 +325,20 @@ export function registerDeviceRoutes(on, ctx) {
     if (got.refused) return;
     const onDevice = withDevice(got.asked, json);
     if (onDevice.refused) return;
+    noteAct(got.asked, { kind: "read" }, moved);
     const tree = await onDevice.drive.tree(onDevice.d.serial);
     if (tree.error) return json(tree, 502);
     return json({ ok: true, nodes: tree.nodes, count: tree.count });
+  });
+
+  on("POST", "/api/device/landed", async (req, res, url, json) => {
+    const got = await found(req, json);
+    if (got.refused) return;
+    const d = deviceOfSeat.get(got.asked.name);
+    if (!d) return json({ error: "no device on this seat — call device_open first" }, 400);
+    d.watched = true;
+    if (d.landing?.at === Number(got.asked.at)) d.landing.done();
+    return json({ ok: true });
   });
 
   on("POST", "/api/device/logs", async (req, res, url, json) => {

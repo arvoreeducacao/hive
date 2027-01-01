@@ -36,7 +36,7 @@ function watchdog(agent, { alive = true } = {}) {
     close: () => closed.push(true),
   };
   const api = new Function(
-    "emit", "endTurn", "finishTurn", "sessionId", "client", "setTimeout", "clearTimeout",
+    "emit", "turnFailed", "finishTurn", "sessionId", "client", "setTimeout", "clearTimeout",
     `let leaving = false;
      let turning = null;
      let ctx = {};
@@ -124,6 +124,14 @@ for (const agent of ACP_DRIVERS) {
     await w.settle();
     assert.equal(w.ended.length, 1, "the turn stayed open with nothing left to answer it");
     assert.equal(w.closed.length, 0);
+  });
+
+  test(`${agent}: every failure asks for the internet before it closes the turn, and a turn that ends well does not`, () => {
+    const file = readFileSync(join(HERE, `engine/${agent}-driver.mjs`), "utf8");
+    const closes = file.split("\n").filter((line) => /(?<!function )endTurn\(/.test(line));
+    assert.ok(closes.every((line) => /endTurn\(\[\]\)|"cancelled"|internet\.weighs/.test(line)), `${agent}: ${closes.join("\n")}`);
+    const failed = file.slice(file.indexOf("function turnFailed(events) {"));
+    assert.match(failed.slice(0, failed.indexOf("\n}\n")), /if \(!turnLive\) return;[\s\S]*interruptAskedAt[\s\S]*providerRanDry[\s\S]*internet\.weighs\(events, endTurn\)/);
   });
 
   test(`${agent}: a turn only ends once, and a late answer never ends the turn that replaced it`, () => {

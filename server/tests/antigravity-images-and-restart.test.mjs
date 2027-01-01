@@ -203,6 +203,23 @@ for (const signal of ["SIGTERM", "SIGKILL"]) {
   });
 }
 
+test("a turn cut by a restart starts again even with a message in the queue, which goes in after it", async () => {
+  const b = bench("queued-seat");
+  try {
+    await b.start();
+    await b.say("hang");
+    await waitFor(() => b.prompts().length === 1 && b.events().some((e) => e.type === "stream_event"), "the turn to open");
+    await b.say("and then this");
+    await b.stop("SIGTERM");
+    await b.start();
+    await waitFor(() => results(b) === 2, "the continued turn and the queued one");
+    assert.match(b.prompts()[1], /The Hive restarted while this chat was working/);
+    assert.match(b.prompts()[2], /and then this/);
+  } finally {
+    await b.clear();
+  }
+});
+
 test("a chat stays put after a restart when the setting is off", async () => {
   const b = bench("off-seat");
   try {

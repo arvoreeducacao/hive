@@ -1,5 +1,6 @@
 import { For, Show } from "solid-js";
 import { mountView } from "../view.jsx";
+import { AccountsPlace } from "./accounts.jsx";
 
 function Mark(props) {
   return (
@@ -239,6 +240,8 @@ function Models(props) {
               <div class="pv-model" classList={{ chosen: row.isDefault }}>
                 <b>{row.label}</b>
                 <Show when={row.isDefault}><span class="wt-badge live">{row.defaultSay}</span></Show>
+                <Show when={row.isNew}><span class="wt-badge live">{row.newSay}</span></Show>
+                <Show when={row.legacy}><span class="chip">{row.legacySay}</span></Show>
                 <Show when={row.context}><span class="chip">{row.context}</span></Show>
                 <small>{row.description || row.value}</small>
               </div>
@@ -246,6 +249,7 @@ function Models(props) {
           </div>
         )}</For>
       </Show>
+      <Show when={props.tab.update}><p class="wt-none">{props.tab.update}</p></Show>
     </div>
   );
 }
@@ -393,6 +397,14 @@ function ChatsLogins(props) {
 
 function Providers(props) {
   return (
+    <Show when={!props.model.place} fallback={<AccountsPlace model={props.model.place} act={props.actions.place} />}>
+      <ProvidersList model={props.model} actions={props.actions} />
+    </Show>
+  );
+}
+
+function ProvidersList(props) {
+  return (
     <Show when={!props.model.trouble} fallback={<><div class="usage-top"><h2>{props.model.title}</h2></div><p class="usage-note">{props.model.trouble}</p></>}>
       <div class="pv-list">
         <div class="pv-list-top"><h2>{props.model.title}</h2><span class="hint">{props.model.sub}</span></div>
@@ -412,5 +424,5 @@ function Providers(props) {
 }
 
 export function mountProviders(host, extras) {
-  return mountView(host, Providers, { trouble: "", title: "", sub: "", foot: "", none: "", rows: [], detail: null, chatsItem: null, chats: null }, extras);
+  return mountView(host, Providers, { trouble: "", title: "", sub: "", foot: "", none: "", rows: [], detail: null, chatsItem: null, chats: null, place: null }, extras);
 }

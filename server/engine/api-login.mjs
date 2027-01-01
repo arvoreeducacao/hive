@@ -22,7 +22,45 @@ function spendFilesBetween(dir, since, now) {
   return files;
 }
 
-export const API_KEY_SHAPE = /^sk-ant-[A-Za-z0-9_-]{20,400}$/;
+export const VERCEL_GATEWAY_URL = "https://ai-gateway.vercel.sh";
+
+const bearer = (key) => ({ authorization: `Bearer ${key}` });
+
+const KEY_MAKERS = [
+  {
+    via: "anthropic",
+    shape: /^sk-ant-[A-Za-z0-9_-]{20,400}$/,
+    door: "https://api.anthropic.com/v1/models?limit=1",
+    headers: (key) => ({ "x-api-key": key, "anthropic-version": "2023-06-01" }),
+    env: (key) => ({ ANTHROPIC_API_KEY: key }),
+  },
+  {
+    via: "vercel",
+    shape: /^vck_[A-Za-z0-9_-]{16,400}$/,
+    door: `${VERCEL_GATEWAY_URL}/v1/credits`,
+    headers: bearer,
+    env: (key) => ({ ANTHROPIC_BASE_URL: `${VERCEL_GATEWAY_URL}/claude-code`, ANTHROPIC_AUTH_TOKEN: key, ANTHROPIC_API_KEY: "" }),
+  },
+];
+
+const KEY_ENV_NAMES = ["ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_BASE_URL"];
+
+const makerOf = (key) => KEY_MAKERS.find((one) => one.shape.test(String(key || ""))) || null;
+
+export const apiKeyVia = (key) => makerOf(key)?.via || "";
+
+export function apiLoginEnv(login) {
+  return makerOf(login?.key)?.env(login.key) || {};
+}
+
+export function envWithoutApiLogin(env, own = process.env) {
+  const bare = { ...env };
+  for (const name of KEY_ENV_NAMES) {
+    if (own[name] === undefined) delete bare[name];
+    else bare[name] = own[name];
+  }
+  return bare;
+}
 
 export const LATEST_RENEWAL_DAY = 28;
 
@@ -35,8 +73,6 @@ export const SMALLEST_TURN_BUDGET_USD = 3;
 export function turnFloorUsd(budgetUsd) {
   return Math.max(SMALLEST_BUDGET_LEFT_USD, Math.min(SMALLEST_TURN_BUDGET_USD, Number(budgetUsd) / 4 || 0));
 }
-
-const MODELS_URL = "https://api.anthropic.com/v1/models?limit=1";
 
 const toCents = (usd) => Math.round(usd * 100) / 100;
 
@@ -52,7 +88,7 @@ export function readApiLogin(dir) {
   if (!dir) return null;
   try {
     const held = JSON.parse(readFileSync(join(dir, API_LOGIN_FILE), "utf8"));
-    if (!API_KEY_SHAPE.test(String(held?.key || ""))) return null;
+    if (!makerOf(held?.key)) return null;
     return { key: held.key, ...budgetFrom(held) };
   } catch {
     return null;
@@ -60,7 +96,7 @@ export function readApiLogin(dir) {
 }
 
 export function writeApiLogin(dir, { key, budgetUsd, renewsOn }) {
-  if (!API_KEY_SHAPE.test(String(key || ""))) throw new Error("that does not look like an Anthropic API key, which starts with sk-ant-");
+  if (!makerOf(key)) throw new Error("not a key the hive knows: it starts with sk-ant- or vck_");
   const kept = { key, ...budgetFrom({ budgetUsd, renewsOn }) };
   const file = join(dir, API_LOGIN_FILE);
   const scratch = `${file}.${process.pid}.tmp`;
@@ -110,6 +146,7 @@ export function apiRoom(dir, now = Date.now()) {
   const spentUsd = toCents(apiSpentSince(dir, from, now));
   const leftUsd = toCents(Math.max(0, login.budgetUsd - spentUsd));
   return {
+    via: apiKeyVia(login.key),
     budgetUsd: login.budgetUsd,
     renewsOn: login.renewsOn,
     spentUsd,
@@ -145,12 +182,14 @@ export function costMeter(seen = 0) {
 }
 
 export async function checkApiKey(key, { ask = fetch, timeoutMs = 10000 } = {}) {
+  const maker = makerOf(key);
+  if (!maker) return { ok: false, checked: false, via: "" };
   let said;
   try {
-    said = await ask(MODELS_URL, { headers: { "x-api-key": key, "anthropic-version": "2023-06-01" }, signal: AbortSignal.timeout(timeoutMs) });
+    said = await ask(maker.door, { headers: maker.headers(key), signal: AbortSignal.timeout(timeoutMs) });
   } catch {
     return { ok: true, checked: false };
   }
-  if (said.status === 401 || said.status === 403) return { ok: false, checked: true, error: "Anthropic refused this key. Copy it again from the Console" };
+  if (said.status === 401 || said.status === 403) return { ok: false, checked: true, via: maker.via };
   return { ok: true, checked: true };
 }

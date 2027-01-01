@@ -151,14 +151,14 @@ function fakeSpawn() {
 
 test("flags combine, values attach, and -t=name keeps the exact marker", () => {
   assert.deepEqual(parseArgs("set-environment", ["-gu", "KEY"]), { flags: { g: true, u: true }, positional: ["KEY"] });
-  assert.deepEqual(parseArgs("has-session", ["-t=autopush"]), { flags: { t: "=autopush" }, positional: [] });
+  assert.deepEqual(parseArgs("has-session", ["-t=notes"]), { flags: { t: "=notes" }, positional: [] });
   assert.deepEqual(parseArgs("send-keys", ["-t", "hive-local:=seat", "-l", "hello world "]), { flags: { t: "hive-local:=seat", l: true }, positional: ["hello world "] });
   assert.deepEqual(parseArgs("capture-pane", ["-p", "-e", "-S", "-400", "-t", "s:=w"]), { flags: { p: true, e: true, S: "-400", t: "s:=w" }, positional: [] });
 });
 
 test("targets read the way tmux reads them", () => {
   assert.deepEqual(parseTarget("hive-local:=seat"), { session: "hive-local", sessionExact: false, window: "seat", windowExact: true });
-  assert.deepEqual(parseTarget("=autopush"), { session: "autopush", sessionExact: true, window: null, windowExact: false });
+  assert.deepEqual(parseTarget("=notes"), { session: "notes", sessionExact: true, window: null, windowExact: false });
   assert.deepEqual(parseTarget("hive-local:"), { session: "hive-local", sessionExact: false, window: null, windowExact: false });
   assert.deepEqual(parseTarget("@1234-abcd"), { windowId: "1234-abcd" });
   assert.deepEqual(parseTarget("$99"), { sessionId: "99" });

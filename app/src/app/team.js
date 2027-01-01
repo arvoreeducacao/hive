@@ -3,9 +3,12 @@ import { lentFlash, teamFlash } from "./avatars.js";
 import { getStructured } from "./chat-stretches.js";
 import { NOTICES_AT_ONCE, earcon, showNotice } from "./chimes-and-notices.js";
 import { $, apiGet, avatarFor, avatarKey, avatarSvg, BLOB_FACE, beatOn, dealFaces, esc, every, faceSlot, GLYPH, LABEL, mountVisitor, parseAvatar, parseWear, phrase, raycastOn, renderMarkdown, screenOpens, solidMounts, st, stateColor, stopBeat } from "./core.js";
+import { toast } from "./composer-toast.js";
 import { releaseKeyboard } from "./focus-navigation.js";
 import { personFace } from "./person-face.js";
 import { armMirrorLive, closeMirrorChat, forgetMirrorChats, openMirrorChat, sweepMirrorChats, teamSeatKey } from "./mirror.js";
+import { takeBonds } from "./bonds.js";
+import { takeWaiting } from "./door-watch.js";
 import { wireShelfLinks } from "./picture-preview.js";
 import { ago } from "./pod.js";
 import { calmly, paintMachines, paintPhone, paintShare } from "./pure-helpers.js";
@@ -105,12 +108,17 @@ function takePokes(pokes) {
   if (hellos.length) greetFrom(hellos[hellos.length - 1].from);
   if (shakes.length) shakeWindow();
   earcon("asked");
-  /* no line on the screen: the shake and the sound are the whole message, the way MSN meant it.
-     Away from the window there is nothing to feel, so that one case still gets a notice with a name on it. */
-  if (!document.hidden) return;
-  const who = [...new Set(fresh.map((p) => p.from))][0];
-  if (shakes.length) showNotice(phrase("{who} poked you", { who }), phrase("just that — a poke"));
-  else showNotice(phrase("{who} says hi", { who }), phrase("their face is waving at the foot of your rail"));
+  sayWhoCalled([...shakes, ...hellos]);
+}
+
+function sayWhoCalled(calls) {
+  const description = phrase("That was the sound you heard. There is nothing to answer.");
+  const oncePerPerson = calls.filter((p, i) => calls.findIndex((one) => one.from === p.from) === i);
+  for (const { from: who, hello } of oncePerPerson.slice(0, NOTICES_AT_ONCE)) {
+    const title = hello ? phrase("{who} says hi", { who }) : phrase("{who} poked you", { who });
+    toast({ title, description, tone: "info", stays: st.away ? 0 : POKE_STAYS_MS });
+    if (document.hidden || st.away) showNotice(title, description);
+  }
 }
 
 function greetFrom(from) {
@@ -135,6 +143,8 @@ function takeLent(lent) {
 
 const KNOCKS_TICK = 3000;
 
+const POKE_STAYS_MS = 20000;
+
 async function pullKnocks() {
   try {
     const r = await apiGet("/api/knocks");
@@ -142,6 +152,8 @@ async function pullKnocks() {
     takeLent(st.lentHere);
     st.knocksOpen = Array.isArray(r.knocks) ? r.knocks : [];
     takePokes(Array.isArray(r.pokes) ? r.pokes : []);
+    if (Array.isArray(r.bonds)) takeBonds(r.bonds);
+    takeWaiting(r.door);
     /* somebody answered a knock of ours: their deck already says so, so read it now instead of at the hour */
     if (r.moved) pullTeam(true);
     const fresh = st.knocksOpen.filter((k) => !knocksSeen.has(knockId(k)));

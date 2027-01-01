@@ -9,8 +9,8 @@ import { normalizeItem } from "../doctor/doctor-core.mjs";
 import { onPath, pathDirs } from "../doctor/doctor-runner.mjs";
 import * as readings from "../doctor/doctor-readings.mjs";
 
-const windows = { platform: "win32", repo: "C:\\Users\\leo\\dev\\dev-workspaces", home: "C:\\Users\\leo", packageManager: "winget install" };
-const linux = { platform: "linux", repo: "/home/ada/dev-workspaces", home: "/home/ada", packageManager: "sudo apt-get install -y" };
+const windows = { platform: "win32", repo: "C:\\Users\\leo\\dev\\hive", home: "C:\\Users\\leo", packageManager: "winget install" };
+const linux = { platform: "linux", repo: "/home/ada/hive", home: "/home/ada", packageManager: "sudo apt-get install -y" };
 
 const WINDOWS_ENV = {
   SystemRoot: "C:\\Windows",
@@ -147,11 +147,11 @@ test("the missing tool is named to winget by its id, and the agreements are answ
 
 test("the setup a windows machine is told to run is a path its shell can read, and the label says which shell", () => {
   const fix = readings.fixes.runSetup(windows);
-  assert.equal(fix.command, '"C:/Users/leo/dev/dev-workspaces/infra/scripts/setup.sh" <your-name>');
+  assert.equal(fix.command, '"C:/Users/leo/dev/hive/infra/scripts/setup.sh" <your-name>');
   assert.equal(fix.label, "prepare this machine, in Git Bash");
   assert.match(readings.fixes.pointHub({ ...windows, dev: "leo", hub: "C:\\Users\\leo\\dev" }).command,
-    /^"C:\/Users\/leo\/dev\/dev-workspaces\/infra\/scripts\/setup\.sh" leo C:\\Users\\leo\\dev$/);
-  assert.equal(readings.fixes.runSetup({ ...linux, dev: "ada" }).command, "/home/ada/dev-workspaces/infra/scripts/setup.sh ada");
+    /^"C:\/Users\/leo\/dev\/hive\/infra\/scripts\/setup\.sh" leo C:\\Users\\leo\\dev$/);
+  assert.equal(readings.fixes.runSetup({ ...linux, dev: "ada" }).command, "/home/ada/hive/infra/scripts/setup.sh ada");
   assert.equal(readings.fixes.runSetup({ ...linux, dev: "ada" }).label, "prepare this machine");
   assert.equal(asPosixPath("C:\\a\\b"), "C:/a/b");
 });
@@ -179,7 +179,7 @@ test("an app that was installed, not cloned, asks for the checkout instead of na
   assert.equal(fix.command, `${readings.CHECKOUT_UNKNOWN}/infra/scripts/setup.sh <your-name>`);
   assert.doesNotMatch(fix.command, /resources/, "the app folder holds no setup.sh, so it is not what the person should paste");
   assert.equal(readings.fixes.runSetup({ ...windows, repoHasSetup: true }).command,
-    '"C:/Users/leo/dev/dev-workspaces/infra/scripts/setup.sh" <your-name>');
+    '"C:/Users/leo/dev/hive/infra/scripts/setup.sh" <your-name>');
 });
 
 test("an installed app runs the setup its bundle carries, and only asks for a checkout when it carries none", () => {

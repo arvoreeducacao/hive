@@ -1,0 +1,10 @@
+{
+  "order": 2,
+  "title": { "en": "Files open on your phone", "pt-BR": "Os arquivos abrem no celular" },
+  "text": { "en": "Tap the name of a file in an answer, and it opens right there.", "pt-BR": "Toque no nome de um arquivo na resposta e ele aparece na hora." },
+  "words": {
+    "ready": { "en": "Done, the meeting script is here:", "pt-BR": "Pronto, o roteiro da reunião está aqui:" },
+    "file": { "en": "script.pdf", "pt-BR": "roteiro.pdf" },
+    "heading": { "en": "Meeting script", "pt-BR": "Roteiro da reunião" }
+  }
+}

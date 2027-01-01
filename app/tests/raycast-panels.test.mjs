@@ -163,7 +163,7 @@ test("tasks with the flag on pick the first task, so the detail beside the list 
 test("with the flag on, the search of tasks finds a task by its words, its owner, its chat or a person", async () => {
   assert.equal(tasksApi.taskMatches(task(), "saldo"), true);
   assert.equal(tasksApi.taskMatches(task({ seat: "valores-incoerentes" }), "incoerentes"), true);
-  assert.equal(tasksApi.taskMatches(task({ people: ["mees"] }), "@mees"), true);
+  assert.equal(tasksApi.taskMatches(task({ people: ["max"] }), "@max"), true);
   assert.equal(tasksApi.taskMatches(task(), "editoras"), false);
   await withFlag(() => {
     taskWorld([task(), task({ id: "t2", text: "Cobrar editoras" })], { ui: { query: "editoras" } });
@@ -248,38 +248,6 @@ test("the shelf is dressed as a window with the flag on and gets its own markup 
   }
   assert.equal($("shelf").hidden, true);
   assert.equal($("shelf").innerHTML.includes("pw-head"), false);
-});
-
-const dayApi = await app("day");
-
-const errand = (name, over = {}) => ({ errand: name, asked: "", prs: [], closed: false, seats: [{ name: `${name}-1`, title: name, state: "needs", now: "asking you", asks: [] }], ...over });
-
-test("your day with the flag on is a list of requests with the picked one beside it, and the form keeps its nodes", async () => {
-  const day = { needsYou: [errand("ship it")], cameBack: [], onTheWay: [errand("slow one")], byHand: [] };
-  st.dayPick = "";
-  assert.equal(dayApi.dayViewModel(day).raycast, undefined);
-  const form = $("day-say");
-  const field = $("day-in");
-  const firstChild = form.firstElementChild;
-  await withFlag(() => {
-    const model = dayApi.dayWindowModel(day);
-    assert.deepEqual(model.sections.map((one) => one.key), ["needs", "way"]);
-    assert.equal(model.picked.key, "needs:ship it");
-    assert.equal(model.sections[0].rows[0].here, true);
-    st.data = { ...st.data, day };
-    $("day").hidden = false;
-    dayApi.paintDay(true);
-    assert.ok($("day").classList.contains("pw"));
-    assert.equal($("day-in"), field);
-    assert.ok(field.closest(".day-field"), "the field sits in its label inside the foot");
-    assert.ok($("day-more") && $("day-shut"));
-    assert.ok($("day-body").querySelector(".day-row"));
-  });
-  assert.equal($("day").classList.contains("pw"), false);
-  assert.equal($("day-more"), null);
-  assert.equal(form.firstElementChild, firstChild, "the form gets its own children back");
-  assert.equal(field.parentElement, form);
-  $("day").hidden = true;
 });
 
 const themesApi = await app("themes");

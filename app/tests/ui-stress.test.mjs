@@ -14,7 +14,6 @@ const palette = read("src", "app", "palette.js");
 const seats = read("src", "app", "structured-seats.js");
 const stretches = read("src", "app", "chat-stretches.js");
 const panes = read("src", "app", "chat-and-panes.js");
-const day = read("src", "panels", "day.jsx");
 const i18n = read("assets", "i18n.mjs");
 const rule = (selector) => {
   const at = page.indexOf(`${selector} {`);
@@ -80,9 +79,4 @@ test("the room observer settles in the next frame instead of looping on itself",
 
 test("a webview only counts as a page once it can run script", () => {
   assert.match(panes, /if \(frame && frame\.dataset\.here && typeof frame\.executeJavaScript === "function"\) return settle\(frame\);/);
-});
-
-test("chats opened by hand are not called nothing open", () => {
-  assert.match(day, /<Show when=\{props\.model\.brief \|\| props\.model\.fold\} fallback=\{/);
-  assert.match(day, /<Show when=\{props\.model\.brief\}>\s*<div class="day-brief">/);
 });

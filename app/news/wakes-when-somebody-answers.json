@@ -1,0 +1,13 @@
+{
+  "order": 0,
+  "title": { "en": "A chat wakes when somebody answers", "pt-BR": "O chat acorda quando alguém responde" },
+  "text": { "en": "It waits for the answer on Slack or WhatsApp and comes back with what was said.", "pt-BR": "Ele espera a resposta no Slack ou no WhatsApp e volta com o que a pessoa disse." },
+  "words": {
+    "one": { "en": "January flights", "pt-BR": "Voos de janeiro" },
+    "two": { "en": "Banner of the fair", "pt-BR": "Faixa da feira" },
+    "waiting": { "en": "Waiting for Theo", "pt-BR": "Esperando Theo" },
+    "answered": { "en": "New reply", "pt-BR": "Resposta nova" },
+    "wrote": { "en": "Looks great, print it!", "pt-BR": "Ficou ótima, pode imprimir!" },
+    "back": { "en": "Theo approved it. The banner is at the printer.", "pt-BR": "O Theo aprovou. A faixa já está na gráfica." }
+  }
+}

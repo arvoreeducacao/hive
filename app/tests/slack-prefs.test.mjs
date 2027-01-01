@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { app, state, views } from "./dom.mjs";
 
 await state();
+const { slackStateSaid } = await app("slack-prefs");
 await views();
 const { $ } = await app("core");
 
@@ -13,8 +14,6 @@ globalThis.fetch = async (path, opts = {}) => {
   const body = path === "/api/slack" ? answer : { ok: true, code: "ABCD-EFGH" };
   return { ok: true, status: 200, text: async () => JSON.stringify(body), json: async () => body };
 };
-
-const { slackStateSaid } = await app("slack-prefs");
 
 const settle = () => new Promise((done) => setTimeout(done, 20));
 
@@ -67,4 +66,23 @@ test("the line under the title worries only when something is wrong", () => {
   assert.equal(slackStateSaid({ running: false, link: { relay: "r", trouble: "that code expired" } }).worry, true);
   assert.equal(slackStateSaid({ running: true, relayed: false, link: { relay: "r" } }).worry, false);
   assert.match(slackStateSaid({ running: true, relayed: true, link: { relay: "r", linked: "<b>x</b>" } }).text, /&lt;b&gt;/);
+});
+
+test("in the conversation look a state that stopped arriving is not shown as if it were fresh", async () => {
+  document.body.classList.add("look-cell");
+  const place = () => $("slack-place").textContent;
+  await openPane({ running: true, relayed: true, chats: [], link: { relay: "https://relay.test", linked: "UADA", pending: null, trouble: "" } });
+  assert.match(place(), /Connected/);
+  const working = globalThis.fetch;
+  globalThis.fetch = async () => { throw new Error("gone"); };
+  const lookAgain = async () => { $("pref-nav").querySelector('button[data-pane="slack"]').click(); await settle(); };
+  await lookAgain();
+  assert.match(place(), /Connected/, "one miss is a hiccup");
+  await lookAgain();
+  await lookAgain();
+  assert.match(place(), /Could not read the Slack connection/);
+  globalThis.fetch = working;
+  await lookAgain();
+  assert.match(place(), /Connected/);
+  document.body.classList.remove("look-cell");
 });

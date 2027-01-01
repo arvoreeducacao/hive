@@ -1,13 +1,16 @@
 import { mountTasks } from "../panels/tasks.jsx";
+import { cellOn } from "./cell-on.js";
 import { $, avatarSvg, LABEL, phrase, raycastOn, st, stateColor } from "./core.js";
 import { goTo, pull, releaseKeyboard } from "./focus-navigation.js";
 import { keyHint } from "./leader-key.js";
 import { closeMore } from "./new-chat.js";
 import { capsOf, followRaycast, leavePanel, openActions, panelOf, registerPanel, runAction } from "./panel-window.js";
 import { personFace } from "./person-face.js";
+import { ask as askFirst } from "./pod.js";
 import { devFace, wearsBlob } from "./team.js";
 import { clockHM } from "./clock-format.js";
 import { createRefreshFollower } from "./tasks-follow.js";
+import { tasksPageModel } from "./tasks-page.js";
 
 const TASKS_POLL = 60000;
 const PR_IN_URL = /github\.com\/[\w.-]+\/([\w.-]+)\/pull\/(\d+)/;
@@ -22,8 +25,10 @@ st.tasks = { me: "", list: [], groups: [], shelf: "ok", at: 0 };
 
 const ui = {
   section: "mine", open: "", addWho: "", handTo: "", note: "", noteBad: false, busy: false,
-  form: null, mention: null, mentionBox: "", confirm: null, query: ""
+  form: null, mention: null, mentionBox: "", confirm: null, query: "", lost: ""
 };
+
+const windowed = () => raycastOn() && !cellOn();
 
 const NOTE_KEY = { alt: true, code: "KeyN" };
 
@@ -40,6 +45,8 @@ function clock(at) {
   return `${String(when.getDate()).padStart(2, "0")}/${String(when.getMonth() + 1).padStart(2, "0")} ${hm}`;
 }
 
+const NO_ANSWER = "no answer";
+
 async function ask(path, body) {
   try {
     const r = await fetch(path, body === undefined ? {} : {
@@ -49,13 +56,15 @@ async function ask(path, body) {
     if (!r.ok || said.error) return { error: said.why ? `${phrase(said.error)}: ${phrase(said.why)}` : phrase(said.error || "the hive did not answer — try again") };
     return said;
   } catch (wrong) {
-    return { error: wrong?.message || phrase("the hive did not answer — try again") };
+    return { error: cellOn() ? NO_ANSWER : wrong?.message || phrase("the hive did not answer — try again") };
   }
 }
 
 async function pullTasks(fresh = false) {
   const said = await ask(`/api/tasks${fresh ? "?fresh=1" : ""}`);
-  if (said.error) { refreshFollower.heard(null); tell(said.error, true); return; }
+  if (said.error) { refreshFollower.heard(null); ui.lost = st.tasks.at ? "" : said.error; tell(said.error, true); return; }
+  if (ui.lost) ui.note = "";
+  ui.lost = "";
   st.tasks = { me: said.me || "", list: said.tasks || [], groups: said.groups || [], shelf: said.shelf || "ok", at: Date.now() };
   if (said.warning && tasksOn()) tell(phrase("the team's tasks could not be refreshed: {why}", { why: said.warning }), true);
   paintTasks();
@@ -130,7 +139,7 @@ function seatOf(task) {
     name: task.seat,
     live: !!live,
     colour: live ? stateColor(state) || "var(--txt-3)" : "var(--txt-3)",
-    ...(raycastOn()
+    ...(windowed()
       ? { state: live ? state || "idle" : "idle", label: live ? phrase(LABEL[state] || state || "") : phrase("closed") }
       : { state: live ? phrase(LABEL[state] || state || "") : phrase("closed") })
   };
@@ -188,7 +197,7 @@ function rowOf(task) {
     : { kind: "start", say: phrase("start a chat"), go: true };
   return {
     key: task.id,
-    ...(raycastOn() ? { here: task.id === ui.open, when: clock(task.doneAt || task.at), talkCount: (task.comments || []).length } : {}),
+    ...(windowed() ? { here: task.id === ui.open, when: clock(task.doneAt || task.at), talkCount: (task.comments || []).length } : {}),
     text: task.text,
     done: !!task.done,
     canCheck: owned,
@@ -249,6 +258,8 @@ function keepPicked() {
   if (!shown.some((task) => task.id === ui.open)) ui.open = shown[0]?.id || "";
 }
 
+const tasksArePersonal = () => st.tasks.shelf === "none";
+
 function detailOf(task) {
   const owned = mine(task);
   const seat = seatOf(task);
@@ -256,12 +267,12 @@ function detailOf(task) {
   const alive = (st.data.sessions || []).filter((one) => one.name !== task.seat);
   const back = SECTIONS.find(([key]) => key === ui.section)?.[1];
   const groups = myGroups();
-  const options = [["me", "just me"], ["team", "team"], ["people", "people"]].concat(groups.length ? [["group", "group"]] : []);
+  const options = tasksArePersonal() ? [["me", "just me"]] : [["me", "just me"], ["team", "team"], ["people", "people"]].concat(groups.length ? [["group", "group"]] : []);
   return {
     key: task.id,
     text: task.text,
     said: owned ? taskSaid(task) : phrase("{owner} wrote it · {when}", { owner: task.owner, when: clock(task.at) }),
-    ...(raycastOn() ? { strip: (owned ? taskSaid(task) : phrase("{owner} wrote it · {when}", { owner: task.owner, when: clock(task.at) })).split(" · ") } : {}),
+    ...(windowed() ? { strip: (owned ? taskSaid(task) : phrase("{owner} wrote it · {when}", { owner: task.owner, when: clock(task.at) })).split(" · ") } : {}),
     back: back ? phrase(back) : ui.section.startsWith("dev:") ? ui.section.slice(4) : ui.section.startsWith("group:") ? groupOf(ui.section.slice(6))?.name || "" : phrase("Mine"),
     mine: owned,
     who: task.who,
@@ -349,13 +360,18 @@ function mentionModel() {
   };
 }
 
+function addsTo() {
+  if (tasksArePersonal()) return "me";
+  return ui.addWho || (ui.section.startsWith("group:") || (cellOn() && ui.section === "team") ? ui.section : "me");
+}
+
 function footOf(inDetail) {
   const base = { close: phrase("close"), busy: ui.busy, mention: mentionModel(), confirm: ui.confirm };
   if (ui.form) return { ...base, form: true };
   if (inDetail) return { ...base, placeholder: phrase("comment… @ calls a person or a chat"), send: phrase("comment"), who: null };
   const inGroup = ui.section.startsWith("group:") ? groupOf(ui.section.slice(6)) : null;
-  const options = [["me", phrase("just me")], ["team", phrase("team")]].concat(myGroups().map((one) => [`group:${one.id}`, one.name]));
-  const chosen = ui.addWho || (inGroup ? `group:${inGroup.id}` : "me");
+  const options = tasksArePersonal() ? [["me", phrase("just me")]] : [["me", phrase("just me")], ["team", phrase("team")]].concat(myGroups().map((one) => [`group:${one.id}`, one.name]));
+  const chosen = addsTo();
   return {
     ...base,
     placeholder: inGroup ? phrase("write a task in {group}…", { group: inGroup.name }) : phrase("write a task…"),
@@ -378,8 +394,8 @@ function windowFootOf() {
   };
   if (ui.form) return { ...base, form: true };
   const inGroup = ui.section.startsWith("group:") ? groupOf(ui.section.slice(6)) : null;
-  const options = [["me", phrase("just me")], ["team", phrase("team")]].concat(myGroups().map((one) => [`group:${one.id}`, one.name]));
-  const chosen = ui.addWho || (inGroup ? `group:${inGroup.id}` : "me");
+  const options = tasksArePersonal() ? [["me", phrase("just me")]] : [["me", phrase("just me")], ["team", phrase("team")]].concat(myGroups().map((one) => [`group:${one.id}`, one.name]));
+  const chosen = tasksArePersonal() ? "me" : ui.addWho || (inGroup ? `group:${inGroup.id}` : "me");
   return {
     ...base,
     placeholder: inGroup ? phrase("write a task in {group}… @ calls a person or a chat", { group: inGroup.name }) : phrase("write a task… @ calls a person or a chat"),
@@ -437,7 +453,13 @@ function tasksWindowModel() {
 }
 
 function tasksModel() {
-  if (raycastOn()) return tasksWindowModel();
+  if (cellOn()) return tasksPageModel();
+  return windowed() ? tasksWindowModel() : plainTasksModel();
+}
+
+const composerModel = (model) => model.foot.who || { options: [] };
+
+function plainTasksModel() {
   const counts = Object.fromEntries(SECTIONS.map(([key]) => [key, sectionOf(key).length]));
   const people = [...new Set(openOnes().map((task) => task.owner).filter((one) => one !== st.tasks.me))].sort();
   const task = ui.open ? st.tasks.list.find((one) => one.id === ui.open) : null;
@@ -461,7 +483,7 @@ function tasksModel() {
     title: section === "dev" ? ui.section.slice(4) : phrase(SECTIONS.find(([key]) => key === ui.section)?.[1] || "Mine"),
     hint: section === "dev" ? phrase("What this person has open, that you can see.") : phrase(HINTS[section] || ""),
     groupHead: section === "group" ? groupHeadOf(ui.section.slice(6)) : null,
-    rows: sectionOf(ui.section).map(rowOf),
+    rows: shownTasks().map(rowOf),
     empty: { head: phrase(head), say: phrase(say) },
     detail: inDetail ? detailOf(task) : null,
     form: ui.form ? formOf() : null,
@@ -604,7 +626,7 @@ function readPicture(file) {
 const ACTIONS = {
   section(key) { ui.section = key; ui.addWho = ""; ui.open = ""; ui.form = null; ui.note = ""; ui.confirm = null; paintTasks(); },
   open(id) {
-    if (raycastOn()) {
+    if (windowed()) {
       pickTask(id);
       searchBox()?.focus();
       return;
@@ -617,7 +639,9 @@ const ACTIONS = {
     paintTasks();
     input()?.focus();
   },
-  search(text) { ui.query = text; ui.form = null; paintTasks(); },
+  search(text) { ui.query = text; ui.form = null; if (cellOn()) ui.open = ""; paintTasks(); },
+  hush: () => tell(""),
+  again() { ui.lost = ""; ui.note = ""; paintTasks(); pullTasks(true); },
   act: (key) => runAction(panelOf("tasks"), key),
   more: () => openActions(panelOf("tasks")),
   back() { ui.open = ""; ui.note = ""; ui.confirm = null; paintTasks(); },
@@ -664,7 +688,8 @@ const ACTIONS = {
     const said = await act("/api/tasks/assign", { id, seat: ui.handTo }, phrase("handed to {seat}", { seat: ui.handTo }));
     if (said) ui.handTo = "";
   },
-  async remove(id) {
+  async remove(id, at = null) {
+    if (cellOn() && !await askFirst(phrase("Remove the task?"), phrase("It leaves the list for everyone who sees it."), phrase("Remove"), { at })) return;
     const said = await act("/api/tasks/remove", { id });
     if (said) { ui.open = ""; paintTasks(); }
   },
@@ -724,7 +749,7 @@ const ACTIONS = {
     paintTasks();
   },
   typed(box) {
-    if (raycastOn()) {
+    if (windowed()) {
       if (!box) { if (ui.mention) { ui.mention = null; paintTasks(); } return; }
       ui.mentionBox = box.id;
     }
@@ -768,7 +793,7 @@ const ACTIONS = {
   cancelConfirm() { ui.confirm = null; paintTasks(); },
   async submit(kind) {
     if (ui.form) return ACTIONS.saveForm();
-    const raycast = raycastOn();
+    const raycast = windowed();
     const box = raycast ? document.getElementById(kind === "comment" ? "tk-say" : "tk-in") : input();
     const text = String(box?.value || "").trim();
     if (!text) return;
@@ -794,7 +819,7 @@ const ACTIONS = {
       if (said) markSeen(st.tasks.list.find((one) => one.id === ui.open));
       return;
     }
-    const inGroup = ui.addWho || (ui.section.startsWith("group:") ? ui.section : "me");
+    const inGroup = addsTo();
     const body = inGroup.startsWith("group:") ? { text, who: "group", group: inGroup.slice(6) } : { text, who: inGroup };
     const said = await act("/api/tasks", body);
     if (said && box) { box.value = ""; box.focus(); }
@@ -853,12 +878,12 @@ function openTasks() {
   $("btn-tasks")?.setAttribute("aria-expanded", "true");
   paintTasks();
   pullTasks(true);
-  setTimeout(() => (raycastOn() ? searchBox() : input())?.focus(), 30);
+  setTimeout(() => (windowed() ? searchBox() : input())?.focus(), 30);
 }
 
 function closeTasks() {
   refreshFollower.stop();
-  if (raycastOn()) leavePanel($("tasks"));
+  if (windowed()) leavePanel($("tasks"));
   $("tasks").classList.remove("on");
   $("btn-tasks")?.setAttribute("aria-expanded", "false");
   ui.open = "";
@@ -869,10 +894,38 @@ function closeTasks() {
   ui.query = "";
 }
 
-followRaycast((on) => {
-  for (const name of ["pw", "compact"]) $("tasks-box").classList.toggle(name, on);
+function dressTasks() {
+  ui.mentionBox = "";
+  for (const name of ["pw", "compact"]) $("tasks-box").classList.toggle(name, windowed());
   if (tasksOn()) paintTasks();
-});
+}
+
+followRaycast(dressTasks);
+
+document.addEventListener("hive:look", dressTasks);
+
+function taskStepBack() {
+  if (ui.mention) ui.mention = null;
+  else if (ui.confirm) ui.confirm = null;
+  else if (ui.form) ui.form = null;
+  else if (ui.open) ui.open = "";
+  else return closeTasks();
+  paintTasks();
+}
+
+function taskKeys(e) {
+  const typing = ["INPUT", "SELECT", "TEXTAREA"].includes(e.target?.tagName) && e.target.type !== "checkbox";
+  if (e.key === "Escape") taskStepBack();
+  else if (e.code === NOTE_KEY.code && e.altKey && !e.ctrlKey && !e.metaKey) document.getElementById("tk-in")?.focus();
+  else if (!typing && !e.altKey && !e.ctrlKey && !e.metaKey && (e.key === "ArrowDown" || e.key === "ArrowUp")) {
+    const rows = [...$("tasks-box").querySelectorAll(".kp-open")];
+    const at = rows.indexOf(document.activeElement);
+    const step = e.key === "ArrowDown" ? 1 : -1;
+    rows[at < 0 ? (step > 0 ? 0 : rows.length - 1) : (at + step + rows.length) % rows.length]?.focus();
+  } else return false;
+  e.preventDefault();
+  return true;
+}
 
 $("btn-tasks")?.addEventListener("click", () => (tasksOn() ? closeTasks() : openTasks()));
 
@@ -886,11 +939,11 @@ $("tasks").addEventListener("keydown", (ev) => {
   ev.stopPropagation();
   if (ui.confirm) { ui.confirm = null; paintTasks(); return; }
   if (ui.form) { ui.form = null; paintTasks(); return; }
-  if (ui.open && !raycastOn()) { ui.open = ""; paintTasks(); return; }
+  if (ui.open && !windowed()) { ui.open = ""; paintTasks(); return; }
   closeTasks();
 });
 
 setTimeout(() => pullTasks(), 1500);
 setInterval(() => pullTasks(), TASKS_POLL);
 
-export { closeTasks, myOpenTasks, openTasks, paintTasks, pullTasks, refreshFollower as tasksRefreshFollower, shownTasks, stepTask, taskActions, taskMatches, taskBrief, tasksModel, tasksOn, ui as tasksUi };
+export { NO_ANSWER, addsTo, clock, composerModel, groupOf, plainTasksModel, taskKeys, tasksArePersonal, closeTasks, myOpenTasks, openTasks, paintTasks, pullTasks, refreshFollower as tasksRefreshFollower, shownTasks, stepTask, taskActions, taskMatches, taskBrief, tasksModel, tasksOn, ui as tasksUi };

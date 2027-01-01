@@ -1,5 +1,6 @@
 import { For, Index, Show } from "solid-js";
 import { mountView } from "../view.jsx";
+import { HistoryPlace } from "./history-place.jsx";
 
 const onBackdrop = (close) => (ev) => { if (ev.target === ev.currentTarget) close(); };
 
@@ -102,6 +103,13 @@ function Preview(props) {
 function Archive(props) {
   return (
     <div class="modal" id="history" classList={{ on: props.model.open }} onClick={onBackdrop(() => props.actions.close())}>
+      <Show when={props.model.place} fallback={<ClassicArchive {...props} />}><HistoryPlace model={props.model.place} words={props.model.place.words} actions={props.actions} /></Show>
+    </div>
+  );
+}
+
+function ClassicArchive(props) {
+  return (
       <div class="box">
         <h2>{props.words.title}</h2>
         <div class="hist-top">
@@ -113,7 +121,6 @@ function Archive(props) {
         <div class="hist-sync" id="hist-sync"><SyncStrip model={props.model.sync} actions={props.actions} /></div>
         <div class="foot"><span><b>{props.words.revive}</b> {props.words.reviveSay}</span><button class="btn" id="hist-ok" onClick={() => props.actions.close()}>{props.words.close}</button></div>
       </div>
-    </div>
   );
 }
 
@@ -128,7 +135,7 @@ function HistoryScreens(props) {
 }
 
 const CLOSED = {
-  open: false, query: "",
+  open: false, query: "", place: null,
   list: { count: "", hint: "", rows: [], scanning: false },
   sync: { mode: "off" },
   preview: { open: false, title: "", meta: "", note: "", messages: [] },

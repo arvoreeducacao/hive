@@ -122,6 +122,17 @@ test("a quiet read does not open a new window after a refusal, and a loud one do
   assert.equal(vault.calls.length, 3);
 });
 
+test("a read with nobody here uses what is held and never opens a window", async () => {
+  const vault = fakeVault();
+  const store = createVaultStore(vault);
+  await assert.rejects(store.read([A], { asks: false }), /was not opened/);
+  assert.equal(vault.calls.length, 0);
+  await store.read([A]);
+  const opened = vault.calls.length;
+  assert.equal((await store.read([A], { asks: false })).get(A), `value of ${A}`);
+  assert.equal(vault.calls.length, opened);
+});
+
 test("a fresh read replaces the value, and a refused one keeps what was held", async () => {
   let answer = "old";
   const store = createVaultStore({ readOne: async () => {

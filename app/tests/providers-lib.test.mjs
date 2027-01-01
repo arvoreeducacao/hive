@@ -148,7 +148,7 @@ test("each CLI's login file says who is signed in, without a network", () => {
   assert.deepEqual(codexIdentity({ OPENAI_API_KEY: "sk" }), { loggedIn: true, email: "", tier: "api key" });
   assert.deepEqual(codexIdentity(null), { loggedIn: false, email: "", tier: "" });
   assert.deepEqual(kimiIdentity({ access_token: "t", scope: "kimi-code" }, "global"), { loggedIn: true, email: "", tier: "global · kimi-code" });
-  assert.deepEqual(cursorIdentity({ accessToken: "x.eyJlbWFpbCI6ImFAYi5jIn0.y", refreshToken: "r" }), { loggedIn: true, email: "a@b.c", tier: "" });
+  assert.deepEqual(cursorIdentity({ accessToken: `x.${Buffer.from(JSON.stringify({ email: "a@b.c" })).toString("base64url")}.y`, refreshToken: "r" }), { loggedIn: true, email: "a@b.c", tier: "" });
   assert.deepEqual(cursorIdentity({ apiKey: "k" }), { loggedIn: true, email: "", tier: "api key" });
   assert.equal(cursorIdentity({}).loggedIn, false);
   assert.equal(cursorIdentity(null).loggedIn, false);

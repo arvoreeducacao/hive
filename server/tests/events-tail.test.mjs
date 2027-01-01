@@ -3,7 +3,8 @@ import assert from "node:assert/strict";
 import { mkdtempSync, writeFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { linesBackward, readRows, scanHistory, seqOf, turnsCut } from "../events-tail.mjs";
+import { linesBackward, readRows, readTurns, scanHistory, seqOf, turnsCut } from "../events-tail.mjs";
+import { trimForPhone, withWords } from "../bridge.mjs";
 import { eventLine } from "../engine/protocol.mjs";
 
 function scratch(name, text) {
@@ -18,6 +19,8 @@ const toolResult = (seq) => eventLine(seq, { type: "user", message: { role: "use
 const answer = (seq, text) => eventLine(seq, { type: "assistant", message: { role: "assistant", content: [{ type: "text", text }] } });
 const result = (seq) => eventLine(seq, { ttft_ms: 1, type: "result", subtype: "success" });
 const stream = (seq) => eventLine(seq, { type: "stream_event", event: { delta: "…" } });
+
+const words = (seq, text, parent = null) => eventLine(seq, { type: "stream_event", event: { type: "content_block_delta", index: 0, delta: { type: "text_delta", text } }, parent_tool_use_id: parent });
 
 function conversation(turns, { withStream = false, withTools = false } = {}) {
   const lines = [];
@@ -105,4 +108,52 @@ test("turnsCut picks the byte range of the last turns, or of the turns before an
   assert.deepEqual(turnsCut(snapshot, { turns: 2, before: 7 }), { start: 0, end: 200, more: false, shown: 2, total: 2, rowsBefore: 0 });
   assert.deepEqual(turnsCut(snapshot, { turns: 2, before: 1 }), { start: 0, end: 0, more: false, shown: 0, total: 0, rowsBefore: 0 });
   assert.deepEqual(turnsCut({ marks: [], humans: 0, size: 50 }, { turns: 5 }), { start: 0, end: 50, more: false, shown: 0, total: 0, rowsBefore: 0 });
+});
+
+test("an answer that is still being written comes back with the words it already said", async () => {
+  const lines = [
+    say(1, "first"), words(2, "old "), answer(3, "old answer"), result(4),
+    say(5, "second"), words(6, "The "), words(7, "aside", "toolu_1"), words(8, "beginning"), say(9, "one more thing"), words(10, " stays.")
+  ];
+  const { file, gone } = scratch("words.ndjson", lines.join("\n") + "\n");
+  const size = Buffer.byteLength(lines.join("\n") + "\n");
+  const snapshot = { marks: [[0, 1, 0]], humans: 1, size, maxSeq: 10, pendingSeq: 0 };
+  try {
+    const page = await readTurns(file, snapshot, { turns: 5 });
+    assert.equal(page.begun.event.delta.text, "The beginning stays.");
+    assert.equal(page.begun.seq, 10);
+    assert.equal((await readTurns(file, snapshot, { turns: 5, before: 9 })).begun, null);
+
+    const whole = await scanHistory(file, { chunkBytes: 64 });
+    assert.equal(whole.begun.event.delta.text, "The beginning stays.");
+    const missed = await scanHistory(file, { from: 6, chunkBytes: 64 });
+    assert.equal(missed.begun.event.delta.text, "beginning stays.", "a page that lost the line gets only what it missed");
+  } finally {
+    gone();
+  }
+});
+
+test("a finished answer brings no loose words", async () => {
+  const lines = [say(1, "first"), words(2, "The "), words(3, "answer"), answer(4, "The answer"), result(5)];
+  const { file, gone } = scratch("done.ndjson", lines.join("\n") + "\n");
+  try {
+    assert.equal((await scanHistory(file)).begun, null);
+  } finally {
+    gone();
+  }
+});
+
+test("the words land where they were said, before what the driver told later", () => {
+  const begun = { seq: 4, type: "stream_event" };
+  assert.deepEqual(withWords([{ seq: 1 }, { type: "driver" }, { seq: 7 }], begun).map((one) => one.seq), [1, undefined, 4, 7]);
+  assert.deepEqual(withWords([{ seq: 1 }], begun).map((one) => one.seq), [1, 4]);
+  assert.deepEqual(withWords([{ seq: 1 }], null).map((one) => one.seq), [1]);
+});
+
+test("the phone gets the end of a long answer that is still being written", () => {
+  const live = JSON.parse(words(3, `${"a".repeat(5000)} end`));
+  const { text } = trimForPhone(live).event.delta;
+  assert.equal(text.length, 4001);
+  assert.ok(text.startsWith("…") && text.endsWith(" end"));
+  assert.equal(trimForPhone(JSON.parse(words(3, "short"))).event.delta.text, "short");
 });

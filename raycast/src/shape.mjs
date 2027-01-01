@@ -1,16 +1,5 @@
-const LABEL_STATES = ["in-review", "delivered", "decided", "closed", "draft"];
-
 export function seatLink(name) {
   return `hive://seat/${encodeURIComponent(name)}`;
-}
-
-export function shelfLink(slug, tab = "") {
-  return `hive://shelf/${encodeURIComponent(slug)}${tab ? `?tab=${encodeURIComponent(tab)}` : ""}`;
-}
-
-export function labelState(label) {
-  const said = String(label || "").toLowerCase();
-  return LABEL_STATES.find((one) => said === one || said.startsWith(`${one}-`)) || "";
 }
 
 function questionsOf(seat) {
@@ -26,6 +15,7 @@ function chatOf(seat) {
     now: String(seat.now || seat.summary || "").trim(),
     state: seat.state || "",
     model: seat.model || "",
+    by: seat.by || "",
     asks: seat.asks || [],
     questions: questionsOf(seat)
   };
@@ -40,63 +30,33 @@ function startingOf(job) {
     now: job.error ? job.error : job.step || "",
     state: job.error ? "failed" : "starting",
     model: job.model || "",
+    by: job.by || "",
     asks: [],
     questions: []
   };
 }
 
 export function groupChats(hive) {
-  const sessions = Array.isArray(hive?.sessions) ? hive.sessions : [];
-  const alive = new Set(sessions.map((seat) => seat.name));
+  const sessions = (Array.isArray(hive?.sessions) ? hive.sessions : []).filter((seat) => seat.name);
+  const alive = new Map(sessions.map((seat) => [seat.name, String(seat.title || "").trim() || seat.name]));
   const starting = (Array.isArray(hive?.spawning) ? hive.spawning : []).filter((job) => job.name && !alive.has(job.name) && job.step !== "up");
-  const chats = sessions.filter((seat) => seat.name).map(chatOf);
-  const waiting = chats.filter((chat) => chat.questions.length || chat.state === "waiting");
-  const taken = new Set(waiting.map((chat) => chat.name));
-  const working = chats.filter((chat) => !taken.has(chat.name) && chat.state === "working");
-  working.forEach((chat) => taken.add(chat.name));
-  const quiet = chats.filter((chat) => !taken.has(chat.name));
+  const chats = [...starting.map(startingOf), ...sessions.map(chatOf)].map((chat) => ({
+    ...chat,
+    parent: chat.by && chat.by !== chat.name ? alive.get(chat.by) || "" : ""
+  }));
+  const sectionOf = (chat) => {
+    if (chat.questions.length || chat.state === "waiting") return "waiting";
+    if (chat.parent) return "inside";
+    return ["working", "starting", "failed"].includes(chat.state) ? "working" : "quiet";
+  };
   return [
-    { key: "waiting", title: "Waiting on you", chats: waiting },
-    { key: "working", title: "Working", chats: [...starting.map(startingOf), ...working] },
-    { key: "quiet", title: "Quiet", chats: quiet }
-  ].filter((section) => section.chats.length);
-}
-
-function thumbOf(page) {
-  const thumbs = page.thumbs || {};
-  const tab = [page.kind, ...Object.keys(thumbs)].find((one) => one && Number(thumbs[one]) > 0);
-  return tab ? { tab, version: Number(thumbs[tab]) } : null;
-}
-
-export const SHELF_FILTERS = [
-  { value: "all", title: "All pages" },
-  { value: "mine", title: "Mine" },
-  { value: "open", title: "Waiting for review" },
-  { value: "draft", title: "Drafts" }
-];
-
-export function pageMatches(page, filter, me) {
-  if (filter === "mine") return Boolean(me) && page.owner === me;
-  if (filter === "open") return page.state === "in-review" || page.state === "decided";
-  if (filter === "draft") return page.state === "draft";
-  return true;
-}
-
-const DAY = 24 * 60 * 60 * 1000;
-
-export function whenBucket(at, now = Date.now()) {
-  const start = new Date(now);
-  start.setHours(0, 0, 0, 0);
-  if (at >= start.getTime()) return "Today";
-  if (at >= start.getTime() - 6 * DAY) return "This week";
-  return "Earlier";
-}
-
-export function bucketed(rows, now = Date.now()) {
-  const order = ["Today", "This week", "Earlier"];
-  const groups = new Map(order.map((one) => [one, []]));
-  for (const row of rows) groups.get(whenBucket(row.at, now)).push(row);
-  return order.map((title) => ({ title, rows: groups.get(title) })).filter((group) => group.rows.length);
+    { key: "waiting", title: "Waiting on you" },
+    { key: "working", title: "Working" },
+    { key: "quiet", title: "Quiet" },
+    { key: "inside", title: "Inside other chats" }
+  ]
+    .map((section) => ({ ...section, chats: chats.filter((chat) => sectionOf(chat) === section.key) }))
+    .filter((section) => section.chats.length);
 }
 
 export function engines(providers) {
@@ -120,27 +80,6 @@ export function spawnBody({ prompt, agent, model, effort, account }) {
     account: account && account !== "default" ? account : "",
     ...(effort ? { effort } : {})
   };
-}
-
-export function shelfRows(shelf) {
-  const pages = Array.isArray(shelf?.pages) ? shelf.pages : [];
-  return pages
-    .filter((page) => page.slug)
-    .map((page) => {
-      const tabs = Object.keys(page.tabs || {});
-      return {
-        slug: page.slug,
-        title: String(page.title || "").trim() || page.slug,
-        kind: page.kind || tabs[0] || "",
-        tabs,
-        owner: page.owner || "",
-        state: labelState(page.label),
-        at: Number(page.at) || 0,
-        versions: tabs.reduce((sum, tab) => sum + (page.tabs[tab]?.versions?.length || 0), 0),
-        thumb: thumbOf(page)
-      };
-    })
-    .sort((a, b) => b.at - a.at);
 }
 
 export function missionWith(mission, selected) {

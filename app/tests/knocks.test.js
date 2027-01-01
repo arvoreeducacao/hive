@@ -62,21 +62,21 @@ const KNOCK = { from: "juno", seat: "hive-3", at: Date.now() };
 
 test("a seat nobody knocked on offers the knock", () => {
   knocked.clear();
-  assert.equal(knockedAt("rafa", "seat"), 0);
-  assert.equal(knockHolds("rafa", "seat"), false);
+  assert.equal(knockedAt("rute", "seat"), 0);
+  assert.equal(knockHolds("rute", "seat"), false);
 });
 
 test("a fresh knock holds the button still", () => {
   knocked.clear();
-  knocked.set("rafa/seat", Date.now());
-  assert.equal(knockHolds("rafa", "seat"), true);
+  knocked.set("rute/seat", Date.now());
+  assert.equal(knockHolds("rute", "seat"), true);
 });
 
 test("a knock nobody answered lets you ask again", () => {
   knocked.clear();
-  knocked.set("rafa/seat", Date.now() - KNOCK_HOLD - 1);
-  assert.equal(knockHolds("rafa", "seat"), false);
-  assert.ok(knockedAt("rafa", "seat") > 0, "and it still remembers you asked once");
+  knocked.set("rute/seat", Date.now() - KNOCK_HOLD - 1);
+  assert.equal(knockHolds("rute", "seat"), false);
+  assert.ok(knockedAt("rute", "seat") > 0, "and it still remembers you asked once");
 });
 
 test("the wait is short enough to ask again in the same minute", () => {
@@ -85,7 +85,7 @@ test("the wait is short enough to ask again in the same minute", () => {
 
 test("the nudge only ever shows what is still waiting", () => {
   const mine = { from: "juno", seat: "hive-3", at: 1 };
-  const gone = { from: "rafa", seat: "hive-7", at: 2 };
+  const gone = { from: "rute", seat: "hive-7", at: 2 };
   assert.deepEqual(nudgeAhead([gone, mine], [mine]), [mine]);
 });
 
@@ -114,10 +114,10 @@ test("a knock arriving shakes the window, plays the sound and puts the ask on th
 test("a knock read off the server is the one that lands on the screen", async () => {
   quiet();
   const saved = globalThis.fetch;
-  globalThis.fetch = async () => ({ ok: true, text: async () => JSON.stringify({ lent: [], knocks: [{ from: "rafa", seat: "hive-3", at: Date.now() }], pokes: [] }) });
+  globalThis.fetch = async () => ({ ok: true, text: async () => JSON.stringify({ lent: [], knocks: [{ from: "rute", seat: "hive-3", at: Date.now() }], pokes: [] }) });
   await pullKnocks();
   assert.equal(document.getElementById("nudge").hidden, false);
-  assert.equal(st.nudgeNow.from, "rafa");
+  assert.equal(st.nudgeNow.from, "rute");
   globalThis.fetch = saved;
 });
 
@@ -168,10 +168,10 @@ test("a knock that lands with the window away leaves a notice with the seat in i
   quiet();
   away(true);
   const saved = globalThis.fetch;
-  globalThis.fetch = async () => ({ ok: true, text: async () => JSON.stringify({ lent: [], knocks: [{ from: "rafa", seat: "hive-3", at: Date.now() }], pokes: [] }) });
+  globalThis.fetch = async () => ({ ok: true, text: async () => JSON.stringify({ lent: [], knocks: [{ from: "rute", seat: "hive-3", at: Date.now() }], pokes: [] }) });
   await pullKnocks();
   assert.equal(noticed.length, 1);
-  assert.match(noticed[0][0], /rafa wants the keyboard/);
+  assert.match(noticed[0][0], /rute wants the keyboard/);
   assert.match(noticed[0][1], /the seat/);
   globalThis.fetch = saved;
   away(false);
@@ -228,20 +228,28 @@ test("the shake is skipped for whoever asked for less motion", () => {
   assert.match(page, /@media \(prefers-reduced-motion: reduce\) \{ body\.nudged, #nudge, #nudge-scrim \{ animation: none; \} \}/);
 });
 
-test("a poke shakes the window once, with the sound of the ask and not a word", () => {
+const pokeCards = () => [...document.querySelectorAll("#cp-toasts .cp-toast")];
+const clearPokeCards = () => { for (const one of pokeCards()) one.querySelector(".cp-toast-x").click(); };
+
+test("a poke shakes the window once, with the sound of the ask, and the screen says who it was", () => {
   quiet();
   pokesSeen.clear();
-  const said = sound(() => takePokes([{ id: "art:1", from: "art", at: 1 }]));
+  clearPokeCards();
+  const said = sound(() => takePokes([{ id: "ari:1", from: "ari", at: 1 }]));
   assert.equal(document.body.classList.contains("nudged"), true);
   assert.equal(said, ASKED);
-  assert.deepEqual(noticed, [], "the shake and the sound are the whole message");
+  assert.equal(pokeCards().length, 1);
+  assert.match(pokeCards()[0].textContent, /ari poked you/);
+  assert.match(pokeCards()[0].textContent, /That was the sound you heard/);
+  clearPokeCards();
+  assert.deepEqual(noticed, [], "with the window in front, the system says nothing");
   assert.equal(document.getElementById("nudge").hidden, true, "and there is nothing to answer");
 });
 
 test("the same poke never shakes twice", () => {
   quiet();
   pokesSeen.clear();
-  const poke = [{ id: "art:1", from: "art", at: 1 }];
+  const poke = [{ id: "ari:1", from: "ari", at: 1 }];
   takePokes(poke);
   document.body.classList.remove("nudged");
   const said = sound(() => takePokes(poke));
@@ -252,7 +260,7 @@ test("the same poke never shakes twice", () => {
 test("two pokes landing together are one shake, not two", () => {
   quiet();
   pokesSeen.clear();
-  const said = sound(() => takePokes([{ id: "art:1", from: "art", at: 1 }, { id: "jonas:2", from: "jonas", at: 2 }]));
+  const said = sound(() => takePokes([{ id: "ari:1", from: "ari", at: 1 }, { id: "jonas:2", from: "jonas", at: 2 }]));
   assert.equal(said, ASKED, "one sound, not two on top of each other");
   assert.equal(document.body.classList.contains("nudged"), true);
 });
@@ -261,17 +269,38 @@ test("a poke reaches whoever silenced the keyboard request — it has nowhere el
   quiet();
   pokesSeen.clear();
   st.answeredAlert = false;
-  const said = sound(() => takePokes([{ id: "art:9", from: "art", at: 1 }]));
+  const said = sound(() => takePokes([{ id: "ari:9", from: "ari", at: 1 }]));
   assert.equal(document.body.classList.contains("nudged"), true);
   assert.equal(said, ASKED);
+});
+
+test("nobody at the window: the name waits on the screen and the system says it too", () => {
+  quiet();
+  pokesSeen.clear();
+  clearPokeCards();
+  st.away = true;
+  try {
+    takePokes([{ id: "ari:21", from: "ari", at: 1 }, { id: "jonas:22", from: "jonas", at: 2 }, { id: "ari:23", from: "ari", at: 3 }]);
+    assert.deepEqual(pokeCards().map((one) => /(ari|jonas) poked you/.exec(one.textContent)?.[1]), ["ari", "jonas"], "each person once");
+    assert.deepEqual(noticed.map((one) => one[0]), ["ari poked you", "jonas poked you"]);
+    clearPokeCards();
+    takePokes([{ id: "ari:24", from: "ari", at: 4, hello: true }]);
+    assert.match(pokeCards()[0].textContent, /ari says hi/);
+    clearPokeCards();
+    takePokes([{ id: "ari:25", from: "ari", at: 5, hello: true }, { id: "jonas:26", from: "jonas", at: 6 }]);
+    assert.deepEqual(pokeCards().map((one) => /(ari says hi|jonas poked you)/.exec(one.textContent)?.[1]).sort(), ["ari says hi", "jonas poked you"], "a hi that lands with a poke is said too");
+  } finally {
+    st.away = false;
+    clearPokeCards();
+  }
 });
 
 test("a poke that lands on another desktop leaves a notice", () => {
   quiet();
   pokesSeen.clear();
   away(true);
-  takePokes([{ id: "art:1", from: "art", at: 1 }]);
-  assert.deepEqual(noticed.map((one) => one[0]), ["art poked you"]);
+  takePokes([{ id: "ari:1", from: "ari", at: 1 }]);
+  assert.deepEqual(noticed.map((one) => one[0]), ["ari poked you"]);
   away(false);
 });
 

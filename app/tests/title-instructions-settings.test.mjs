@@ -17,9 +17,9 @@ const $ = (id) => document.getElementById(id);
 const options = () => [...$("f-title-scope").options].map((one) => [one.value, one.textContent]);
 
 test("the titles section lists every project and marks the ones with instructions of their own", () => {
-  st.data = { sessions: [{ name: "retry", cwd: "/h/sales", trees: [{ repo: "sales-engine" }] }, { name: "api", cwd: "/h/api-acme", trees: [] }] };
+  st.data = { sessions: [{ name: "retry", cwd: "/h/crm", trees: [{ repo: "lead-engine" }] }, { name: "api", cwd: "/h/api-acme", trees: [] }] };
   titles.adoptTitleInstructions({ config: { titleInstructions: { all: "Curto.", projects: { leaf: "Comece pela página." } } } });
-  assert.deepEqual(options(), [["", "All projects"], ["api-acme", "api-acme"], ["leaf", "leaf · own instructions"], ["sales-engine", "sales-engine"]]);
+  assert.deepEqual(options(), [["", "All projects"], ["api-acme", "api-acme"], ["lead-engine", "lead-engine"], ["leaf", "leaf · own instructions"]]);
   assert.equal($("f-title-scope").value, "");
   assert.equal($("f-title-rules").value, "Curto.");
   assert.equal($("f-title-note").textContent, "The default. leaf has its own instructions.");
@@ -30,7 +30,7 @@ test("writing a project's own instructions saves them with the rest, and the def
   saved.length = 0;
   titles.adoptTitleInstructions({ config: { titleInstructions: { all: "Curto.", projects: {} } } });
   const pick = $("f-title-scope");
-  pick.value = "sales-engine";
+  pick.value = "lead-engine";
   pick.dispatchEvent(new Event("change", { bubbles: true }));
   const field = $("f-title-rules");
   assert.equal(field.value, "");
@@ -39,15 +39,15 @@ test("writing a project's own instructions saves them with the rest, and the def
   field.value = "  Comece pelo número da branch.  ";
   field.dispatchEvent(new Event("change", { bubbles: true }));
   await settle();
-  assert.deepEqual(saved, [["/api/config", { config: { titleInstructions: { all: "Curto.", projects: { "sales-engine": "Comece pelo número da branch." } } } }]]);
-  assert.equal($("f-title-note").textContent, "Only for sales-engine. Empty, it uses the instructions for all projects.");
-  assert.ok(options().some(([value, label]) => value === "sales-engine" && label === "sales-engine · own instructions"));
+  assert.deepEqual(saved, [["/api/config", { config: { titleInstructions: { all: "Curto.", projects: { "lead-engine": "Comece pelo número da branch." } } } }]]);
+  assert.equal($("f-title-note").textContent, "Only for lead-engine. Empty, it uses the instructions for all projects.");
+  assert.ok(options().some(([value, label]) => value === "lead-engine" && label === "lead-engine · own instructions"));
 });
 
 test("back to the default empties only the chosen scope, and an unchanged field writes nothing", async () => {
   saved.length = 0;
-  titles.adoptTitleInstructions({ config: { titleInstructions: { all: "Curto.", projects: { "sales-engine": "Ticket primeiro." } } } });
-  titles.pickTitleScope("sales-engine");
+  titles.adoptTitleInstructions({ config: { titleInstructions: { all: "Curto.", projects: { "lead-engine": "Ticket primeiro." } } } });
+  titles.pickTitleScope("lead-engine");
   $("f-title-rules").dispatchEvent(new Event("change", { bubbles: true }));
   await settle();
   assert.deepEqual(saved, []);

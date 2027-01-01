@@ -32,14 +32,14 @@ async function stage() {
     dataDir: join(root, "broker"),
     audience: pod.fingerprint,
     owner: "jonas",
-    trusted: (fp) => (fp === macIdentity.fingerprint ? { signer: rawOfSsh(macIdentity.publicSsh), name: "jonas mac", kind: "mac" } : null)
+    trusted: (fp) => (fp === macIdentity.fingerprint ? { signer: rawOfSsh(macIdentity.publicSsh), name: "mac do jonas", kind: "mac" } : null)
   });
   const fetchImpl = localFetch(broker);
-  const mac = await Device.fromIdentity({ name: "jonas mac", secret: macIdentity.secret, publicSsh: macIdentity.publicSsh, store: memoryStore(), fetchImpl, lean: true });
+  const mac = await Device.fromIdentity({ name: "mac do jonas", secret: macIdentity.secret, publicSsh: macIdentity.publicSsh, store: memoryStore(), fetchImpl, lean: true });
   await mac.enroll("http://sync/sync");
-  const phone = await Device.create({ name: "jonas iphone", fetchImpl });
+  const phone = await Device.create({ name: "iphone do jonas", fetchImpl });
   await phone.pair("http://sync/sync", (await mac.openCode()).code);
-  const service = await Device.create({ name: "ticket bot", fetchImpl });
+  const service = await Device.create({ name: "pedidos tech", fetchImpl });
   await service.pair("http://sync/sync", (await mac.openCode({ kind: "service" })).code);
   return { root, base, broker, mac, phone, service };
 }
@@ -78,7 +78,7 @@ test("a service comes in with a code of its own and may only ask for new chats",
 
 test("a chat a service asks for waits a day for the Mac, while the phone's goes stale in minutes", async () => {
   const { root, base, broker, mac, phone, service } = await stage();
-  const mission = { prompt: "TKT-1767: the upload button does nothing\n\nFix TKT-1767.", name: "tkt-1767", title: "the upload button does nothing", errand: "Ticket Bot · TKT-1767", where: "local" };
+  const mission = { prompt: "PED-1767: folha não sobe\n\nFaça PED-1767.", name: "ped-1767", title: "folha não sobe", errand: "Pedidos Tech · PED-1767", where: "local" };
 
   const fromService = await service.askBirth(mac.fingerprint, mission);
   assert.equal(fromService.online, false, "the Mac was off and the service did not learn it");
@@ -96,14 +96,14 @@ test("a chat a service asks for waits a day for the Mac, while the phone's goes 
   });
   await runner.start();
   await waitFor(() => spawned.length === 1);
-  assert.equal(spawned[0].name, "tkt-1767");
-  assert.equal(spawned[0].title, "the upload button does nothing");
-  assert.equal(spawned[0].errand, "Ticket Bot · TKT-1767");
-  assert.match(spawned[0].prompt, /^TKT-1767: the upload button does nothing/);
+  assert.equal(spawned[0].name, "ped-1767");
+  assert.equal(spawned[0].title, "folha não sobe");
+  assert.equal(spawned[0].errand, "Pedidos Tech · PED-1767");
+  assert.match(spawned[0].prompt, /^PED-1767: folha não sobe/);
 
   await waitFor(() => birthOf(fromPhone.id)?.done && birthOf(fromService.id)?.done);
   await service.pullBirths();
-  assert.equal(service.births.get(fromService.id).answer.name, "tkt-1767");
+  assert.equal(service.births.get(fromService.id).answer.name, "ped-1767");
   await phone.sync();
   assert.match(phone.births.get(fromPhone.id).answer.error, /waited too long/, "a phone's ask twenty minutes old still opened a chat");
 

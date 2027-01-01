@@ -1,6 +1,7 @@
 import { svCmd } from "./chat-stretches.js";
 import { svConvLine, svConvShow } from "./conversation-model.js";
 import { esc, phrase } from "./core.js";
+import { lift, originOf, putDown } from "./cell-lift.js";
 import { liveFor } from "./timeline-rows.js";
 
 const TASK_DONE = /^(completed|failed|cancell?ed|killed|stopped|error|timed_out)$/i;
@@ -223,7 +224,7 @@ function detailSection(e, item) {
     open.className = "bgw-open";
     open.textContent = phrase("Open subagent");
     open.addEventListener("click", () => {
-      e.bgDialog?.close();
+      shutBackgroundWork(e);
       document.dispatchEvent(new CustomEvent("hive:open-subagent", { detail: { name: e.name, id: item.use } }));
     });
     section.querySelector(".bgw-state").before(open);
@@ -243,11 +244,18 @@ function paintBackgroundWork(e) {
   const dialog = e.bgDialog;
   if (!dialog?.isConnected) return;
   const items = backgroundWorkItems(e);
-  if (!items.length) return void dialog.close();
+  if (!items.length) return shutBackgroundWork(e);
   const body = dialog.querySelector(".bgw-body");
   const top = body.scrollTop;
   body.replaceChildren(...items.map((item) => detailSection(e, item)));
   body.scrollTop = top;
+}
+
+function shutBackgroundWork(e) {
+  const dialog = e.bgDialog;
+  if (!dialog?.open || dialog.classList.contains("leaves")) return;
+  dialog.classList.add("leaves");
+  putDown(dialog, e.bgFrom, () => dialog.close());
 }
 
 function openBackgroundWork(e) {
@@ -260,8 +268,9 @@ function openBackgroundWork(e) {
     dialog.setAttribute("aria-labelledby", titleId);
     dialog.innerHTML = `<header class="bgw-head"><h2 class="bgw-title" id="${esc(titleId)}">${esc(phrase("Background work"))}</h2>`
       + `<button type="button" class="bgw-close" aria-label="${esc(phrase("Close"))}"><svg aria-hidden="true"><use href="#i-x"/></svg></button></header><div class="bgw-body"></div>`;
-    dialog.querySelector(".bgw-close").addEventListener("click", () => dialog.close());
-    dialog.addEventListener("click", (ev) => { if (ev.target === dialog) dialog.close(); });
+    dialog.querySelector(".bgw-close").addEventListener("click", () => shutBackgroundWork(e));
+    dialog.addEventListener("click", (ev) => { if (ev.target === dialog) shutBackgroundWork(e); });
+    dialog.addEventListener("cancel", (ev) => { ev.preventDefault(); shutBackgroundWork(e); });
     dialog.addEventListener("close", () => {
       if (e.bgDialog === dialog) e.bgDialog = null;
       dialog.remove();
@@ -270,7 +279,11 @@ function openBackgroundWork(e) {
     e.bgDialog = dialog;
   }
   paintBackgroundWork(e);
-  if (!dialog.open) dialog.showModal();
+  if (!dialog.open) {
+    e.bgFrom = originOf(document.activeElement);
+    dialog.showModal();
+    lift(dialog, e.bgFrom);
+  }
   dialog.querySelector(".bgw-close").focus();
 }
 

@@ -89,8 +89,9 @@ test("a refusal is read as a spent login, a lost login, or neither — per agent
   assert.equal(providerRanDry("opencode", "429 rate limit").why, "spent");
   assert.equal(providerRanDry("cursor", "Authentication required. Please run 'agent login' first").why, "login");
   assert.equal(providerRanDry("cursor", "You have hit your usage limit for this billing cycle").why, "spent");
-  const apiLimit = "API Error: 400 You have reached your specified API usage limits. You will regain access on 2027-01-01 at 00:00 UTC.";
-  for (const agent of ["claude", "opencode", "cursor"]) assert.deepEqual(providerRanDry(agent, apiLimit), { why: "spent", says: apiLimit, until: Date.UTC(2027, 0, 1) });
+  const year = new Date().getUTCFullYear() + 2;
+  const apiLimit = `API Error: 400 You have reached your specified API usage limits. You will regain access on ${year}-01-01 at 00:00 UTC.`;
+  for (const agent of ["claude", "opencode", "cursor"]) assert.deepEqual(providerRanDry(agent, apiLimit), { why: "spent", says: apiLimit, until: Date.UTC(year, 0, 1) });
   assert.equal(providerRanDry("codex", "the app-server stopped answering"), null);
   assert.equal(providerRanDry("kimi", ""), null);
   assert.equal(providerRanDry("gemini", "Gemini API key is missing or not configured.").why, "login");

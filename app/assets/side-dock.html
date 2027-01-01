@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:">
+<title>Hive</title>
+<link rel="stylesheet" href="side-dock.css">
+</head>
+<body>
+<div id="dock" class="dock" hidden>
+  <svg class="skin" aria-hidden="true"><path class="wide"></path><path class="bar"></path></svg>
+  <div class="column">
+    <div class="chats" role="group"></div>
+    <div class="rings" role="group"></div>
+  </div>
+  <button type="button" class="drop"><svg viewBox="-24 -24 48 48" aria-hidden="true"><circle class="halo" pathLength="100"/><circle class="body" pathLength="100"/><path class="plus" d="M-6.5 0h13M0-6.5v13"/></svg><b></b></button>
+</div>
+<script type="module" src="side-dock.mjs"></script>
+</body>
+</html>

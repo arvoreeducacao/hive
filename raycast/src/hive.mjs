@@ -10,7 +10,7 @@ export function socketPath(asked) {
 
 export function hiveClient(asked, timeout = 15000) {
   const socket = socketPath(asked);
-  const call = (method, path, body, raw = false) =>
+  const call = (method, path, body) =>
     new Promise((resolve, reject) => {
       const payload = body === undefined ? "" : JSON.stringify(body);
       const req = request(
@@ -25,9 +25,7 @@ export function hiveClient(asked, timeout = 15000) {
           const chunks = [];
           res.on("data", (chunk) => chunks.push(chunk));
           res.on("end", () => {
-            const bytes = Buffer.concat(chunks);
-            if (raw) return res.statusCode >= 400 ? reject(new Error(`Hive answered ${res.statusCode}`)) : resolve(bytes);
-            const text = bytes.toString("utf8");
+            const text = Buffer.concat(chunks).toString("utf8");
             let data = null;
             try { data = JSON.parse(text); } catch { return reject(new Error("Hive answered something that is not JSON — is it up to date?")); }
             if (res.statusCode >= 400 || data?.error) return reject(new Error(data?.error || `Hive answered ${res.statusCode}`));
@@ -45,10 +43,8 @@ export function hiveClient(asked, timeout = 15000) {
     });
   return {
     hive: () => call("GET", "/api/hive"),
-    shelf: () => call("GET", "/api/shelf"),
     providers: () => call("GET", "/api/providers").then((data) => data.providers || data),
     catalog: (agent) => call("GET", `/api/catalog?agent=${encodeURIComponent(agent)}`),
-    thumb: (slug, tab, version) => call("GET", `/api/shelf/thumb?slug=${encodeURIComponent(slug)}&tab=${encodeURIComponent(tab)}&v=${version}`, undefined, true),
     spawn: (body) => call("POST", "/api/spawn", body),
     say: (chat, text) => call("POST", "/api/say", { name: chat.name, where: chat.where, text, push: true }),
     answer: (chat, id, answers) => call("POST", "/api/answer", { name: chat.name, where: chat.where, id, answers })

@@ -27,14 +27,14 @@ const slots = (map) => [...map.values()].map(faceSlot);
 const shot = (map) => [...map].map(([d, s]) => `${d}=${faceSlot(s)}`).sort().join(",");
 
 test("nine people, nine different faces", () => {
-  const dealt = dealFaces(roster("art", "guilherme", "jonas", "jonasb", "juno", "pedro", "rosa", "renato", "vini"));
+  const dealt = dealFaces(roster("ari", "gael", "jonas", "jonasb", "juno", "paulo", "rosa", "renato", "vini"));
   assert.equal(dealt.size, 9);
   assert.equal(new Set(slots(dealt)).size, 9);
 });
 
 test("the same roster deals the same faces however it arrives", () => {
   /* the rows come sorted by how busy people are, which is a different order on every mac */
-  const base = roster("vini", "art", "jonas", "pedro", "zed");
+  const base = roster("vini", "ari", "jonas", "paulo", "zed");
   const shuffles = [base, [...base].reverse(), [base[2], base[4], base[0], base[3], base[1]], [base[3], base[1], base[4], base[2], base[0]]];
   const seen = new Set(shuffles.map((r) => shot(dealFaces(r))));
   assert.equal(seen.size, 1, "two hives would have drawn different faces for the same team");
@@ -46,8 +46,8 @@ test("a face somebody wrote down is a face they keep", () => {
 });
 
 test("two people who chose the same are separated by name, not by luck", () => {
-  const dealt = dealFaces([{ dev: "vini", avatar: "ball/dark/blue" }, { dev: "art", avatar: "ball/dark/blue" }]);
-  assert.equal(faceSlot(dealt.get("art")), "ball/blue", "the earlier name keeps it");
+  const dealt = dealFaces([{ dev: "vini", avatar: "ball/dark/blue" }, { dev: "ari", avatar: "ball/dark/blue" }]);
+  assert.equal(faceSlot(dealt.get("ari")), "ball/blue", "the earlier name keeps it");
   assert.notEqual(faceSlot(dealt.get("vini")), "ball/blue");
   assert.equal(new Set(slots(dealt)).size, 2);
 });
@@ -107,9 +107,9 @@ const answers = (ok) => {
 };
 
 test("the app refuses a taken face at the click and again at the save", async () => {
-  team("me", [{ dev: "art", avatar: "ball/dark/blue" }, { dev: "me", avatar: "" }]);
+  team("me", [{ dev: "ari", avatar: "ball/dark/blue" }, { dev: "me", avatar: "" }]);
   const mine = wAvatar();
-  assert.equal(ownerOfSlot({ ...mine, shape: "ball", colour: "blue" }), "art", "the click must ask who owns it");
+  assert.equal(ownerOfSlot({ ...mine, shape: "ball", colour: "blue" }), "ari", "the click must ask who owns it");
   pickFace("shape", "ball");
   pickFace("colour", "blue");
   assert.notEqual(faceSlot(wAvatar()), "ball/blue", "and refuse instead of writing it");
@@ -126,9 +126,9 @@ test("the app refuses a taken face at the click and again at the save", async ()
 });
 
 test("a face the deal drew for somebody who never chose is nobody's to hold", async () => {
-  const drawn = avatarFor("pedro");
-  team("me", [{ dev: "pedro", avatar: "" }, { dev: "me", avatar: "" }]);
-  assert.equal(faceSlot(devFace("pedro")), faceSlot(drawn), "the wall shows pedro the face the deal drew");
+  const drawn = avatarFor("paulo");
+  team("me", [{ dev: "paulo", avatar: "" }, { dev: "me", avatar: "" }]);
+  assert.equal(faceSlot(devFace("paulo")), faceSlot(drawn), "the wall shows paulo the face the deal drew");
   assert.equal(ownerOfSlot({ ...wAvatar(), shape: drawn.shape, colour: drawn.colour }), "", "but the picker does not grey it as his");
   assert.ok(!takenSlots().has(faceSlot(drawn)), "and the save does not move you off it");
   answers(true);
@@ -136,10 +136,10 @@ test("a face the deal drew for somebody who never chose is nobody's to hold", as
   await pickFace("shape", drawn.shape);
   await pickFace("colour", drawn.colour);
   assert.equal(faceSlot(wAvatar()), faceSlot(drawn), "so you get to wear it");
-  assert.notEqual(faceSlot(devFace("pedro")), faceSlot(drawn), "and pedro is drawn another");
+  assert.notEqual(faceSlot(devFace("paulo")), faceSlot(drawn), "and paulo is drawn another");
 
-  team("me", [{ dev: "pedro", avatar: avatarKey(drawn) }, { dev: "me", avatar: "" }]);
-  assert.equal(ownerOfSlot({ ...wAvatar(), shape: drawn.shape, colour: drawn.colour }), "pedro", "once he writes it down, it is his");
+  team("me", [{ dev: "paulo", avatar: avatarKey(drawn) }, { dev: "me", avatar: "" }]);
+  assert.equal(ownerOfSlot({ ...wAvatar(), shape: drawn.shape, colour: drawn.colour }), "paulo", "once he writes it down, it is his");
 });
 
 test("a face picked in the settings is written down as it is picked", async () => {
@@ -162,7 +162,7 @@ test("a face picked in the settings is written down as it is picked", async () =
 });
 
 test("a click inside the gate goes through the same pick", () => {
-  team("me", [{ dev: "art", avatar: "ball/dark/blue" }, { dev: "me", avatar: "" }]);
+  team("me", [{ dev: "ari", avatar: "ball/dark/blue" }, { dev: "me", avatar: "" }]);
   const box = document.getElementById("face-gate");
   box.hidden = false;
   box.innerHTML = '<button data-w="face-set" data-part="shape" data-value="ball"></button><button data-w="face-set" data-part="colour" data-value="blue"></button>';
@@ -173,7 +173,7 @@ test("a click inside the gate goes through the same pick", () => {
 });
 
 test("the picker offers the face and then the wardrobe — shape and colour one each, clothes anybody's", () => {
-  team("me", [{ dev: "art", avatar: "ball/dark/blue" }, { dev: "me", avatar: "" }]);
+  team("me", [{ dev: "ari", avatar: "ball/dark/blue" }, { dev: "me", avatar: "" }]);
   st.myFace = { shape: "wide", face: "dark", colour: "blue" };
   st.myWear = { hat: "cap" };
   const rows = facePickerViewModel();
@@ -192,7 +192,7 @@ test("the picker offers the face and then the wardrobe — shape and colour one 
 test("the face is asked for as a step, and only while there is none written down", () => {
   const gate = () => document.getElementById("face-gate");
 
-  team("", [{ dev: "art", avatar: "" }]);
+  team("", [{ dev: "ari", avatar: "" }]);
   offerFace();
   assert.equal(gate().hidden, true, "no name yet means no ask");
 
@@ -209,7 +209,7 @@ test("the face is asked for as a step, and only while there is none written down
   team("me", [{ dev: "me", avatar: "" }]);
   document.getElementById("welcome").hidden = false;
   offerFace();
-  assert.equal(gate().hidden, true, "the welcome has its own picker; do not ask twice");
+  assert.equal(gate().hidden, true, "the welcome settles the face on its own; do not ask over it");
   document.getElementById("welcome").hidden = true;
 
   team("me", [{ dev: "me", avatar: "" }]);
@@ -275,7 +275,7 @@ test("the sheet writes the face down once, and only if it changed", async () => 
 });
 
 test("a face picked from the top is refused the same way as one picked in the welcome", () => {
-  team("me", [{ dev: "art", avatar: "ball/dark/blue" }, { dev: "me", avatar: "" }]);
+  team("me", [{ dev: "ari", avatar: "ball/dark/blue" }, { dev: "me", avatar: "" }]);
   const sheet = document.getElementById("face-sheet");
   sheet.hidden = false;
   sheet.innerHTML = '<button data-w="face-set" data-part="shape" data-value="ball"></button><button data-w="face-set" data-part="colour" data-value="blue"></button>';
@@ -311,12 +311,10 @@ test("the picker is styled by what it is, not by where it happens to be", () => 
   assert.ok(!/\.w-picker \.opt\b/.test(page), "option styles must not be nailed to the welcome");
   assert.match(page, /\.facepick \.opt \{/);
   assert.match(gateView, /class="fg-pick facepick"/, "the step wears it");
-  const welcome = readFileSync(join(HERE, "src", "app", "avatars.js"), "utf8");
-  assert.match(welcome, /class="w-picker facepick/, "and so does the welcome");
 });
 
 test("the face at the top is the one the rest of the hive draws for you", () => {
-  team("me", [{ dev: "art", avatar: "" }, { dev: "me", avatar: "" }]);
+  team("me", [{ dev: "ari", avatar: "" }, { dev: "me", avatar: "" }]);
   st.myFace = { shape: "ball", face: "dark", colour: "blue" };
   st.petChoice = "off";
   const drawn = devFace("me");

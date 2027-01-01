@@ -1,5 +1,6 @@
 import { For, Show } from "solid-js";
 import { mountView } from "../view.jsx";
+import { UsagePage } from "./usage-page.jsx";
 import { Empty, Foot, Head, Icon } from "./window.jsx";
 
 function PaceTick(props) {
@@ -255,7 +256,7 @@ function CostDetail(props) {
   );
 }
 
-function Waiting(props) {
+function Reading(props) {
   return (
     <div class="us-wait">
       <p class="pw-load"><span class="pw-spin" aria-hidden="true" />{props.say}</p>
@@ -276,16 +277,16 @@ function Detail(props) {
           <Show when={d().meters.length} fallback={<p class="pw-st warn"><Icon id="i-warn" />{d().quiet}</p>}>
             <div class="us-meters"><For each={d().meters}>{(meter) => <MeterCard meter={meter} />}</For></div>
           </Show>
-          <Show when={m().stats} fallback={<Waiting say={m().note} hint={m().waitHint} />}>
+          <Show when={m().stats} fallback={<Reading say={m().note} hint={m().waitHint} />}>
             <Stats stats={m().stats} />
             <div class="us-charts"><ChartBars bars={m().atOnce} /><ChartBars bars={m().hourly} /></div>
           </Show>
         </Show>
         <Show when={d().kind === "cost"}>
-          <Show when={d().cost} fallback={<Waiting say={m().note} hint={m().waitHint} />}><CostDetail cost={d().cost} actions={props.actions} /></Show>
+          <Show when={d().cost} fallback={<Reading say={m().note} hint={m().waitHint} />}><CostDetail cost={d().cost} actions={props.actions} /></Show>
         </Show>
         <Show when={d().kind === "atOnce"}>
-          <Show when={m().stats} fallback={<Waiting say={m().note} hint={m().waitHint} />}>
+          <Show when={m().stats} fallback={<Reading say={m().note} hint={m().waitHint} />}>
             <p class="us-hero"><span class="us-big">{m().hero.peak}</span> {m().hero.lead} {m().hero.average} <b>{m().hero.mean}</b> {m().hero.active} <b>{m().hero.minutes}</b> {m().hero.tail}</p>
             <Stats stats={m().stats} />
             <ChartBars bars={m().atOnce} wide />
@@ -299,10 +300,10 @@ function Detail(props) {
           </Show>
         </Show>
         <Show when={d().kind === "hours"}>
-          <Show when={m().stats} fallback={<Waiting say={m().note} hint={m().waitHint} />}><ChartBars bars={m().hourly} wide /></Show>
+          <Show when={m().stats} fallback={<Reading say={m().note} hint={m().waitHint} />}><ChartBars bars={m().hourly} wide /></Show>
         </Show>
         <Show when={d().kind === "days"}>
-          <Show when={m().stats} fallback={<Waiting say={m().note} hint={m().waitHint} />}>
+          <Show when={m().stats} fallback={<Reading say={m().note} hint={m().waitHint} />}>
             <Calendar calendar={m().calendar} />
             <div class="tiles">
               <For each={m().tiles}>{(tile) => <div class="tile-n"><span class="label">{tile.label}</span><span class="val" innerHTML={tile.value} /></div>}</For>
@@ -347,7 +348,11 @@ function UsageWindow(props) {
 }
 
 function UsagePanel(props) {
-  return <Show when={props.model.raycast} fallback={<Usage model={props.model} actions={props.actions} />}><UsageWindow model={props.model} actions={props.actions} /></Show>;
+  return (
+    <Show when={!props.model.cell} fallback={<UsagePage model={props.model} actions={props.actions} />}>
+      <Show when={props.model.raycast} fallback={<Usage model={props.model} actions={props.actions} />}><UsageWindow model={props.model} actions={props.actions} /></Show>
+    </Show>
+  );
 }
 
 export function mountUsage(host, extras) {

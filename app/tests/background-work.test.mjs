@@ -6,7 +6,7 @@ await views();
 
 const st = await state();
 const { getStructured } = await app("chat-stretches");
-const { svConvActions, svConvFlushAll, svConvSeed, svConvTool } = await app("conversation-model");
+const { svConvActions, svConvFlushAll, svConvLook, svConvSeed, svConvTool } = await app("conversation-model");
 const { svSubEcho, svSubPin, svSubTask, svSubsOfAnEndedProcess } = await app("subagents-dock");
 const { structPool } = await app("structured-seats");
 const { backgroundWorkItems, backgroundWorkLine, taskKind } = await app("background-work");
@@ -86,6 +86,20 @@ test("a command sent to the background is one line, named by what it does, with 
   assert.equal(stopper(row).textContent, "", "stop is an icon, not a word");
   assert.equal(row.querySelector(".tl-status-for"), null);
   shut(e);
+});
+
+test("in the conversation look the line leaves the chat and stays in the work beside it", () => {
+  document.body.classList.add("look-cell");
+  const e = pane();
+  try {
+    svSubTask(e, living({ task_id: "b1", task_type: "local_bash", description: "Watch the build" }));
+    assert.equal(shownLine(e), null, "nothing about the command sits in the conversation");
+    assert.equal(e.convRows.some((row) => row.kind === "status"), false);
+    assert.deepEqual(svConvLook(e).status.map((one) => [one.id, one.label]), [["bg", "Running · Watch the build"]], "the work beside the chat still draws it, with its Stop");
+  } finally {
+    document.body.classList.remove("look-cell");
+    shut(e);
+  }
 });
 
 test("several at once are counted by family, and the newest activity is the detail", () => {

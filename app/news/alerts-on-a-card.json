@@ -1,0 +1,11 @@
+{
+  "order": 0,
+  "title": { "en": "What needs a fix opens on a card", "pt-BR": "O que precisa de conserto abre num cartão" },
+  "text": { "en": "Rest the mouse on the triangle to read what is wrong and fix it right there.", "pt-BR": "Pare o mouse no triângulo para ler o que está errado e consertar ali mesmo." },
+  "words": {
+    "wrong": { "en": "Closed chats left programs running", "pt-BR": "Chats fechados deixaram programas abertos" },
+    "why": { "en": "They use memory for nothing.", "pt-BR": "Eles gastam memória à toa." },
+    "fix": { "en": "Fix", "pt-BR": "Consertar" },
+    "fixed": { "en": "Fixed", "pt-BR": "Pronto" }
+  }
+}

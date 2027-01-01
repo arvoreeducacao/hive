@@ -30,7 +30,7 @@ const helpers = new Function("st", `
   const esc = (t) => String(t);
   const svgIcon = (n) => "<svg>" + n + "</svg>";
   ${slice(draftSeat, "const DRAFT_KINDS", "function draftHost(d) {")}
-  return { draftChoices, spawnPayloadOf, hexPoints, hiveMark, pickerCommandOf, DRAFT_KINDS, DRAFT_WHERES };
+  return { draftChoices, spawnPayloadOf, hiveMark, pickerCommandOf, DRAFT_KINDS, DRAFT_WHERES };
 `)(world);
 
 test("a fresh draft starts on claude, local, native chat when nothing was kept", () => {
@@ -56,7 +56,7 @@ test("a first message that is only /model, /effort or /account opens that picker
 });
 
 test("sending the draft asks for the picker before anything spawns", () => {
-  const send = slice(draftSeat, "async function sendDraft(d, text, behind = false) {", "const r = await fetch(\"/api/spawn\"");
+  const send = slice(draftSeat, "async function sendDraft(d, written, behind = false, alone = false) {", "const r = await fetch(\"/api/spawn\"");
   assert.ok(send.indexOf("pickerCommandOf(text)") < send.indexOf("d.sending = true"), "the picker command is caught before the draft starts sending");
   assert.match(send, /openSeatPicker\(d\.e, picker\)/);
 });
@@ -110,7 +110,7 @@ test("a cloud draft names the machine it picked, and a local one names none", ()
 test("a chat on an ssh host opens in the folder kept for that host, and the one picked in the draft wins", () => {
   world.data = { hosts: [{ id: "ada@devbox", label: "devbox", folder: "/home/ada/hub" }, { id: "ada@other", label: "other", folder: "" }] };
   try {
-    const d = { where: "cloud", kind: "structured", host: "ada@devbox", repo: "api", branch: "main", e: { agent: "claude", model: "" } };
+    const d = { where: "cloud", kind: "structured", host: "ada@devbox", repo: "api-acme", branch: "main", e: { agent: "claude", model: "" } };
     const kept = helpers.spawnPayloadOf(d, "x");
     assert.equal(kept.folder, "/home/ada/hub");
     assert.equal(kept.repo, "", "the repo typed for the team's server went along to a host that opens a folder");
@@ -131,11 +131,10 @@ test("a first message with a picture keeps the mark in the words and carries the
   assert.deepEqual(payload.images, ["/tmp/shot.png"]);
 });
 
-test("the mark is a honeycomb of seven cells with the middle one lit", () => {
+test("the mark is one open cell drawn in a line, with the dot lit", () => {
   const svg = helpers.hiveMark();
-  assert.equal((svg.match(/<polygon/g) || []).length, 7);
-  assert.equal((svg.match(/class="lit"/g) || []).length, 1);
-  assert.equal(helpers.hexPoints(0, 0, 1).split(" ").length, 6);
+  assert.equal((svg.match(/<path class="line"/g) || []).length, 1);
+  assert.equal((svg.match(/<circle class="lit"/g) || []).length, 1);
 });
 
 test("a draft key resolves through the block like a job does, and vanishes with the draft", () => {
@@ -172,7 +171,7 @@ test("switching agents on a draft forgets the catalogue of the one before and ta
 });
 
 test("a name born again forgets the children the old chat opened", () => {
-  const run = slice(server, "async function runJob(job, body) {", "\n}\n");
+  const run = slice(server, "async function runJob(job, body, ", "\n}\n");
   assert.match(run, /forgetOldKin\(HIVE_HOME, job\.name\)/,
     "a name born again is not the chat that opened those children");
 });
@@ -181,7 +180,7 @@ test("the seat is named from the mission at once and the title comes later, off 
   const open = slice(server, "function openJob(body) {", "async function pushMissionAssets");
   assert.match(open, /name: named \? freeNameNow\(named\) : freshNameNow\(nameFromMission\(body\.prompt\)\)/);
   assert.doesNotMatch(open, /"naming"/);
-  const run = slice(server, "async function runJob(job, body) {", "\n}\n");
+  const run = slice(server, "async function runJob(job, body, ", "\n}\n");
   assert.doesNotMatch(run, /await nameSession\(/);
   assert.match(run, /titleInTheBackground\(job\.name, job\.where, prompt, body\.agent, /);
 });
@@ -230,8 +229,8 @@ test("while the background name is on its way the seat says so, and stops saying
   const background = slice(server, 'function titleInTheBackground(name, where, prompt, agent, project = "") {', "async function runJob");
   assert.match(background, /\.finally\(\(\) => \{ namingNow\.delete\(seatKey\(where, name\)\)/);
   const paint = readFileSync(join(HERE, "src", "app", "chat-name.js"), "utf8");
-  assert.match(paint, /const html = s\.naming \? "" : esc\(s\.title \|\| s\.name\)/);
-  const run = slice(server, "async function runJob(job, body) {", "\n}\n");
+  assert.match(paint, /const html = words \? esc\(words\) : s\.naming \? "" : esc\(s\.title \|\| s\.name\)/);
+  const run = slice(server, "async function runJob(job, body, ", "\n}\n");
   assert.match(run, /namingNow\.add\(seatKey\(job\.where, job\.name\)\);\n\s+titleInTheBackground\(job\.name, job\.where, prompt, body\.agent, /);
   assert.ok(run.indexOf("titleInTheBackground(") < run.indexOf("await newChat("), "the name is asked for before the window is even up");
   const guess = slice(server, "async function guessedTitle(prompt, agent, project) {", "function titleInTheBackground");

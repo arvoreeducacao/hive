@@ -8,16 +8,13 @@ const HERE = new URL(".", import.meta.url).pathname;
 
 test("the bundle still knows which repository releases it after packaging strips the build block", () => {
   const source = JSON.parse(readFileSync(join(HERE, "..", "package.json"), "utf8"));
-  const { owner, repo } = source.build.publish;
-  const releases = `${owner}/${repo}`;
-  assert.match(releases, /^[A-Za-z0-9._-]+\/[A-Za-z0-9._-]+$/, "the build block names no repository to publish to");
-  assert.equal(repoOfManifest(source), releases, "from a checkout the build block names it");
+  assert.equal(repoOfManifest(source), "arvoreeducacao-oss/hive", "from a checkout the build block names it");
 
   const packaged = { ...source };
   delete packaged.build;
   assert.equal(
     repoOfManifest(packaged),
-    releases,
+    "arvoreeducacao-oss/hive",
     "electron-builder drops the build block, and a bundle that cannot name its repository asks github for repos//releases, gets a 404 and falls back to rebuilding on the machine without saying why"
   );
 });

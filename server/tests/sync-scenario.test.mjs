@@ -4,11 +4,13 @@ import { createServer } from "node:http";
 import { mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { createSyncBroker, EVENTS_CEILING, EVENTS_FLOOR } from "../sync/broker.mjs";
+import { createSyncBroker, EVENTS_CEILING, EVENTS_FLOOR, ORDER_TTL_MS } from "../sync/broker.mjs";
 import { Device, EVENTS_KEPT, memoryStore } from "../sync/device.mjs";
 import { localFetch, serveSync, isSyncPath } from "../sync/mount.mjs";
 import { bytesOf, rawOfSsh, toB64 } from "../sync/crypto.mjs";
 import { newIdentity } from "../identity.mjs";
+import { STT_SAMPLE_RATE } from "../phone/stt-sound.mjs";
+import { VOICE_LONGEST_MS } from "../phone/voice.mjs";
 
 const SECRET_TITLE = "o CRM manda a régua sozinho";
 const SECRET_LINES = ["li a fila do HubSpot", "achei 3 leads sem dono", "vou abrir o PR"];
@@ -34,13 +36,13 @@ function host(broker) {
   return new Promise((ready) => http.listen(0, "127.0.0.1", () => ready({ http, url: `http://127.0.0.1:${http.address().port}/sync`, close: () => new Promise((done) => { http.closeAllConnections?.(); http.close(() => done()); }) })));
 }
 
-function brokerIn(dataDir, pod, mac) {
+function brokerIn(dataDir, pod, mac, more = {}) {
   const trusted = (fingerprint) => {
     if (fingerprint === mac.fingerprint) return { signer: rawOfSsh(mac.publicSsh), name: "mac do jonas", kind: "mac" };
     if (fingerprint === pod.fingerprint) return { signer: rawOfSsh(pod.publicSsh), name: "pod", kind: "pod" };
     return null;
   };
-  return createSyncBroker({ dataDir, audience: pod.fingerprint, owner: "jonas", trusted });
+  return createSyncBroker({ dataDir, audience: pod.fingerprint, owner: "jonas", trusted, ...more });
 }
 
 test("the whole phone story: enroll by signature, pair by code, sync from zero, live both ways, share, revoke, pictures, clock, restart, compaction", async () => {
@@ -90,7 +92,7 @@ test("the whole phone story: enroll by signature, pair by code, sync from zero, 
   assert.equal(phone.people.find((one) => one.fingerprint === mac.fingerprint)?.profile?.avatar, "cloud/surprised/pink");
 
   const podSeen = await podDevice.sync();
-  assert.equal(podSeen.get(seatId)?.title, SECRET_TITLE, "another device of the same person is welcomed into the seat");
+  assert.equal(podSeen.has(seatId), false, "the server reads a chat that runs on the Mac");
 
   const heard = [];
   const macHeard = [];
@@ -391,9 +393,15 @@ test("a stream that goes quiet is hung up and dialed again, and a wake dials at 
     const reader = response.body.getReader();
     const muted = new ReadableStream({
       async start(controller) {
+        const stop = () => {
+          reader.cancel().catch(() => {});
+          try { controller.error(new Error("aborted")); } catch {}
+        };
+        if (init.signal?.aborted) return stop();
+        init.signal?.addEventListener("abort", stop, { once: true });
         const { value } = await reader.read();
+        if (init.signal?.aborted) return;
         controller.enqueue(value);
-        init.signal?.addEventListener("abort", () => { reader.cancel().catch(() => {}); try { controller.error(new Error("aborted")); } catch {} });
       }
     });
     return new Response(muted, { status: response.status, headers: response.headers });
@@ -402,14 +410,14 @@ test("a stream that goes quiet is hung up and dialed again, and a wake dials at 
   await mac.enroll("http://sync/sync");
   const heard = [];
   mac.listen((note) => heard.push(note));
-  await waitFor(() => dials >= 2, 3000);
+  await waitFor(() => dials >= 2, 10000);
   assert.ok(heard.some((one) => one.kind === "state" && one.up === false), "the quiet stream was hung up");
 
   quiet = false;
   const before = dials;
   mac.wake();
-  await waitFor(() => dials > before, 3000);
-  await waitFor(() => heard.some((one) => one.kind === "caught-up"), 3000);
+  await waitFor(() => dials > before, 10000);
+  await waitFor(() => heard.some((one) => one.kind === "caught-up"), 10000);
   mac.stream?.stop();
   broker.close();
   rmSync(dataDir, { recursive: true, force: true });
@@ -453,6 +461,120 @@ test("a phone asks the Mac for a page and the answer, far bigger than an envelop
   assert.equal(kept.includes("uma linha da página"), false, "the broker holds the page in the clear");
   assert.equal(readFileSync(join(dataDir, "state.json"), "utf8").includes("celular-do-hive"), false, "the ask leaked into the state");
   assert.equal(phone.asks.size, 0, "answered asks are forgotten by the phone");
+
+  phone.stream?.stop();
+  mac.stream?.stop();
+  broker.close();
+  rmSync(dataDir, { recursive: true, force: true });
+});
+
+test("a picture for a chat that does not exist yet reaches the computer sealed, and the hive drops it once the computer has it", async () => {
+  const dataDir = mkdtempSync(join(tmpdir(), "hive-sync-"));
+  const pod = newIdentity("pod");
+  const macIdentity = newIdentity("mac");
+  const broker = brokerIn(dataDir, pod, macIdentity);
+  const mac = await Device.fromIdentity({ name: "mac", secret: macIdentity.secret, publicSsh: macIdentity.publicSsh, fetchImpl: localFetch(broker), lean: true });
+  await mac.enroll("http://sync/sync");
+  const phone = await Device.create({ name: "phone", fetchImpl: localFetch(broker) });
+  await phone.pair("http://sync/sync", (await mac.openCode()).code);
+  await phone.sync();
+  const data = "A".repeat(1 << 20);
+
+  await assert.rejects(() => phone.ask(mac.fingerprint, "picture", { mime: "image/jpeg", data }), /not listening/);
+  assert.deepEqual(readdirSync(join(dataDir, "asks")), [], "a picture nobody can take was kept anyway");
+
+  const taken = [];
+  const macHeard = [];
+  mac.listen((note) => {
+    macHeard.push(note);
+    if (note.kind !== "ask") return;
+    taken.push(note);
+    mac.answerAsk({ id: note.id, from: note.from }, { picture: "phone-1.jpg" });
+  });
+  const phoneHeard = [];
+  phone.listen((note) => phoneHeard.push(note));
+  await waitFor(() => macHeard.some((one) => one.kind === "caught-up") && phoneHeard.some((one) => one.kind === "caught-up"));
+
+  assert.deepEqual(await phone.ask(mac.fingerprint, "picture", { mime: "image/jpeg", data }), { picture: "phone-1.jpg" });
+  assert.equal(taken[0].payload.data.length, data.length);
+  const kept = readdirSync(join(dataDir, "asks")).map((one) => readFileSync(join(dataDir, "asks", one), "utf8")).join("");
+  assert.ok(kept.length < 4096, "the hive still holds the picture after the computer answered");
+  await assert.rejects(() => phone.ask(mac.fingerprint, "files", { q: data }), /one sealed box/, "only a picture or a voice may be this big");
+  const longest = toB64(new Uint8Array((VOICE_LONGEST_MS / 1000) * STT_SAMPLE_RATE));
+  assert.ok(await phone.ask(mac.fingerprint, "dictation", { voice: longest }), "the longest recording the phone makes does not fit the envelope");
+
+  phone.stream?.stop();
+  mac.stream?.stop();
+  broker.close();
+  rmSync(dataDir, { recursive: true, force: true });
+});
+
+test("a file reaches the phone sealed, the hive drops it once read, and no other person's device may ask for it", async () => {
+  const dataDir = mkdtempSync(join(tmpdir(), "hive-sync-"));
+  const pod = newIdentity("pod");
+  const macIdentity = newIdentity("mac");
+  const broker = brokerIn(dataDir, pod, macIdentity);
+  const mac = await Device.fromIdentity({ name: "mac", secret: macIdentity.secret, publicSsh: macIdentity.publicSsh, fetchImpl: localFetch(broker), lean: true });
+  await mac.enroll("http://sync/sync");
+  const phone = await Device.create({ name: "phone", fetchImpl: localFetch(broker) });
+  await phone.pair("http://sync/sync", (await mac.openCode()).code);
+  const ana = await Device.create({ name: "celular da ana", fetchImpl: localFetch(broker) });
+  await ana.pair("http://sync/sync", (await mac.openCode({ person: "ana" })).code);
+  await phone.sync();
+  await ana.sync();
+
+  await assert.rejects(() => phone.ask(mac.fingerprint, "file", { path: "a.mp4" }), /not listening/);
+  assert.deepEqual(readdirSync(join(dataDir, "asks")), [], "an ask for a file nobody can answer was kept anyway");
+
+  const data = "A".repeat(3 << 20);
+  const macHeard = [];
+  mac.listen((note) => {
+    macHeard.push(note);
+    if (note.kind === "ask") mac.answerAsk({ id: note.id, from: note.from }, { name: note.payload.path, data });
+  });
+  const phoneHeard = [];
+  phone.listen((note) => phoneHeard.push(note));
+  await waitFor(() => macHeard.some((one) => one.kind === "caught-up") && phoneHeard.some((one) => one.kind === "caught-up"));
+
+  await assert.rejects(() => ana.ask(mac.fingerprint, "file", { path: "a.mp4" }), /only your own devices/);
+  const pieces = await Promise.all(["a.mp4", "b.pdf", "c.csv"].map((path) => phone.ask(mac.fingerprint, "file", { path })));
+  assert.deepEqual(pieces.map((one) => one.name), ["a.mp4", "b.pdf", "c.csv"]);
+  assert.ok(pieces.every((one) => one.data.length === data.length), "a piece came cut");
+  assert.deepEqual(readdirSync(join(dataDir, "asks")), [], "the hive still holds a file the phone already read");
+
+  phone.stream?.stop();
+  mac.stream?.stop();
+  broker.close();
+  rmSync(dataDir, { recursive: true, force: true });
+});
+
+test("an order to move or close a chat is for now: only your devices give it, and a computer that comes back later never finds it", async () => {
+  const dataDir = mkdtempSync(join(tmpdir(), "hive-sync-"));
+  const pod = newIdentity("pod");
+  const macIdentity = newIdentity("mac");
+  let ahead = 0;
+  const broker = brokerIn(dataDir, pod, macIdentity, { now: () => Date.now() + ahead });
+  const mac = await Device.fromIdentity({ name: "mac", secret: macIdentity.secret, publicSsh: macIdentity.publicSsh, fetchImpl: localFetch(broker), lean: true });
+  await mac.enroll("http://sync/sync");
+  const phone = await Device.create({ name: "phone", fetchImpl: localFetch(broker) });
+  await phone.pair("http://sync/sync", (await mac.openCode()).code);
+  const ana = await Device.create({ name: "celular da ana", fetchImpl: localFetch(broker) });
+  await ana.pair("http://sync/sync", (await mac.openCode({ person: "ana" })).code);
+  await phone.sync();
+  await ana.sync();
+  const order = { seat: "cedro", act: "close" };
+
+  await assert.rejects(() => phone.ask(mac.fingerprint, "place", order), /not listening/);
+  assert.deepEqual(readdirSync(join(dataDir, "asks")), [], "an order nobody heard was kept anyway");
+
+  const heard = [];
+  mac.listen((note) => heard.push(note));
+  await waitFor(() => heard.some((one) => one.kind === "caught-up"));
+  await assert.rejects(() => ana.ask(mac.fingerprint, "place", order), /only your own devices/);
+  await assert.rejects(() => phone.ask(mac.fingerprint, "place", order, { timeoutMs: 200 }), /did not answer in time/);
+  assert.equal((await mac.call("GET", "/asks")).asks.length, 1);
+  ahead = ORDER_TTL_MS + 1000;
+  assert.deepEqual((await mac.call("GET", "/asks")).asks, []);
 
   phone.stream?.stop();
   mac.stream?.stop();

@@ -12,7 +12,10 @@ export function registerArchiveRoutes(on, context) {
     syncStatus,
     bringLocal,
     reviveSession,
-    searchArchive
+    searchArchive,
+    closestChats,
+    knownChat,
+    chatLeft
   } = context;
 
   on(null, "/api/archive", async (req, res, url, json) =>
@@ -20,10 +23,18 @@ export function registerArchiveRoutes(on, context) {
 
   on(null, "/api/archive/search", async (req, res, url, json) => json({ found: await searchArchive(url.searchParams.get("q") || "") }));
 
+  on("POST", "/api/archive/meaning", async (req, res, url, json) => json(await closestChats(String((await bodyOf(req)).asked || ""))));
+
   on(null, "/api/archive/preview", async (req, res, url, json) => {
-    try { return json(await previewSession({ id: url.searchParams.get("id"), where: url.searchParams.get("where") })); }
+    const agent = url.searchParams.get("agent") || "";
+    try { return json(await previewSession({ id: url.searchParams.get("id"), where: url.searchParams.get("where"), ...(agent ? { agent } : {}) })); }
     catch (e) { return json({ error: String(e.message || e) }, 400); }
   });
+
+  on(null, "/api/archive/one", async (req, res, url, json) => json({ session: await knownChat(url.searchParams.get("id") || "") }));
+
+  on(null, "/api/archive/left", async (req, res, url, json) =>
+    json(await chatLeft({ id: url.searchParams.get("id") || "", seat: url.searchParams.get("seat") || "" })));
 
   on("POST", "/api/session-sync/run", async (req, res, url, json) => {
     try { return json(await runSessionSync()); }

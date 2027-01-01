@@ -1,0 +1,29 @@
+{
+  "order": 0,
+  "title": {
+    "en": "On the phone, the chats off screen have a button",
+    "pt-BR": "No celular, os chats fora da tela têm um botão"
+  },
+  "text": {
+    "en": "The list shows what is open on your computer, and the button beside the plus opens the chats you put away.",
+    "pt-BR": "A lista mostra o que está aberto no seu computador, e o botão ao lado do mais abre os chats que você tirou da tela."
+  },
+  "words": {
+    "quiet": {
+      "en": "All quiet here",
+      "pt-BR": "Tudo quieto por aqui"
+    },
+    "off": {
+      "en": "Off screen",
+      "pt-BR": "Fora da tela"
+    },
+    "one": {
+      "en": "Garden plan",
+      "pt-BR": "Plano da horta"
+    },
+    "two": {
+      "en": "Trip in March",
+      "pt-BR": "Viagem de março"
+    }
+  }
+}

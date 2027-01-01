@@ -59,8 +59,8 @@ test("every call the tools make carries the seat's environment, never the proces
   assert.doesNotMatch(body, /sendSay\([^)]*\{ from: self\.name \}\)/, "sendSay without env speaks from the process, not the seat");
   assert.match(body, /peekSeat\(found\.seat, lines, env\)/);
   assert.match(body, /askPerson\(args\.person, args\.question, \{ env \}\)/);
-  assert.match(body, /buzzPhone\(args\.line, \{ env \}\)/);
-  assert.match(body, /sayOnSlack\(args\.text, \{ env \}\)/);
+  assert.match(body, /buzzPhone\(args\.line, \{ answers: args\.answers, env \}\)/);
+  assert.match(body, /sayOnSlack\(args\.text, \{ to: args\.to \|\| "", react: args\.react \|\| "", env \}\)/);
   assert.match(body, /pay: \(self\) => spendBirths\(self, asked\), env/);
 });
 
@@ -120,16 +120,46 @@ test("request_secret for a hub credential sends the key and the page, and the se
   const plain = await requestSecret({ label: "token", env, ask: async (door, method, path, payload) => { calls.push([method, path.split("?")[0], payload]); return path === "/api/secrets/ask" ? { ok: true, said: { ask: { id: "s2" } } } : { ok: true, said: { ask: { state: "declined" } } }; }, pause: async () => {} });
   assert.deepEqual(plain, { state: "declined" });
   const opened = calls.filter(([method, path]) => method === "POST" && path === "/api/secrets/ask").pop()[2];
-  assert.equal("envKey" in opened || "url" in opened, false);
+  assert.equal("envKey" in opened || "url" in opened || "code" in opened, false);
+  await requestSecret({ label: "code", code: 6, env, ask, pause: async () => {} });
+  assert.equal(calls.filter(([method]) => method === "POST").pop()[2].code, 6);
 });
 
 test("the request_secret tool offers env_key and url, and its answer for a hub credential names the key and no file", () => {
   const tool = PEER_TOOLS.find((one) => one.name === "request_secret");
-  assert.deepEqual(Object.keys(tool.inputSchema.properties), ["label", "why", "url", "env_key", "wait_seconds"]);
+  assert.deepEqual(Object.keys(tool.inputSchema.properties), ["label", "why", "url", "digits", "env_key", "wait_seconds"]);
   assert.deepEqual(tool.inputSchema.required, ["label"]);
   const body = readFileSync(join(HERE, "peer", "peer-tools.mjs"), "utf8");
-  assert.match(body, /requestSecret\(\{ label: args\.label, why: args\.why \|\| "", url: args\.url \|\| "", envKey: args\.env_key \|\| ""/);
+  assert.match(body, /requestSecret\(\{ label: args\.label, why: args\.why \|\| "", url: args\.url \|\| "", envKey: args\.env_key \|\| "", code: args\.digits \|\| 0/);
   assert.match(body, /if \(got\.state === "saved" && got\.envKey\) return text\(`the person saved "\$\{got\.label\}" as \$\{got\.envKey\} in the hub \.env/);
+});
+
+test("browser_fill_secret sends the places and the item, waits for the person, and hands back names and sites only", async () => {
+  const { fillSecret, hiveDoor } = await import("../peer/peer.mjs");
+  const { mkdtempSync, mkdirSync, writeFileSync } = await import("node:fs");
+  const { tmpdir } = await import("node:os");
+  const { join } = await import("node:path");
+  const base = mkdtempSync(join(tmpdir(), "peer-fill-"));
+  mkdirSync(join(base, "sessions"), { recursive: true });
+  const calls = [];
+  let polls = 0;
+  const fields = [{ name: "password", said: "Senha", host: "shop.example" }];
+  const ask = async (door, method, path, payload) => {
+    calls.push([method, path.split("?")[0], payload]);
+    if (path === "/api/secrets/fill") return { ok: true, said: { ask: { id: "s1", fill: { fields } } } };
+    polls += 1;
+    return { ok: true, said: { ask: polls < 2 ? { state: "pending" } : { state: "filled", filled: [{ name: "password", host: "shop.example", kept: true }], note: "" } } };
+  };
+  const env = { HIVE_SEAT: "a", HIVE_STATE_DIR: base };
+  writeFileSync(hiveDoor(base), "");
+  const got = await fillSecret({ fields: [{ field: "password", ref: "e4" }], item: "loja", why: "entrar", env, ask, pause: async () => {} });
+  assert.deepEqual(got, { state: "filled", filled: [{ name: "password", host: "shop.example", kept: true }], note: "", fields });
+  assert.deepEqual([calls[0][2].fields, calls[0][2].item, "account" in calls[0][2]], [[{ field: "password", ref: "e4" }], "loja", false]);
+  const refused = await fillSecret({ fields: [], env, ask: async () => ({ ok: false, error: "give between 1 and 8 fields" }), pause: async () => {} });
+  assert.deepEqual(refused, { error: "give between 1 and 8 fields" });
+  const tool = PEER_TOOLS.find((one) => one.name === "browser_fill_secret");
+  assert.deepEqual(tool.inputSchema.required, ["fields"]);
+  assert.equal("value" in tool.inputSchema.properties.fields.items.properties, false, "the tool has no place to write a value");
 });
 
 const event = (seq, body) => JSON.stringify({ seq, ts: "2026-11-23T10:00:00Z", ...body });

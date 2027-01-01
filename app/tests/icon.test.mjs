@@ -63,3 +63,25 @@ test("the macOS icon keeps its own plate, its shadow and its transparency", () =
   assert.equal(png.colorType, 6);
   assert.equal(at(png, 0, 0)[3], 0, "the Mac draws the rounded plate and the shadow itself, and needs the canvas around them empty");
 });
+
+test("every place that draws the logo draws the same line and the same dot", () => {
+  const read = (path) => readFileSync(join(HERE, "../..", path), "utf8");
+  const icon = read("server/phone/icon.svg");
+  const line = /<path d="([^"]+)"/.exec(icon)[1];
+  const dot = /cx="[\d.]+" cy="[\d.]+" r="[\d.]+"/.exec(icon)[0];
+  const places = { "app/app.html": 1, "app/src/app/draft-seat.js": 1, "server/phone/index.html": 3 };
+  for (const [path, times] of Object.entries(places)) {
+    const drawn = read(path);
+    assert.equal(drawn.split(line).length - 1, times, `${path} draws another line`);
+    assert.equal(drawn.split(dot).length - 1, times, `${path} draws another dot`);
+  }
+});
+
+test("the macOS icon file carries every size the system asks for", () => {
+  const icns = readFileSync(join(HERE, "../assets/icon.icns"));
+  assert.equal(icns.toString("ascii", 0, 4), "icns");
+  assert.equal(icns.readUInt32BE(4), icns.length);
+  const types = [];
+  for (let at = 8; at < icns.length; at += icns.readUInt32BE(at + 4)) types.push(icns.toString("ascii", at, at + 4));
+  assert.deepEqual(types.sort(), ["ic04", "ic05", "ic07", "ic08", "ic09", "ic10", "ic11", "ic12", "ic13", "ic14"]);
+});

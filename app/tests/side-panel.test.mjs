@@ -143,6 +143,22 @@ test("inside the panel ⌘W closes the tab, ⌘T opens a new one and ⇧⌘T bri
   assert.equal(node().querySelector(".sp-body").dataset.kind, "", "the new tab is the launcher");
 });
 
+test("inside the panel, ⇧⌘T with no closed tab goes on to the chats, so it reopens the last closed one", async () => {
+  panel.closeTabs("pr", "all", "diff");
+  await settle();
+  const last = () => press("KeyT", { mod: true, shift: true });
+  node().querySelector(".sp-launch").focus();
+  const heard = [];
+  const listen = (event) => heard.push(event.code);
+  document.addEventListener("keydown", listen, true);
+  last();
+  await settle();
+  assert.deepEqual(heard, [], "a closed tab of the panel comes first");
+  assert.equal(tabs().length, 1);
+  document.removeEventListener("keydown", listen, true);
+  assert.equal(panel.reopenTab("a chat with no panel"), false, "nothing to bring back is said as false, so the key travels on");
+});
+
 test("the middle click and the menu key on a tab close it, and Delete does too", async () => {
   panel.openSurface("pr", "diff");
   await settle();
@@ -174,6 +190,29 @@ test("maximize makes the panel take the chat's place and the same button gives i
   assert.ok(!tile().classList.contains("sp-max"));
 });
 
+test("in the conversation look the panel is maximized only in the chat that asked, until it closes", async () => {
+  document.body.classList.add("look-cell");
+  try {
+    panel.openSurface("pr", "diff");
+    await settle();
+    node().querySelector('[data-act="sp-max"]').click();
+    await settle();
+    assert.ok(tile().classList.contains("sp-max"));
+    assert.equal(panel.sidePanelMaxed("pr"), true);
+    assert.equal(panel.sidePanelMaxed("another"), false);
+    panel.toggleSidePanel("pr");
+    await settle();
+    panel.toggleSidePanel("pr");
+    await settle();
+    assert.equal(node().hidden, false);
+    assert.ok(!tile().classList.contains("sp-max"), "it opens beside the chat again");
+  } finally {
+    document.body.classList.remove("look-cell");
+    if (panel.sidePanelMaxed()) panel.toggleMax("pr");
+    await settle();
+  }
+});
+
 test("the maximize key opens a closed panel already maximized, and the next press gives it its size back", async () => {
   assert.ok(!tile().classList.contains("sp-max"));
   panel.toggleSidePanel("pr");
@@ -198,6 +237,20 @@ test("the maximize key opens a closed panel already maximized, and the next pres
   await settle();
 });
 
+test("painting the chat again never takes the panel's column away, not even for an instant", async () => {
+  await settle();
+  assert.ok(tile().classList.contains("arting"));
+  const seen = [];
+  const watch = new MutationObserver((all) => seen.push(...all.map((one) => one.oldValue)));
+  watch.observe(tile(), { attributes: true, attributeFilter: ["class"], attributeOldValue: true });
+  render();
+  render();
+  await settle();
+  watch.disconnect();
+  assert.deepEqual(seen.filter((said) => !said.split(" ").includes("arting")), []);
+  assert.ok(tile().classList.contains("arting"));
+});
+
 test("on a narrow window the panel is a sheet over the chat, Esc closes it and it does not take a column", async () => {
   const wide = window.innerWidth;
   window.happyDOM.setViewport({ width: 900, height: 800 });
@@ -215,6 +268,50 @@ test("on a narrow window the panel is a sheet over the chat, Esc closes it and i
   window.happyDOM.setViewport({ width: wide, height: 800 });
   render();
   await settle();
+});
+
+test("a window that changes width moves the panel whole, so a video in it goes on, and only a page of the browser is moved the old way", async () => {
+  const wide = window.innerWidth;
+  const proto = window.HTMLElement.prototype;
+  const moved = [];
+  proto.moveBefore = function (child, before) { moved.push(this === document.body ? "over" : "beside"); this.insertBefore(child, before); };
+  const lay = async (width) => {
+    window.happyDOM.setViewport({ width, height: 800 });
+    render();
+    await settle();
+  };
+  try {
+    if (node().hidden) panel.toggleSidePanel("pr");
+    await lay(wide);
+    const film = document.createElement("video");
+    const shown = [];
+    film.setAttribute("controls", "");
+    Object.defineProperty(film, "controls", { get: () => true, set: (on) => shown.push(on) });
+    node().append(film);
+    const active = node().querySelector(".sp-tab.on");
+    let brought = 0;
+    active.scrollIntoView = () => { brought += 1; };
+    moved.length = 0;
+    await lay(900);
+    assert.ok(node().parentElement === document.body);
+    assert.deepEqual(shown, [false, true], "Chromium hides the buttons of a video that was moved until its controls are set again");
+    assert.equal(brought, 1, "the strip of tabs loses its place when the panel moves, so the open tab comes back into sight");
+    await lay(wide);
+    assert.ok(node().parentElement === tile());
+    film.remove();
+    assert.deepEqual(moved, ["over", "beside"], "taking the panel out of the page leaves the full screen and stops the video");
+    const guest = document.createElement("webview");
+    node().append(guest);
+    moved.length = 0;
+    await lay(900);
+    await lay(wide);
+    assert.deepEqual(moved, []);
+    guest.remove();
+  } finally {
+    delete proto.moveBefore;
+    panel.toggleSidePanel("pr");
+    await lay(wide);
+  }
 });
 
 test("the toggle chord opens and closes the panel of the open chat", async () => {
@@ -418,4 +515,18 @@ test("a patch is read into files with their hunks, even with a rename", () => {
   assert.equal(file.path, "b.txt");
   assert.equal(file.added, 1);
   assert.equal(file.removed, 1);
+});
+
+test("a tab of the panel gets the plain keys pressed inside it, and what it takes goes no further", async () => {
+  const heard = [];
+  panel.registerSurface({ id: "probe", label: "Probe", icon: "box", launcher: false, ready: () => true, paint: (pane) => { if (!pane.querySelector(".probe")) pane.innerHTML = '<button class="probe">probe</button>'; }, keys: (ev) => { heard.push(ev.key); return ev.key === "Escape"; } });
+  panel.openSurface("pr", "probe");
+  await settle();
+  const inside = node().querySelector(".probe");
+  inside.focus();
+  assert.equal(press("Escape", {}, inside).defaultPrevented, true);
+  assert.equal(press("ArrowUp", {}, inside).defaultPrevented, false);
+  assert.deepEqual(heard, ["Escape", "ArrowUp"]);
+  panel.closeTab("pr", "probe");
+  await settle();
 });

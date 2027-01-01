@@ -15,9 +15,9 @@ const { IS_MAC } = await app("core");
 
 const SHELF = {
   repo: "https://github.com/acme/artifacts",
-  me: "art",
+  me: "ari",
   pages: [{
-    slug: "guarda-roupa-do-avatar-do-hive", title: "Guarda-roupa do avatar do Hive", label: "in-review", owner: "art", at: 20,
+    slug: "guarda-roupa-do-avatar-do-hive", title: "Guarda-roupa do avatar do Hive", label: "in-review", owner: "ari", at: 20,
     tabs: { documento: { versions: [{ n: 1, label: "in-review", at: 20 }] } }
   }]
 };
@@ -61,6 +61,7 @@ function hive() {
   st.webChat = null;
   spawned = null;
   for (const name of [...webOfSeat.keys()]) webOfSeat.delete(name);
+  localStorage.removeItem("hive.web.tabs");
   for (const one of [...drafts.values()]) { one.e.host.remove(); drafts.delete(one.id); }
   document.getElementById("webyard").innerHTML = "";
   render();

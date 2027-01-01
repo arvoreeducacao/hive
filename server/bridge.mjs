@@ -46,7 +46,7 @@ function trimContent(content, ceiling) {
       if (text !== block) cut = true;
       return text;
     }
-    if (block?.type === "text") {
+    if (block?.type === "text" || block?.type === "aside") {
       const text = clip(block.text, ceiling);
       if (text === block.text) return block;
       cut = true;
@@ -64,6 +64,8 @@ function trimContent(content, ceiling) {
 }
 
 export function trimForPhone(event, ceiling = PHONE_TEXT_CEILING) {
+  const live = wordsIn(event);
+  if (live.length > ceiling) return { ...event, event: { ...event.event, delta: { ...event.event.delta, text: `…${live.slice(-ceiling)}` } } };
   const content = trimContent(event?.message?.content, ceiling);
   if (content === event?.message?.content) return event;
   return { ...event, message: { ...event.message, content } };
@@ -140,6 +142,25 @@ export function tailWindow(rows, { turns = TAIL_TURNS, floor = TAIL_FLOOR, ceili
   return { start, shown: start === 0 ? total : want, total };
 }
 
+const CLOSES_WORDS = new Set(["assistant", "result"]);
+
+export const closesWords = (event) => (CLOSES_WORDS.has(event?.type) && !event.parent_tool_use_id) || (event?.type === "driver" && event.subtype === "started");
+
+export const wordsIn = (event) => (event?.type === "stream_event" && !event.parent_tool_use_id && event.event?.delta?.type === "text_delta" ? event.event.delta.text || "" : "");
+
+export function wordsSoFar(events) {
+  const text = events.map(wordsIn).join("");
+  if (!text) return null;
+  const last = events.at(-1);
+  return { ...last, event: { ...last.event, delta: { type: "text_delta", text } } };
+}
+
+export function withWords(events, begun) {
+  if (!begun) return events;
+  const after = events.findIndex((event) => Number(event.seq) > Number(begun.seq));
+  return after < 0 ? [...events, begun] : [...events.slice(0, after), begun, ...events.slice(after)];
+}
+
 export function followEvents(file, from, onLine, { intervalMs = 400, window = "all", start = "top" } = {}) {
   let offset = 0;
   let carry = "";
@@ -182,12 +203,17 @@ export function followEvents(file, from, onLine, { intervalMs = 400, window = "a
           carry = lines.pop() || "";
           const replaying = !caughtUp;
           const rows = [];
+          const words = [];
           for (const line of lines) {
             if (!line.trim()) continue;
             let event = null;
             try { event = JSON.parse(line); } catch { continue; }
             if (replaying && Number.isFinite(event.seq) && event.seq <= from) continue;
-            if (replaying && event.type === "stream_event") continue;
+            if (replaying && event.type === "stream_event") {
+              if (wordsIn(event)) words.push(event);
+              continue;
+            }
+            if (closesWords(event)) words.length = 0;
             rows.push({ line, event, slim: slimEvent(event) });
           }
           const cut = replaying && windowed ? tailWindow(rows, tuning || undefined) : { start: 0 };
@@ -198,9 +224,11 @@ export function followEvents(file, from, onLine, { intervalMs = 400, window = "a
               events: rows.length - cut.start, eventsTotal: rows.length
             }));
           }
-          for (let i = cut.start; i < rows.length; i++) {
+          const begun = wordsSoFar(words);
+          const told = withWords(rows.slice(cut.start).map((row) => ({ seq: row.event.seq, row })), begun && { seq: begun.seq });
+          for (const { row } of told) {
             if (stopped) return;
-            onLine(lineOf(rows[i]));
+            onLine(row ? lineOf(row) : JSON.stringify(begun));
           }
         }
         caughtUp = true;

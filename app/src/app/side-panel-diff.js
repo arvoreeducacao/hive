@@ -4,6 +4,8 @@ import { DIFF_ID, openSurface, registerSurface } from "./side-panel.js";
 import { structPool } from "./seat-pool.js";
 import { DIFF_COMMENT } from "./diff-comment.js";
 import { toClipboard } from "./terminal-history.js";
+import { cellOn } from "./cell-on.js";
+import { waitHtml } from "./waiting.js";
 
 const FRESH = 15000;
 const FILES_OPEN = 12;
@@ -188,7 +190,19 @@ function withoutSpaceChanges(lines) {
 
 const count = (n) => Number(n || 0).toLocaleString("en-US");
 
-const statHtml = (added, removed) => `<span class="df-stat"><span class="add">+${esc(count(added))}</span> <span class="del">−${esc(count(removed))}</span></span>`;
+function statHtml(added, removed) {
+  const every = !cellOn();
+  const parts = [
+    every || added ? `<span class="add">+${esc(count(added))}</span>` : "",
+    every || removed ? `<span class="del">−${esc(count(removed))}</span>` : ""
+  ].filter(Boolean);
+  return parts.length ? `<span class="df-stat">${parts.join(" ")}</span>` : "";
+}
+
+function hunkSays(hunk) {
+  const at = cellOn() ? HUNK.exec(hunk.head) : null;
+  return [at ? phrase("Line {n}", { n: Number(at[2]) || at[1] }) : hunk.head, hunk.context].filter(Boolean).join(" ");
+}
 
 function pathHtml(path) {
   const at = path.lastIndexOf("/");
@@ -264,7 +278,7 @@ function hunksHtml(hunks, budget, spot = null) {
   const rows = [];
   let at = 0;
   for (const { hunk, lines } of groups) {
-    rows.push(`<div class="dl dl-hunk"><span class="dn"></span><span class="dn"></span><span class="dt">${esc(`${hunk.head}${hunk.context ? ` ${hunk.context}` : ""}`)}</span></div>`);
+    rows.push(`<div class="dl dl-hunk"><span class="dn"></span><span class="dn"></span><span class="dt">${esc(hunkSays(hunk))}</span></div>`);
     for (const line of lines) {
       const sign = line.kind === "add" ? "+" : line.kind === "del" ? "−" : " ";
       const picked = range && at >= range.from && at <= range.to;
@@ -354,6 +368,8 @@ function scopeHtml(scope, turns) {
 
 const emptyHtml = (text) => `<p class="dempty">${esc(text)}</p>`;
 
+const waits = (say) => (cellOn() ? waitHtml("code", say) : emptyHtml(say));
+
 function toggleHtml(key, icon, on, said) {
   return `<button type="button" class="dbar-btn${on ? " on" : ""}" data-act="diff-look" data-look="${key}" aria-pressed="${on}" title="${esc(said)}" aria-label="${esc(said)}">${lucide(icon)}</button>`;
 }
@@ -374,9 +390,10 @@ function diffHtml(s, extra, repaint) {
   let all = [];
   let blocks = "";
   let note = "";
+  let reading = "";
   if (ordinal) {
     const said = patchOf(s, ordinal, repaint);
-    if (!said) note = phrase("Reading the diff…");
+    if (!said) reading = waits(phrase("Reading the diff…"));
     else if (said.error) note = said.error;
     else {
       all = filesOfPatch(said.patch);
@@ -390,7 +407,7 @@ function diffHtml(s, extra, repaint) {
     }
   } else {
     const said = changesOf(s, repaint);
-    if (!said) note = phrase("Reading the changes…");
+    if (!said) reading = waits(phrase("Reading the changes…"));
     else if (said.state !== "ok") note = said.error || phrase("git did not answer");
     else {
       all = said.files || [];
@@ -399,7 +416,7 @@ function diffHtml(s, extra, repaint) {
         let body = "";
         if (open) {
           const diff = fileDiffOf(s, file.path, repaint);
-          body = !diff ? emptyHtml(phrase("Reading the diff…"))
+          body = !diff ? waits(phrase("Reading the diff…"))
             : diff.error ? emptyHtml(diff.error)
               : diff.binary ? emptyHtml(phrase("Binary file"))
                 : `${hunksHtml(diff.hunks || [], budget, spotOf(s, b, scope, file.path))}${diff.cut ? emptyHtml(phrase("{n} more lines of this file are not shown", { n: count(diff.cut) })) : ""}`;
@@ -428,7 +445,7 @@ function diffHtml(s, extra, repaint) {
   return `<div class="sp-diff${look.wrap ? " wrap" : ""}" role="region" aria-label="${esc(phrase("Diff"))}">
     <div class="dbar">${scopeHtml(scope, turns)}${files.length ? statHtml(added, removed) : ""}<span class="dbar-fill"></span>${tools}</div>
     ${!b.pick && b.trouble ? `<p class="dnote-lost" role="alert">${esc(b.trouble)}</p>` : ""}
-    <div class="dmain"><div class="dfiles">${note ? emptyHtml(note) : `${blocks}${cut}`}</div>${listHtml(files, scope, b)}</div>
+    <div class="dmain"><div class="dfiles">${reading || (note ? emptyHtml(note) : `${blocks}${cut}`)}</div>${listHtml(files, scope, b)}</div>
   </div>`;
 }
 

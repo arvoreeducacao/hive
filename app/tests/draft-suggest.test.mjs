@@ -51,14 +51,14 @@ const fleet = [
 
 const team = { me: "jonas", sharing: true, machines: false, devs: [
   { dev: "renato", up: true, sharing: true, seats: ["x"] },
-  { dev: "rafael", up: false, sharing: false, seats: [] }
+  { dev: "renan", up: false, sharing: false, seats: [] }
 ] };
 
 test("a person's name offers itself in an empty chat, and enter picks it instead of opening the chat", () => {
   st.team = team;
   const b = bench();
   type(b.box, "fala com ~r");
-  assert.deepEqual(rows(b), ["renato", "rafael"], "everyone on the team who is not me, the one with the hive open first");
+  assert.deepEqual(rows(b), ["renato", "renan"], "everyone on the team who is not me, the one with the hive open first");
   assert.equal(b.suggest.hidden, false);
   const enter = press(b.box, "Enter");
   assert.ok(enter.defaultPrevented);
@@ -102,17 +102,17 @@ test("a chat on the other side is refused before the seat opens, the way a runni
 test("a file is looked up in the hub, since the chat has no directory of its own yet", async () => {
   const b = bench({
     "/api/index?where=local&q=serv&limit=20": { files: [
-      { repo: "dev-workspaces", name: "dev-workspaces", branch: "main", path: "app/server.mjs" },
-      { repo: "wiki", name: "wiki", branch: "main", path: "src/server.ts" }
+      { repo: "hive", name: "hive", branch: "main", path: "app/server.mjs" },
+      { repo: "leaf", name: "leaf", branch: "main", path: "src/server.ts" }
     ] }
   });
   type(b.box, "abre @serv");
   assert.equal(b.suggest.hidden, false, "the menu opens at once and says it is searching");
   await new Promise((again) => setTimeout(again, 220));
   assert.deepEqual(rows(b), ["server.mjs", "server.ts"], "each row leads with the file's name");
-  assert.deepEqual([...b.suggest.querySelectorAll(".sg .desc")].map((el) => el.textContent), ["dev-workspaces/app", "wiki/src"], "and dims the folder it sits in, repo first");
+  assert.deepEqual([...b.suggest.querySelectorAll(".sg .desc")].map((el) => el.textContent), ["hive/app", "leaf/src"], "and dims the folder it sits in, repo first");
   press(b.box, "Tab");
-  assert.equal(b.box.value, "abre @dev-workspaces/app/server.mjs ");
+  assert.equal(b.box.value, "abre @hive/app/server.mjs ");
   shut(b);
 });
 

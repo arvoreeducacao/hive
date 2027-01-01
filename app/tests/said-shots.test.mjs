@@ -40,6 +40,18 @@ test("words without a picture hang no strip", () => {
   shut(e);
 });
 
+test("a picture takes its room in the message only when it has loaded", () => {
+  const e = pane();
+  svConvSaid(e, "veja /tmp/card.png");
+  const strip = (svConvFlushAll(), e.scroll).querySelector(".sv-msg .mshots");
+  assert.equal(strip.querySelector("[data-here]"), null);
+  assert.equal(strip.hasAttribute("data-here"), false);
+  strip.querySelector("img").dispatchEvent(new window.Event("load"));
+  assert.ok(strip.hasAttribute("data-here"));
+  assert.ok(strip.querySelector(".mshot").hasAttribute("data-here"));
+  shut(e);
+});
+
 test("a picture that fails to load leaves the strip, and the strip goes with its last picture", () => {
   const e = pane();
   svConvSaid(e, "veja /tmp/gone.png");
@@ -70,5 +82,15 @@ test("each picture under the words offers to be kept on the page, asks for a cap
   window.hiveOpenPage = (asked) => { opened = asked; };
   actions.openKept(shot);
   assert.deepEqual(opened, { slug: "card-do-livro", tab: "prints", version: 0, at: "", from: e.name });
+  shut(e);
+});
+
+test("a picture shown in the words does not hang again under them", () => {
+  document.body.classList.add("look-cell");
+  const e = pane();
+  svConvSaid(e, "![the card](/tmp/card.png)\n\n![the sun](</tmp/late sun.png>)\n\nIt is in /tmp/card.png, next to /tmp/other.png");
+  const hung = [...(svConvFlushAll(), e.scroll).querySelectorAll(".sv-msg .mshots img")].map((one) => one.dataset.path);
+  document.body.classList.remove("look-cell");
+  assert.deepEqual(hung, ["/tmp/other.png"]);
   shut(e);
 });

@@ -1,0 +1,27 @@
+<style>
+.page{position:relative;width:310px;height:168px;border-radius:14px;background:var(--paper);color:var(--pen);box-shadow:0 14px 34px rgba(0,0,0,.36);overflow:hidden}
+.bar{display:flex;align-items:center;gap:6px;height:30px;padding:0 10px;background:#DEDAD2}
+.bar>i{width:7px;height:7px;border-radius:50%;background:#b3ada2}
+.bar u{flex:1;height:14px;margin:0 4px;border-radius:7px;background:#f1eee8}
+.bar svg{width:20px;height:20px;color:#3a352d}
+.ring{stroke-dasharray:57;animation:ring 6s infinite both linear}
+.text{padding:16px 14px}
+.text i{display:block;width:92px;height:7px;margin:0 0 9px;border-radius:4px;background:#D5CFC4}
+.text i:first-child{height:12px;width:74px;background:#8B857B}
+.list{position:absolute;right:10px;top:38px;width:184px;padding:10px;border-radius:12px;background:#232425;color:#fff;box-shadow:0 14px 28px rgba(0,0,0,.34);transform-origin:92% 0;animation:list 6s infinite both var(--spring)}
+.list b{display:block;margin:0 0 7px;font-size:10.5px;font-weight:600}
+.row{position:relative;display:flex;align-items:center;gap:8px;height:36px;padding:0 8px;border-radius:9px;background:rgba(255,255,255,.07);font-size:10.5px;white-space:nowrap}
+.row+.row{margin-top:6px}
+.row>i{flex:none;width:14px;height:18px;border-radius:3px;background:var(--c)}
+.row p{flex:1}
+.go{padding:3px 9px;border-radius:7px;background:#fff;color:#1D1A16;font-size:9.5px;font-weight:600}
+.late{animation:late 6s infinite both var(--out)}
+.wait{position:absolute;right:8px;width:46px;height:4px;border-radius:3px;background:rgba(255,255,255,.18);overflow:hidden;animation:wait 6s infinite both}
+.wait::after{content:"";position:absolute;inset:0;border-radius:3px;background:var(--dot);transform-origin:0 0;animation:fill 6s infinite both linear}
+@keyframes ring{0%,8%{stroke-dashoffset:57}58%,100%{stroke-dashoffset:0}}
+@keyframes list{0%,10%{opacity:0;transform:translateY(-8px) scale(.92)}18%,94%{opacity:1;transform:none}99%,100%{opacity:0;transform:scale(.97)}}
+@keyframes fill{0%,18%{transform:scaleX(0)}58%,100%{transform:scaleX(1)}}
+@keyframes wait{0%,58%{opacity:1}62%,100%{opacity:0}}
+@keyframes late{0%,60%{opacity:0;transform:scale(.8)}67%,100%{opacity:1;transform:none}}
+</style>
+<div class="page"><div class="bar"><i></i><i></i><u></u><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="none" stroke="#c3bdb1" stroke-width="2"/><circle class="ring" cx="12" cy="12" r="9" fill="none" stroke="#B0401F" stroke-width="2" stroke-linecap="round" transform="rotate(-90 12 12)"/><path d="M12 7.5v7M9 11.8l3 3 3-3" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></div><div class="text"><i></i><i></i><i style="width:78px"></i><i style="width:88px"></i><i style="width:60px"></i></div><div class="list"><b>{{downloads}}</b><div class="row" style="--c:#7FA3B3"><i></i><p>{{second}}</p><span class="go">{{open}}</span></div><div class="row" style="--c:#D48D3D"><i></i><p>{{first}}</p><span class="wait"></span><span class="go late">{{open}}</span></div></div></div>

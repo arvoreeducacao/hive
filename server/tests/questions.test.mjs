@@ -6,7 +6,7 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { effortCommand } from "../engine/routing.mjs";
-import { dismissNote, sayEvent, sayGate, compactLine, birthBudget, peerSayText, staleInterrupt, answerHold } from "../engine/protocol.mjs";
+import { answersAQuestion, dismissNote, sayEvent, sayGate, compactLine, birthBudget, peerSayText, staleInterrupt, answerHold } from "../engine/protocol.mjs";
 
 const HERE = fileURLToPath(new URL("..", import.meta.url));
 const driver = readFileSync(join(HERE, "engine/driver.mjs"), "utf8");
@@ -18,7 +18,7 @@ function slice(from, to) {
   return driver.slice(a, b);
 }
 
-function bench({ session = { interrupt: async () => {} }, sessionId = "" } = {}) {
+function bench({ session = { interrupt: async () => {} }, sessionId = "", waiting = false } = {}) {
   const source = slice("function dismissQuestions(text)", "async function canUseTool")
     + slice("function handleCommand(cmd, reply)", "const server = createSeatServer");
   const emitted = [];
@@ -27,19 +27,20 @@ function bench({ session = { interrupt: async () => {} }, sessionId = "" } = {})
   const gate = sayGate();
   const wakes = [];
   const pins = [];
+  const heard = [];
   const make = new Function(
     "emit", "gate", "dispatchSay", "sayEvent", "dismissNote", "pendingQuestions", "session", "name", "seq", "sessionId", "persistSession",
     "births", "peerSayText", "expecting", "sessionStore", "side", "ensureAwake", "staleInterrupt", "eventsTrouble",
     "currentModel", "chosenModel", "effortLevel",
-    "readsOnly", "wakesTheSeat", "answerWhileAsleep", "restVerdict", "effortCommand", "pinEffort",
-    `let fastMode = false; let sleeping = false; let watched = false; const anonymous = false; const leaving = false; const backgroundTasks = new Map(); const armed = []; const retired = []; const armSleep = (ms) => armed.push(ms); const sleepAfter = () => (watched ? 30 : 15); const seatOccupation = () => ({ sleeping, leaving, sessionId, busy: gate.busy, queued: gate.queued, questions: pendingQuestions.size, tasks: backgroundTasks.size }); const retire = (why) => { retired.push(why); sleeping = true; }; ${source}; return { handleCommand, doze: () => { sleeping = true; }, armed, retired };`
+    "readsOnly", "wakesTheSeat", "answerWhileAsleep", "restVerdict", "effortCommand", "pinEffort", "answersAQuestion", "heard", "internet",
+    `let turnRuns = false; let fastMode = false; let sleeping = false; let watched = false; const anonymous = false; const leaving = false; const talk = { heard: () => {} }; const phone = { heard: () => {} }; const messages = { heard: (text) => heard.push(text) }; const backgroundTasks = new Map(); const armed = []; const retired = []; const armSleep = (ms) => armed.push(ms); const sleepAfter = () => (watched ? 30 : 15); const seatOccupation = () => ({ sleeping, leaving, sessionId, busy: gate.busy, queued: gate.queued, questions: pendingQuestions.size, tasks: backgroundTasks.size }); const retire = (why) => { retired.push(why); sleeping = true; }; ${source}; return { handleCommand, doze: () => { sleeping = true; }, armed, retired };`
   );
   const { handleCommand: handle, doze, armed, retired } = make(
     (e) => emitted.push(e), gate, (item) => dispatched.push(item), sayEvent, dismissNote,
     pendingQuestions, session, "seat", 0, sessionId, () => {},
     birthBudget({ meta: {}, persist: () => {} }), peerSayText, answerHold({ deliver: () => {} }), { meta: {} }, "local", () => wakes.push(Date.now()), staleInterrupt, { broken: false },
     "claude-opus-5", "opus", "high",
-    readsOnly, wakesTheSeat, answerWhileAsleep, restVerdict, effortCommand, (why) => pins.push(why)
+    readsOnly, wakesTheSeat, answerWhileAsleep, restVerdict, effortCommand, (why) => pins.push(why), answersAQuestion, heard, { drop: () => waiting, leave: () => waiting }
   );
   const say = (cmd) => {
     let answered = null;
@@ -47,7 +48,7 @@ function bench({ session = { interrupt: async () => {} }, sessionId = "" } = {})
     return answered;
   };
   const ask = (cmd) => new Promise((done) => handle(cmd, done));
-  return { say, ask, doze, armed, retired, emitted, dispatched, pendingQuestions, gate, wakes, pins };
+  return { say, ask, doze, armed, retired, emitted, dispatched, pendingQuestions, gate, wakes, pins, heard };
 }
 
 const withoutId = ({ uuid, ...rest }) => rest;
@@ -65,6 +66,7 @@ test("a message typed while a card is open drops the question and carries the wo
   assert.deepEqual(reply, { ok: true, dismissed: 1 });
   assert.match(settled().dismissed, /esquece as opções, vamos por outro caminho/);
   assert.equal(b.pendingQuestions.size, 0);
+  assert.equal(b.heard.length, 1, "words that answer a card still wait for a message back");
   assert.equal(b.dispatched.length, 0, "the words already went out as the tool result — sending them twice would repeat them");
 });
 
@@ -74,6 +76,36 @@ test("every open card is dropped by one message, not just the last one", () => {
   const second = openQuestion(b.pendingQuestions, "q2");
   assert.equal(b.say({ type: "say", text: "outro caminho" }).dismissed, 2);
   assert.ok(first().dismissed && second().dismissed);
+});
+
+test("a message from another chat never answers a question put to the person", () => {
+  const b = bench();
+  b.gate.push({ text: "the turn that asked" });
+  const settled = openQuestion(b.pendingQuestions);
+  for (const from of ["hive-phone", "lia/trade-fair"]) {
+    const reply = b.say({ type: "say", from, text: "you can publish it" });
+    assert.deepEqual(withoutId(reply), { ok: true, dismissed: 0, queued: true });
+  }
+  assert.equal(settled(), null, "the card stays open for the person");
+  assert.equal(b.gate.queued, 2, "what the other chats said waits for the turn to end");
+  b.say({ type: "say", text: "yes, publish it" });
+  assert.match(settled().dismissed, /yes, publish it/);
+});
+
+test("a note the Hive carries for someone else leaves the question open too", () => {
+  const b = bench();
+  b.gate.push({ text: "the turn that asked" });
+  const settled = openQuestion(b.pendingQuestions);
+  assert.equal(b.say({ type: "say", aside: true, text: "lia answers: go ahead" }).dismissed, 0);
+  assert.equal(b.say({ type: "say", text: "[hive] PR 12 passed its checks" }).dismissed, 0);
+  assert.equal(settled(), null);
+});
+
+test("every engine that shows a question lets only the person's words drop it", () => {
+  for (const engine of ["driver", "codex-driver", "opencode-driver", "cursor-driver", "gemini-driver", "kimi-driver", "kiro-driver", "antigravity-driver"]) {
+    const source = readFileSync(join(HERE, `engine/${engine}.mjs`), "utf8");
+    assert.match(source, /const dropped = answersAQuestion\(\{ from, aside: cmd\.aside, text \}\) \? /, engine);
+  }
 });
 
 test("a message with images is dropped into the queue too, so the pictures still arrive", () => {
@@ -139,6 +171,17 @@ test("uma mensagem acorda o assento adormecido; consultar estado, contexto ou ca
   assert.equal(b.wakes.length, 2, "parar o turno tambem passa pelo despertar");
   b.say({ type: "control", op: "setTitle", title: "x" });
   assert.equal(b.wakes.length, 3, "um control que muda algo acorda");
+});
+
+test("a stop while the chat waits for the internet ends the wait and never reaches the model", async () => {
+  const stopped = [];
+  const session = { interrupt: async () => { stopped.push(true); } };
+  const waits = bench({ session, waiting: true });
+  assert.deepEqual(await waits.ask({ type: "interrupt", sent: Date.now() }), { ok: true });
+  assert.deepEqual(stopped, []);
+  const works = bench({ session });
+  works.say({ type: "interrupt", sent: Date.now() });
+  assert.deepEqual(stopped, [true]);
 });
 
 test("adormecido, o assento responde contexto e catalogo do que lembra, e diz quando nao lembra", async () => {

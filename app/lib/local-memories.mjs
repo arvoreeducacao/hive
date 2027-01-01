@@ -1,6 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { lstat, mkdir, open, readdir, readFile, realpath, stat, unlink, writeFile } from "node:fs/promises";
 import { join, relative, sep } from "node:path";
+import { linksIn } from "../assets/memory-links.mjs";
 import { MEMORY_INDEX, SCOPES, indexEntryOf, isMemoryFile, readMemory, withScope, withoutIndexLine } from "./memory-files.mjs";
 import { claudeProjectSlug } from "../../server/engine/claude-projects.mjs";
 import { renameOver } from "../../server/engine/rename-over.mjs";
@@ -79,20 +80,7 @@ export function createLocalMemories({ projectsRoot, dataDir, home = "", now = ()
     return result;
   };
 
-  const marksFile = () => join(dataDir, "proposed.json");
   const journalDir = () => join(dataDir, "journal");
-
-  async function readMarks() {
-    try {
-      const held = JSON.parse(await readFile(marksFile(), "utf8"));
-      return held && typeof held === "object" && !Array.isArray(held) ? held : {};
-    } catch { return {}; }
-  }
-
-  async function writeMarks(marks) {
-    await mkdir(dataDir, { recursive: true });
-    await writeAtomic(marksFile(), JSON.stringify(marks, null, 2));
-  }
 
   async function folders() {
     let entries = [];
@@ -157,7 +145,6 @@ export function createLocalMemories({ projectsRoot, dataDir, home = "", now = ()
   }
 
   async function list() {
-    const marks = await readMarks();
     const projects = [];
     const memories = [];
     for (const folder of await folders()) {
@@ -187,8 +174,9 @@ export function createLocalMemories({ projectsRoot, dataDir, home = "", now = ()
           broken: memory.broken,
           listed: !!entry,
           text: memory.body.slice(0, SEARCH_ROOM),
-          at,
-          proposed: marks[path] || null
+          links: linksIn(memory.body),
+          origin: memory.origin,
+          at
         });
       }
     }
@@ -207,15 +195,13 @@ export function createLocalMemories({ projectsRoot, dataDir, home = "", now = ()
 
   async function statuses(ids) {
     const out = {};
-    const marks = ids.length ? await readMarks() : {};
     for (const id of ids) {
       try {
         const at = await where(id);
         const raw = await readOrNull(at.path);
         if (raw === null) { out[id] = { gone: true }; continue; }
         const entry = indexEntryOf((await readOrNull(at.index)) ?? "", at.file);
-        const mark = marks[at.path];
-        out[id] = { gone: false, scope: readMemory(at.file, raw).scope, title: entry?.title || "", proposed: mark ? { number: mark.number, url: mark.url } : null };
+        out[id] = { gone: false, scope: readMemory(at.file, raw).scope, title: entry?.title || "" };
       } catch { out[id] = { gone: true }; }
     }
     return out;
@@ -262,77 +248,8 @@ export function createLocalMemories({ projectsRoot, dataDir, home = "", now = ()
     const undone = await commit(`undo: ${entry.label}`, reversed, { undoes: entry.id });
     if (!undone) throw new MemoryError(409, "nothing to undo");
     await writeFile(join(journalDir(), `${entry.id}.json`), JSON.stringify({ ...entry, undoneBy: undone.id }, null, 2));
-    if (entry.settled) {
-      const marks = await readMarks();
-      for (const one of entry.settled) marks[one.path] = one.mark;
-      await writeMarks(marks);
-    }
     return undone;
   });
 
-  const markProposed = (ids, pr) => exclusive(async () => {
-    const marks = await readMarks();
-    for (const id of ids) {
-      const at = await where(id);
-      marks[at.path] = { number: Number(pr.number), url: String(pr.url || ""), repo: String(pr.repo || ""), at: now().toISOString() };
-    }
-    await writeMarks(marks);
-  });
-
-  async function markOf(id) {
-    const at = await where(id);
-    const marks = await readMarks();
-    const mark = marks[at.path];
-    if (!mark) return null;
-    const shared = Object.entries(marks).some(([path, one]) => path !== at.path && one.repo === mark.repo && one.number === mark.number);
-    return { ...mark, shared };
-  }
-
-  const unmark = (id) => exclusive(async () => {
-    const at = await where(id);
-    const marks = await readMarks();
-    if (!marks[at.path]) return;
-    delete marks[at.path];
-    await writeMarks(marks);
-  });
-
-  async function pendingPrs() {
-    const marks = await readMarks();
-    return [...new Map(Object.values(marks).map((one) => [`${one.repo}#${one.number}`, { repo: one.repo, number: one.number }])).values()];
-  }
-
-  const settle = (stateOf) => exclusive(async () => {
-    const marks = await readMarks();
-    const changes = [];
-    const settled = [];
-    const merged = new Map();
-    let dropped = false;
-    for (const [path, mark] of Object.entries(marks)) {
-      const state = stateOf(`${mark.repo}#${mark.number}`);
-      if (state !== "MERGED" && state !== "CLOSED") continue;
-      delete marks[path];
-      dropped = true;
-      if (state !== "MERGED") continue;
-      const dir = path.slice(0, path.lastIndexOf(sep));
-      const file = path.slice(path.lastIndexOf(sep) + 1);
-      const before = await readOrNull(path);
-      if (before !== null) changes.push({ path, before, after: null });
-      settled.push({ path, mark });
-      const indexPath = join(dir, MEMORY_INDEX);
-      const held = changes.find((one) => one.path === indexPath);
-      const index = held ? held.after : await readOrNull(indexPath);
-      if (index !== null) {
-        const after = withoutIndexLine(index, file);
-        if (held) held.after = after;
-        else changes.push({ path: indexPath, before: index, after });
-      }
-      merged.set(mark.number, (merged.get(mark.number) || 0) + 1);
-    }
-    let entry = null;
-    if (changes.length) entry = await commit(`came into the team: ${[...merged.keys()].map((n) => `#${n}`).join(", ")}`, changes, { settled });
-    if (dropped) await writeMarks(marks);
-    return { entry: entry?.id || null, merged: [...merged].map(([number, count]) => ({ number, count })) };
-  });
-
-  return { folders, list, one, statuses, setScope, setScopes, remove, undo, markProposed, markOf, unmark, pendingPrs, settle, where };
+  return { folders, list, one, statuses, setScope, setScopes, remove, undo, where };
 }

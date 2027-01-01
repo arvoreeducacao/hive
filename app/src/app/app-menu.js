@@ -1,6 +1,7 @@
 import { phrase, st } from "./core.js";
 import { hud } from "./hud.js";
 import { captureKey } from "./leader-key.js";
+import { offersAll, showAllNews } from "./news-card.js";
 import { run } from "./themes.js";
 import { openRelnotes, pullUpdate, versionOf } from "./tour.js";
 
@@ -32,6 +33,8 @@ async function checkForUpdates() {
   await pullUpdate(true);
   const now = st.updateState || {};
   if ((now.behind || 0) > 0 || st.held) return openRelnotes();
+  if (now.coming > 0) return hud({ icon: "i-clock", text: phrase("A new version is being built. It shows up here when it is ready") });
+  if (offersAll()) showAllNews();
   const mine = now.mine || {};
   return hud({ icon: "i-check", text: phrase("Hive is up to date"), mono: versionOf(mine.tag, mine.number) || (mine.sha || "").slice(0, 7) });
 }

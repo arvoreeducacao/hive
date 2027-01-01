@@ -28,8 +28,8 @@ test("main emulates only seat browser tabs, and can disable", () => {
   assert.match(h, /Emulation\.setTouchEmulationEnabled/);
   assert.match(h, /\{ enabled: true, maxTouchPoints: 5 \} : \{ enabled: false \}/, "a desktop viewport passes no touch points — chrome refuses zero and the resize never lands");
   assert.doesNotMatch(h, /maxTouchPoints: (?:params\.mobile \? 5 : )?0/);
-  assert.match(main, /seatWc\.add\(guest\.id\)/);
-  assert.match(main, /guest\.once\("destroyed", \(\) => seatWc\.delete\(guest\.id\)\)/);
+  assert.match(main, /seatWc\.add\(guestId\)/);
+  assert.match(main, /guest\.once\("destroyed", \(\) => \{\n\s+seatWc\.delete\(guestId\);/);
 });
 
 test("the preload only bridges emulate, over invoke", () => {

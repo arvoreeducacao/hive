@@ -25,6 +25,13 @@ export function signedQuery({ secret, fingerprint, audience, path = "/stream" })
   return query.toString();
 }
 
+export const runBodyOf = (script, timeoutMs) => ({ script64: Buffer.from(String(script), "utf8").toString("base64"), timeoutMs });
+
+export function scriptOf(asked) {
+  if (typeof asked?.script64 === "string") return Buffer.from(asked.script64, "base64").toString("utf8");
+  return asked?.script;
+}
+
 export const WHY_CEILING = 240;
 export const DOOR_IS_DOWN = new Set([500, 502, 503, 504]);
 

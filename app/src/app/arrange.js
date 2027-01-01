@@ -1,12 +1,14 @@
 import { avatarPulse } from "./avatars.js";
+import { cellOn } from "./cell-on.js";
+import { comesBack } from "./cell-return.js";
+import { sentence } from "./sentence.js";
 import { activeItems, blockNumber, blockTitle, itemOf, stripItems, labelOf, landOnBlock, moveToNewBlock, ofBlock, seatsOf, soloSeat, subchatOpen, tidy } from "./blocks.js";
 import { keyLabel } from "./brand-face.js";
 import { paintYards } from "./chat-and-panes.js";
 import { healStructuredScroll } from "./chat-stretches.js";
-import { $, LABEL, batch, every, paneOfSeat, perf, phrase, raycastOn, solidMounts, st, stateColor, statusFolded } from "./core.js";
-import { dayOnScreen, dayWhatItDecided, paintDay } from "./day.js";
+import { $, LABEL, batch, every, paintHooks, paneOfSeat, perf, phrase, raycastOn, solidMounts, st, stateColor, statusFolded } from "./core.js";
 import { createFileTile, dropEditor, updateFile } from "./files-editor.js";
-import { createDraftTile, updateDraft } from "./draft-seat.js";
+import { createDraftTile, dropLeftLandings, landOnADraft, updateDraft } from "./draft-seat.js";
 import { goTo, releaseKeyboard } from "./focus-navigation.js";
 import { keyHint, pool, tiles } from "./leader-key.js";
 import { blockKey, seatsSaid } from "./mirror.js";
@@ -14,6 +16,8 @@ import { palOn, palPaint } from "./palette.js";
 import { paintPlane, planeShown, planeSlot } from "./plane.js";
 import { pullThreads } from "./prs.js";
 import { born, flipEnd, flipStart, inARow, inAStrip, inFocusMode, vanish, watchFocusClicks } from "./seat-layout.js";
+import { dressOpening } from "./cell-opening.js";
+import { handWaitOver } from "./waiting.js";
 import { closeSeatMenu, createJobTile, createOpeningTile, createTile, update, updateJob, updateOpening } from "./seat-menu.js";
 import { followInStrip, forgetFollow, paintStripEdges, watchStripScroll } from "./strip.js";
 import { forgetStruct, structPool } from "./structured-seats.js";
@@ -62,6 +66,7 @@ function openArrange() {
   deckOpen = true;
   deckRise += 1;
   paintArrange();
+  showCursor();
 }
 
 function closeArrange() {
@@ -74,7 +79,22 @@ function closeArrange() {
   deckSolid?.show({ ...DECK_SHUT, rise: deckRise });
 }
 
+function boardSay() {
+  if (!st.arrangeHeld) return { lead: "", em: "", rest: phrase("Drag a chat to another block.") };
+  const it = itemOf(st.arrangeHeld);
+  return { lead: `${sentence(phrase("moving"))} `, em: it?.title || it?.name || st.arrangeHeld, rest: "" };
+}
+
+function boardNote(i) {
+  const b = st.blocks[i];
+  if (!b) return "";
+  if (!st.arrangeHeld) return i === st.block ? phrase("The block on the screen") : "";
+  const full = b.keys.length >= st.LIMIT && !b.keys.includes(st.arrangeHeld);
+  return full ? phrase("No room left. Drop it on the chat that leaves.") : "";
+}
+
 function arrangeSay() {
+  if (cellOn()) return boardSay();
   if (st.arrangeHeld) {
     const it = itemOf(st.arrangeHeld);
     const takers = st.blocks.filter((b) => !b.keys.includes(st.arrangeHeld)).length + 1;
@@ -90,7 +110,7 @@ function arrangeChip(key, i, j) {
   return {
     key: `chip:${key}`, seat: key, i, j, state,
     color: stateColor(state),
-    label: phrase(LABEL[state] || state),
+    label: cellOn() ? sentence(phrase(LABEL[state] || state)) : phrase(LABEL[state] || state),
     title: it?.title || key,
     name: it?.title || it?.name || key,
     errand: it?.errand || "",
@@ -111,6 +131,7 @@ function takingLane(i) {
 }
 
 function arrangeNote(i) {
+  if (cellOn()) return boardNote(i);
   const b = st.blocks[i];
   if (!b) return "";
   const room = st.LIMIT - b.keys.length;
@@ -134,8 +155,8 @@ function floorInner() {
     return {
       key: `card:${i}`, i,
       n: i + 1,
-      name: labelOf(b, items).txt || phrase("unnamed"),
-      count: `${b.keys.length}/${st.LIMIT}`,
+      name: labelOf(b, items).txt || (cellOn() ? phrase("Block {n}", { n: i + 1 }) : phrase("unnamed")),
+      count: cellOn() ? phrase("{n} of {m}", { n: b.keys.length, m: st.LIMIT }) : `${b.keys.length}/${st.LIMIT}`,
       here: i === st.block,
       full: b.keys.length >= st.LIMIT,
       taking: false,
@@ -145,7 +166,7 @@ function floorInner() {
   });
   return dressInner({
     cards,
-    room: { at: st.arrangeCursor.i === arrangeNewCard(), hot: false, say: phrase("new block") }
+    room: { at: st.arrangeCursor.i === arrangeNewCard(), hot: false, say: cellOn() ? sentence(phrase("new block")) : phrase("new block") }
   });
 }
 
@@ -164,7 +185,7 @@ function dressInner(inner) {
           return { ...cell, lifting: mine, swap: !mine && st.blocks[cell.i]?.keys.length >= st.LIMIT && takingLane(cell.i) };
         }
         const hot = !!held && !st.blocks[cell.i]?.keys.includes(held);
-        return { ...cell, hot, text: hot ? phrase("drop here") : phrase("free") };
+        return { ...cell, hot, text: cellOn() ? (hot ? sentence(phrase("drop here")) : "") : hot ? phrase("drop here") : phrase("free") };
       })
     })),
     room: inner.room && { ...inner.room, hot: !!held }
@@ -235,6 +256,11 @@ function chipDragEnd() {
   if (arrangeOn()) paintArrange();
 }
 
+function slotClick(ev, i) {
+  ev.stopPropagation();
+  if (st.arrangeHeld) arrangeDrop(st.arrangeHeld, i, null);
+}
+
 function newClick(ev) {
   ev.stopPropagation();
   if (st.arrangeHeld) arrangeDrop(st.arrangeHeld, arrangeNewCard(), null);
@@ -264,6 +290,7 @@ function dressDrag() {
 function paintArrange() {
   deckModel = {
     key: "arrange",
+    head: cellOn() ? phrase("Blocks") : "",
     on: deckOpen,
     rise: deckRise,
     inner: st.arrangeDragging && deckModel?.inner ? deckModel.inner : floorInner(),
@@ -273,16 +300,22 @@ function paintArrange() {
   deckSolid?.show(deckModel);
 }
 
+document.addEventListener("hive:look", () => { if (arrangeOn()) paintArrange(); });
+
 solidMounts.push((hive) => {
   deckSolid = hive.mountArrangeDeck($("arrange"), {
     close: () => closeArrange(),
     floorClick,
     laneDragOver, laneDragLeave, laneDrop,
-    chipClick, chipDragStart, chipDragEnd,
+    slotClick, chipClick, chipDragStart, chipDragEnd,
     newClick, newDragOver, newDrop
   });
   if (deckModel) deckSolid.show(deckModel);
 });
+
+function showCursor() {
+  if (cellOn()) $("arrange").querySelector(".at")?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+}
 
 function arrangeTake(key, i, j) {
   if (!st.arrangeHeld) {
@@ -311,7 +344,16 @@ function arrangeFollow(key) {
   if (i >= 0) {
     st.arrangeCursor = { i, j: Math.max(0, st.blocks[i].keys.indexOf(key)) };
   } else st.arrangeCursor = { i: Math.min(st.arrangeCursor.i, Math.max(0, st.blocks.length - 1)), j: 0 };
-  if (arrangeOn()) paintArrange();
+  if (!arrangeOn()) return;
+  paintArrange();
+  showCursor();
+}
+
+function lastRow(i) {
+  if (!cellOn()) return st.LIMIT - 1;
+  const keys = st.blocks[i]?.keys || [];
+  const free = st.arrangeHeld && !keys.includes(st.arrangeHeld) ? 1 : 0;
+  return Math.max(0, Math.min(st.LIMIT, keys.length + free) - 1);
 }
 
 function arrangeStep(di, dj) {
@@ -323,11 +365,12 @@ function arrangeStep(di, dj) {
     const to = at < 0 ? (di > 0 ? 0 : lane.length - 1) : Math.max(0, Math.min(lane.length - 1, at + di));
     i = lane[to];
     if (i === last) j = 0;
-    else j = Math.min(j, st.LIMIT - 1);
+    else j = Math.min(j, lastRow(i));
   }
-  if (dj && i !== last) j = Math.max(0, Math.min(st.LIMIT - 1, j + dj));
+  if (dj && i !== last) j = Math.max(0, Math.min(lastRow(i), j + dj));
   st.arrangeCursor = { i, j };
   paintArrange();
+  showCursor();
 }
 
 function arrangeKeys(e) {
@@ -460,6 +503,8 @@ function render({ animate = true } = {}) {
 
 let layoutSeen = "";
 
+let blockSeen = "";
+
 function layoutKey(onPlane) {
   const seats = activeItems().map((it) => `${it.key}${statusFolded(it.key) ? "-" : "+"}`).join(",");
   return [st.blocks[st.block]?.id, st.open, onPlane ? "plane" : "canvas", inFocusMode() ? "focus" : inAStrip() ? "strip" : inARow() ? "row" : "grid", seats].join("|");
@@ -474,7 +519,10 @@ function paintCalls() {
 }
 
 function paintEverything({ animate = true } = {}) {
+  for (const hook of paintHooks) hook();
+  dropLeftLandings();
   tidy();
+  landOnADraft();
   avatarPulse();
   document.body.classList.toggle("typing-on", !!st.typing);
   const onPlane = planeShown();
@@ -489,12 +537,16 @@ function paintEverything({ animate = true } = {}) {
   }
   const focusing = !onPlane && inFocusMode();
   if (focusing && !st.open) animate = false;
+  const b = st.blocks[st.block];
+  const turned = cellOn() && !inAStrip() && !!blockSeen && b?.id !== blockSeen;
+  if (turned) animate = false;
+  blockSeen = b?.id || "";
   const layout = layoutKey(onPlane);
   if (layout === layoutSeen) animate = false;
   layoutSeen = layout;
   const moved = onPlane || !animate ? null : flipStart();
+  const back = [];
   const c = $("canvas");
-  const b = st.blocks[st.block];
   const list = activeItems();
   const strip = !onPlane && !st.open && !focusing && inAStrip();
   document.body.classList.toggle("strip-on", !onPlane && !focusing && inAStrip());
@@ -535,7 +587,7 @@ function paintEverything({ animate = true } = {}) {
     side.show(wallModel());
   } else {
     const blank = c.querySelector(".blank");
-    if (blank) blank.remove();
+    if (blank) { handWaitOver("talk"); blank.remove(); }
     for (const [key, el] of tiles) {
       if (!shown.some(({ it: i }) => i.key === key || tiles.get(i.key) === el) && el.isConnected) el.remove();
     }
@@ -554,7 +606,8 @@ function paintEverything({ animate = true } = {}) {
       const host = onPlane ? planeSlot(it.key) : c;
       const fresh = !el.isConnected;
       if (el.parentElement !== host) host.appendChild(el);
-      if (fresh && !el.classList.contains("opening")) born(el);
+      if (fresh) back.push(it.name);
+      if (fresh && !turned && !el.classList.contains("opening")) born(el);
       el.classList.toggle("lane-start", strip && lane > 0 && at === 0);
       if (focusing && here) el.style.setProperty("--from-focus", String(at - st.focus));
       else el.style.removeProperty("--from-focus");
@@ -563,6 +616,7 @@ function paintEverything({ animate = true } = {}) {
       else if (it.kind === "file") updateFile(el, it, pos);
       else if (it.kind === "draft") updateDraft(el, it, pos);
       else update(el, it, pos);
+      dressOpening(el, it);
     });
     if (!onPlane) {
       const wanted = shown.map(({ it: i }) => tiles.get(i.key));
@@ -579,14 +633,13 @@ function paintEverything({ animate = true } = {}) {
   paintStripEdges();
 
   const flights = flipEnd(moved);
+  for (const name of back) comesBack(structPool.get(name));
   healStructuredScroll();
   const calls = st.data.sessions.filter((s) => s.state === "needs").length;
   putText($("n-calls"), String(calls));
   paintCalls();
   putHidden($("btn-calls"), calls === 0);
   if (palOn()) palPaint();
-  if (dayOnScreen()) paintDay();
-  dayWhatItDecided();
   paintYards();
   if (flights.length) Promise.allSettled(flights.map((flight) => flight.finished)).then(paintYards);
   if (onPlane) paintPlane();

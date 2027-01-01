@@ -1,20 +1,29 @@
+import { askBeside, settleBeside } from "./beside-mark.js";
+import { writeFromTheFloor } from "./field-floor.js";
+import { cellOn } from "./cell-on.js";
+import { troubleAct, troubleHtml } from "./cell-trouble.js";
 import { render } from "./arrange.js";
 import { activeItems, blockWithRoom, openBlock, saveBlocks, soloSeat } from "./blocks.js";
-import { AGENT_NAMES, artifactTabOf, draftCarriesEffort, openBrowser, openSeatPicker, paintPills, paintWebOfChat, refreshCatalog, seatAgent, shelfLinkOf, weaveHandles, webOfSeat } from "./chat-and-panes.js";
-import { SV_FLOOR, drawInk, listInkMarks, loadingChips, shapeComposer, svRoom, svTypePath } from "./chat-stretches.js";
+import { AGENT_NAMES, artifactTabOf, draftCarriesEffort, leavesForTheBrowser, openBrowser, openOutside, openSeatPicker, openWebPage, paintPills, paintWebOfChat, refreshCatalog, seatAgent, shelfLinkOf, weaveHandles, webOfSeat } from "./chat-and-panes.js";
+import { SV_FLOOR, drawInk, joinBoxes, listInkMarks, loadingChips, shapeComposer, svRoom, svTypePath } from "./chat-stretches.js";
 import { COMPOSER_MIN, IS_MAC, esc, isImageName, phrase, st, svgIcon, composerShaped } from "./core.js";
 import { BEHIND_KEY, NO_PROJECT, baseItems, baseOf, branchPlaceOf, closePlaceMenu, isBehindKey, openPlaceMenu, paintPlace, placeMarkup, projectItems, projectNamed, projectOfSeat, projectsKnown, pullBranches, pullProjects, repaintPlaceMenu } from "./draft-place.js";
 import { closeTile, focusSeat, goTo, pull, releaseKeyboard } from "./focus-navigation.js";
 import { closeFolderMenuIn, folderSaid, openFolderMenu } from "./host-folders.js";
 import { hud } from "./hud.js";
 import { sendIntent } from "./composer-modes.js";
+import { keepOpening, openingSays } from "./cell-opening.js";
 import { jobName, justCreated } from "./leader-key.js";
 import { providerReady, pullAccounts, readyAgents } from "./providers.js";
+import { foldLinks, linksOut, pasteLinks, wireLinkPills } from "./link-pills.js";
+import { openingBubble } from "./media-card.js";
 import { imageTray, outboundImageMarks } from "./pinned-images.js";
 import { structPool } from "./structured-seats.js";
 import { wireTalkButton } from "./stt.js";
 import { clipMarkup, wireClip } from "./composer-bar.js";
-import { COMPOSER_ASK } from "./composer-actions.js";
+import { composerAsk } from "./composer-actions.js";
+import { keyboardIsFree } from "./composer-focus.js";
+import { growStage } from "./cell-motion.js";
 import { editingKeys } from "./composer-editing.js";
 import { followTooLong, refuseTooLong } from "./composer-length.js";
 import { blockedSend, wireAttachments } from "./composer-attachments.js";
@@ -23,6 +32,9 @@ import { suggestMarkup, suggestMenu } from "./suggest-menu.js";
 import { projectOfSession } from "./composer-models.js";
 import { focusedSeat } from "./mirror.js";
 import { newChatSelection, projectPinOf, rememberedOptions } from "./model-memory.js";
+import { movePanel, paintSidePanelOfChat } from "./side-panel.js";
+import { coolDraft, sendingDraft, warmDraft } from "./draft-spare.js";
+import { keepDraftNow } from "./kept-drafts.js";
 
 const drafts = new Map();
 
@@ -328,27 +340,13 @@ function spawnPayloadOf(d, prompt, images = []) {
   };
 }
 
-function hexPoints(cx, cy, r) {
-  const corners = [];
-  for (let k = 0; k < 6; k++) {
-    const a = Math.PI / 2 + (k * Math.PI) / 3;
-    corners.push(`${(cx + r * Math.cos(a)).toFixed(2)},${(cy + r * Math.sin(a)).toFixed(2)}`);
-  }
-  return corners.join(" ");
+function warmTheDraft(d, touched = false) {
+  if (d.sending || draftInFocus() !== d) return;
+  warmDraft(d.id, spawnPayloadOf(d, ""), { touched });
 }
 
 function hiveMark() {
-  const radius = 9.4;
-  const gap = 1.8;
-  const spacing = radius * Math.sqrt(3) + gap;
-  const cells = [{ x: 32, y: 32, lit: true }];
-  for (let k = 0; k < 6; k++) {
-    const a = (k * Math.PI) / 3;
-    cells.push({ x: 32 + spacing * Math.cos(a), y: 32 + spacing * Math.sin(a), lit: false });
-  }
-  return `<svg class="hive-mark" viewBox="0 0 64 64" aria-hidden="true">${
-    cells.map((c) => `<polygon points="${hexPoints(c.x, c.y, radius)}" class="${c.lit ? "lit" : "cell"}"/>`).join("")
-  }</svg>`;
+  return `<svg class="hive-mark" viewBox="8 6 88 88" aria-hidden="true"><path class="line" d="M83.8 49.3L83.8 39.9Q83.8 30.5 75.1 25.5L58.7 16Q50 11 41.3 16L24.9 25.5Q16.2 30.5 16.2 40.5L16.2 59.5Q16.2 69.5 24.9 74.5L41.3 84Q50 89 58.2 84.3L66.3 79.6" fill="none" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/><circle class="lit" cx="81.6" cy="68.2" r="11"/></svg>`;
 }
 
 const DRAFT_PICKER_COMMAND = /^\/(model|effort|account)$/;
@@ -359,22 +357,24 @@ function draftHost(d) {
   const host = document.createElement("div");
   host.className = "sv sv-draft";
   host.innerHTML = `
+    <i class="cell-sky" aria-hidden="true"><i></i><i></i></i>
     <div class="sv-scroll">
       <div class="sv-empty">
         ${hiveMark()}
         ${placeMarkup()}
+        <b class="cell-ask">${phrase("What are we going to do?")}</b>
         <b class="sv-draft-title" hidden>${phrase("New chat")}</b>
         <b>${phrase("a chat with nothing in it yet")}</b>
         <p>${phrase("where it runs and how it opens are here; the provider and the model are in the pills below. The seat opens on the first send.")}</p>
         <div class="sv-choices" data-tag="${phrase("Setup")}">
           <div class="sv-seg" data-pick="where" data-caption="${phrase("Where it runs")}" role="radiogroup" aria-label="${phrase("where the chat runs")}">
-            <button type="button" data-v="local" data-short="${phrase("Local")}" role="radio">${svgIcon("i-local")}<span>${phrase("local · your machine")}</span></button>
-            <button type="button" data-v="cloud" data-short="${phrase("Remote")}" role="radio">${svgIcon("i-cloud")}<span>${phrase("remote · server")}</span></button>
-            <button type="button" data-v="anonymous" data-short="${phrase("Anonymous")}" role="radio" class="anon" title="${phrase("a chat that leaves nothing behind")}">${svgIcon("i-anon")}<span>${phrase("anonymous")}</span></button>
+            <button type="button" data-v="local" data-face="${phrase("Here")}" data-short="${phrase("Local")}" role="radio">${svgIcon("i-local")}<span>${phrase("local · your machine")}</span></button>
+            <button type="button" data-v="cloud" data-face="${phrase("Server")}" data-short="${phrase("Remote")}" role="radio">${svgIcon("i-cloud")}<span>${phrase("remote · server")}</span></button>
+            <button type="button" data-v="anonymous" data-face="${phrase("Anonymous")}" data-short="${phrase("Anonymous")}" role="radio" class="anon" title="${phrase("a chat that leaves nothing behind")}">${svgIcon("i-anon")}<span>${phrase("anonymous")}</span></button>
           </div>
           <div class="sv-seg" data-pick="kind" data-caption="${phrase("How it opens")}" role="radiogroup" aria-label="${phrase("what kind of seat it opens")}">
-            <button type="button" data-v="structured" data-short="${phrase("Chat")}" role="radio" title="${phrase("markdown, cards, instant commands, questions as buttons")}">${svgIcon("i-answered")}<span>${phrase("native chat")}</span></button>
-            <button type="button" data-v="terminal" data-short="${phrase("Terminal")}" role="radio" title="${phrase("the terminal exactly as you know it")}">${svgIcon("i-term")}<span>${phrase("the TUI")}</span></button>
+            <button type="button" data-v="structured" data-face="${phrase("Conversation")}" data-short="${phrase("Chat")}" role="radio" title="${phrase("markdown, cards, instant commands, questions as buttons")}">${svgIcon("i-answered")}<span>${phrase("native chat")}</span></button>
+            <button type="button" data-v="terminal" data-face="${phrase("Terminal")}" data-short="${phrase("Terminal")}" role="radio" title="${phrase("the terminal exactly as you know it")}">${svgIcon("i-term")}<span>${phrase("the TUI")}</span></button>
           </div>
         </div>
         <div class="sv-cloud" hidden>
@@ -403,7 +403,7 @@ function draftHost(d) {
     <form class="sv-composer">
       <div class="sv-activity"><span class="pulse"></span><span class="verb"></span><span class="clock"></span></div>
       <div class="sv-attach"></div>
-      <div class="sv-well"><div class="sv-ink" aria-hidden="true"></div><textarea rows="1" spellcheck="false" placeholder="${phrase(COMPOSER_ASK)}"></textarea></div>
+      <div class="sv-well"><div class="sv-ink" aria-hidden="true"></div><textarea rows="1" spellcheck="false" placeholder="${composerAsk()}"></textarea></div>
       <div class="sv-foot">
         ${clipMarkup()}
         <span class="sv-pick">
@@ -431,7 +431,7 @@ function draftHost(d) {
   const paintReady = () => {
     const ready = draftHasContent(d, textarea);
     host.querySelector(".sv-composer").classList.toggle("ready", ready);
-    host.querySelector(".sv-send").disabled = !!d.sending || !ready;
+    host.querySelector(".sv-send").disabled = fieldIsShut(d) || !ready;
   };
   const ink = host.querySelector(".sv-ink");
   const paintInk = () => drawInk(host.querySelector(".sv-composer"), ink, textarea, listInkMarks(textarea.value));
@@ -444,10 +444,12 @@ function draftHost(d) {
   });
   const clipboard = composerClipboardAdapter(d.e, { where: () => draftWhere(d), seat: () => "" });
   wireChipClipboard(textarea, clipboard);
+  wireLinkPills(textarea, ink, (url, ev) => (leavesForTheBrowser(ev) ? openOutside(url) : openWebPage(d.key, url)));
   textarea.addEventListener("paste", (pev) => {
     if (d.e.plainPaste) return void (d.e.plainPaste = false);
     if ([...(pev.clipboardData?.items || [])].some((one) => one.kind === "file")) return;
-    pasteFragment(textarea, pev, clipboard);
+    if (pasteFragment(textarea, pev, clipboard)) return;
+    if (pasteLinks(textarea, pev.clipboardData?.getData("text/plain"))) pev.preventDefault();
   });
   const menu = suggestMenu({
     textarea,
@@ -462,6 +464,7 @@ function draftHost(d) {
     grow: autosize
   });
   host.querySelector(".sv-composer").addEventListener("submit", (ev) => { ev.preventDefault(); sendDraft(d, textarea.value); });
+  writeFromTheFloor(host.querySelector(".sv-composer"), textarea);
   host.querySelector(".sv-behind").addEventListener("click", () => sendDraft(d, textarea.value, true));
   textarea.addEventListener("keydown", (kev) => {
     kev.stopPropagation();
@@ -473,11 +476,18 @@ function draftHost(d) {
     if (intent) { kev.preventDefault(); menu.close(); return void sendDraft(d, textarea.value); }
     if (kev.key === "Escape") {
       kev.preventDefault();
+      if (d.sending) return;
       if (!textarea.value.trim()) return void discardDraft(d);
       textarea.blur();
     }
   });
-  textarea.addEventListener("input", () => { autosize(); d.e.tray.sync(); d.e.files.sync(); menu.compute(); paintReady(); paintInk(); followTooLong(host, () => textarea.value); });
+  host.querySelector(".sv-sent").addEventListener("click", (ev) => {
+    const act = troubleAct(ev);
+    if (act === "again") sendUnborn(d);
+    if (act === "edit") editUnborn(d);
+  });
+  textarea.addEventListener("focus", () => warmTheDraft(d, true));
+  textarea.addEventListener("input", () => { if (isUnborn(d)) leaveUnborn(d); warmTheDraft(d, true); autosize(); d.e.tray.sync(); d.e.files.sync(); menu.compute(); paintReady(); paintInk(); followTooLong(host, () => linksOut(textarea.value)); });
   textarea.addEventListener("scroll", () => { ink.scrollTop = textarea.scrollTop; });
   textarea.addEventListener("blur", () => setTimeout(menu.close, 150));
   wireCloudHosts(host, d);
@@ -507,6 +517,7 @@ function draftHost(d) {
   host.querySelector(".sv-pill-model").addEventListener("click", () => openSeatPicker(d.e, "model"));
   host.querySelector(".sv-pill-effort").addEventListener("click", () => openSeatPicker(d.e, "effort"));
   host.querySelector(".sv-pill-account").addEventListener("click", () => openSeatPicker(d.e, "account"));
+  host.addEventListener("click", (ev) => { if (ev.target.closest("button")) d.landed = false; }, true);
   host.addEventListener("click", (ev) => {
     ev.stopPropagation();
     if (focusSeat(d.key)) render();
@@ -600,7 +611,41 @@ function repaintDraft(d) {
   if (held?.isConnected && !held.disabled && document.activeElement !== held) held.focus({ preventScroll: true });
 }
 
+const isUnborn = (d) => !!d.unborn && cellOn();
+
+function focusUnborn(d) {
+  d.e.host.querySelector('.sv-sent [data-trouble="again"]')?.focus({ preventScroll: true });
+}
+
+function markUnborn(d, why) {
+  d.error = why || phrase("the chat did not open");
+  const { text, images } = outboundImageMarks(d.e.files ? d.e.files.outbound(boxOf(d).text) : boxOf(d).text, d.e.tray?.marks || new Map());
+  d.unborn = { raw: why || "", said: text.trim(), images, painted: false };
+  requestAnimationFrame(() => { if (isUnborn(d) && draftInFocus() === d && (keyboardIsFree() || d.e.host.contains(document.activeElement))) focusUnborn(d); });
+}
+
+function leaveUnborn(d) {
+  if (!d.unborn) return;
+  d.unborn = null;
+  d.again = false;
+  d.error = "";
+  paintDraftHost(d);
+  render();
+}
+
+function sendUnborn(d) {
+  leaveUnborn(d);
+  d.again = true;
+  return sendDraft(d, d.e.host.querySelector("textarea").value);
+}
+
+function editUnborn(d) {
+  leaveUnborn(d);
+  focusDraftComposer(d);
+}
+
 function focusDraftComposer(d) {
+  if (isUnborn(d)) return focusUnborn(d);
   const textarea = d.e.host.querySelector("textarea");
   if (!textarea || textarea.disabled) return;
   textarea.focus();
@@ -639,9 +684,8 @@ function openPlaceMenuOf(d, kind) {
   pullBranches(d.project).then(() => repaintPlaceMenu("base", { loading: false }));
 }
 
-function openDraftIn({ repo = NO_PROJECT, branch = "", tree = "", main = false, worktree = false, seed = "" } = {}) {
-  const d = openDraft(seed);
-  placeDraft(d, { repo, branch, tree, main, worktree });
+function openDraftIn({ repo = NO_PROJECT, branch = "", tree = "", main = false, worktree = false, seed = "", grow = false } = {}) {
+  const d = openDraft(seed, (made) => placeDraft(made, { repo, branch, tree, main, worktree }), grow);
   pullProjects().then(() => {
     if (d.project && !d.tree && projectsKnown() && !projectNamed(d.project)) placeDraft(d, { repo: NO_PROJECT });
     else repaintDraft(d);
@@ -650,8 +694,8 @@ function openDraftIn({ repo = NO_PROJECT, branch = "", tree = "", main = false, 
 }
 
 function askNewChat({ here = false } = {}) {
-  if (here) return openDraftIn({ repo: projectInFocus() });
-  return openDraftIn();
+  if (here) return openDraftIn({ repo: projectInFocus(), grow: true });
+  return openDraftIn({ grow: true });
 }
 
 function openDraftOnBranchOf(seat) {
@@ -665,9 +709,39 @@ const ARRIVAL_TRIES = 20;
 
 const ARRIVAL_WAIT = 1500;
 
-function nothingInFocus() {
+function wallIsEmpty() {
   const welcome = document.getElementById("welcome");
-  return !soloSeat && !st.open && !st.mirrorDev && !activeItems().length && !(welcome && !welcome.hidden);
+  return !soloSeat && !st.mirrorDev && !activeItems().length && !(welcome && !welcome.hidden);
+}
+
+const nothingInFocus = () => !st.open && wallIsEmpty();
+
+function landOnADraft() {
+  if (!cellOn() || !st.seatsKnown || st.planeOn || st.blocks[st.block]?.keys.length || !wallIsEmpty()) return null;
+  const d = newDraft();
+  d.landed = true;
+  const b = blockWithRoom() || openBlock();
+  b.keys.push(d.key);
+  st.block = st.blocks.indexOf(b);
+  st.focus = 0;
+  st.open = d.key;
+  saveBlocks();
+  if (!st.accountsAsked) pullAccounts();
+  pullProjects().then(() => repaintDraft(d));
+  requestAnimationFrame(() => takeFreeKeyboard(d));
+  return d;
+}
+
+function takeFreeKeyboard(d) {
+  if (document.activeElement?.closest?.("[data-gone]")) document.activeElement.blur();
+  if (draftInFocus() === d && keyboardIsFree()) focusDraftComposer(d);
+}
+
+const untouched = (d) => !!d.landed && !d.sending && !d.error && !webOfSeat.has(d.key) && !draftHasContent(d, d.e.host.querySelector("textarea"));
+
+function dropLeftLandings() {
+  if (!cellOn()) return;
+  for (const d of [...drafts.values()]) if (untouched(d) && draftInFocus() !== d) dropDraft(d);
 }
 
 function arriveOnADraft(tries = 0) {
@@ -690,7 +764,7 @@ function newDraft() {
   const d = {
     id,
     key: draftKey(id),
-    kind: chosen.kind,
+    kind: cellOn() ? "structured" : chosen.kind,
     where: chosen.where,
     host: typeof kept.host === "string" ? kept.host : "",
     addingHost: false,
@@ -706,6 +780,7 @@ function newDraft() {
     tree: "",
     treeBranch: "",
     treeMain: false,
+    landed: false,
     at: Date.now(),
     sending: false,
     error: "",
@@ -735,17 +810,36 @@ function newDraft() {
     tray: null,
     talkOff: null
   };
-  d.e.host = draftHost(d);
-  d.e.talkOff = wireTalkButton(d.e.host.querySelector(".sv-talk"), () => d.e.host.querySelector(".sv-composer textarea"));
+  hostDraft(d);
   drafts.set(id, d);
   refreshCatalog(d.e);
   return d;
 }
 
-function openDraft(seed = "") {
+function hostDraft(d) {
+  const before = d.e.host;
+  d.e.talkOff?.();
+  d.e.host = draftHost(d);
+  d.e.talkOff = wireTalkButton(d.e.host.querySelector(".sv-talk"), () => d.e.host.querySelector(".sv-composer textarea"));
+  before?.replaceWith(d.e.host);
+}
+
+document.addEventListener("hive:language", () => {
+  for (const d of drafts.values()) if (!d.sending && !d.e.host.querySelector("textarea").value) hostDraft(d);
+  render();
+});
+
+function openDraft(seed = "", placed = null, grow = false) {
   releaseKeyboard();
   const idle = activeItems().find((it) => it.kind === "draft" && !it.sending);
   const d = idle ? drafts.get(idle.id) : newDraft();
+  d.landed = false;
+  const grown = grow && !idle && growStage(() => bringDraft(d, idle, seed, placed, false));
+  if (!grown) bringDraft(d, idle, seed, placed, true);
+  return d;
+}
+
+function bringDraft(d, idle, seed, placed, animate) {
   if (st.open && st.open !== d.key) closeTile();
   if (!idle) {
     const b = blockWithRoom() || openBlock();
@@ -753,36 +847,135 @@ function openDraft(seed = "") {
     st.block = st.blocks.indexOf(b);
     saveBlocks();
   }
-  render();
+  if (cellOn()) st.open = d.key;
+  render({ animate });
   focusSeat(d.key);
-  render();
+  render({ animate });
+  placed?.(d);
   if (!st.accountsAsked) pullAccounts();
   const textarea = d.e.host.querySelector("textarea");
   if (seed) {
-    textarea.value = seed;
+    textarea.value = foldLinks(seed);
     textarea.dispatchEvent(new Event("input"));
   }
   textarea.focus();
   textarea.setSelectionRange(textarea.value.length, textarea.value.length);
-  return d;
+}
+
+function dropDraft(d) {
+  const b = st.blocks.find((x) => x.keys.includes(d.key));
+  const at = b ? b.keys.indexOf(d.key) : -1;
+  if (b) b.keys.splice(at, 1);
+  if (b && b === st.blocks[st.block] && at < st.focus) st.focus -= 1;
+  try { d.e.talkOff?.(); } catch {}
+  drafts.delete(d.id);
+  coolDraft(d.id);
+  if (st.webChat === d.key) st.webChat = null;
+  movePanel(d.key);
+  if (st.open === d.key) st.open = null;
+  saveBlocks();
 }
 
 function discardDraft(d) {
+  if (cellOn() && untouched(d) && activeItems().length === 1) return;
   closePlaceMenu();
-  const b = st.blocks.find((x) => x.keys.includes(d.key));
-  if (b) b.keys.splice(b.keys.indexOf(d.key), 1);
-  try { d.e.talkOff?.(); } catch {}
-  drafts.delete(d.id);
-  if (st.open === d.key) st.open = null;
-  saveBlocks();
+  dropDraft(d);
   render();
 }
 
+const fieldIsShut = (d) => d.sending && !cellOn();
+
 const draftHasContent = (d, textarea) => !!textarea.value.trim() || !!d.e.tray?.count() || !!d.e.files?.count();
 
-async function sendDraft(d, text, behind = false) {
+const NOTHING_WRITTEN = { text: "", images: [], files: [] };
+
+const holdsWords = (box) => !!box && (!!box.text.trim() || !!box.images.length || !!box.files.length);
+
+const boxOf = (d) => ({ text: linksOut(d.e.host.querySelector("textarea").value), images: [...(d.e.tray?.marks || [])], files: d.e.files?.marks() || [] });
+
+const joined = (boxes) => boxes.filter(holdsWords).reduce(joinBoxes, NOTHING_WRITTEN);
+
+function takeTheField(d) {
+  const box = boxOf(d);
+  const textarea = d.e.host.querySelector("textarea");
+  textarea.value = "";
+  d.e.tray?.clear();
+  d.e.files?.clear();
+  textarea.dispatchEvent(new Event("input"));
+  return box;
+}
+
+function fillTheField(d, boxes) {
+  const { text, images, files } = joined(boxes);
+  const textarea = d.e.host.querySelector("textarea");
+  textarea.value = foldLinks(text);
+  d.e.tray?.clear();
+  d.e.files?.restore(files);
+  for (const [n, path] of images) d.e.tray?.restore(path, n);
+  textarea.dispatchEvent(new Event("input"));
+}
+
+function refillTheField(d) {
+  if (!d.box) return;
+  fillTheField(d, [d.box, ...d.next.map((one) => one.box), boxOf(d)]);
+  d.box = null;
+  d.next = [];
+}
+
+function sayNext(d, prompt, { text, images }) {
+  if (!prompt && !images.length) return;
+  d.next.push({ prompt, images, said: text.trim(), box: takeTheField(d) });
+  paintSent(d);
+}
+
+function handOver(d, name) {
+  const field = d.e.host.querySelector("textarea");
+  const rest = boxOf(d);
+  const e = structPool.get(name);
+  if (!e?.box) {
+    const { text, images, files } = joined([...d.next.map((one) => one.box), rest]);
+    if (name && (text || images.length || files.length)) keepDraftNow(name, text, { images, files });
+    return;
+  }
+  const typing = document.activeElement === field;
+  const caret = [field.selectionStart, field.selectionEnd];
+  const { textarea } = e.box;
+  for (const one of d.next) e.type(one.prompt, one.images);
+  const alone = !textarea.value.trim();
+  if (alone && !rest.images.length && !rest.files.length) {
+    if (rest.text.trim()) {
+      e.fill(rest.text);
+      textarea.dispatchEvent(new Event("input"));
+    }
+  } else if (holdsWords(rest)) e.box.merge(rest);
+  if (!typing) return;
+  textarea.focus({ preventScroll: true });
+  if (alone) textarea.setSelectionRange(...caret);
+}
+
+function bringDraftBack(d, { id, jobKey, name, why }) {
+  const wasOpen = !!st.open && [jobKey, name].includes(st.open);
+  const b = st.blocks.find((x) => x.keys.includes(jobKey) || x.keys.includes(name));
+  if (b) b.keys[b.keys.findIndex((key) => key === jobKey || key === name)] = d.key;
+  else (blockWithRoom() || openBlock()).keys.push(d.key);
+  if (wasOpen) st.open = d.key;
+  st.data = { ...st.data, spawning: (st.data.spawning || []).filter((job) => job.id !== id) };
+  justCreated.delete(id);
+  drafts.set(d.id, d);
+  d.sending = false;
+  d.e.talkOff = wireTalkButton(d.e.host.querySelector(".sv-talk"), () => d.e.host.querySelector(".sv-composer textarea"));
+  refillTheField(d);
+  markUnborn(d, why);
+  movePanel(name, d.key);
+  saveBlocks();
+  fetch("/api/spawning/forget", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ id }) }).catch(() => null);
+  if (!wasOpen) hud({ icon: "i-warn", tone: "warn", text: phrase("A chat did not open. Its text is safe"), act: { label: phrase("Open"), run: () => goTo(d.key) } });
+}
+
+async function sendDraft(d, written, behind = false, alone = false) {
+  const text = linksOut(written);
   const picker = pickerCommandOf(text);
-  if (picker) {
+  if (picker && !d.sending) {
     const textarea = d.e.host.querySelector("textarea");
     textarea.value = "";
     textarea.dispatchEvent(new Event("input"));
@@ -794,6 +987,7 @@ async function sendDraft(d, text, behind = false) {
     ? `${shelfLinkOf(art.slug, art.tab)}\n${text}`
     : text;
   if (blockedSend(d.e)) return;
+  if (!d.sending) d.unborn = null;
   const marked = outboundImageMarks(d.e.files ? d.e.files.outbound(String(seeded || "")) : String(seeded || ""), d.e.tray?.marks || new Map());
   const woven = anon ? { text: marked.text } : weaveHandles(marked.text.trim(), st.data?.sessions || [], "", false, d.where);
   if (woven.error) {
@@ -803,6 +997,7 @@ async function sendDraft(d, text, behind = false) {
     return;
   }
   const prompt = woven.text.trim();
+  if (d.sending && cellOn()) return refuseTooLong(d.e.host, text) ? undefined : sayNext(d, prompt, marked);
   if ((!prompt && !marked.images.length) || d.sending) return;
   if (draftLacksHost(d)) {
     d.error = phrase("add a host first — this hive has no server for the chat to run on");
@@ -813,8 +1008,13 @@ async function sendDraft(d, text, behind = false) {
   closePlaceMenu();
   if (refuseTooLong(d.e.host, text)) return;
   d.sending = true;
+  d.sentAt = Date.now();
+  d.next = [];
+  sendingDraft();
   d.error = "";
   d.said = marked.text.trim();
+  d.shown = marked.images;
+  if (cellOn()) d.box = takeTheField(d);
   paintDraftHost(d);
   render();
   const r = await fetch("/api/spawn", {
@@ -822,7 +1022,8 @@ async function sendDraft(d, text, behind = false) {
   }).then((x) => x.json()).catch((wrong) => ({ error: wrong.message }));
   if (!r?.ok) {
     d.sending = false;
-    d.error = r?.error || phrase("the chat did not open");
+    refillTheField(d);
+    markUnborn(d, r?.error);
     paintDraftHost(d);
     render();
     return;
@@ -833,7 +1034,16 @@ async function sendDraft(d, text, behind = false) {
   if (r.name) jobName.set(r.id, r.name);
   const b = st.blocks.find((x) => x.keys.includes(d.key));
   if (b) b.keys[b.keys.indexOf(d.key)] = jobKey;
+  else if (alone) (blockWithRoom() || openBlock()).keys.push(jobKey);
   justCreated.set(r.id, Date.now());
+  const typed = behind && !alone && cellOn() ? takeTheField(d) : null;
+  keepOpening([jobKey, r.name], d.e.host, d.said, {
+    at: d.sentAt,
+    quiet: behind,
+    waiting: () => justCreated.has(r.id),
+    landed: (name) => handOver(d, name),
+    failed: (why) => bringDraftBack(d, { id: r.id, jobKey, name: r.name, why })
+  });
   try { d.e.talkOff?.(); } catch {}
   drafts.delete(d.id);
   const page = webOfSeat.get(d.key);
@@ -841,7 +1051,9 @@ async function sendDraft(d, text, behind = false) {
   saveBlocks();
   render();
   await pull();
+  if (drafts.get(d.id) === d) return;
   const born = jobName.get(r.id) || "";
+  movePanel(d.key, born);
   if (page && born) {
     webOfSeat.set(born, page);
     webOfSeat.delete(d.key);
@@ -849,13 +1061,38 @@ async function sendDraft(d, text, behind = false) {
     if (st.blocks.some((b) => b.keys.includes(born))) st.open = born;
   }
   if (behind) {
-    if (draftPlaced(d)) openDraftIn(place);
-    else openDraft();
+    const fresh = alone ? null : draftPlaced(d) ? openDraftIn(place) : openDraft();
+    if (fresh && holdsWords(typed)) fillTheField(fresh, [boxOf(fresh), typed]);
     noteStartedBehind(born || r.name || "", place.repo, d.said);
     return;
   }
   focusSeat(jobKey);
   render();
+}
+
+function newChatPick() {
+  const kept = draftChoices(keptChoices());
+  return { ...startingPick(carriedProject()), kind: cellOn() ? "structured" : kept.kind, where: kept.where };
+}
+
+async function startChatWith({ text = "", files = [], behind = false, pick = null } = {}) {
+  const blank = (it) => it.kind === "draft" && !it.sending && !draftHasContent(drafts.get(it.id), drafts.get(it.id).e.host.querySelector("textarea"));
+  const idle = behind ? null : activeItems().find(blank);
+  const d = idle ? drafts.get(idle.id) : newDraft();
+  if (!behind) bringDraft(d, idle, "", null, true);
+  if (pick) draftWears(d, pick);
+  const textarea = d.e.host.querySelector("textarea");
+  textarea.value = foldLinks(text);
+  textarea.setSelectionRange(textarea.value.length, textarea.value.length);
+  textarea.dispatchEvent(new Event("input"));
+  for (const file of files) {
+    if (file.kind === "image") d.e.tray.add(file.path);
+    else d.e.files.addReady(file);
+  }
+  await sendDraft(d, textarea.value, behind, true);
+  if (!drafts.has(d.id)) return { ok: true };
+  if (behind) discardDraft(d);
+  return { ok: false, kept: !behind, error: d.error || phrase("the chat did not open") };
 }
 
 function noteStartedBehind(name, project, said = "") {
@@ -886,6 +1123,7 @@ async function attachFilesToDraft(d, files, marked) {
   if (d.sending) return;
   const done = marked ? () => {} : draftLoadingChips(d, files);
   d.error = "";
+  d.unborn = null;
   const r = await fetch("/api/attach", {
     method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ files })
   }).then((x) => x.json()).catch((wrong) => ({ error: wrong.message }));
@@ -902,9 +1140,32 @@ async function attachFilesToDraft(d, files, marked) {
 }
 
 function draftRefused(d, said) {
-  d.error = [d.error, said].filter(Boolean).join(" · ");
+  d.error = [d.unborn ? "" : d.error, said].filter(Boolean).join(" · ");
+  d.unborn = null;
   paintDraftHost(d);
   render();
+}
+
+function paintUnborn(d, sent) {
+  if (d.unborn.painted) return;
+  d.unborn.painted = true;
+  const acts = [["again", phrase("Try again"), true], ["edit", phrase("Edit")]];
+  sent.innerHTML = `<div class="sv-user"></div>${troubleHtml({ title: phrase("The chat did not open"), text: phrase("The Hive could not start it. Your message is kept."), raw: d.unborn.raw, acts })}`;
+  openingBubble(sent.firstChild, { name: d.e.name, where: d.where }, d.unborn.said, d.unborn.images);
+}
+
+function paintSent(d) {
+  const sent = d.e.host.querySelector(".sv-sent");
+  const unborn = isUnborn(d);
+  d.e.host.classList.toggle("unborn", unborn);
+  d.e.host.classList.toggle("again", !!d.again);
+  sent.hidden = !d.sending && !unborn;
+  if (unborn) return paintUnborn(d, sent);
+  if (!d.sending) return;
+  if (!cellOn()) return void (sent.innerHTML = `<div class="sv-user">${esc(d.said || "")}</div>`);
+  const says = [{ text: d.said, images: d.shown }, ...d.next.map((one) => ({ text: one.said, images: one.images }))];
+  sent.innerHTML = `${says.map(() => `<div class="sv-user"></div>`).join("")}<p class="cell-opening-say">${openingSays(d.sentAt)}</p>`;
+  says.forEach((one, at) => openingBubble(sent.children[at], { name: d.e.name, where: d.where }, one.text, one.images));
 }
 
 function paintDraftHost(d) {
@@ -918,24 +1179,23 @@ function paintDraftHost(d) {
   }
   host.querySelector(".sv-cloud").hidden = d.where !== "cloud";
   paintCloudHosts(d);
-  host.querySelector(".sv-place").hidden = !draftPlaced(d);
+  host.querySelector(".sv-place").hidden = !draftPlaced(d) || (cellOn() && !d.project);
+  host.classList.toggle("one-server", cloudHasServer() && !cloudHostsKnown().length && !d.addingHost);
   paintPlace(host, d);
   host.querySelector(".sv-anon-said").hidden = !draftIsAnonymous(d);
   host.classList.toggle("anon", draftIsAnonymous(d));
   const tui = host.querySelector('.sv-seg[data-pick="kind"] button[data-v="terminal"]');
   if (tui) tui.disabled = draftIsAnonymous(d);
   const said = host.querySelector(".sv-empty-said");
-  said.hidden = !d.error;
+  said.hidden = !d.error || isUnborn(d);
   said.textContent = d.error || "";
-  const sent = host.querySelector(".sv-sent");
-  sent.hidden = !d.sending;
-  if (d.sending) sent.innerHTML = `<div class="sv-user">${esc(d.said || "")}</div>`;
+  paintSent(d);
   const activity = host.querySelector(".sv-activity");
   activity.classList.toggle("on", !!d.sending);
   activity.querySelector(".verb").textContent = d.sending ? phrase("opening the chat…") : "";
   const textarea = host.querySelector("textarea");
-  textarea.disabled = !!d.sending;
-  host.querySelector(".sv-send").disabled = !!d.sending || !draftHasContent(d, textarea);
+  textarea.disabled = fieldIsShut(d);
+  host.querySelector(".sv-send").disabled = fieldIsShut(d) || !draftHasContent(d, textarea);
   host.querySelector(".sv-behind").disabled = !!d.sending;
   host.classList.toggle("sending", !!d.sending);
   d.e.draftKind = d.kind;
@@ -973,9 +1233,13 @@ function updateDraft(el, it, pos) {
   el.classList.toggle("anon", draftIsAnonymous(d));
   el.querySelector(".t-name").textContent = draftIsAnonymous(d) ? phrase("new anonymous chat") : phrase("new chat");
   el.querySelector(".t-sub").textContent = d.sending ? phrase("opening the chat") : d.error ? phrase("did not open") : phrase("nothing sent yet");
-  paintWebOfChat(el, { name: it.key });
+  askBeside(el);
+  paintSidePanelOfChat(el, it);
+  paintWebOfChat(el, it);
+  settleBeside(el);
   el.querySelector(".t-web")?.setAttribute("aria-pressed", String(st.webChat === it.key));
   paintDraftHost(d);
+  warmTheDraft(d);
 }
 
 function plannedTrees(d) {
@@ -997,4 +1261,4 @@ document.addEventListener("hive:experience", (event) => {
   for (const d of drafts.values()) if (d.e?.host) shapeComposer(d.e.host, composerShaped());
 });
 
-export { DRAFT_ANONYMOUS, DRAFT_KEPT, DRAFT_KINDS, DRAFT_WHERES, arriveOnADraft, askNewChat, attachFilesToDraft, createDraftTile, discardDraft, draftChoices, draftFrom, draftInFocus, draftItem, draftKey, draftLoadingChips, draftRefused, drafts, hexPoints, hiveMark, newDraft, nothingInFocus, openDraft, openDraftIn, openDraftOnBranchOf, paintDraftHost, placeDraft, projectInFocus, sendDraft, spawnPayloadOf, updateDraft, draftTakesLink, startingPick };
+export { DRAFT_ANONYMOUS, DRAFT_KEPT, DRAFT_KINDS, DRAFT_WHERES, arriveOnADraft, askNewChat, attachFilesToDraft, createDraftTile, discardDraft, draftChoices, draftFrom, draftInFocus, draftItem, draftKey, draftLoadingChips, draftRefused, drafts, hiveMark, newDraft, nothingInFocus, openDraft, openDraftIn, openDraftOnBranchOf, paintDraftHost, placeDraft, projectInFocus, sendDraft, spawnPayloadOf, startChatWith, updateDraft, draftTakesLink, dropLeftLandings, landOnADraft, newChatPick, startingPick };

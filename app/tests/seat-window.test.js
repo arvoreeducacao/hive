@@ -16,7 +16,7 @@ const asSeatWindow = async (seat, tag) => {
 };
 
 const solo = await asSeatWindow("c", "solo");
-const named = await asSeatWindow("biblion-problemas", "named");
+const named = await asSeatWindow("reader-problemas", "named");
 
 const STORED = ["hive.blocks", "hive.block", "hive.detached"];
 
@@ -100,7 +100,7 @@ test("detaching a seat that sits in no block changes nothing", () => {
 });
 
 test("a window of one seat reads its name from the address", () => {
-  assert.equal(named.soloSeat, "biblion-problemas");
+  assert.equal(named.soloSeat, "reader-problemas");
   assert.equal(grid.soloSeat, "");
 });
 

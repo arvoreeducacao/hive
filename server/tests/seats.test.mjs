@@ -354,6 +354,19 @@ test("bringing the seats back opens what the fleet remembers and says what it ha
   await seats.close("back");
 });
 
+test("a chat reopened by hand comes back idle, and one the restart took still carries on", { skip: !hasTmux }, async () => {
+  const kept = join(home, ".claude", "projects", join(hub).replace(/\//g, "-"));
+  mkdirSync(kept, { recursive: true });
+  const started = (name) => execFileSync("tmux", ["display-message", "-p", "-t", `${session}:${name}`, "#{pane_start_command}"], { encoding: "utf8" });
+  for (const [name, id, still] of [["by-hand", "9f1c2ab3-0000-4000-8000-000000000001", true], ["by-restart", "9f1c2ab3-0000-4000-8000-000000000002", undefined]]) {
+    writeFileSync(join(kept, `${id}.jsonl`), "{}\n");
+    const said = await seats.restore([{ name, where: "cloud", kind: "structured", id, cwd: hub, ...(still ? { still } : {}) }]);
+    assert.deepEqual(said.restored, [name]);
+    assert.equal(/HIVE_CONTINUE_AFTER_RESTART=\W*0/.test(started(name)), !!still, started(name));
+    await seats.close(name);
+  }
+});
+
 test("a shell that ended on its own (ctrl+d) is closed for real, and the restore does not bring it back", { skip: !hasTmux }, async () => {
   const opened = await seats.open({ name: "tty", kind: "shell", cwd: hub });
   assert.ok(!opened.error, opened.error);

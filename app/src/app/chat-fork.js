@@ -77,8 +77,8 @@ async function forkFrom(e, answer, button) {
   forking.delete(e.name);
   button.disabled = false;
   button.classList.remove("busy");
-  if (!said?.ok) return void svLine(e, "sv-meta warn", said?.error || phrase("the fork did not open"));
-  if (!(await arrive(said.name))) svLine(e, "sv-meta warn", phrase("the fork did not open — it stopped as it started, and its conversation is in the history"));
+  if (!said?.ok) return void svLine(e, "sv-meta warn", said?.error || phrase("The copy of the chat did not open"));
+  if (!(await arrive(said.name))) svLine(e, "sv-meta warn", phrase("The copy of the chat stopped as it started. Its conversation is in History"));
 }
 
 function svForked(e, ev) {

@@ -264,15 +264,16 @@ test("a chat opened after a step back enters the trail on its first visit", asyn
   await settle();
 });
 
-test("the files a turn changed show under it in any structure, and Open diff opens that turn in the panel", async () => {
+test("a turn keeps its checkpoint so edits open its diff, without drawing the changed-files card", async () => {
   const files = turnFiles.turnFilesOf({ name: "lote" });
   assert.equal(typeof files, "function");
   await settle();
   const shown = turnFiles.turnFilesOf({ name: "lote" })([Date.parse("2026-11-23T14:02:00Z")]);
   const one = shown.get(0);
-  assert.ok(one, "the turn that ended after the ask holds the files");
-  assert.match(one.html, /data-act="turn-diff"/);
-  assert.match(one.html, /data-act="turn-revert"/);
+  assert.ok(one, "the turn that ended after the ask holds the checkpoint");
+  assert.equal(one.n, 2);
+  assert.equal(one.html, undefined);
+  assert.equal(one.pathOf("/tmp/lote/src/a.ts"), "src/a.ts");
 });
 
 const reopen = async () => {

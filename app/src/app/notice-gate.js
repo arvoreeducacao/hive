@@ -36,7 +36,8 @@ function observationOf(seat, extra) {
     attention: attention?.key || null,
     status: attention?.status || null,
     settled: !busy && !attention && raw !== "needs",
-    finishedAt: seat.finish?.at || ""
+    finishedAt: seat.finish?.at || "",
+    quiet: !!seat.finish?.quiet
   };
 }
 
@@ -73,6 +74,7 @@ function createNoticeGate(notify, { seen = new Map(), grace = WORKING_EXIT_GRACE
         return notify(key, "attention", look);
       }
       if (!look.settled) return;
+      if (look.quiet && (!look.finishedAt || look.finishedAt === handled.get(key))) return void close(key, look);
       if (!ran.has(key) && (!look.finishedAt || look.finishedAt === handled.get(key))) return;
       if (!pending.has(key)) return void pending.set(key, now);
       if (now - pending.get(key) < grace) return;

@@ -55,8 +55,9 @@ test("the app looks for a running server before it asks the login shell anything
   const start = cut("async function startServer()", "\n}\n");
   assert.ok(start.indexOf("await answering()") < start.indexOf("await bootServer()"));
   const boot = cut("async function bootServer()", "stdio: [\"ignore\", \"pipe\", \"pipe\"]");
-  assert.ok(boot.indexOf("await knowLoginShell()") >= 0 && boot.indexOf("await knowLoginShell()") < boot.indexOf("await findNode()"), "the server is spawned with the login shell's PATH");
+  assert.ok(boot.indexOf("await knowLoginShell()") >= 0 && boot.indexOf("await knowLoginShell()") < boot.indexOf("findNode()"), "the server is spawned with the login shell's PATH");
   assert.match(boot, /env: serverEnv\(\)/);
+  assert.match(cut("async function findNode()", "\n}\n"), /!isLent\(saved\) && await recent\(saved\)/, "a node saved long ago is asked its version too");
 });
 
 test("the shell is asked once, both questions at the same time, and a fresh answer on disk lets the boot go on", () => {

@@ -45,6 +45,11 @@ test("a browser tab keeps its own zoom, so zooming one tab of a site leaves the 
   assert.match(attach, /webPreferences\.zoomMode = "isolated";/, "the default zoom mode keys the zoom by host across the whole seat-browser partition");
 });
 
+test("a page that paints no background stands on the browser's own, not on the dark panel behind it", () => {
+  const frame = bornWebFrame(document.createElement("div"), "picker-seat", { id: "t0", url: "https://acme.example/" });
+  assert.equal(frame.getAttribute("webpreferences"), "transparent=no", "a guest is transparent by default, and black text on the panel cannot be read");
+});
+
 test("a pick coming up from the page's own preload becomes a reference the seat can read", async () => {
   const yard = document.createElement("div");
   const frame = bornWebFrame(yard, "picker-seat", { id: "t1", url: "https://example.com/" });
@@ -160,11 +165,11 @@ test("off the shelf, the question still reaches the seat as a reference carrying
 
 test("the pins the page draws are the threads of that tab, numbered, with their replies", () => {
   const comments = [
-    { id: "c-1", tab: "telas", text: "troca o verbo", who: "renata", pin: { el: "#f-1 .cta", elAt: "cta-turmas" } },
-    { id: "c-2", tab: "telas", text: "concordo", who: "artemis", re: "c-1" },
-    { id: "c-3", tab: "documento", text: "de outra aba", who: "renata", pin: { el: "h1" } },
-    { id: "c-4", tab: "telas", text: "sem pino", who: "renata" },
-    { id: "c-5", tab: "telas", text: "esse já foi", who: "renata", done: true, pin: { el: "#f-2" } }
+    { id: "c-1", tab: "telas", text: "troca o verbo", who: "renan", pin: { el: "#f-1 .cta", elAt: "cta-turmas" } },
+    { id: "c-2", tab: "telas", text: "concordo", who: "amanda", re: "c-1" },
+    { id: "c-3", tab: "documento", text: "de outra aba", who: "renan", pin: { el: "h1" } },
+    { id: "c-4", tab: "telas", text: "sem pino", who: "renan" },
+    { id: "c-5", tab: "telas", text: "esse já foi", who: "renan", done: true, pin: { el: "#f-2" } }
   ];
   const pins = threadsOnThePage(comments, "telas");
   assert.deepEqual(pins.map((one) => one.id), ["c-1", "c-5"], "only pinned tops of this tab become pins");
@@ -176,7 +181,7 @@ test("the pins the page draws are the threads of that tab, numbered, with their 
 
 test("the answer the agent wrote reaches the page marked as the agent's", () => {
   const comments = [
-    { id: "c-1", tab: "telas", text: "troca o verbo", who: "renata", pin: { el: "#f-1 .cta" } },
+    { id: "c-1", tab: "telas", text: "troca o verbo", who: "renan", pin: { el: "#f-1 .cta" } },
     { id: "c-2", tab: "telas", text: "troquei pra Criar turma", who: "as-telas", re: "c-1", agent: true }
   ];
   const pins = threadsOnThePage(comments, "telas");

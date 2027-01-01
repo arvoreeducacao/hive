@@ -42,6 +42,15 @@ test("the old tool keeps working exactly as before", () => {
   assert.equal(artifactPublish("Artifact", { action: "list" }), false);
 });
 
+test("the hidden notes of a page open no row: they are for the next chat, not for the person", () => {
+  for (const tab of ["contexto", "context", " Contexto "]) assert.equal(artifactPublish("mcp__hive__publish", { path: "/tmp/a/contexto.md", page: "The plan", tab }), false, tab);
+  assert.equal(artifactPublish("mcp__hive__publish", { path: "/tmp/a/documento.md", page: "The plan", tab: "documento" }), true);
+});
+
+test("a page with a title goes by it, not by the name of the file", () => {
+  assert.equal(artifactFace({ path: "/tmp/a/documento.md", page: "The plan", tab: "documento" }).name, "The plan");
+});
+
 test("a tool that is not publishing opens no row", () => {
   assert.equal(artifactPublish("mcp__hive__peers", {}), false);
   assert.equal(artifactPublish("mcp__hive__publish", { label: "em-revisao" }), false);

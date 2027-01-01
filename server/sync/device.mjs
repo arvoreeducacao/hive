@@ -1,7 +1,8 @@
 import {
-  aadOf, bytesOf, decrypt, encrypt, exportPair, fingerprintOf, fromB64, hexOf, importPair, isJwkPair, keyIdOf, newAgreer, newSeatKey, newSigner,
+  aadOf, bytesOf, checkCodeOf, decrypt, encrypt, exportPair, fingerprintOf, fromB64, hexOf, importPair, isJwkPair, keyIdOf, newAgreer, newSeatKey, newSigner,
   open, publicSigner, random, rawOfSsh, rawPublic, seal, sha256, signEntry, signRequest, signerOfPem, textOf, toB64
 } from "./crypto.mjs";
+import { ARCHIVED } from "../phone/rooms.mjs";
 
 export const CLIENT = 1;
 export const RETRY_STEP = 500;
@@ -19,16 +20,25 @@ export function retryDelay(attempt, random = Math.random()) {
 }
 export const TITLE_CEILING = 160;
 export const DRAFT_CEILING = 20000;
+export const PARENT_CEILING = 160;
 export const EVENTS_KEPT = 200;
+export const EARLIER_PAGE = 400;
+export const ECHO_SLACK_MS = 2000;
 export const LEAN_REPLICA_KEY = "replica";
 export const RECENT_REPLICA_KEY = "recent";
+export const MARKS_KEY = "sealed";
+const LOST_KEY = /key id is not one of this seat/;
+const AT_ZERO = { events: 0, intents: 0 };
+const NEVER_READS = new Set(["pod", "service", "screen"]);
+export const NOT_LET_IN = "This computer has not let this device in yet. Allow it on the computer, in Devices and people.";
+export const NOT_PROVED = "That request came without the signature of its device. Update the Hive server and try again.";
 
 export const memoryStore = () => {
   const held = new Map();
   return { get: async (key) => held.get(key), set: async (key, value) => { held.set(key, value); } };
 };
 
-const emptyReplica = () => ({ title: "", draft: "", draftAt: 0, draftBy: "", events: [], intents: [], lastSeq: 0, lastIntent: 0, myIntent: 0, gapBefore: 0, locked: 0, bornAt: 0 });
+const emptyReplica = () => ({ title: "", name: "", parent: null, place: null, status: "", draft: "", draftAt: 0, draftBy: "", events: [], intents: [], lastSeq: 0, lastIntent: 0, myIntent: 0, gapBefore: 0, locked: 0, bornAt: 0 });
 
 const withoutCiphertext = ({ nonce, ct, sig, ...light }) => light;
 
@@ -46,16 +56,20 @@ function carryLasting(kept, dropped) {
 }
 
 function keepRecent(kept) {
-  if (kept.events.length <= EVENTS_KEPT) return;
+  if (kept.events.length <= EVENTS_KEPT) return [];
   const dropped = kept.events.splice(0, kept.events.length - EVENTS_KEPT);
   kept.gapBefore = kept.events[0].seq;
   carryLasting(kept, dropped);
+  return dropped;
 }
 
+const inOrder = (events) => [...new Map(events.map((one) => [one.seq, one])).values()].sort((a, b) => a.seq - b.seq);
+
+const askedAt = ({ at, proof }) => Math.min(Number(at) || Infinity, Number(proof?.at) || Infinity);
 const highest = (list, field, floor) => list.reduce((top, one) => Math.max(top, Number(one[field]) || 0), floor || 0);
 
 export class Device {
-  constructor({ name, signer, agreer, store, fetchImpl = globalThis.fetch, lean = false, stallMs = STALL_MS }) {
+  constructor({ name, signer, agreer, store, fetchImpl = globalThis.fetch, lean = false, stallMs = STALL_MS, trust = null }) {
     this.name = name;
     this.signer = signer;
     this.agreer = agreer;
@@ -63,6 +77,12 @@ export class Device {
     this.fetchImpl = (url, init) => fetchImpl(url, init);
     this.lean = lean;
     this.stallMs = stallMs;
+    this.trust = trust;
+    this.seals = 0;
+    this.gaveKeys = false;
+    this.marks = {};
+    this.here = new Set();
+    this.turning = new Map();
     this.host = "";
     this.audience = "";
     this.person = "";
@@ -71,6 +91,7 @@ export class Device {
     this.seatKeys = new Map();
     this.seats = new Map();
     this.replica = new Map();
+    this.earlier = new Map();
     this.cursors = {};
     this.people = [];
     this.births = new Map();
@@ -80,21 +101,27 @@ export class Device {
     this.lastStreamWhy = "";
     this.lastFrameAt = 0;
     this.ears = new Set();
+    this.onPageBuild = null;
   }
 
-  static async fromKeys({ name, signer, agreer, store = memoryStore(), fetchImpl, lean, stallMs } = {}) {
-    const device = new Device({ name, signer, agreer, store, fetchImpl, lean, stallMs });
+  heardFrom(response) {
+    const build = response.headers?.get?.("x-hive-page");
+    if (build) this.onPageBuild?.(build);
+  }
+
+  static async fromKeys({ name, signer, agreer, store = memoryStore(), fetchImpl, lean, stallMs, trust } = {}) {
+    const device = new Device({ name, signer, agreer, store, fetchImpl, lean, stallMs, trust });
     device.rawSigner = await rawPublic(signer.publicKey);
     device.rawAgreer = await rawPublic(agreer.publicKey);
     device.fingerprint = await fingerprintOf(device.rawSigner);
     return device;
   }
 
-  static async create({ name, store = memoryStore(), extractable = true, fetchImpl, lean, stallMs } = {}) {
-    return Device.fromKeys({ name, signer: await newSigner(extractable), agreer: await newAgreer(extractable), store, fetchImpl, lean, stallMs });
+  static async create({ name, store = memoryStore(), extractable = true, fetchImpl, lean, stallMs, trust } = {}) {
+    return Device.fromKeys({ name, signer: await newSigner(extractable), agreer: await newAgreer(extractable), store, fetchImpl, lean, stallMs, trust });
   }
 
-  static async fromIdentity({ name, secret, publicSsh, store = memoryStore(), fetchImpl, lean = true, stallMs } = {}) {
+  static async fromIdentity({ name, secret, publicSsh, store = memoryStore(), fetchImpl, lean = true, stallMs, trust } = {}) {
     const raw = rawOfSsh(publicSsh);
     if (!raw) throw new Error("that identity has no ed25519 public key");
     const signer = { privateKey: await signerOfPem(secret), publicKey: await publicSigner(raw) };
@@ -103,7 +130,7 @@ export class Device {
       agreer = await newAgreer(true);
       await store.set("agreer", agreer);
     }
-    const device = new Device({ name, signer, agreer, store, fetchImpl, lean, stallMs });
+    const device = new Device({ name, signer, agreer, store, fetchImpl, lean, stallMs, trust });
     device.rawSigner = raw;
     device.rawAgreer = await rawPublic(agreer.publicKey);
     device.fingerprint = await fingerprintOf(raw);
@@ -137,6 +164,8 @@ export class Device {
     this.kind = held.kind || "";
     const keys = (await this.store.get("seatKeys")) || {};
     for (const [seat, byId] of Object.entries(keys)) this.seatKeys.set(seat, new Map(Object.entries(byId).map(([id, b64]) => [id, fromB64(b64)])));
+    this.marks = (await this.store.get(MARKS_KEY)) || {};
+    this.gaveKeys = this.seatKeys.size > 0 && !Object.keys(this.marks).length;
     const replica = (await this.store.get(this.replicaKey)) || {};
     if (!this.lean) await this.store.set(LEAN_REPLICA_KEY, null);
     for (const [seat, kept] of Object.entries(replica)) this.replica.set(seat, { ...emptyReplica(), ...kept });
@@ -164,21 +193,30 @@ export class Device {
     for (const [seat, byId] of this.seatKeys) keys[seat] = Object.fromEntries([...byId].map(([id, raw]) => [id, toB64(raw)]));
     await this.store.set("seatKeys", keys);
     const replica = {};
-    for (const [seat, kept] of this.replica) replica[seat] = this.lean ? { title: kept.title, draft: kept.draft, draftAt: kept.draftAt, lastSeq: kept.lastSeq, lastIntent: kept.lastIntent, myIntent: kept.myIntent, bornAt: kept.bornAt } : kept;
+    for (const [seat, kept] of this.replica) replica[seat] = this.lean ? { title: kept.title, name: kept.name, parent: kept.parent, place: kept.place, status: kept.status, draft: kept.draft, draftAt: kept.draftAt, lastSeq: kept.lastSeq, lastIntent: kept.lastIntent, myIntent: kept.myIntent, bornAt: kept.bornAt } : kept;
     await this.store.set(this.replicaKey, replica);
   }
 
+  async keepOnly(ids) {
+    const mine = new Set(ids);
+    for (const held of [this.seatKeys, this.replica, this.seats, this.earlier]) for (const id of [...held.keys()]) if (!mine.has(id)) held.delete(id);
+    for (const id of Object.keys(this.cursors)) if (!mine.has(id)) delete this.cursors[id];
+    await this.persist();
+  }
+
+  checkCode() { return checkCodeOf(this.rawSigner, this.rawAgreer); }
+
   get paired() { return !!(this.host && this.audience); }
 
-  async pair(host, code) {
+  async pair(host, code, { hosted = false } = {}) {
     const base = String(host).replace(/\/$/, "");
     const response = await this.fetchImpl(`${base}/pair`, {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ code, name: this.name, signer: toB64(this.rawSigner), agreer: toB64(this.rawAgreer), client: CLIENT })
+      body: JSON.stringify({ code, name: this.name, signer: toB64(this.rawSigner), agreer: toB64(this.rawAgreer), client: CLIENT, ...(hosted ? { hosted } : {}) })
     });
     const answer = await response.json().catch(() => ({}));
-    if (!response.ok || !answer.paired) throw new Error(answer.error || `pairing answered ${response.status}`);
+    if (!response.ok || !answer.paired) throw Object.assign(new Error(answer.error || `pairing answered ${response.status}`), { status: response.status });
     this.host = base;
     this.audience = answer.fingerprint;
     this.person = answer.person;
@@ -189,11 +227,13 @@ export class Device {
 
   async enroll(host, { kind = "mac" } = {}) {
     const base = String(host).replace(/\/$/, "");
+    const before = this.audience;
     const hello = await this.fetchImpl(`${base}/hello`);
     const said = await hello.json().catch(() => ({}));
     if (!hello.ok || !said.audience) throw new Error(said.error || `the hive answered ${hello.status} to hello`);
     this.host = base;
     this.audience = said.audience;
+    this.gaveKeys &&= before === said.audience;
     const done = await this.call("POST", "/enroll", { agreer: toB64(this.rawAgreer), name: this.name, kind, client: CLIENT });
     this.person = done.person;
     this.kind = done.kind || kind;
@@ -213,6 +253,7 @@ export class Device {
     const body = payload === undefined ? "" : JSON.stringify(payload);
     const headers = { ...(await this.signed(method, path, body)), "content-type": "application/json" };
     const response = await this.fetchImpl(`${this.host}${path}`, { method, headers, body: body || undefined });
+    this.heardFrom(response);
     const answer = await response.json().catch(() => ({}));
     if (response.status === 401 && answer.error === "off the clock" && !retried && Number.isFinite(answer.serverAt)) {
       this.clockOffset = answer.serverAt - Date.now();
@@ -236,7 +277,10 @@ export class Device {
     this.seatKeys.get(seat).set(keyId, raw);
   }
 
+  owns(seat) { return !!this.trust && (this.here.has(seat) || !!this.marks[seat] || this.seats.get(seat)?.runner === this.fingerprint); }
+
   async unwrap(seat, wraps) {
+    if (this.owns(seat)) return;
     for (const [keyId, box] of Object.entries(wraps || {})) {
       if (this.keyFor(seat, keyId)) continue;
       try { this.keepKey(seat, keyId, await open(this.agreer.privateKey, this.rawAgreer, box)); } catch {}
@@ -246,17 +290,60 @@ export class Device {
   async wrapFor(fingerprint, raw) {
     const target = this.people.find((one) => one.fingerprint === fingerprint);
     if (!target?.agreer) throw new Error(`I do not know a device ${fingerprint}`);
+    if (!this.trusts(target)) throw new Error(NOT_LET_IN);
     return seal(fromB64(target.agreer), raw);
   }
 
   async refreshPeople() {
     const said = await this.call("GET", "/seats");
-    this.people = said.people || [];
+    if (!Array.isArray(said.people)) throw new Error("the answer of the hive was cut before its list of devices");
+    this.people = said.people;
+    this.seals = Number(said.seals) || 0;
+    const left = await this.trust?.meet({ people: this.people, person: this.person, fingerprint: this.fingerprint, audience: this.audience, seals: this.seals, gaveKeys: this.gaveKeys });
+    if (left) await this.turnAll();
     return said;
   }
 
+  trusts(one) { return !this.trust || one.fingerprint === this.fingerprint || this.trust.admits(one); }
+
   mates() {
-    return this.people.filter((one) => one.person === this.person && one.agreer);
+    return this.people.filter((one) => one.person === this.person && one.agreer && one.fingerprint !== this.fingerprint && one.fingerprint !== this.audience && !NEVER_READS.has(one.kind) && this.trusts(one));
+  }
+
+  async wrapForMates(raw) {
+    const wraps = { [this.fingerprint]: await seal(this.rawAgreer, raw) };
+    for (const mate of this.mates()) wraps[mate.fingerprint] = await seal(fromB64(mate.agreer), raw);
+    return wraps;
+  }
+
+  async withSeatKey(seatId, work) {
+    try { return await work(await this.writerKey(seatId)); } catch (wrong) {
+      if (wrong.status !== 400 || !LOST_KEY.test(wrong.message)) throw wrong;
+      delete this.marks[seatId];
+      await this.takeSeat(await this.call("GET", `/seats/${seatId}`));
+      return work(await this.writerKey(seatId));
+    }
+  }
+
+  async seatNow(seatId) {
+    if (!this.seats.has(seatId)) this.seats.set(seatId, await this.call("GET", `/seats/${seatId}`));
+    return this.seats.get(seatId);
+  }
+
+  async writerKey(seatId) {
+    const seat = await this.seatNow(seatId);
+    const keyId = this.owns(seatId) ? await this.ownKeyId(seat) : seat.keyId;
+    const raw = this.keyFor(seatId, keyId);
+    if (!raw) throw new Error(`I hold no key ${keyId} for ${seatId}`);
+    return { keyId, raw };
+  }
+
+  async ownKeyId(seat) {
+    const mark = this.marks[seat.id];
+    if (mark && !mark.stale && (mark.sealed || !this.trust.seals) && this.keyFor(seat.id, mark.keyId)) return mark.keyId;
+    if (!mark && !this.trust.seals && this.keyFor(seat.id, seat.keyId)) await this.mark(seat.id, { keyId: seat.keyId, sealed: false });
+    else await this.turnKey(seat.id);
+    return this.marks[seat.id].keyId;
   }
 
   held(seatId) {
@@ -264,12 +351,10 @@ export class Device {
     return this.replica.get(seatId);
   }
 
-  async putDraft(seatId, text, at = Date.now()) {
-    const seat = this.seats.get(seatId) || (await this.call("GET", `/seats/${seatId}`));
-    this.seats.set(seatId, seat);
-    const keyId = seat.keyId;
-    const raw = this.keyFor(seatId, keyId);
-    if (!raw) throw new Error(`I hold no key ${keyId} for ${seatId}`);
+  putDraft(seatId, text, at = Date.now()) { return this.withSeatKey(seatId, (key) => this.draftNow(seatId, key, text, at)); }
+
+  async draftNow(seatId, { keyId, raw }, text, at) {
+    const seat = this.seats.get(seatId);
     const said = String(text || "").slice(0, DRAFT_CEILING);
     const box = await encrypt(raw, aadOf({ seat: seatId, lane: "draft", seq: 0, keyId }), bytesOf(said));
     const answer = await this.call("POST", `/seats/${seatId}/draft`, { keyId, nonce: box.nonce, ct: box.ct, at });
@@ -308,14 +393,13 @@ export class Device {
     await this.refreshPeople();
     const raw = newSeatKey();
     const keyId = await keyIdOf(raw);
-    const wraps = {};
-    for (const mate of this.mates()) wraps[mate.fingerprint] = await seal(fromB64(mate.agreer), raw);
-    if (!wraps[this.fingerprint]) wraps[this.fingerprint] = await seal(this.rawAgreer, raw);
+    const wraps = await this.wrapForMates(raw);
     const seat = await this.call("POST", "/seats", { id, title: await this.sealTitle(id, keyId, raw, title), keyId, wraps, fresh });
     if (seat.keyId === keyId) {
       this.keepKey(id, keyId, raw);
       this.replica.set(id, { ...emptyReplica(), title });
-      this.cursors[id] = { events: 0, intents: 0 };
+      this.cursors[id] = { ...AT_ZERO };
+      if (this.trust) await this.mark(id, { keyId, sealed: this.trust.seals, done: this.trust.seals });
     } else {
       await this.takeSeat(seat);
     }
@@ -325,13 +409,57 @@ export class Device {
   }
 
   async retitle(seatId, title) {
-    const seat = this.seats.get(seatId) || (await this.call("GET", `/seats/${seatId}`));
-    const raw = this.keyFor(seatId, seat.keyId);
-    if (!raw) throw new Error(`I hold no key ${seat.keyId} for ${seatId}`);
-    const said = await this.call("POST", `/seats/${seatId}/title`, await this.sealTitle(seatId, seat.keyId, raw, title));
+    const said = await this.withSeatKey(seatId, async ({ keyId, raw }) => this.call("POST", `/seats/${seatId}/title`, await this.sealTitle(seatId, keyId, raw, title)));
     this.seats.set(seatId, said);
     this.held(seatId).title = String(title || "");
     return said;
+  }
+
+  async setParent(seatId, parent) {
+    return this.sealLane(seatId, "parent", String(parent || "").slice(0, PARENT_CEILING));
+  }
+
+  async setName(seatId, name) {
+    return this.sealLane(seatId, "name", String(name || ""));
+  }
+
+  async setPlace(seatId, place) {
+    return this.sealLane(seatId, "place", String(place ?? ""), { archived: place === ARCHIVED });
+  }
+
+  async readLane(seatId, lane, box) {
+    const raw = box && this.keyFor(seatId, box.keyId);
+    if (!raw) return null;
+    try { return textOf(await decrypt(raw, aadOf({ seat: seatId, lane, seq: 0, keyId: box.keyId }), box)); } catch { return null; }
+  }
+
+  async board() {
+    const { hosts, seats, hidden = [] } = await this.call("GET", "/board");
+    const rows = [];
+    for (const seat of seats) {
+      await this.unwrap(seat.id, seat.wraps);
+      const [title, parent, place, status] = await Promise.all(["title", "parent", "place", "status"].map((lane) => this.readLane(seat.id, lane, seat[lane])));
+      let doing = null;
+      try { doing = JSON.parse(status); } catch {}
+      rows.push({ id: seat.id, online: seat.online, title: title || "", parent: parent || "", place, status: doing });
+    }
+    return { hosts, rows, hidden };
+  }
+
+  sealIn(seatId, lane, text, open = {}) {
+    return this.withSeatKey(seatId, async ({ keyId, raw }) => this.call("POST", `/seats/${seatId}/${lane}`, { ...open, keyId, ...(await encrypt(raw, aadOf({ seat: seatId, lane, seq: 0, keyId }), bytesOf(text))) }));
+  }
+
+  async sealLane(seatId, lane, text, open) {
+    const said = await this.sealIn(seatId, lane, text, open);
+    this.seats.set(seatId, said);
+    this.held(seatId)[lane] = text;
+    return said;
+  }
+
+  async setStatus(seatId, status) {
+    await this.sealIn(seatId, "status", status);
+    this.held(seatId).status = status;
   }
 
   async closeSeat(seatId) {
@@ -341,7 +469,7 @@ export class Device {
   }
 
   async setProfile(profile) {
-    return this.call("POST", "/profile", { avatar: String(profile?.avatar || ""), wear: String(profile?.wear || ""), language: String(profile?.language || "") });
+    return this.call("POST", "/profile", { avatar: String(profile?.avatar || ""), wear: String(profile?.wear || ""), language: String(profile?.language || ""), look: String(profile?.look || ""), dress: profile?.dress || null });
   }
 
   async openCode({ ttlMs, person, kind } = {}) {
@@ -356,16 +484,18 @@ export class Device {
     return this.call("POST", "/notices", { ...subscription, wants });
   }
 
+  async takeCallOff(seatId, id) {
+    return this.call("DELETE", `/seats/${seatId}/calls/${id}`);
+  }
+
   async dropNotices() {
     return this.call("DELETE", "/notices");
   }
 
-  async write(seatId, event, { wake = "", notice = null } = {}) {
-    const seat = this.seats.get(seatId) || (await this.call("GET", `/seats/${seatId}`));
-    this.seats.set(seatId, seat);
-    const keyId = seat.keyId;
-    const raw = this.keyFor(seatId, keyId);
-    if (!raw) throw new Error(`I hold no key ${keyId} for ${seatId}`);
+  write(seatId, event, sending = {}) { return this.withSeatKey(seatId, (key) => this.writeNow(seatId, key, event, sending)); }
+
+  async writeNow(seatId, { keyId, raw }, event, { wake = "", notice = null, call = null }) {
+    const seat = this.seats.get(seatId);
     const kept = this.held(seatId);
     const seq = Math.max(kept.lastSeq || 0, seat.lastSeq || 0) + 1;
     const box = await encrypt(raw, aadOf({ seat: seatId, lane: "events", seq, keyId }), bytesOf(JSON.stringify(event)));
@@ -373,7 +503,7 @@ export class Device {
     entry.sig = await signEntry(this.signer.privateKey, entry);
     let body = entry;
     if (wake) {
-      body = { ...entry, wake };
+      body = { ...entry, wake, ...(call ? { call } : {}) };
       if (notice) {
         const sealed = await encrypt(raw, aadOf({ seat: seatId, lane: "notice", seq, keyId }), bytesOf(JSON.stringify(notice)));
         body.notice = { keyId, nonce: sealed.nonce, ct: sealed.ct };
@@ -388,18 +518,15 @@ export class Device {
       if (wrong.status === 409 && Number.isFinite(wrong.answer?.lastSeq)) {
         kept.lastSeq = wrong.answer.lastSeq;
         seat.lastSeq = wrong.answer.lastSeq;
-        return this.write(seatId, event, { wake, notice });
+        return this.write(seatId, event, { wake, notice, call });
       }
       throw wrong;
     }
   }
 
-  async intend(seatId, intent) {
-    const seat = this.seats.get(seatId) || (await this.call("GET", `/seats/${seatId}`));
-    this.seats.set(seatId, seat);
-    const keyId = seat.keyId;
-    const raw = this.keyFor(seatId, keyId);
-    if (!raw) throw new Error(`I hold no key ${keyId} for ${seatId}`);
+  intend(seatId, intent) { return this.withSeatKey(seatId, (key) => this.intendNow(seatId, key, intent)); }
+
+  async intendNow(seatId, { keyId, raw }, intent) {
     const kept = this.held(seatId);
     const mine = kept.intents.filter((one) => one.by === this.fingerprint);
     const seq = Math.max(kept.myIntent || 0, ...mine.map((one) => Number(one.seq) || 0)) + 1;
@@ -433,8 +560,63 @@ export class Device {
     const said = await this.call("POST", `/seats/${seatId}/keys`, { keyId, wraps, revoke: fingerprint });
     this.keepKey(seatId, keyId, raw);
     this.seats.set(seatId, said);
+    if (this.trust) await this.mark(seatId, { keyId, sealed: this.trust.seals });
     await this.persist();
     return said;
+  }
+
+  turnKey(seatId) {
+    if (!this.turning.has(seatId)) this.turning.set(seatId, this.turnNow(seatId).finally(() => this.turning.delete(seatId)));
+    return this.turning.get(seatId);
+  }
+
+  async turnNow(seatId) {
+    const raw = newSeatKey();
+    const keyId = await keyIdOf(raw);
+    this.keepKey(seatId, keyId, raw);
+    await this.persist();
+    const said = await this.call("POST", `/seats/${seatId}/keys`, { keyId, wraps: await this.wrapForMates(raw) });
+    this.seats.set(seatId, said);
+    const { sealed = false, done = false } = this.marks[seatId] || {};
+    await this.mark(seatId, { keyId, sealed: this.trust.seals, done: sealed && done });
+  }
+
+  async mark(seatId, { keyId, sealed, done = false }) {
+    this.marks[seatId] = { keyId, sealed, done };
+    await this.saveMarks();
+  }
+
+  saveMarks() { return this.store.set(MARKS_KEY, this.marks); }
+
+  isDone(view) {
+    const mark = this.marks[view.id];
+    return !!mark?.done && mark.keyId === view.keyId && (!mark.stale || !!view.closedAt);
+  }
+
+  async turnAll() {
+    for (const mark of Object.values(this.marks)) mark.stale = true;
+    await this.saveMarks();
+  }
+
+  async forgetKeysBut(seatId, keyId) {
+    const held = this.seatKeys.get(seatId);
+    if (!held?.has(keyId) || held.size === 1) return;
+    this.seatKeys.set(seatId, new Map([[keyId, held.get(keyId)]]));
+    await this.persist();
+  }
+
+  async olderFor(seatId, keyId, agreer) {
+    const older = {};
+    for (const [id, raw] of this.seatKeys.get(seatId) || []) if (id !== keyId) older[id] = await seal(agreer, raw);
+    return older;
+  }
+
+  async disown(seatId) {
+    this.here.delete(seatId);
+    if (!this.marks[seatId]) return;
+    delete this.marks[seatId];
+    await this.saveMarks();
+    if (this.seats.has(seatId)) await this.takeSeat(this.seats.get(seatId));
   }
 
   async askBirth(to, mission) {
@@ -452,7 +634,7 @@ export class Device {
     if (!this.people.some((one) => one.fingerprint === birth.from)) await this.refreshPeople();
     const asker = this.people.find((one) => one.fingerprint === birth.from);
     if (!asker?.agreer) throw new Error(`I do not know a device ${birth.from}`);
-    const box = await seal(fromB64(asker.agreer), bytesOf(JSON.stringify(said)));
+    const box = await seal(fromB64(asker.agreer), bytesOf(JSON.stringify(this.trusts(asker) ? said : { error: NOT_LET_IN })));
     return this.call("POST", `/births/${birth.id}/done`, { box });
   }
 
@@ -464,7 +646,7 @@ export class Device {
     const box = await seal(fromB64(target.agreer), bytesOf(JSON.stringify(payload ?? {})));
     let settle = null;
     const answer = new Promise((resolve, reject) => { settle = { resolve, reject }; });
-    const held = { id, to, kind, at: Date.now(), answer: null, resolve: settle.resolve, reject: settle.reject, timer: null };
+    const held = { id, to, kind, at: Date.now(), reading: false, resolve: settle.resolve, reject: settle.reject, timer: null };
     this.asks.set(id, held);
     let said;
     try { said = await this.call("POST", "/asks", { id, to, kind, box }); }
@@ -478,32 +660,45 @@ export class Device {
     return answer;
   }
 
+  async whyNot(view, path) {
+    if (!this.trust) return "";
+    if (!this.people.some((one) => one.fingerprint === view.from)) await this.refreshPeople();
+    const from = this.people.find((one) => one.fingerprint === view.from);
+    if (!from || !this.trusts(from)) return NOT_LET_IN;
+    if (!view.proof) return this.trust.seals ? NOT_PROVED : "";
+    const said = await this.trust.bodyProvedBy(from, { proof: view.proof, body: `${view.proof.head}${view.box.ct}${view.proof.tail}`, path, audience: this.audience });
+    const same = said?.id === view.id && said.to === this.fingerprint && String(said.kind || "") === String(view.kind || "") && ["epk", "nonce", "ct"].every((part) => said.box?.[part] === view.box[part]);
+    return same ? "" : NOT_PROVED;
+  }
+
   async answerAsk(ask, payload) {
     if (!this.people.some((one) => one.fingerprint === ask.from)) await this.refreshPeople();
     const asker = this.people.find((one) => one.fingerprint === ask.from);
     if (!asker?.agreer) throw new Error(`I do not know a device ${ask.from}`);
-    const box = await seal(fromB64(asker.agreer), bytesOf(JSON.stringify(payload ?? {})));
+    const box = await seal(fromB64(asker.agreer), bytesOf(JSON.stringify(this.trusts(asker) ? payload ?? {} : { error: NOT_LET_IN, waiting: true })));
     return this.call("POST", `/asks/${ask.id}/answer`, { box });
   }
 
   async takeAsk(view) {
     if (view.to === this.fingerprint && !view.done && view.box) {
+      const why = await this.whyNot(view, "/asks");
+      if (why) return void (await this.answerAsk(view, { error: why }).catch(() => {}));
       let payload = null;
       try { payload = await this.openBox(view.box); } catch { return; }
-      for (const ear of this.ears) ear({ kind: "ask", id: view.id, from: view.from, at: view.at, ask: view.kind, payload });
+      for (const ear of this.ears) ear({ kind: "ask", id: view.id, from: view.from, at: askedAt(view), ask: view.kind, payload });
     }
     if (view.from === this.fingerprint && view.done) {
       const held = this.asks.get(view.id);
-      if (!held || held.answer) return;
+      if (!held || held.reading) return;
+      held.reading = true;
       let answer;
       try {
         const got = await this.call("GET", `/asks/${view.id}/answer`);
         answer = await this.openBox(got.box);
       } catch (wrong) { answer = { error: wrong.message }; }
-      held.answer = answer;
       clearTimeout(held.timer);
       this.asks.delete(view.id);
-      if (answer && answer.error) held.reject(new Error(answer.error));
+      if (answer && answer.error) held.reject(Object.assign(new Error(answer.error), { waiting: !!answer.waiting }));
       else held.resolve(answer);
       for (const ear of this.ears) ear({ kind: "ask-done", id: view.id, ask: view.kind });
     }
@@ -520,9 +715,11 @@ export class Device {
 
   async takeBirth(view) {
     if (view.to === this.fingerprint && !view.done) {
+      const why = await this.whyNot(view, "/births");
+      if (why) return void (await this.answerBirth(view, { error: why }).catch(() => {}));
       let mission = null;
       try { mission = await this.openBox(view.box); } catch { return; }
-      for (const ear of this.ears) ear({ kind: "birth", id: view.id, from: view.from, fromKind: view.fromKind || "", at: view.at, mission });
+      for (const ear of this.ears) ear({ kind: "birth", id: view.id, from: view.from, fromKind: view.fromKind || "", at: askedAt(view), mission });
     }
     if (view.from === this.fingerprint && view.done) {
       const asked = this.births.get(view.id);
@@ -545,13 +742,12 @@ export class Device {
     for (const seat of this.seats.values()) if (seat.runner === fingerprint) seat.online = !!online;
   }
 
-  async putBlob(seatId, bytes) {
-    const seat = this.seats.get(seatId) || (await this.call("GET", `/seats/${seatId}`));
-    const raw = this.keyFor(seatId, seat.keyId);
-    if (!raw) throw new Error(`I hold no key ${seat.keyId} for ${seatId}`);
-    const box = await encrypt(raw, aadOf({ seat: seatId, lane: "blob", seq: 0, keyId: seat.keyId }), bytes);
+  putBlob(seatId, bytes) { return this.withSeatKey(seatId, (key) => this.blobNow(seatId, key, bytes)); }
+
+  async blobNow(seatId, { keyId, raw }, bytes) {
+    const box = await encrypt(raw, aadOf({ seat: seatId, lane: "blob", seq: 0, keyId }), bytes);
     const id = hexOf(await sha256(bytesOf(box.ct))).slice(0, 32);
-    await this.call("POST", `/seats/${seatId}/blobs`, { id, keyId: seat.keyId, nonce: box.nonce, ct: box.ct });
+    await this.call("POST", `/seats/${seatId}/blobs`, { id, keyId, nonce: box.nonce, ct: box.ct });
     return id;
   }
 
@@ -578,6 +774,7 @@ export class Device {
     if (view.gone) {
       this.seats.delete(view.id);
       this.replica.delete(view.id);
+      this.earlier.delete(view.id);
       this.seatKeys.delete(view.id);
       delete this.cursors[view.id];
       for (const ear of this.ears) ear({ kind: "seat-gone", seat: view.id });
@@ -588,6 +785,7 @@ export class Device {
     let kept = this.held(view.id);
     if (view.bornAt && kept.bornAt && kept.bornAt !== view.bornAt) {
       this.replica.set(view.id, { ...emptyReplica() });
+      this.earlier.delete(view.id);
       kept = this.replica.get(view.id);
       this.cursors[view.id] = { events: 0, intents: 0 };
       for (const ear of this.ears) ear({ kind: "seat-reborn", seat: view.id });
@@ -600,6 +798,10 @@ export class Device {
         try { kept.title = textOf(await decrypt(raw, aadOf({ seat: view.id, lane: "title", seq: 0, keyId: view.title.keyId }), view.title)); } catch {}
       }
     }
+    for (const lane of ["name", "parent", "place"]) {
+      const text = await this.readLane(view.id, lane, view[lane]);
+      if (text !== null) kept[lane] = text;
+    }
     if (!this.cursors[view.id]) this.cursors[view.id] = { events: 0, intents: 0 };
   }
 
@@ -610,7 +812,8 @@ export class Device {
     if (old && (entry.seq < (kept.gapBefore || 0) || kept.events.some((one) => one.seq === entry.seq))) return false;
     if (!this.lean) {
       kept.events.push({ ...withoutCiphertext(entry), value, ...extra });
-      keepRecent(kept);
+      const dropped = keepRecent(kept);
+      this.earlier.get(seatId)?.events.push(...dropped);
     }
     kept.lastSeq = Math.max(kept.lastSeq || 0, entry.seq);
     if (extra.locked) kept.locked += 1;
@@ -636,13 +839,56 @@ export class Device {
     return this.takeIntent(seatId, entry, opened.value, opened.locked ? { locked: true } : {});
   }
 
+  startOf(seatId) {
+    return this.earlier.get(seatId)?.start ?? this.replica.get(seatId)?.gapBefore ?? 0;
+  }
+
+  hasEarlier(seatId) {
+    return this.startOf(seatId) > 1 && !this.earlier.get(seatId)?.over;
+  }
+
+  threadOf(seatId) {
+    const kept = this.replica.get(seatId);
+    if (!kept) return null;
+    const start = this.startOf(seatId);
+    const before = this.earlier.get(seatId)?.events;
+    const events = before ? inOrder([...before, ...kept.events]) : kept.events;
+    if (start <= 1) return { ...kept, events, gapBefore: 0, more: false };
+    const since = (events.find((one) => one.seq >= start)?.at || 0) - ECHO_SLACK_MS;
+    return { ...kept, events, intents: kept.intents.filter((one) => (one.at || 0) >= since), gapBefore: start, more: this.hasEarlier(seatId) };
+  }
+
+  async readEarlier(seatId, limit = EARLIER_PAGE) {
+    if (!this.hasEarlier(seatId)) return false;
+    const back = this.earlier.get(seatId) || { events: [], start: this.startOf(seatId), over: false };
+    this.earlier.set(seatId, back);
+    const { start } = back;
+    const page = await this.call("GET", `/seats/${seatId}/events?before=${start}&limit=${limit}`);
+    const found = [];
+    for (const entry of page.events.filter((one) => one.seq < start)) {
+      const { value, locked } = await this.openEntry(seatId, entry);
+      found.push({ ...withoutCiphertext(entry), value, ...(locked ? { locked } : {}) });
+    }
+    if (this.earlier.get(seatId) !== back || back.start !== start) return false;
+    back.events = [...found, ...back.events];
+    back.start = found[0]?.seq ?? start;
+    back.over = !found.length || back.start <= (page.firstSeq || 1);
+    return found.length > 0;
+  }
+
+  settled(view) {
+    if (!this.trust) return true;
+    const mark = this.marks[view.id];
+    return mark ? mark.keyId === view.keyId && (!mark.sealed || mark.done) && !mark.stale : !this.trust.seals;
+  }
+
   async welcomeMates() {
     for (const [seatId, view] of this.seats) {
-      if (view.person !== this.person || view.closedAt) continue;
       const raw = this.keyFor(seatId, view.keyId);
-      if (!raw) continue;
+      if (view.runner !== this.fingerprint || view.closedAt || !raw || !this.settled(view)) continue;
       for (const mate of this.mates().filter((one) => !view.readers.includes(one.fingerprint))) {
-        await this.call("POST", `/seats/${seatId}/grant`, { wraps: { [mate.fingerprint]: await seal(fromB64(mate.agreer), raw) }, write: true });
+        const agreer = fromB64(mate.agreer);
+        await this.call("POST", `/seats/${seatId}/grant`, { wraps: { [mate.fingerprint]: await seal(agreer, raw) }, older: { [mate.fingerprint]: await this.olderFor(seatId, view.keyId, agreer) }, write: true });
       }
     }
   }
@@ -674,6 +920,7 @@ export class Device {
           const dropped = kept.events;
           kept.events = [];
           carryLasting(kept, dropped);
+          this.earlier.delete(view.id);
         }
         kept.gapBefore = start + 1;
         from = start;
@@ -720,6 +967,7 @@ export class Device {
             if (this.streamByPost && (response.status === 404 || response.status === 405)) { this.streamByPost = false; fellBack = true; }
             throw new Error(answer.error || `stream answered ${response.status}`);
           }
+          this.heardFrom(response);
           const upAt = Date.now();
           for (const one of this.ears) one({ kind: "state", up: true });
           await this.readFrames(response.body).finally(() => { if (Date.now() - upAt >= STABLE_AFTER_MS) attempt = 0; });
@@ -785,7 +1033,11 @@ export class Device {
     else if (kind === "event") await this.absorb(body.seat, body.entry);
     else if (kind === "intent") await this.absorb(body.seat, body.entry);
     else if (kind === "caught-up") { await this.welcomeMates().catch(() => {}); await this.persist(); for (const ear of this.ears) ear({ kind: "caught-up" }); }
-    else if (kind === "roster") { await this.refreshPeople().catch(() => {}); await this.welcomeMates().catch(() => {}); for (const ear of this.ears) ear({ ...body, kind: "roster" }); }
+    else if (kind === "roster") {
+      await this.refreshPeople().catch(() => {});
+      await this.welcomeMates().catch(() => {});
+      for (const ear of this.ears) ear({ ...body, kind: "roster" });
+    }
     else if (kind === "revoked") { for (const ear of this.ears) ear({ kind: "revoked" }); this.stream?.stop(); }
     else if (kind === "birth" || kind === "birth-done") await this.takeBirth(body);
     else if (kind === "ask" || kind === "ask-done") await this.takeAsk(body);

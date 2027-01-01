@@ -31,6 +31,7 @@ export function transcriptEntry(event) {
   const content = event.message?.content;
   const parts = typeof content === "string" ? [content] : (Array.isArray(content) ? content : []).flatMap((part) => {
     if (part.type === "text") return [part.text || ""];
+    if (part.type === "aside") return [`Note to itself, not sent to the user: ${part.text || ""}`];
     if (part.type === "tool_use") return [`Tool ${part.name}: ${JSON.stringify(part.input)}`];
     if (part.type === "tool_result") return [`Tool result ${part.tool_use_id}: ${typeof part.content === "string" ? part.content : JSON.stringify(part.content)}`];
     if (part.type === "image") return ["[image attached in the original conversation]"];

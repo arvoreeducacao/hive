@@ -126,7 +126,7 @@ test("the router rows show each value, where it comes from, and save or take bac
   el("f-router-certainty-hard").value = "30";
   el("f-router-certainty-hard").dispatchEvent(new Event("change", { bubbles: true }));
   await settle();
-  assert.equal(sent.length, 0, "a certainty out of range is not saved");
+  assert.equal(sent.filter((one) => one.url.includes("/api/config")).length, 0, "a certainty out of range is not saved");
   assert.equal(el("f-router-certainty-hard").value, "80", "the field shows the value that still holds");
   adoptBehavior({ config: { routing: false } });
   assert.equal(el("f-router-model-routine").disabled, true, "the rows rest while routing is off");

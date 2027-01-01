@@ -12,7 +12,7 @@ await views();
 const { ARTIFACT_TOOL, artifactFace, artifactPublish, artifactSaid, artifactTag, svToolCard, svToolResult } = await app("subagents-dock");
 const { markArtRows, webOfSeat } = await app("chat-and-panes");
 const { getStructured } = await app("chat-stretches");
-const { svConvSeed } = await app("conversation-model");
+const { svConvActions, svConvSeed } = await app("conversation-model");
 await app("hold-numbers");
 
 const HERE = fileURLToPath(new URL("..", import.meta.url));
@@ -54,6 +54,10 @@ test("a link that ends a sentence does not carry the punctuation into the url", 
 });
 
 test("an answer that published nothing gives back nothing", () => {
+  assert.deepEqual(artifactSaid("in the company Drive as \"Rollout\" · document v3\nhttps://drive.northwind.example.com/drive/i/item_page_01?tab=document&v=3 — this is the link to announce"), {
+    path: "",
+    url: "https://drive.northwind.example.com/drive/i/item_page_01?tab=document&v=3"
+  });
   assert.deepEqual(artifactSaid("could not write that file"), { path: "", url: "" });
   assert.deepEqual(artifactSaid(undefined), { path: "", url: "" });
 });
@@ -221,6 +225,68 @@ test("the result of an artifact call lands on the row, not on a tool body", () =
   assert.equal(row.dataset.url, "https://claude.ai/code/artifact/cc6ad9fa-a642");
   assert.equal(row.querySelector(".ago").textContent, "open");
   assert.equal(row.querySelector(".tbody"), null, "the answer was written into a tool body the row does not have");
+});
+
+async function clicked(row, answer = {}) {
+  const [fetched, open] = [globalThis.fetch, dom.open];
+  const went = [];
+  globalThis.fetch = async () => ({ json: async () => answer });
+  dom.open = (url) => { went.push(url); return null; };
+  try {
+    row.click();
+    await new Promise((go) => setTimeout(go, 5));
+  } finally {
+    globalThis.fetch = fetched;
+    dom.open = open;
+  }
+  return went;
+}
+
+test("a page published to the Drive opens at its address there", async () => {
+  const e = seatOf("art-drive");
+  const row = svToolCard(e, { id: "t1", name: "mcp__hive__publish", input: { path: "/tmp/s/documento.md", page: "The plan", tab: "documento" } }, false);
+  svToolResult(e, { tool_use_id: "t1", content: 'in the company Drive as "The plan" · documento v2\nhttps://drive.northwind.example.com/drive/i/item_page_01?tab=documento — the link to announce' }, false);
+  assert.deepEqual(await clicked(row), ["https://drive.northwind.example.com/drive/i/item_page_01?tab=documento"]);
+});
+
+test("a page that reached the Drive is called by its title, without the version and the draft mark", () => {
+  const e = seatOf("art-title");
+  const row = svToolCard(e, { id: "t1", name: "mcp__hive__publish", input: { path: "/tmp/s/quadro.html", label: "draft", tab: "documento" } }, false);
+  assert.equal(row.querySelector(".aname").textContent, "quadro.html");
+  svToolResult(e, { tool_use_id: "t1", content: 'in the company Drive as "The board in motion" · document v1 · status draft · a new page\nhttps://drive.northwind.example.com/drive/i/item_page_02?tab=document — this is the link to announce' }, false);
+  assert.equal(row.querySelector(".aname").textContent, "The board in motion");
+  assert.equal(row.querySelector(".aver").textContent, "");
+  assert.equal(row.querySelector(".ago").textContent, "open");
+});
+
+test("in the conversation look a published page is a step of the work, and the message with its link carries its title", () => {
+  document.body.classList.add("look-cell");
+  try {
+    const url = "https://drive.northwind.example.com/drive/i/item_page_03?tab=document";
+    const e = seatOf("art-step");
+    svToolCard(e, { id: "t1", name: "mcp__hive__publish", input: { path: "/tmp/s/map.html", tab: "documento" } }, true);
+    assert.deepEqual(e.conv.blocks.map((one) => [one.kind, one.running]), [["tool", true]]);
+    svToolResult(e, { tool_use_id: "t1", content: `in the company Drive as "Map of the tools" · document v1\n${url} — this is the link to announce` }, false);
+    assert.equal(e.conv.blocks[0].stat, "ok");
+    const said = document.createElement("div");
+    said.innerHTML = `<p>The map is ready: <a href="${url}">${url}</a>, and <a href="${url}">the old one</a></p>`;
+    svConvActions(e).wire(said);
+    const [pill, named] = said.querySelectorAll("a");
+    assert.equal(pill.querySelector(".cl").textContent, "Map of the tools");
+    assert.equal(pill.getAttribute("href"), url);
+    assert.equal(named.textContent, "the old one");
+  } finally {
+    document.body.classList.remove("look-cell");
+  }
+});
+
+test("a page with nowhere to open stops offering it", async () => {
+  const e = seatOf("art-nowhere");
+  const row = svToolCard(e, { id: "t1", name: "mcp__hive__publish", input: { path: "/tmp/s/documento.md", tab: "documento" } }, false);
+  svToolResult(e, { tool_use_id: "t1", content: "the page is kept on this machine, but the shelf refused it: no reason given" }, false);
+  assert.deepEqual(await clicked(row, { error: "no such page" }), []);
+  assert.equal(row.querySelector(".ago").textContent, "published");
+  assert.equal(row.hasAttribute("role"), false);
 });
 
 const ON_THE_SHELF = `on the shelf as "Plano da missão" · plano v4 · draft · pushed to the team's repo

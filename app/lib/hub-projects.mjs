@@ -1,5 +1,5 @@
-import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
+import { basename, dirname, join, resolve } from "node:path";
 
 import { repoAt } from "./trails.mjs";
 
@@ -35,6 +35,14 @@ export function isProject(hub, name) {
   return !!hub && isProjectName(name) && isDirectory(join(hub, name, ".git"));
 }
 
+function folderBehind(hub, name) {
+  try {
+    if (!lstatSync(join(hub, name)).isSymbolicLink()) return "";
+    const real = realpathSync(join(hub, name));
+    return dirname(real) === realpathSync(hub) ? basename(real) : "";
+  } catch { return ""; }
+}
+
 export function defaultBranchOf(dir) {
   try {
     const said = readFileSync(join(dir, ".git", "refs", "remotes", "origin", "HEAD"), "utf8").trim();
@@ -48,8 +56,10 @@ export function hubProjects(hub) {
   if (!hub) return [];
   let names = [];
   try { names = readdirSync(hub); } catch { return []; }
-  return names
-    .filter((name) => isProject(hub, name))
+  const projects = names.filter((name) => isProject(hub, name));
+  const renamed = new Set(projects.map((name) => folderBehind(hub, name)));
+  return projects
+    .filter((name) => !renamed.has(name))
     .sort((a, b) => a.localeCompare(b))
     .map((name) => {
       const dir = join(hub, name);
@@ -115,7 +125,7 @@ export async function projectBranches(hub, project, git) {
 export async function seatFolder({ hub, name, project = "", base = "", worktree = false, tree = "", owner = "", git }) {
   if (!project) return { cwd: hub, made: false };
   if (!isProject(hub, project)) throw new Error(`there is no project called ${project} in the hub`);
-  const dir = join(hub, project);
+  const dir = join(hub, folderBehind(hub, project) || project);
   if (tree) {
     if (samePath(tree, dir)) return { cwd: dir, made: false };
     const listed = await git(dir, ["worktree", "list", "--porcelain"]);

@@ -1,4 +1,5 @@
 import { esc, phrase, st } from "./core.js";
+import { chipOfLink } from "./link-pills.js";
 import { personSays, seatHandle, seatLabel, seatSays } from "./pure-helpers.js";
 
 const PR_URL = /https?:\/\/github\.com\/([\w.-]+)\/([\w.-]+)\/pull\/(\d+)[^\s<>"'`)\]]*/g;
@@ -108,11 +109,13 @@ function chipHtml(span) {
 function paintSaidChips(el, ctx) {
   const doc = el.ownerDocument;
   for (const a of [...el.querySelectorAll("a[href]")]) {
-    if (a.textContent !== a.getAttribute("href")) continue;
-    const pr = prOf(a.getAttribute("href"));
-    if (!pr) continue;
+    const href = a.getAttribute("href");
+    if (a.textContent !== href) continue;
+    const pr = prOf(href);
+    const chip = chipOfLink(href) || (pr ? chipHtml({ kind: "pr", url: href, pr }) : "");
+    if (!chip) continue;
     const hold = doc.createElement("template");
-    hold.innerHTML = chipHtml({ kind: "pr", url: a.getAttribute("href"), pr });
+    hold.innerHTML = chip;
     a.replaceWith(hold.content);
   }
   const walker = doc.createTreeWalker(el, NodeFilter.SHOW_TEXT);

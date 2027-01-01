@@ -143,29 +143,36 @@ test("a page lands in the band of its own state, not of its most delayed tab", (
   assert.equal(shelfBandOf(pageOf({ label: "qui-27-08-duplicatas-bot" })).key, "stateless");
 });
 
-const withProposals = (over = {}) => pageOf({
+const BEFORE_THE_DRIVE = [
+  { url: "https://screenbook.example.com/leitura/?proposal=antes", product: "leitura", id: "antes", screens: { lista: 1 }, at: 1 },
+  { url: "https://screenbook.example.com/leitura/?proposal=etapas", product: "leitura", id: "etapas", screens: { lista: 2, vazia: 1 }, at: 2 }
+];
+
+const IN_THE_DRIVE = [
+  { url: "https://desk.example.com/drive/i/prop_antes01", product: "drive", id: "prop_antes01", at: 1 },
+  { url: "https://desk.example.com/drive/i/prop_etapas01", product: "drive", id: "prop_etapas01", at: 2 }
+];
+
+const withProposals = (over = {}, proposals = IN_THE_DRIVE) => pageOf({
   slug: "missao-com-telas", label: "decided",
   tabs: {
     documento: { versions: [{ n: 3, label: "decided", at: 3 }] },
-    telas: { kind: "link", proposals: [
-      { url: "https://screenbook.example.com/reader/?proposal=antes", product: "reader", id: "antes", screens: { lista: 1 }, at: 1 },
-      { url: "https://screenbook.example.com/reader/?proposal=etapas", product: "reader", id: "etapas", screens: { lista: 2, vazia: 1 }, at: 2 }
-    ] }
+    telas: { kind: "link", proposals: proposals.map((one) => ({ ...one })) }
   },
-  thumbs: { documento: 3, telas: "proposal" },
+  thumbs: { documento: 3 },
   ...over
 });
 
-test("a page with screenbook proposals shows the telas tab, opens on the documento and wears the proposal as its cover", () => {
-  const page = withProposals();
+test("a page from before the Drive shows the telas tab, opens on the documento and wears its Screenbook picture as its cover", () => {
+  const page = withProposals({ thumbs: { documento: 3, telas: "proposal" } }, BEFORE_THE_DRIVE);
   assert.deepEqual(shelfTabsOf(page), ["documento", "telas"]);
   assert.equal(shelfMainTab(page), "documento");
   const card = shelfCardModel(page);
   assert.equal(card.tab, "documento");
   assert.equal(card.thumb.img, "/api/shelf/thumb?slug=missao-com-telas&tab=telas&v=proposal");
-  assert.equal(card.thumb.src, "", "a screenbook picture has no live page to swap in on hover");
+  assert.equal(card.thumb.src, "", "a picture of a proposal has no live page to swap in on hover");
   assert.equal(card.thumb.say, "2 proposals · 2 tabs");
-  const plain = shelfCardModel(withProposals({ thumbs: { documento: 3 } }));
+  const plain = shelfCardModel(withProposals());
   assert.equal(plain.thumb.img, "/api/shelf/thumb?slug=missao-com-telas&tab=documento&v=3", "without the picture the documento is the cover");
 });
 
@@ -173,11 +180,11 @@ test("the telas tab counts proposals and lists them newest first where the versi
   const host = document.createElement("div");
   const shown = paintPageChrome(host, { page: withProposals(), tab: "telas", version: 0, onTab: () => {}, onVersion: () => {} });
   assert.deepEqual([...host.querySelectorAll(".sh-tab i")].map((one) => one.textContent), ["v3", "2 proposals"]);
-  assert.deepEqual([...host.querySelectorAll(".sh-ver")].map((one) => [one.textContent, one.getAttribute("aria-pressed")]), [["reader/etapas", "true"], ["reader/antes", "false"]]);
+  assert.deepEqual([...host.querySelectorAll(".sh-ver")].map((one) => [one.textContent, one.getAttribute("aria-pressed")]), [["drive/prop_etapas01", "true"], ["drive/prop_antes01", "false"]]);
   assert.equal(shown.tab, "telas");
   const picked = [];
   paintPageChrome(host, { page: withProposals(), tab: "telas", version: 1, onTab: () => {}, onVersion: (n) => picked.push(n) });
-  assert.equal(host.querySelector('.sh-ver[aria-pressed="true"]').textContent, "reader/antes");
+  assert.equal(host.querySelector('.sh-ver[aria-pressed="true"]').textContent, "drive/prop_antes01");
   host.querySelector(".sh-ver").click();
   assert.deepEqual(picked, [2]);
   const single = withProposals();
@@ -186,7 +193,7 @@ test("the telas tab counts proposals and lists them newest first where the versi
   assert.equal(host.querySelectorAll(".sh-ver").length, 0, "one proposal needs no picker");
 });
 
-test("the telas tab opens the screenbook itself, logged in like the chat's browser, and the github button stays away", () => {
+test("the telas tab opens the proposal in the Drive itself, logged in like the chat's browser, and the github button stays away", () => {
   seed({ me: "jonas", pages: [withProposals()] });
   filters("team", "", "");
   openShelf();
@@ -194,13 +201,13 @@ test("the telas tab opens the screenbook itself, logged in like the chat's brows
   const web = document.querySelector(".sh-stage webview");
   assert.equal(web.tagName.toLowerCase(), "webview");
   assert.equal(web.getAttribute("partition"), "persist:seat-browser");
-  assert.equal(web.dataset.here, "https://screenbook.example.com/reader/?proposal=etapas");
+  assert.equal(web.dataset.here, "https://desk.example.com/drive/i/prop_etapas01");
   assert.equal(web.style.display, "");
   assert.equal(document.getElementById("sh-frame").style.display, "none");
-  assert.equal(document.getElementById("sh-vf").textContent, "https://screenbook.example.com/reader/?proposal=etapas");
+  assert.equal(document.getElementById("sh-vf").textContent, "https://desk.example.com/drive/i/prop_etapas01");
   assert.equal(document.getElementById("sh-gh").style.display, "none", "the app css shows a hidden button, so it is put away by hand");
   document.querySelector('#sh-tabs .sh-ver[aria-pressed="false"]').click();
-  assert.equal(document.querySelector(".sh-stage webview").dataset.here, "https://screenbook.example.com/reader/?proposal=antes");
+  assert.equal(document.querySelector(".sh-stage webview").dataset.here, "https://desk.example.com/drive/i/prop_antes01");
   document.querySelector("#sh-tabs .sh-tab").click();
   assert.equal(document.querySelector(".sh-stage webview").style.display, "none");
   assert.equal(document.getElementById("sh-frame").style.display, "");
@@ -222,9 +229,9 @@ test("the bands the shelf shows are the four the team decided on, and only what 
 });
 
 test("search looks at the title, the description and the name of the folder", () => {
-  seed({ me: "jonas", pages: [pageOf(), pageOf({ slug: "sales", title: "Sales", description: "sdr-engine" })] });
-  filters("team", "", "sdr");
-  assert.deepEqual(shelfRows().map((p) => p.slug), ["sales"]);
+  seed({ me: "jonas", pages: [pageOf(), pageOf({ slug: "crm", title: "CRM", description: "lead-engine" })] });
+  filters("team", "", "lead");
+  assert.deepEqual(shelfRows().map((p) => p.slug), ["crm"]);
   filters("team", "", "ETAPAS");
   assert.deepEqual(shelfRows().map((p) => p.slug), ["atividade-com-etapas"]);
   filters("team", "", "nada disso");

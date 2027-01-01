@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { holdsEvery, wordsOf } from "../assets/archive-search.mjs";
 import { oneRowPerSession } from "../lib/archive-scan.mjs";
+import { foldedPath } from "../lib/chat-fold.mjs";
 
 const HERE = fileURLToPath(new URL("..", import.meta.url));
 const server = readFileSync(join(HERE, "server.mjs"), "utf8");
@@ -145,8 +146,8 @@ test("a short word only counts where a word begins, so it does not match the mid
 });
 
 test("the line shown is the one that holds every word, when one does", async () => {
-  const index = { "p/a.jsonl": { row: { id: "a" }, says: ["o webview", "o webview branco no sales"] } };
-  assert.equal((await searcher(index)("webview sales"))[0].hit, "o webview branco no sales");
+  const index = { "p/a.jsonl": { row: { id: "a" }, says: ["o webview", "o webview branco no crm"] } };
+  assert.equal((await searcher(index)("webview crm"))[0].hit, "o webview branco no crm");
 });
 
 test("nothing typed searches nothing", async () => {
@@ -251,10 +252,11 @@ test("erasing on this Mac tries every file and names the ones that stayed", asyn
     projectSlug: () => "-work",
     readdirSafe: () => ["-work", "-other"],
     CLAUDE_PROJECTS: "/p",
+    foldedPath,
     join: (...parts) => parts.join("/"),
     rm: async (path) => { tried.push(path); if (path.endsWith(".jsonl")) throw new Error("EACCES"); }
   };
   const eraseLocally = new Function(...Object.keys(world), `${body}\nreturn eraseLocally;`)(...Object.values(world));
   await assert.rejects(eraseLocally("seat", LOCAL_ID, "/work", { byName: true }), new RegExp(`could not delete /p/-work/${LOCAL_ID}\\.jsonl and 1 more`));
-  assert.deepEqual(tried, ["/tmp/anon-seat", `/p/-work/${LOCAL_ID}.jsonl`, `/p/-work/${LOCAL_ID}`, `/p/-other/${LOCAL_ID}.jsonl`, `/p/-other/${LOCAL_ID}`]);
+  assert.deepEqual(tried, ["/tmp/anon-seat", ...["-work", "-other"].flatMap((dir) => [`/p/${dir}/${LOCAL_ID}.jsonl`, `/p/${dir}/${LOCAL_ID}.jsonl.zst`, `/p/${dir}/${LOCAL_ID}`])]);
 });

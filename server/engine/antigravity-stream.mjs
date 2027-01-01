@@ -1,7 +1,8 @@
 import { closeSync, fstatSync, mkdirSync, openSync, readFileSync, readSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
-import { gatewayEntries } from "../gateway/mcp-gateway.mjs";
+import { gatewayEntries, GATEWAY_TOKEN_ENV, PEER_SERVER } from "../gateway/mcp-gateway.mjs";
+import { peerServerFor } from "./mcp-routing.mjs";
 import { mirrorHome } from "./providers.mjs";
 
 export const BINARY = "agy";
@@ -124,10 +125,15 @@ export function toolCard(said, params) {
   return { name: kind, input: Object.keys(held).length ? held : { description: name } };
 }
 
-export function mcpConfig({ seat = "", base = "", peerMcp = "", gateway = null, remote = [], env = process.env } = {}) {
+export function mcpConfig({ seat = "", side = "", base = "", peerMcp = "", gateway = null, remote = [], env = process.env } = {}) {
   const servers = {};
-  if (seat && peerMcp) servers.hive = { command: process.execPath, args: [peerMcp], env: { HIVE_SEAT: seat, HIVE_STATE_DIR: base } };
-  const token = env.HIVE_MCP_GATEWAY_TOKEN || "";
+  if (seat && peerMcp) {
+    const hive = peerServerFor({ seat, side, home: base, entry: peerMcp, gateway, env });
+    servers[PEER_SERVER] = hive.type === "http"
+      ? { serverUrl: hive.url, headers: hive.headers }
+      : { command: hive.command, args: hive.args, env: hive.env };
+  }
+  const token = gateway?.token !== undefined ? gateway.token : env[GATEWAY_TOKEN_ENV] || "";
   if (gateway?.port) {
     for (const { name, url } of gatewayEntries(gateway)) servers[name] = { serverUrl: url, ...(token ? { headers: { Authorization: `Bearer ${token}` } } : {}) };
   }

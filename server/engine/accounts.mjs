@@ -166,10 +166,11 @@ export async function noteSpent(base, account, { until = 0, why = "spent", says 
   return ledger;
 }
 
-export async function noteBack(base, account, provider = CLAUDE) {
+export async function noteBack(base, account, provider = CLAUDE, { writtenAt } = {}) {
   const held = account || DEFAULT_ACCOUNT;
   const ledger = await readLedger(base, provider);
   if (!(held in ledger)) return ledger;
+  if (writtenAt !== undefined && ledger[held]?.at !== writtenAt) return ledger;
   delete ledger[held];
   await writeLedger(base, provider, ledger);
   return ledger;

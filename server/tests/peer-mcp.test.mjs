@@ -92,9 +92,9 @@ test("the peer tools introduce themselves the way an mcp server has to", async (
     assert.ok(hello.result.capabilities.tools);
     const listed = (await client.call("tools/list", {})).result.tools;
     const list = listed.map((t) => t.name);
-    assert.deepEqual(list, ["peers", "message", "ask", "peek", "read_chat", "guide", "spawn", "close", "rename", "ask_person", "describe_tools", "call_tool"]);
+    assert.deepEqual(list, ["say", "peers", "message", "ask", "peek", "read_chat", "guide", "spawn", "close", "rename", "board", "buzz", "phone_call", "ask_person", "connect_person", "describe_tools", "call_tool"]);
     const deferred = listed.find((t) => t.name === "call_tool").inputSchema.properties.name.enum;
-    assert.deepEqual(deferred, ["publish", "reply_on_page", "html_preview", "html_render", "browser_navigate", "browser_screenshot", "browser_profile", "browser_set_cookie", "browser_cookies", "browser_resize", "browser_eval", "browser_snapshot", "browser_click", "browser_hover", "browser_type", "browser_select_option", "browser_press_key", "browser_wait_for", "browser_tabs", "browser_back", "browser_forward", "browser_reload", "browser_upload", "browser_network", "browser_console", "device_open", "device_screenshot", "device_tap", "device_swipe", "device_type", "device_key", "device_tree", "device_logs", "device_close", "link_pr", "unlink_pr", "park", "task", "buzz", "reply_on_slack", "request_secret", "pull_request_read", "pull_request_list", "pull_request_create", "pull_request_update", "pull_request_respond", "pull_request_merge", "ci_logs", "ci_rerun", "theme_read", "theme_set"]);
+    assert.deepEqual(deferred, ["publish", "reply_on_page", "html_preview", "html_render", "browser_navigate", "browser_screenshot", "browser_profile", "browser_set_cookie", "browser_cookies", "browser_resize", "browser_eval", "browser_snapshot", "browser_click", "browser_hover", "browser_type", "browser_select_option", "browser_press_key", "browser_wait_for", "browser_tabs", "browser_back", "browser_forward", "browser_reload", "browser_upload", "browser_downloads", "browser_dialog", "browser_fill_form", "browser_drag", "browser_pdf", "browser_network", "browser_console", "device_open", "device_screenshot", "device_tap", "device_swipe", "device_type", "device_key", "device_tree", "device_logs", "device_close", "link_pr", "unlink_pr", "park", "task", "reply_on_slack", "request_secret", "browser_fill_secret", "pull_request_read", "pull_request_list", "pull_request_create", "pull_request_update", "pull_request_respond", "pull_request_merge", "ci_logs", "ci_rerun", "theme_read", "theme_set"]);
     const described = await client.call("tools/call", { name: "describe_tools", arguments: { names: ["browser_navigate"] } });
     assert.match(said(described), /browser_navigate: /);
     assert.match(said(described), /Arguments \(JSON schema\):/);
@@ -307,12 +307,34 @@ test("buzz asks the hive to ring, and refuses to ring about nothing", async () =
     assert.equal(asked.length, 0);
 
     const rang = await client.call("tools/call", { name: "buzz", arguments: { line: "  o deploy   caiu em prod " } });
-    assert.match(JSON.stringify(rang.result), /phone was buzzed/);
+    assert.match(JSON.stringify(rang.result), /notification is on its way/);
     assert.equal(asked.length, 1);
+    assert.equal(asked[0].body.answers, undefined);
     assert.equal(asked[0].path, "/api/buzz");
     assert.equal(asked[0].body.seat, "asker");
     assert.equal(asked[0].body.text, "o deploy caiu em prod");
     assert.equal(asked[0].body.where, "local");
+
+    await client.call("tools/call", { name: "buzz", arguments: { line: "publico?", answers: [" Pode  publicar ", "Pode publicar", "", "Espera", "a", "b", "c"] } });
+    assert.deepEqual(asked[1].body.answers, ["Pode publicar", "Espera", "a", "b"], "four short answers, each once");
+
+    const past = await client.call("tools/call", { name: "phone_call", arguments: { line: "hora de sair", at: "2020-01-01T09:00-03:00" } });
+    assert.match(JSON.stringify(past.result), /that time has passed/);
+    const adrift = await client.call("tools/call", { name: "phone_call", arguments: { line: "hora de sair", at: "2099-01-01T09:00" } });
+    assert.match(JSON.stringify(adrift.result), /needs the person's time zone/, "a time with no zone would ring at the hour of the machine");
+    assert.match(JSON.stringify((await client.call("tools/call", { name: "phone_call", arguments: { line: " " } })).result), /write the line they hear/);
+    assert.equal(asked.length, 2);
+    const at = new Date(Date.now() + 60 * 60 * 1000);
+    const set = await client.call("tools/call", { name: "phone_call", arguments: { line: " hora  de sair ", at: at.toISOString(), answers: ["Indo"] } });
+    assert.match(JSON.stringify(set.result), /the call is set for/);
+    assert.deepEqual(asked[2], { path: "/api/call", body: { seat: "asker", text: "hora de sair", at: at.getTime(), answers: ["Indo"] } });
+    await client.call("tools/call", { name: "phone_call", arguments: { line: "o banco caiu" } });
+    assert.deepEqual(asked[3].body, { seat: "asker", text: "o banco caiu" });
+    await client.call("tools/call", { name: "phone_call", arguments: { cancel: "a1b2c3d4" } });
+    assert.deepEqual(asked[4].body, { seat: "asker", off: "a1b2c3d4" });
+    const over = await client.call("tools/call", { name: "phone_call", arguments: { hang_up: true } });
+    assert.match(JSON.stringify(over.result), /the call ends/);
+    assert.deepEqual(asked[5], { path: "/api/call", body: { seat: "asker", over: true } });
   } finally {
     client.stop();
     door.close();

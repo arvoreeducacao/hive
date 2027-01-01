@@ -70,7 +70,9 @@ export function shipDeployments({ repo = join(HERE, ".."), outdir = join(HERE, "
     const defaults = join(repo, entry.name, "hive.defaults");
     if (!entry.isDirectory() || !existsSync(defaults)) continue;
     mkdirSync(join(into, entry.name), { recursive: true });
-    copyFileSync(defaults, join(into, entry.name, "hive.defaults"));
+    for (const file of ["hive.defaults", "links.json"]) {
+      if (existsSync(join(repo, entry.name, file))) copyFileSync(join(repo, entry.name, file), join(into, entry.name, file));
+    }
     shipped.push(entry.name);
   }
   return shipped;

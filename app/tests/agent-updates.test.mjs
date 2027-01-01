@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { AGENT_INSTALLS, AGENT_UPDATES, AUTO_UPDATE_RETRY, agentsToAutoUpdate, autoUpdateSaid, behindOf, createAutoUpdater, bundledWithHive, createLatestVersions, homebrewLatestOf, homebrewOf, installPlanOf, npmPrefixOf, pathWith, tailOfUpdate, updatePlanOf } from "../lib/agent-updates.mjs";
+import { AGENT_INSTALLS, AGENT_UPDATES, AUTO_UPDATE_RETRY, agentsToAutoUpdate, autoUpdateSaid, behindOf, createAutoUpdater, bundledWithHive, createLatestVersions, homebrewLatestOf, homebrewOf, installPlanOf, needsOwnPrefix, npmPrefixOf, pathWith, tailOfUpdate, updatePlanOf } from "../lib/agent-updates.mjs";
 
 test("every agent the hive updates also has a way to be installed", () => {
   assert.deepEqual(Object.keys(AGENT_INSTALLS).sort(), Object.keys(AGENT_UPDATES).sort());
@@ -20,6 +20,19 @@ test("an npm agent installs with npm on every system", () => {
   const windows = installPlanOf({ id: "gemini", windows: true });
   assert.equal(windows.action.bin, "powershell");
   assert.equal(windows.action.args.at(-1), "npm install -g --allow-scripts=@google/gemini-cli @google/gemini-cli@latest");
+});
+
+test("an npm agent goes to the person's own folder when npm keeps its programs somewhere it cannot stay", () => {
+  assert.equal(needsOwnPrefix({ prefix: "/opt/homebrew", writable: true }), false);
+  assert.equal(needsOwnPrefix({ prefix: "/usr/local", writable: false }), true, "node from its own installer keeps this folder for the administrator");
+  assert.equal(needsOwnPrefix({ prefix: "/Applications/Hive.app/Contents/Resources/tools/node", writable: true }), true, "the next version of the hive replaces this folder");
+  assert.equal(needsOwnPrefix({ prefix: "/home/a/.hive/tools/0123456789ab/node", writable: true }), true);
+  assert.equal(needsOwnPrefix({ prefix: "", writable: true }), true);
+  const own = installPlanOf({ id: "codex", home: "/home/a", ownPrefix: true });
+  assert.equal(own.command, 'npm install -g --prefix "$HOME/.local" --allow-scripts=@openai/codex @openai/codex@latest');
+  assert.deepEqual(own.dirs, ["/home/a/.local/bin"]);
+  assert.deepEqual(installPlanOf({ id: "kimi", home: "/home/a", ownPrefix: true }), installPlanOf({ id: "kimi", home: "/home/a" }), "only npm has a prefix");
+  assert.doesNotMatch(installPlanOf({ id: "codex", windows: true, ownPrefix: true }).command, /--prefix/);
 });
 
 test("every agent has an installer on windows too, and its folder comes from the environment", () => {

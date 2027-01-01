@@ -138,7 +138,7 @@ test("the worktree that holds a branch is found in git's porcelain list", () => 
 
 test("the hub folder counts as the PR's repo only when its origin points there", () => {
   assert.ok(originIs("https://github.com/acme/api-acme.git\n", "acme/api-acme"));
-  assert.ok(originIs("git@github.com:Acme/api-acme.git", "acme/api-acme"));
+  assert.ok(originIs("git@github.com:AcMe/api-acme.git", "acme/api-acme"));
   assert.ok(originIs("https://github.com/acme/api-acme/", "acme/api-acme"));
   assert.ok(!originIs("https://github.com/notacme/api-acme.git", "acme/api-acme"));
   assert.ok(!originIs("https://github.com/acme/api-acme-docs.git", "acme/api-acme"));

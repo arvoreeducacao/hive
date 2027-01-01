@@ -28,13 +28,13 @@ function sampleClaude(overrides = {}) {
     why: "",
     home: "/Users/dev/.claude",
     canLogout: true,
-    order: ["ana-ultra", "default", "jade", "acme-api", "gia"],
+    order: ["rute-oficial", "default", "jzin", "acme-api", "gina"],
     accounts: [
-      { name: "default", label: "ana-pro", loggedIn: true, email: "ana@example.dev", tier: "pro" },
-      { name: "ana-ultra", loggedIn: true, email: "ana@example.dev", tier: "ultra" },
-      { name: "jade", loggedIn: true, email: "jade@example.dev", tier: "team", spent: { until: Date.now() + 3600000, why: "spent" } },
+      { name: "default", label: "rute-pro", loggedIn: true, email: "rute@example.dev", tier: "pro" },
+      { name: "rute-oficial", loggedIn: true, email: "rute@example.dev", tier: "ultra" },
+      { name: "jzin", loggedIn: true, email: "jonas@example.dev", tier: "team", spent: { until: Date.now() + 3600000, why: "spent" } },
       { name: "acme-api", loggedIn: true, apiKey: true, tier: "api key", email: "", spentUsd: 25.89, budgetUsd: 180, renewsOn: 1, renewsAt },
-      { name: "gia", loggedIn: true, email: "gia@example.dev", tier: "pro" },
+      { name: "gina", loggedIn: true, email: "gina@example.dev", tier: "pro" },
     ],
     ...overrides,
   };
@@ -49,7 +49,7 @@ function paintClaude(overrides = {}) {
   st.providerToast = "";
   st.limits = {
     accounts: [
-      { provider: "claude", account: "ana-ultra", limits: [{ kind: "session", percent: 28 }, { kind: "weekly_all", percent: 14 }] },
+      { provider: "claude", account: "rute-oficial", limits: [{ kind: "session", percent: 28 }, { kind: "weekly_all", percent: 14 }] },
       { provider: "claude", account: "default", limits: [{ kind: "session", percent: 12 }, { kind: "weekly_all", percent: 8 }] },
     ],
     tightest: "",
@@ -64,18 +64,18 @@ function paintClaude(overrides = {}) {
 
 test("multi-account header summarizes the active pool and ordered default instead of default CLI account", () => {
   const vm = paintClaude();
-  assert.equal(vm.detail.who, "5 accounts · 4 available · default: ana-ultra (ultra)");
+  assert.equal(vm.detail.who, "5 accounts · 4 available · default: rute-oficial (ultra)");
   assert.equal(vm.detail.tone, "ok");
   assert.equal(vm.rows[0].status, "5 logins · ultra");
 });
 
 test("CLI account shows custom label or CLI login fallback with CLI badge and home path, plus switch and sign-out actions", () => {
   assert.equal(accountDisplayName({ name: "default", label: "" }), "CLI login");
-  assert.equal(accountDisplayName({ name: "default", label: "ana-pro" }), "ana-pro");
+  assert.equal(accountDisplayName({ name: "default", label: "rute-pro" }), "rute-pro");
 
   const vm = paintClaude();
   const cliRow = vm.detail.accounts.rows.find((r) => r.name === "default");
-  assert.equal(cliRow.displayName, "ana-pro");
+  assert.equal(cliRow.displayName, "rute-pro");
   assert.equal(cliRow.rank, 2);
   assert.equal(cliRow.cliBadgeSay, "CLI");
   assert.match(cliRow.meta, /~\/\.claude/);
@@ -105,13 +105,13 @@ test("plan accounts display live usage meters and API keys expose inline Edit li
 
 test("paused accounts are skipped by client selection and readiness reports when every account is paused", () => {
   paintClaude({
-    order: ["default", "ana-ultra"],
+    order: ["default", "rute-oficial"],
     accounts: [
       { name: "default", label: "cli-main", loggedIn: true, paused: true, email: "a@example.dev", tier: "pro" },
-      { name: "ana-ultra", loggedIn: true, email: "b@example.dev", tier: "ultra" },
+      { name: "rute-oficial", loggedIn: true, email: "b@example.dev", tier: "ultra" },
     ],
   });
-  assert.equal(loginForNewChat("claude"), "ana-ultra");
+  assert.equal(loginForNewChat("claude"), "rute-oficial");
 
   const allPaused = providerReadiness({
     enabled: true,

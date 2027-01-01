@@ -20,15 +20,15 @@ test("the fleet carries both the navigate intent and pending ops", () => {
 
 test("the shoot route holds the request until the renderer answers, with a timeout", () => {
   const r = cut(browserRoutes, '"/api/browser/shoot"', '"/api/browser/eval"', "routes/browser.mjs");
-  assert.match(r, /\(\(\) => \(\{ op: "shoot" \}\)/);
+  assert.match(r, /return \{ op: "shoot", \.\.\.\(ref \? \{ ref \} : asked\.full === true \? \{ full: true \} : \{\}\) \}/);
   const held = cut(browserRoutes, "const holdBrowserOp = ", "export const browserState", "routes/browser.mjs");
   assert.match(held, /new Promise\(\(resolve\)/);
   assert.match(held, /setTimeout\(/);
-  assert.match(held, /browserJobs\.set\(id, \{ resolve, timer \}\)/);
+  assert.match(held, /browserJobs\.set\(id, \{ resolve, timer, seat \}\)/);
 });
 
 test("the result route resolves the held job and clears the op", () => {
-  const r = cut(browserRoutes, '"/api/browser/result"', "\n  });\n}", "routes/browser.mjs");
+  const r = cut(browserRoutes, '"/api/browser/result"', "\n  });\n", "routes/browser.mjs");
   assert.match(r, /const job = browserJobs\.get\(asked\.id\)/);
   assert.match(r, /clearTimeout\(job\.timer\)/);
   assert.match(r, /if \(asked\.error\) job\.resolve\(\{ error/);
@@ -47,8 +47,8 @@ test("the renderer captures the pane and posts the image back, once per job", ()
 });
 
 test("browser_screenshot returns an image content block", () => {
-  const call = cut(mcp, "async browser_screenshot()", "async publish(args)", "peer-tools.mjs");
-  assert.match(call, /browserShoot\(\{ env \}\)/);
+  const call = cut(mcp, "async browser_screenshot(args = {})", "async publish(args)", "peer-tools.mjs");
+  assert.match(call, /browserShoot\(\{ full: args\.full === true, ref: args\.ref \|\| "", env \}\)/);
   assert.match(call, /return image\(done\.image/);
   const helper = cut(mcp, "function image(dataUrl", "\nfunction ", "peer-tools.mjs");
   assert.match(helper, /type: "image", data, mimeType: mime/);

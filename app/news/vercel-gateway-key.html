@@ -1,0 +1,31 @@
+<style>
+.card{width:300px;padding:6px 16px;border-radius:16px;background:#232425;color:#f3f1ec;box-shadow:0 14px 34px rgba(0,0,0,.36)}
+.row{position:relative;padding:11px 0 13px;border-top:1px solid #35373a;font-size:12px}
+.row:first-child{border-top:0}
+.top{display:flex;align-items:center;gap:7px;white-space:nowrap}
+.top b{font-weight:650}
+.top span{margin-left:auto;font-size:10.5px;color:#a9a69f}
+.top em{display:flex;align-items:center;gap:5px;font-style:normal;font-size:10.5px;color:#a9a69f}
+.top em i{width:6px;height:6px;border-radius:50%;background:#5DBB80}
+.bar{position:relative;height:3px;margin-top:9px;border-radius:2px;background:#3d3f42;overflow:hidden}
+.bar i{position:absolute;inset:0;border-radius:2px;background:#f3f1ec;transform-origin:left}
+.bar u{position:absolute;inset:0;border-radius:2px;background:#E5735F}
+.one .bar i{animation:one 6s infinite both var(--out)}
+.two .bar i{animation:two 6s infinite both var(--out)}
+.one .bar u,.one .no{animation:oneout 6s infinite both}
+.two .bar u,.two .no{animation:twoout 6s infinite both}
+.top .no{color:#E5735F}
+.one em{animation:useone 6s infinite both}
+.two em{animation:usetwo 6s infinite both}
+.three em,.three span{animation:usethree 6s infinite both}
+.three .bar i{animation:three 6s infinite both var(--out)}
+@keyframes one{0%,4%{transform:scaleX(.62)}20%,96%{transform:none}100%{transform:scaleX(.62)}}
+@keyframes two{0%,26%{transform:scaleX(.3)}42%,96%{transform:none}100%{transform:scaleX(.3)}}
+@keyframes three{0%,50%{transform:scaleX(0)}76%,96%{transform:scaleX(.12)}100%{transform:scaleX(0)}}
+@keyframes oneout{0%,20%{opacity:0}24%,96%{opacity:1}100%{opacity:0}}
+@keyframes twoout{0%,42%{opacity:0}46%,96%{opacity:1}100%{opacity:0}}
+@keyframes useone{0%,20%{opacity:1}24%,96%{opacity:0}100%{opacity:1}}
+@keyframes usetwo{0%,22%{opacity:0}26%,42%{opacity:1}46%,100%{opacity:0}}
+@keyframes usethree{0%,46%{opacity:0}52%,96%{opacity:1}100%{opacity:0}}
+</style>
+<div class="card"><div class="row one"><div class="top"><b>{{work}}</b><em><i></i>{{using}}</em><span class="no">{{full}}</span></div><div class="bar"><i></i><u></u></div></div><div class="row two"><div class="top"><b>{{home}}</b><em><i></i>{{using}}</em><span class="no">{{full}}</span></div><div class="bar"><i></i><u></u></div></div><div class="row three"><div class="top"><b>Vercel</b><em><i></i>{{using}}</em><span>{{spent}}</span></div><div class="bar"><i></i></div></div></div>

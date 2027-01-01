@@ -127,12 +127,10 @@ test("HIVE_BIN points the sweep at another folder and leaves the default one alo
 });
 
 test("the guide that sends people to setup.sh says what the sweep does and how to point it elsewhere", () => {
-  for (const guide of ["docs/hosting-for-a-team.md", "site/src/content/docs/guides/hosting-for-a-team.md"]) {
-    const text = readFileSync(join(REPO, guide), "utf8");
-    assert.match(text, /HIVE_BIN/, `${guide} does not name the knob setup.sh reads`);
-    assert.match(text, /swept/, `${guide} does not say where the sweep keeps what it moves`);
-  }
-  assert.match(readFileSync(join(REPO, "site/src/content/docs/reference/settings.md"), "utf8"), /`HIVE_BIN`/, "the settings reference does not list HIVE_BIN");
+  const guide = "docs/hosting-for-a-team.md";
+  const text = readFileSync(join(REPO, guide), "utf8");
+  assert.match(text, /HIVE_BIN/, `${guide} does not name the knob setup.sh reads`);
+  assert.match(text, /swept/, `${guide} does not say where the sweep keeps what it moves`);
 });
 
 test("setup installs nothing of its own, and says nothing about sweeping when there is nothing to sweep", () => {

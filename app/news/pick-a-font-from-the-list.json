@@ -1,0 +1,11 @@
+{
+  "order": 0,
+  "title": { "en": "Pick a font from the list", "pt-BR": "Escolha a fonte na lista" },
+  "text": { "en": "Click a font field in Appearance and see every font of this computer written in its own letters.", "pt-BR": "Clique num campo de fonte em Aparência e veja cada fonte deste computador escrita com as letras dela." },
+  "words": {
+    "label": { "en": "interface font", "pt-BR": "fonte da interface" },
+    "default": { "en": "Default", "pt-BR": "Padrão" },
+    "title": { "en": "Weekly check-in", "pt-BR": "Check-in da semana" },
+    "said": { "en": "The summary is ready. Shall I send it to the group?", "pt-BR": "O resumo está pronto. Posso mandar no grupo?" }
+  }
+}

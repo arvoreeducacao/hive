@@ -2,14 +2,17 @@ import { phrase } from "./core.js";
 import { hud } from "./hud.js";
 import { structPool } from "./structured-seats.js";
 
-const DRAGGABLE_FILES = '.ctx-chip[data-kind="file"], .tx-cf-row[data-file]';
+const DRAGGABLE_FILES = '.ctx-chip[data-kind="file"], button.mc[data-path], button.ms-open[data-path]';
+
+const KEPT_WITH_THE_CHAT = /\/shots\/[^/]+\/files\//;
 
 const canDragFilesOf = (seat) => typeof window.hiveFiles?.drag === "function" && !!seat?.name && (seat.where || "local") === "local" && !seat.mirror;
 
 function markFileDrags(seat, root) {
   if (!canDragFilesOf(seat) || !root?.querySelectorAll) return root;
   for (const chip of root.querySelectorAll(DRAGGABLE_FILES)) {
-    if (!chip.dataset.path && !chip.dataset.file) continue;
+    const path = chip.dataset.path || chip.dataset.file;
+    if (!path || KEPT_WITH_THE_CHAT.test(path)) continue;
     chip.setAttribute("draggable", "true");
     if (!chip.dataset.seat) chip.dataset.seat = seat.name;
   }

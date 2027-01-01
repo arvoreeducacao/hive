@@ -1,0 +1,18 @@
+<style>
+.phone{position:relative;width:126px;height:236px;margin-top:62px;border-radius:24px;border:4px solid #2E2F31;background:#141516;box-shadow:0 18px 40px rgba(0,0,0,.45);overflow:hidden;animation:up 6s infinite both var(--out)}
+.phone::before{content:"";position:absolute;z-index:3;top:6px;left:50%;width:34px;height:8px;margin-left:-17px;border-radius:4px;background:#000}
+.msg{position:absolute;left:9px;right:12px;top:26px;padding:8px 9px;border-radius:12px 12px 12px 4px;background:#2A2B2D;font-size:9.5px;line-height:1.4;color:#fff}
+.chip{display:flex;align-items:center;gap:6px;margin-top:6px;padding:5px 7px;border-radius:8px;background:rgba(255,255,255,.12);font-weight:600;animation:tap 6s infinite both}
+.chip::before{content:"";flex:none;width:9px;height:12px;border-radius:2px;background:var(--dot)}
+.touch{position:absolute;z-index:4;left:44px;top:62px;width:26px;height:26px;border-radius:50%;background:rgba(255,255,255,.5);animation:touch 6s infinite both}
+.doc{position:absolute;z-index:2;inset:0;padding:26px 14px;background:var(--paper);animation:doc 6s infinite both var(--spring)}
+.doc b{display:block;margin-bottom:8px;font-size:11px;font-weight:700;color:var(--pen)}
+.doc i{display:block;height:5px;margin-bottom:6px;border-radius:3px;background:#D5CFC4;transform-origin:0;animation:line 6s infinite both var(--out)}
+.doc i.pict{height:46px;border-radius:7px;background:linear-gradient(150deg,var(--mist),var(--sun))}
+@keyframes up{0%{transform:translateY(90px) rotate(5deg);opacity:0}12%,95%{transform:rotate(-3deg);opacity:1}100%{transform:rotate(-3deg);opacity:0}}
+@keyframes touch{0%,22%{opacity:0;transform:scale(1.8)}28%{opacity:1;transform:scale(1)}32%{transform:scale(.75);opacity:.9}40%,100%{opacity:0;transform:scale(1.7)}}
+@keyframes tap{0%,29%{transform:none}32%{transform:scale(.94)}37%,100%{transform:none}}
+@keyframes doc{0%,34%{transform:translateY(102%)}46%,100%{transform:none}}
+@keyframes line{0%,42%{transform:scaleX(0)}56%,100%{transform:none}}
+</style>
+<div class="phone"><div class="msg">{{ready}}<div class="chip">{{file}}</div></div><span class="touch"></span><div class="doc"><b>{{heading}}</b><i class="pict"></i><i></i><i style="width:88%"></i><i></i><i style="width:62%"></i><i style="width:94%"></i><i style="width:76%"></i></div></div>

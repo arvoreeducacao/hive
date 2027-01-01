@@ -12,7 +12,6 @@ const page = [readFileSync(join(HERE, "app.html"), "utf8"), ...walk("src")].join
 const server = [
   readFileSync(join(HERE, "server.mjs"), "utf8"),
   readFileSync(join(HERE, "lib/seat-link.mjs"), "utf8"),
-  readFileSync(join(HERE, "lib/hub-path.mjs"), "utf8"),
   ...readdirSync(join(HERE, "routes")).filter((name) => name.endsWith(".mjs")).map((name) => readFileSync(join(HERE, "routes", name), "utf8"))
 ].join("\n");
 
@@ -63,11 +62,13 @@ test("every translated phrase is a phrase the app really says", () => {
     + readFileSync(join(HERE, "assets/drops.mjs"), "utf8")
     + readFileSync(join(HERE, "assets/markdown.mjs"), "utf8")
     + readFileSync(join(HERE, "assets/status-strip.mjs"), "utf8")
+    + readFileSync(join(HERE, "assets/doctor-cell.mjs"), "utf8")
+    + readFileSync(join(HERE, "assets/quick-chat.mjs"), "utf8")
     + readFileSync(join(HERE, "assets/themes.mjs"), "utf8")
     + readFileSync(join(HERE, "lib", "slack.mjs"), "utf8")
     + readFileSync(join(HERE, "lib", "tasks.mjs"), "utf8")
-    + readFileSync(join(HERE, "lib", "hive-agent.mjs"), "utf8")
     + readFileSync(join(HERE, "doctor", "doctor-readings.mjs"), "utf8")
+    + readFileSync(join(HERE, "..", "server", "sync", "doing-said.mjs"), "utf8")
     + server;
   const orphans = Object.keys(PT_BR).filter((said) => !source.includes(said));
   assert.deepEqual(orphans, [], "these translations point at phrases that are not in the app any more");

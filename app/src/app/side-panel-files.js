@@ -8,6 +8,8 @@ import { enrichMarkdown, markdownClick } from "./markdown-rich.js";
 import { download } from "./media-menu.js";
 import { openSurface, registerSurface } from "./side-panel.js";
 import { toClipboard } from "./terminal-history.js";
+import { cellOn } from "./cell-on.js";
+import { waitHtml } from "./waiting.js";
 
 const FILES_ID = "files";
 const FRESH = 15000;
@@ -92,6 +94,8 @@ function fileOf(s, v, path, repaint) {
 
 const noteHtml = (text, depth = 0) => `<p class="fx-note" style="--depth:${depth}">${esc(text)}</p>`;
 
+const waits = (shape, say, depth = 0) => (cellOn() ? `<div style="padding-left:${depth * 14}px">${waitHtml(shape, say)}</div>` : noteHtml(say, depth));
+
 function sizeSaid(bytes) {
   const n = Number(bytes) || 0;
   if (n < 1024) return `${n} B`;
@@ -124,7 +128,7 @@ function fileRow(path, name, depth, openPath, q = "") {
 
 function rowsOfFolder(s, v, dir, depth, out, openPath, repaint) {
   const said = listingOf(s, v, dir, repaint);
-  if (!said) return void out.push(noteHtml(phrase("Reading the files…"), depth));
+  if (!said) return void out.push(waits(depth ? "few" : "list", phrase("Reading the files…"), depth));
   if (said.state !== "ok") return void out.push(noteHtml(treeTrouble(said), depth));
   const listing = said.listing;
   if (!listing || listing.missing) return void out.push(noteHtml(listing?.error ? phrase("Could not list the files: {why}", { why: listing.error }) : phrase("This folder is empty"), depth));
@@ -179,7 +183,7 @@ function foundRows(node, depth, v, openPath, q, out) {
 function foundHtml(s, v, openPath, repaint) {
   const slot = foundOf(s, v, repaint);
   const q = slot.q;
-  if (!slot.said) return noteHtml(phrase("Looking for “{q}”…", { q }));
+  if (!slot.said) return waits("few", phrase("Looking for “{q}”…", { q }));
   if (slot.said.state !== "ok") return noteHtml(treeTrouble(slot.said));
   const matches = slot.said.matches || [];
   if (!matches.length) return noteHtml(phrase("No file name has “{q}”", { q }));
@@ -190,7 +194,7 @@ function foundHtml(s, v, openPath, repaint) {
 }
 
 function treeHtml(s, v, head, openPath, repaint) {
-  if (!head) return noteHtml(phrase("Reading the files…"));
+  if (!head) return waits("list", phrase("Reading the files…"));
   if (head.state !== "ok") return noteHtml(treeTrouble(head));
   if (v.filter.trim()) return foundHtml(s, v, openPath, repaint);
   const out = [];
@@ -309,7 +313,7 @@ function paintBody(body, s, path, mode, said) {
   const left = keep ? body.scrollLeft : 0;
   painted.set(body, { path, mode, text, trouble });
   body.dataset.mode = mode || "note";
-  if (!said) body.innerHTML = noteHtml(phrase("Reading the file…"));
+  if (!said) body.innerHTML = waits("code", phrase("Reading the file…"));
   else if (said.state !== "ok") body.innerHTML = noteHtml(fileTrouble(said));
   else if (mode === "markdown" || mode === "mermaid") {
     const source = mode === "mermaid" ? `\`\`\`mermaid\n${text.trim()}\n\`\`\`` : withFrontMatter(text);

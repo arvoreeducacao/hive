@@ -86,6 +86,7 @@ function hive({ seats = ["atendimento-leitura"], shelf = SHELF } = {}) {
   st.threadChat = null;
   st.reviewChat = null;
   for (const name of [...webOfSeat.keys()]) webOfSeat.delete(name);
+  localStorage.removeItem("hive.web.tabs");
   for (const one of [...drafts.values()]) { one.e.host.remove(); drafts.delete(one.id); }
   asked = [];
   spawned = [];

@@ -19,10 +19,10 @@ test("prints is the fifth tab, and a file called prints lands on it", () => {
 test("a kept print gets a numbered file named by its caption, and the list remembers it", () => {
   const { home, gone } = sandbox();
   try {
-    const first = keepPrint(home, "card-do-livro", { bytes: Buffer.from("jpg"), ext: "jpeg", caption: "Card inteiro em 2000×1130, depois", who: "mateus", seat: "chat-a", from: "/x/tela.png", at: 1_790_000_000_000 });
+    const first = keepPrint(home, "card-do-livro", { bytes: Buffer.from("jpg"), ext: "jpeg", caption: "Card inteiro em 2000×1130, depois", who: "milo", seat: "chat-a", from: "/x/tela.png", at: 1_790_000_000_000 });
     assert.equal(first.print.file, "01-card-inteiro-em-2000-1130-depois.jpg");
     assert.ok(existsSync(join(home, "a", "card-do-livro", "prints", first.print.file)));
-    const second = keepPrint(home, "card-do-livro", { bytes: Buffer.from("png"), ext: "png", caption: "  mobile  390px ", who: "mateus", seat: "chat-a", from: "m.png", at: 1_790_000_001_000 });
+    const second = keepPrint(home, "card-do-livro", { bytes: Buffer.from("png"), ext: "png", caption: "  mobile  390px ", who: "milo", seat: "chat-a", from: "m.png", at: 1_790_000_001_000 });
     assert.equal(second.print.n, 2);
     assert.equal(second.print.caption, "mobile 390px");
     assert.deepEqual(readPrints(home, "card-do-livro").map((p) => p.file), [first.print.file, "02-mobile-390px.png"]);
@@ -41,7 +41,7 @@ test("a print without a caption, too big, or of an unknown kind is refused", () 
 });
 
 test("the prints page lists every print with its caption, relative by default and embedded on request", () => {
-  const prints = [{ n: 1, file: "01-a.jpg", caption: "a <tela>", who: "mateus", at: 1_790_000_000_000 }];
+  const prints = [{ n: 1, file: "01-a.jpg", caption: "a <tela>", who: "milo", at: 1_790_000_000_000 }];
   const relative = printsPage({ title: "Card do livro", slug: "card-do-livro", prints });
   assert.match(relative, /<title>Card do livro<\/title>/);
   assert.match(relative, /src="prints\/01-a\.jpg"/);

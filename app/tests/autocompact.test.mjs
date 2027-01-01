@@ -17,6 +17,7 @@ const HERE = fileURLToPath(new URL("..", import.meta.url));
 const server = readFileSync(join(HERE, "server.mjs"), "utf8");
 const page = readFileSync(join(HERE, "app.html"), "utf8");
 const driver = readFileSync(join(HERE, "..", "server", "engine", "driver.mjs"), "utf8");
+const launch = readFileSync(join(HERE, "..", "server", "engine", "claude-options.mjs"), "utf8");
 
 const complaint = `here: autocompact should be ${AUTOCOMPACT_AUTO} or a size from ${AUTOCOMPACT_FLOOR_K}k to ${AUTOCOMPACT_CEILING_K}k`;
 
@@ -101,17 +102,17 @@ test("the server reads the size from the file and hands it to every seat it brin
   for (const carries of [
     /const compactAt = await autocompactNow\(\)/,
     /seats: wanted, compactAt/,
-    /seats: \[back\], compactAt: await autocompactNow\(\)/,
+    /seats: \[opening\], compactAt: await autocompactNow\(\)/,
     /autocompact: await autocompactNow\(\)/
   ]) assert.match(server, carries, "a way of bringing a seat back forgot the ceiling");
 });
 
 test("the structured seat takes the size through the agent SDK, not the flag", () => {
-  assert.match(driver, /extraArgs\["autocompact"\] = autocompact/);
+  assert.match(launch, /extraArgs\["autocompact"\] = autocompact/);
 });
 
 test("the settings screen counts in k, so the field holds three digits and not six", async () => {
-  assert.match(page, /<h2>The conversation<\/h2>/);
+  assert.match(page, /<h2[^>]*>The conversation<\/h2>/);
   const field = $("f-compact");
   assert.equal(field.type, "number");
   assert.equal(field.min, "100");

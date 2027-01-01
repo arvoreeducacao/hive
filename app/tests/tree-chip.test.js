@@ -28,18 +28,18 @@ test("the chip carries the repo and the tail of the branch, because the card has
 });
 
 test("the whole branch and the folder are in the tooltip, so nothing is only shortened away", () => {
-  const chip = chipModel({ repo: "dev-workspaces", branch: "jonas/-/humor", path: "/Users/x/hive-humor", main: false });
+  const chip = chipModel({ repo: "hive", branch: "jonas/-/humor", path: "/Users/x/hive-humor", main: false });
   assert.equal(chip.title, "/Users/x/hive-humor\njonas/-/humor\nworktree");
 });
 
 test("a worktree is marked apart from the repo's own folder", () => {
-  const apart = chipModel({ repo: "dev-workspaces", branch: "jonas/-/humor", path: "/Users/x/hive-humor", main: false });
-  const home = chipModel({ repo: "dev-workspaces", branch: "main", path: "/Users/x/dev-workspaces", main: true });
+  const apart = chipModel({ repo: "hive", branch: "jonas/-/humor", path: "/Users/x/hive-humor", main: false });
+  const home = chipModel({ repo: "hive", branch: "main", path: "/Users/x/hive", main: true });
   assert.equal(apart.cls, "tree apart");
   assert.equal(home.cls, "tree");
   assert.ok(!home.title.includes("worktree"), "the repo's own folder is not called a worktree");
-  assert.equal(chipNode({ repo: "dev-workspaces", branch: "jonas/-/humor", path: "/Users/x/hive-humor", main: false }).className, "c tree apart");
-  assert.equal(chipNode({ repo: "dev-workspaces", branch: "main", path: "/Users/x/dev-workspaces", main: true }).className, "c tree");
+  assert.equal(chipNode({ repo: "hive", branch: "jonas/-/humor", path: "/Users/x/hive-humor", main: false }).className, "c tree apart");
+  assert.equal(chipNode({ repo: "hive", branch: "main", path: "/Users/x/hive", main: true }).className, "c tree");
 });
 
 test("a detached head has no branch to shorten and the chip is just the repo", () => {
@@ -50,8 +50,8 @@ test("a detached head has no branch to shorten and the chip is just the repo", (
 });
 
 test("the repo is the half the chip may cut, and the branch is the half that survives", () => {
-  const node = chipNode({ repo: "dev-workspaces", branch: "jonas/-/uma-conexao-por-pod", path: "/x", main: false });
-  assert.equal(node.querySelector("span.tx").textContent, "dev-workspaces");
+  const node = chipNode({ repo: "hive", branch: "jonas/-/uma-conexao-por-pod", path: "/x", main: false });
+  assert.equal(node.querySelector("span.tx").textContent, "hive");
   assert.equal(node.querySelector("b").textContent, "uma-conexao-por-pod");
 
   const page = readFileSync(join(fileURLToPath(new URL("..", import.meta.url)), "app.html"), "utf8");

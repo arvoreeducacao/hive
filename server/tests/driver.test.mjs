@@ -137,7 +137,7 @@ test("spawn passes the model on to the seat it opens", () => {
 });
 
 test("the hive never lets a chat into plan mode", () => {
-  const src = readFileSync(join(HERE, "..", "engine", "driver.mjs"), "utf8");
+  const src = readFileSync(join(HERE, "..", "engine", "claude-options.mjs"), "utf8");
   assert.match(src, /permissionMode: "bypassPermissions"/);
   assert.match(src, /disallowedTools: \["EnterPlanMode", "ExitPlanMode"\]/);
 });
@@ -276,16 +276,20 @@ test("a seat that sleeps is reborn without the agent sdk, and loads it again onl
   assert.match(retire, /canBeReborn\(process, process\.env, sessionId\)/, "the rebirth has to be guarded by what the platform can do");
   assert.match(retire, /await childrenGone\(/, "the claude child has to be gone before the process image is replaced");
   assert.match(retire, /await sessionStore\.flush\(\);\s*\n\s*await appendChain;/, "the session file and the events have to be on disk before execve");
-  assert.match(retire, /const rebornEnv = \{ \.\.\.\(options\.env \|\| process\.env\) \};\s*delete rebornEnv\.ANTHROPIC_API_KEY;\s*process\.execve\(process\.execPath, \[process\.execPath, \.\.\.rebornArgs\(process\.argv\.slice\(1\), sessionId, script\)\], rebornEnv\)/, "a seat that moved to another login has to wake up on that login, not the one it was born on, and an API key is never carried in the environment it is reborn with");
-  assert.match(retire, /const script = rebornScript\(process\.argv\[1\], \{ home: base, shipped: process\.env\.HIVE_APP_SHIPPED \|\| "" \}\);/, "a seat open when an update landed has to wake up on the new engine, or the fix never reaches it");
+  assert.match(retire, /const rebornEnv = envWithoutApiLogin\(options\.env \|\| process\.env\);\s*process\.execve\(process\.execPath, \[process\.execPath, \.\.\.rebornArgs\(process\.argv\.slice\(1\), sessionId, script\)\], rebornEnv\)/, "a seat that moved to another login has to wake up on that login, not the one it was born on, and an API key is never carried in the environment it is reborn with");
+  assert.match(retire, /const liveScript = \(\) => rebornScript\(process\.argv\[1\], \{ home: base, shipped: process\.env\.HIVE_APP_SHIPPED \|\| "" \}\);/, "a seat open when an update landed has to wake up on the new engine, or the fix never reaches it");
+  assert.match(retire, /const script = liveScript\(\);/);
+  assert.match(retire, /await appendChain;\s*\n\s*if \(!sleeping \|\| leaving \|\| server\.answering\(\)\) return;/, "a message that lands while the seat moves keeps it where it is");
+  assert.match(src, /setInterval\(moveWhileAsleep, NEWER_LOOK_MS \* \(1 \+ Math\.random\(\)\)\)/, "a seat already asleep when an update lands has to look for it, or it wakes up on the old engine");
+  assert.match(src, /if \(sleeping\) keepTouchedAt\(eventsFile, diaryTouchedAt\);/, "a chat nobody used must not look used after each update");
   const handle = src.slice(src.indexOf("function handleCommand(cmd, reply)"), src.indexOf("const server = createSeatServer"));
   assert.match(handle, /if \(wakesTheSeat\(cmd\) && sleeping && !query\)/, "a command that wakes a reborn seat has to wait for the sdk before it is handled");
   assert.match(src, /if \(!bornAsleep\) await runConsume\(\);/, "a seat born asleep has no session to consume");
 });
 
 test("the seat's peer server comes from one place, and rides the gateway the driver just ensured", () => {
-  const src = readFileSync(join(HERE, "..", "engine", "driver.mjs"), "utf8");
-  assert.match(src, /peerServerFor\(\{ seat: name, side, home: base, entry: peerEntry\(\), gateway \}\)/, "the driver hands the gateway it ensured to the peer, or every chat keeps its own child");
+  const src = readFileSync(join(HERE, "..", "engine", "claude-options.mjs"), "utf8");
+  assert.match(src, /peerServerFor\(\{ seat: name, side, home: base, entry: peerEntry\(\), gateway \}\)/, "the launch hands the gateway the driver ensured to the peer, or every chat keeps its own child");
   assert.doesNotMatch(src, /args: \[peerEntry\(\)\]/, "a second, inline definition of the peer server would drift from the routed one");
   assert.match(src, /subtype: "mcp_peer", via: hive\.type === "http" \? "gateway" : "stdio"/, "the log has to say which way the peer went, or nobody can tell a chat with a child from one without");
 });

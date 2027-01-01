@@ -103,10 +103,10 @@ test("with nothing to say the strip is a dash, and a mirror says whose hive it i
 
 test("a row is keyed by the machine, so two computers of one person never share a line", () => {
   world({
-    mirrorKey: "k-rafa",
+    mirrorKey: "k-rute",
     team: { devs: [
       { dev: "juno", key: "k-juno", machine: "air", up: true, seats: [1, 2] },
-      { dev: "rafa", key: "k-rafa", machine: "studio", up: true, seats: [] },
+      { dev: "rute", key: "k-rute", machine: "studio", up: true, seats: [] },
       { dev: "ana", key: "k-ana", machine: "mini", up: false, seats: [] }
     ] }
   });
@@ -114,11 +114,11 @@ test("a row is keyed by the machine, so two computers of one person never share 
   assert.deepEqual(model.groups.map((g) => g.key), ["team"], "nothing of mine is running, so there is no group of mine");
   const [team] = model.groups;
   assert.equal(team.count, 1);
-  assert.deepEqual(team.devs.map((one) => one.key), ["k-juno", "k-rafa", "k-ana"]);
-  assert.deepEqual(team.devs.map((one) => one.name), ["juno", "rafa", "ana"],
+  assert.deepEqual(team.devs.map((one) => one.key), ["k-juno", "k-rute", "k-ana"]);
+  assert.deepEqual(team.devs.map((one) => one.name), ["juno", "rute", "ana"],
     "one machine each, so the label says the person and never the hardware");
   assert.deepEqual(team.devs.map((one) => one.tally), ["2", "—", "zzz"]);
-  assert.deepEqual(team.devs.map((one) => one.hint), ["juno — 2 seats", "rafa — nothing running", "ana — server asleep"]);
+  assert.deepEqual(team.devs.map((one) => one.hint), ["juno — 2 seats", "rute — nothing running", "ana — server asleep"]);
   assert.deepEqual(team.devs.map((one) => one.here), [false, true, false]);
   assert.deepEqual(team.devs.map((one) => one.quiet), [false, true, true]);
   assert.match(team.devs[0].avatar, A_FACE);
@@ -127,10 +127,10 @@ test("a row is keyed by the machine, so two computers of one person never share 
 test("my machines sit in a group of my own, and the team group goes back to meaning other people", () => {
   world({
     team: { devs: [
-      { dev: "pedro", key: "k-aqui", machine: "aqui", up: true, seats: [1, 2, 3], mine: true },
-      { dev: "pedro", key: "k-studio", machine: "studio", up: true, seats: [1], mine: true },
-      { dev: "pedro", key: "k-macbook", machine: "macbook", up: true, seats: [1, 2], mine: true },
-      { dev: "art", key: "k-art", machine: "air", up: true, seats: [1] },
+      { dev: "paulo", key: "k-aqui", machine: "aqui", up: true, seats: [1, 2, 3], mine: true },
+      { dev: "paulo", key: "k-studio", machine: "studio", up: true, seats: [1], mine: true },
+      { dev: "paulo", key: "k-macbook", machine: "macbook", up: true, seats: [1, 2], mine: true },
+      { dev: "ari", key: "k-art", machine: "air", up: true, seats: [1] },
       { dev: "ana", key: "k-um", machine: "um", up: true, seats: [] },
       { dev: "ana", key: "k-dois", machine: "dois", up: true, seats: [1] }
     ], here: "k-aqui" }
@@ -143,7 +143,7 @@ test("my machines sit in a group of my own, and the team group goes back to mean
   assert.deepEqual(mine.devs.map((one) => one.name), ["studio", "macbook"],
     "my own row repeats my name, which I already know");
   assert.equal(mine.count, 2);
-  assert.deepEqual(team.devs.map((one) => one.name), ["art", "ana · um", "ana · dois"],
+  assert.deepEqual(team.devs.map((one) => one.name), ["ari", "ana · um", "ana · dois"],
     "art has one computer and still had to read its name; ana has two and needs to tell them apart");
   assert.equal(team.count, 2, "the count is the machines with something running — art's one and the one of ana's two that is busy");
   assert.equal(mine.devs[1].hint, "macbook — 2 seats");

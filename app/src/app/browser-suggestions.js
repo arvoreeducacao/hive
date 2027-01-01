@@ -1,3 +1,4 @@
+import { cellOn } from "./cell-on.js";
 import { esc, phrase } from "./core.js";
 import { openWebPage } from "./chat-and-panes.js";
 import { lucide } from "./lucide.js";
@@ -27,6 +28,13 @@ function rowHtml(url, title, icon) {
   return `<button type="button" class="sp-li" data-act="web-suggest" data-url="${esc(url)}" title="${esc(url)}">${lucide(icon)}<span>${esc(title || shortUrl(url))}</span></button>`;
 }
 
+function toldApart(pages) {
+  const seen = new Set();
+  const once = pages.filter((one) => !seen.has(shortUrl(one.url)) && seen.add(shortUrl(one.url)));
+  const twins = (title) => once.filter((one) => one.title === title).length > 1;
+  return once.map((one) => (one.title && twins(one.title) ? { ...one, title: shortUrl(one.url) } : one));
+}
+
 const listHtml = (label, rows) => `<div class="sp-list sp-more" role="group" aria-label="${esc(label)}">${rows}</div>`;
 
 function suggestionsHtml(s, repaint) {
@@ -35,9 +43,11 @@ function suggestionsHtml(s, repaint) {
   const recent = recentPages().filter((one) => !servers.some((server) => shortUrl(server.url) === shortUrl(one.url)));
   const blocks = [];
   if (servers.length) blocks.push(listHtml(phrase("Local servers"), servers.map((one) => rowHtml(one.url, one.title || `localhost:${one.port}`, "server")).join("")));
-  if (recent.length) blocks.push(listHtml(phrase("Recent pages"), recent.map((one) => rowHtml(one.url, one.title, "globe")).join("")));
+  if (recent.length) blocks.push(listHtml(phrase("Recent pages"), (cellOn() ? toldApart(recent) : recent).map((one) => rowHtml(one.url, one.title, "globe")).join("")));
   return blocks.join("");
 }
+
+export { localServers, shortUrl };
 
 registerSurface({
   id: WEB_ID,

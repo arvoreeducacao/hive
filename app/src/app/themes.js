@@ -1,17 +1,19 @@
+import { cellOn } from "./cell-on.js";
+import { toggleBeside } from "./cell-beside.js";
 import { arrangeOn, closeArrange, openArrange } from "./arrange.js";
-import { openWelcome } from "./avatars.js";
+import { openWelcome } from "./entrance.js";
 import { activeItems, itemOf } from "./blocks.js";
 import { keyLabel, saveConfig } from "./brand-face.js";
 import { hud } from "./hud.js";
 import { openChatFind } from "./chat-find.js";
 import { openContextMenu } from "./chat-context-menu.js";
-import { copyChatLink, copyPrNumber, pinFocused, settleFocused, stepChat, toggleSidebar } from "./chat-shortcuts.js";
+import { copyChatLink, copyPrNumber, pinFocused, reopenClosedChat, settleFocused, stepChat, toggleSidebar } from "./chat-shortcuts.js";
 import { retitleChat, startRename } from "./chat-name.js";
+import { spread } from "./cell-motion.js";
 import { DEFAULT_SOUNDS, ensureAudio, openNewestSeatNotice, paintNotices, playSound, setAnswered, setSound, setVolume } from "./chimes-and-notices.js";
 import { $, BUILTIN_THEMES, CHAT_SCROLLS, IS_MAC, DEFAULT_KEYS, DEFAULT_LEADER, FOCUS_MOVES, HIVE_CLASSIC_THEME, HIVE_THEME, MOVE_DIRS, THEME_NAME_MAX, THEME_TERM_KEYS, builtinTheme, defaultChords, esc, fontFromPanel, fullThemeDef, hex6, paintFonts, parseThemeShare, phrase, RAYCAST_THEME, raycastOn, solidMounts, st, svgIcon, themeDef, themeShareJson, wornThemeName } from "./core.js";
-import { closeDay, dayOnScreen, openDay } from "./day.js";
 import { closeTasks, openTasks, tasksOn } from "./tasks.js";
-import { closeTile, goTo, goToBlockAt, goToSeat, openTile, releaseKeyboard, scrollFocusedChat, sendSeatToBlockAt, stepBlock, stepFocus, stepMove, stepSendSeat, takeKeyboard } from "./focus-navigation.js";
+import { backToWall, goTo, goToBlockAt, goToSeat, openAlone, releaseKeyboard, scrollFocusedChat, sendSeatToBlockAt, stepBlock, stepFocus, stepMove, stepSendSeat, takeKeyboard } from "./focus-navigation.js";
 import { stepArea } from "./focus-areas.js";
 import { closeHistory, openHistory } from "./history.js";
 import { commitKeys, disarmLeader, keyMenuItems, paintKeys } from "./leader-key.js";
@@ -20,12 +22,15 @@ import { archiveSeatNow, closeMirrorChat, focusedSeat, openMirrorChat } from "./
 import { closeProviders, openProviders, providersOnScreen } from "./providers.js";
 import { closeExtensions, extensionsOnScreen, openExtensions } from "./extensions.js";
 import { closePal, openPal, palOn } from "./palette.js";
+import { cellNavHtml, paneHome, panesAt, rehouseGroups, sayOptions } from "./settings-cell.js";
+import { skyColors, skyCss } from "/assets/sky.mjs";
 import { capsOf, dressHost, followRaycast, leavePanel, registerPanel, undressHost } from "./panel-window.js";
 import { togglePlane } from "./plane.js";
 import { ask } from "./pod.js";
 import { setLanguage, setPet } from "./preferences.js";
-import { paintAutocompactReach, paintContextUsage, setAutoUpdateAgents, setAutocompact, setStartOver, setContinueRestart, setCalm, setCodeMode, setContextUsage, setRex, setDiaryDays, setKeepAwake, setPref, setQuietDays } from "./pure-helpers.js";
+import { paintAutocompactReach, paintContextUsage, setAutoUpdateAgents, setAutocompact, setStartOver, setContinueRestart, setCalm, setCodeMode, setContextUsage, setRex, setCleanupDays, setKeepAwake, setPref, setQuietDays } from "./pure-helpers.js";
 import { askNewChat, discardDraft, draftInFocus } from "./draft-seat.js";
+import { openQuickChat } from "./quick-chat.js";
 import { setBlockSize, setFocusMode, setLayout } from "./seat-layout.js";
 import { closePrPop, placePrPop, prOfChat, prPopOpen, togglePrPop } from "./seat-menu.js";
 import { applyFonts, applyTheme } from "./shared.js";
@@ -41,9 +46,9 @@ import { carrySeatOut, closeSeat } from "./tiles.js";
 import { closeUsage, openUsage, usageOnScreen } from "./usage.js";
 import { closeWorktrees, openWorktrees, worktreesOnScreen } from "./worktrees.js";
 import { closeRoutines, openRoutines, routinesOnScreen } from "./routines.js";
-import { closeMeetings, meetingsOnScreen, openMeetings } from "./meetings.js";
 import { paintSettingResets, searchSettings, searching, watchSettings } from "./settings-cards.js";
 import { paintSettingsFace } from "./welcome.js";
+import "./storage.js";
 
 st.themeEditing = null;
 
@@ -57,7 +62,13 @@ const THEME_UI_LABELS = {
   green: "green", yellow: "yellow", blue: "blue", violet: "violet"
 };
 
-const termColorLabel = (key) => key.replace(/([A-Z])/g, " $1").toLowerCase();
+const TERM_LABELS = {
+  selectionBackground: "selection background",
+  brightBlack: "bright black", brightRed: "bright red", brightGreen: "bright green", brightYellow: "bright yellow",
+  brightBlue: "bright blue", brightMagenta: "bright magenta", brightCyan: "bright cyan", brightWhite: "bright white"
+};
+
+const termColorLabel = (key) => TERM_LABELS[key] || key;
 
 const themesOn = () => $("themes").classList.contains("on");
 
@@ -107,8 +118,8 @@ function paintThemes() {
   $("thm-cfg").textContent = st.configPath;
   if (raycastOn()) {
     if ($("thm-count")) $("thm-count").textContent = String(raycastBuiltins().length + Object.keys(st.customThemes).filter((name) => !builtinTheme(name)).length);
-    themesSolid.show(themesWindowModel());
-    themePreviewSolid?.show(themePreviewModel());
+    themesSolid.show(cellOn() ? themeTilesModel() : themesWindowModel());
+    if (!cellOn()) themePreviewSolid?.show(themePreviewModel());
     return;
   }
   themesSolid.show(themesViewModel());
@@ -155,6 +166,27 @@ function themeRowModel(name, def, custom, worn) {
     bg: full.ui.bg, panel: full.ui.panel, txt: full.ui.txt, accent: full.ui.accent,
     light, tone: light ? phrase("light") : phrase("dark"), wearing,
     agent: def?.by === "agent", agentSay: phrase("made by an agent")
+  };
+}
+
+function themeTileModel(name, def, worn) {
+  const full = fullThemeDef(wearsRaycast(name) ? RAYCAST_THEME.def : def);
+  const light = themeIsLight(full);
+  const wearing = wornSlotSay(name, worn);
+  return {
+    key: name, name, worn: !!wearing, light,
+    say: followsSystem() && wearing ? `${name} · ${wearing}` : name,
+    vars: { "--c-bg": full.ui.bg, "--c-txt": full.ui.txt, "--c-sky": skyCss(skyColors(st.sky, light).stops) }
+  };
+}
+
+function themeTilesModel() {
+  const worn = wornThemeName();
+  const mine = Object.entries(st.customThemes).filter(([name]) => !builtinTheme(name));
+  return {
+    raycast: true, say: phrase("themes"),
+    tiles: [...raycastBuiltins().map((t) => [t.name, t.def]), ...mine].map(([name, def]) => themeTileModel(name, def, worn)),
+    acts: helpActions().filter((one) => one && one.key !== "wear").map(({ key, say, combo, go }) => ({ key, say, title: combo ? `${say} (${keyLabel(combo)})` : say, go }))
   };
 }
 
@@ -261,8 +293,10 @@ function setTheme(name) {
   else st.themeName = name;
   st.themePick = name;
   st.themePreview = null;
-  applyTheme();
-  paintThemes();
+  spread(() => {
+    applyTheme();
+    paintThemes();
+  });
   saveConfig({ [slot]: name }).catch(() => {});
 }
 
@@ -309,9 +343,11 @@ function setAppearance(mode) {
   st.appearance = patch.appearance;
   if (patch.themeLight) st.themeLight = patch.themeLight;
   if (patch.theme) st.themeName = patch.theme;
-  applyTheme();
-  paintThemes();
-  paintAppearanceChoice();
+  spread(() => {
+    applyTheme();
+    paintThemes();
+    paintAppearanceChoice();
+  });
   saveConfig(patch).catch(() => {});
 }
 
@@ -360,7 +396,7 @@ async function deleteTheme(name) {
 
 function themeColorRow(group, key, label, value) {
   const v = hex6(value);
-  return `<label class="thm-color"><input type="color" data-group="${group}" data-key="${esc(key)}" value="${v}" /><small><b>${esc(label)}</b><span>${v}</span></small></label>`;
+  return `<label class="thm-color"><input type="color" data-group="${group}" data-key="${esc(key)}" value="${v}" /><small><b>${esc(phrase(label === "background" ? "background color" : label))}</b><span>${v}</span></small></label>`;
 }
 
 function openThemeEditor(name, def, was) {
@@ -481,9 +517,32 @@ function paintShotsUsage() {
 
 let helpPane = "keyboard";
 
-const PANE_TITLES = { keyboard: "Keyboard", look: "Appearance", performance: "Performance", dictation: "Dictation", meetings: "Meetings", character: "Your character", notices: "Notices", screen: "The screen", conversation: "The conversation", threads: "Settle and snooze", slack: "Slack", machines: "Machines", devices: "Devices", labs: "Experimental" };
+const PANE_TITLES = { keyboard: "Keyboard", look: "Appearance", performance: "Performance", dictation: "Dictation", character: "Your character", notices: "Notices", screen: "The screen", conversation: "The conversation", threads: "Settle and snooze", slack: "Slack", machines: "This computer", devices: "Devices", labs: "Experimental" };
 
-const PANE_ICONS = { keyboard: "i-keys", look: "i-image", performance: "i-bolt", dictation: "i-mic", meetings: "i-quote", character: "i-user", notices: "i-sound", screen: "i-grid", conversation: "i-quote", threads: "i-check", slack: "i-hash", machines: "i-local", devices: "i-phone", labs: "i-flask" };
+const paneTitle = (pane) => phrase(PANE_TITLES[pane] || "");
+
+const PANE_ICONS = { keyboard: "i-keys", look: "i-image", performance: "i-bolt", dictation: "i-mic", character: "i-user", notices: "i-sound", screen: "i-grid", conversation: "i-quote", threads: "i-check", slack: "i-slack", machines: "i-local", devices: "i-phone", labs: "i-flask" };
+
+const helpTabs = () => (cellOn() ? cellNavHtml() : Object.keys(PANE_TITLES).map((pane) => `<button type="button" data-pane="${pane}">${svgIcon(PANE_ICONS[pane])}<span>${esc(phrase(PANE_TITLES[pane]))}</span></button>`).join(""));
+
+const findSays = () => phrase(cellOn() ? "Search a setting" : "Search a setting — theme, font, shortcut, sound…");
+
+function fitHelp() {
+  const find = $("pref-find");
+  if (!find) return;
+  $("pref-nav").innerHTML = helpTabs();
+  find.placeholder = findSays();
+  find.setAttribute("aria-label", findSays());
+  rehouseGroups();
+  paintKeys();
+  paintThemes();
+  if (searching()) findSetting(find.value);
+}
+
+document.addEventListener("hive:look", () => {
+  fitHelp();
+  showPrefPane(helpPane);
+});
 
 function helpActions() {
   if (helpPane !== "look") {
@@ -505,7 +564,7 @@ function helpActions() {
 }
 
 function helpStep(step) {
-  if (helpPane === "look") return stepTheme(step);
+  if (helpPane === "look" && !cellOn()) return stepTheme(step);
   const tabs = [...$("pref-nav").querySelectorAll("button[data-pane]:not([hidden])")];
   const at = tabs.findIndex((tab) => tab.dataset.pane === helpPane);
   const next = tabs[(at + step + tabs.length) % tabs.length];
@@ -532,17 +591,16 @@ function dressHelp() {
   if (!box || box.classList.contains("pw")) return;
   const say = (text) => esc(phrase(text));
   const reset = $("t-reset"), setup = $("t-setup");
-  const tabs = Object.keys(PANE_TITLES).map((pane) => `<button type="button" data-pane="${pane}">${svgIcon(PANE_ICONS[pane])}<span>${say(PANE_TITLES[pane])}</span></button>`).join("");
   dressHost(box, `
     <header class="pw-head" data-no-t>
       <span class="pw-ico">${svgIcon("i-keys")}</span>
       <h2 class="pw-title">${say("Settings")}</h2>
       <span class="pw-vsep"></span>
-      <label class="pw-search">${svgIcon("i-mag")}<input id="pref-find" spellcheck="false" autocomplete="off" placeholder="${say("Search a setting — theme, font, shortcut, sound…")}" aria-label="${say("Search a setting — theme, font, shortcut, sound…")}"></label>
+      <label class="pw-search">${svgIcon("i-mag")}<input id="pref-find" spellcheck="false" autocomplete="off" placeholder="${esc(findSays())}" aria-label="${esc(findSays())}"></label>
       <button data-pw-keep="h-ok" type="button" class="pw-close" aria-label="${say("Close (esc)")}" title="${say("Close (esc)")}">${svgIcon("i-x")}</button>
     </header>
     <div class="pw-body help-body">
-      <nav data-pw-keep="pref-nav" class="pref-nav pw-nav">${tabs}</nav>
+      <nav data-pw-keep="pref-nav" class="pref-nav pw-nav">${helpTabs()}</nav>
       <div data-pw-keep="pref-body"></div>
     </div>`, {
     on: (dressed) => {
@@ -575,7 +633,11 @@ function dressHelp() {
       lookWas.side = side;
       lookWas.moved = new Set(moved);
       look.classList.add("pref-look");
-      look.replaceChildren(list, side);
+      const title = document.createElement("h2");
+      title.className = "cell-only";
+      title.textContent = phrase("Appearance");
+      look.replaceChildren(title, list, side);
+      rehouseGroups();
     },
     off: () => {
       const look = $("pref-body").querySelector('.pref-pane[data-pane="look"]');
@@ -641,17 +703,24 @@ function closeHelp() {
 }
 
 function showPrefPane(name) {
-  helpPane = name;
-  for (const pane of $("pref-body").querySelectorAll(".pref-pane")) pane.hidden = pane.dataset.pane !== name;
+  const home = paneHome(name);
+  const shown = panesAt(home);
+  helpPane = home;
+  for (const pane of $("pref-body").querySelectorAll(".pref-pane")) {
+    pane.hidden = !shown.includes(pane.dataset.pane);
+    pane.classList.toggle("held", shown.indexOf(pane.dataset.pane) > 0);
+  }
   for (const tab of $("pref-nav").querySelectorAll("button")) {
-    if (tab.dataset.pane === name) tab.setAttribute("aria-current", "true");
+    if (tab.dataset.pane === home) tab.setAttribute("aria-current", "true");
     else tab.removeAttribute("aria-current");
   }
   $("pref-body").scrollTop = 0;
-  document.dispatchEvent(new CustomEvent("hive:pref-pane", { detail: name }));
+  for (const pane of shown) document.dispatchEvent(new CustomEvent("hive:pref-pane", { detail: pane }));
+  sayOptions();
   if (raycastOn() && $("help").querySelector(".box").classList.contains("pw")) {
-    $("help").querySelector(".box").dataset.pane = name;
+    $("help").querySelector(".box").dataset.pane = home;
   }
+  if (name !== home) $("pref-body").querySelector(`.pref-pane[data-pane="${CSS.escape(name)}"]`)?.scrollIntoView({ block: "start" });
 }
 
 $("pref-nav").addEventListener("click", (e) => {
@@ -673,7 +742,7 @@ $("h-ok").addEventListener("click", closeHelp);
 
 $("help").addEventListener("click", (e) => { if (e.target === $("help")) closeHelp(); });
 
-$("t-setup").addEventListener("click", () => { $("help").classList.remove("on"); openWelcome("hello"); });
+$("t-setup").addEventListener("click", () => { $("help").classList.remove("on"); openWelcome(); });
 
 $("t-reset").addEventListener("click", () => {
   st.keys = { ...DEFAULT_KEYS };
@@ -761,7 +830,7 @@ $("t-keep-awake").addEventListener("click", () => setKeepAwake(st.keepAwake === 
 
 $("f-quiet-days").addEventListener("change", (e) => setQuietDays(e.target.value));
 
-$("f-diary-days").addEventListener("change", (e) => setDiaryDays(e.target.value));
+$("f-cleanup-days").addEventListener("change", (e) => setCleanupDays(e.target.value));
 
 for (const id of ["f-sans", "f-mono", "f-term", "f-chat-line", "f-chat-gap"]) {
   $(id).addEventListener("change", () => {
@@ -858,6 +927,7 @@ function run(action, digit) {
   switch (action) {
     case "new": return askNewChat();
     case "newChat": return askNewChat();
+    case "quickChat": return openQuickChat();
     case "sidebar": return toggleSidebar();
     case "prevChat": return stepChat(-1);
     case "nextChat": return stepChat(1);
@@ -886,12 +956,12 @@ function run(action, digit) {
       return openThreadOf(seat, st.openThread);
     }
     case "usage": return usageOnScreen() ? closeUsage() : openUsage();
-    case "routines": return routinesOnScreen() ? closeRoutines() : openRoutines();
-    case "meetings": return meetingsOnScreen() ? closeMeetings() : openMeetings();
+    case "routines": if (cellOn()) return;
+      return routinesOnScreen() ? closeRoutines() : openRoutines();
     case "shelf": return shelfOnScreen() ? closeShelf() : openShelf();
     case "memories": return memoriesOnScreen() ? closeMemories() : openMemories();
-    case "day": return dayOnScreen() ? closeDay() : openDay();
-    case "tasks": return tasksOn() ? closeTasks() : openTasks();
+    case "tasks": if (cellOn()) return;
+      return tasksOn() ? closeTasks() : openTasks();
     case "worktrees": return worktreesOnScreen() ? closeWorktrees() : openWorktrees();
     case "themes":
       if (raycastOn()) return $("help").classList.contains("on") && helpPane === "look" ? closeHelp() : openThemes();
@@ -905,6 +975,7 @@ function run(action, digit) {
     case "diff": return void toggleSurface(DIFF_ID);
     case "browser": return void toggleSurface(WEB_ID);
     case "details":
+      if (cellOn() && (st.open || activeItems()[st.focus]?.kind === "session")) return void toggleBeside(st.open || activeItems()[st.focus].name);
     case "openIn":
     case "terminal": return void chatAction(action);
     case "calls": {
@@ -947,7 +1018,7 @@ function run(action, digit) {
         return openMirrorChat(lent.name);
       }
       const it = st.open ? { kind: "session", name: st.open } : activeItems()[st.focus];
-      if (it?.kind === "session") (st.open === it.name ? closeTile() : openTile(it.name));
+      if (it?.kind === "session") (st.open === it.name ? backToWall() : openAlone(it.name));
       return;
     }
     case "detach": {
@@ -963,6 +1034,7 @@ function run(action, digit) {
     case "extensions": return extensionsOnScreen() ? closeExtensions() : openExtensions();
     case "history": return $("history").classList.contains("on") ? closeHistory() : openHistory();
     case "archive": return archiveSeatNow(focusedSeat());
+    case "reopenChat": return void reopenClosedChat();
     case "kill": {
       const draft = draftInFocus();
       if (draft) {
@@ -1000,4 +1072,4 @@ function run(action, digit) {
   }
 }
 
-export { helpActions, pasteTheme, pickTheme, themeChoices, showPrefPane, stepTheme, themePreviewModel, themeRowModel, themesWindowModel, THEME_UI_LABELS, backToThemeBrowse, closeHelp, closeThemes, deleteTheme, keepPastedTheme, nextFreeThemeName, openHelp, openThemeEditor, openThemes, paintThemes, run, saveThemeFromEditor, saveThemesToConfig, setTheme, shareTheme, showThemeView, termColorLabel, themeCardModel, themeColorRow, themesOn, themesSolid, themesViewModel, paintAppearanceChoice, setAppearance, restoreDefaultTheme, THEME_RESCUE_KEY };
+export { paneTitle, helpActions, pasteTheme, pickTheme, themeChoices, showPrefPane, stepTheme, themePreviewModel, themeRowModel, themesWindowModel, THEME_UI_LABELS, backToThemeBrowse, closeHelp, closeThemes, deleteTheme, keepPastedTheme, nextFreeThemeName, openHelp, openThemeEditor, openThemes, paintThemes, run, saveThemeFromEditor, saveThemesToConfig, setTheme, shareTheme, showThemeView, termColorLabel, themeCardModel, themeColorRow, themesOn, themesSolid, themesViewModel, paintAppearanceChoice, setAppearance, restoreDefaultTheme, THEME_RESCUE_KEY };

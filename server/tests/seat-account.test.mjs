@@ -122,7 +122,7 @@ test("the seat says which login it is on, and starting says it too", () => {
 });
 
 test("the claude driver moves the session in place: new env, fresh input, the old stream closed", () => {
-  assert.match(driver, /function wearLogin\(dir\) \{\s*const inherited = \{ \.\.\.process\.env \};\s*if \(dir\) inherited\.CLAUDE_CONFIG_DIR = dir;\s*else delete inherited\.CLAUDE_CONFIG_DIR;\s*const apiLogin = readApiLogin\(dir\);\s*if \(apiLogin\) inherited\.ANTHROPIC_API_KEY = apiLogin\.key;\s*options\.env = inherited;/);
+  assert.match(driver, /function wearLogin\(dir\) \{\s*const inherited = \{ \.\.\.process\.env \};\s*if \(dir\) inherited\.CLAUDE_CONFIG_DIR = dir;\s*else delete inherited\.CLAUDE_CONFIG_DIR;\s*const apiLogin = readApiLogin\(dir\);\s*if \(apiLogin\) Object\.assign\(inherited, apiLoginEnv\(apiLogin\)\);\s*options\.env = inherited;/);
   assert.match(driver, /function sessionTakesLogin\(dir\) \{\s*wearLogin\(dir\);\s*options\.mcpServers = seatMcpServers\(dir\);\s*reopenOnceTheOldSessionLetsGo\(\);\s*\}/);
 });
 
@@ -257,7 +257,8 @@ test("a compaction refused for a spent login is asked again on another login", a
 test("the driver carries a refused compaction and assistant billing error to the end of its turn, where the logins read it", () => {
   assert.match(driver, /compactRefused = compactRanDry\(message\) \|\| compactRefused;/);
   assert.match(driver, /if \(message\.type === "assistant" && !message\.parent_tool_use_id\) assistantRefused = assistantRanDry\(message\);/);
-  assert.match(driver, /async function theTurnEnded\(message\) \{\s*const spent = accountRanDry\(message\) \|\| budgetRanDry\(message\) \|\| compactRefused \|\| \(endedOnApiError\(message\) \? assistantRefused : null\);\s*compactRefused = null;\s*assistantRefused = null;/);
+  assert.match(driver, /const refusalIn = \(message\) => accountRanDry\(message\) \|\| budgetRanDry\(message\) \|\| compactRefused \|\| \(endedOnApiError\(message\) \? assistantRefused : null\);/);
+  assert.match(driver, /async function theTurnEnded\(message\) \{\s*const spent = refusalIn\(message\);\s*compactRefused = null;\s*assistantRefused = null;/);
 });
 
 test("a login already written down as spent is stepped over, not walked into", async () => {
@@ -309,8 +310,9 @@ test("with nowhere left to go the seat stays put and says so", async () => {
   assert.deepEqual(b.said, [], "nothing is said twice when there is no fresh login to say it on");
 });
 
-const API_USAGE_LIMIT = "API Error: 400 You have reached your specified API usage limits. You will regain access on 2027-01-01 at 00:00 UTC.";
-const API_USAGE_RESET = Date.UTC(2027, 0, 1, 0, 0);
+const RESET_YEAR = new Date().getUTCFullYear() + 2;
+const API_USAGE_LIMIT = `API Error: 400 You have reached your specified API usage limits. You will regain access on ${RESET_YEAR}-01-01 at 00:00 UTC.`;
+const API_USAGE_RESET = Date.UTC(RESET_YEAR, 0, 1, 0, 0);
 
 test("a 400 that says the API usage limits are reached parks the key until the date it gives and hands the turn on", async () => {
   const b = bench({ bornOn: "work", home: "work" });
@@ -469,6 +471,75 @@ test("with every login spent the seat waits for the earliest reset and runs the 
   await logins.resumeAfterSpent();
   assert.deepEqual(said, ["again"]);
   assert.ok(emitted.some((e) => e.subtype === "resumed_after_limit"));
+});
+
+function waitingSeat({ busy = () => false } = {}) {
+  const base = machineWith(["work", "spare"]);
+  const emitted = [];
+  const said = [];
+  const logins = accountFailover({
+    base,
+    bornIn: join(accountsRoot(base, "claude"), "work"),
+    home: "work",
+    emit: (e) => emitted.push(e),
+    redo: () => { said.push(logins.name || DEFAULT_ACCOUNT); return true; },
+    busy,
+    later: () => "timer",
+    forget: () => {},
+  });
+  return { base, emitted, said, logins };
+}
+
+test("a seat waiting for a reset runs the refused turn as soon as another login has room", async () => {
+  const b = waitingSeat();
+  await noteSpent(b.base, DEFAULT_ACCOUNT, { until: Date.now() + 48 * 3600000 });
+  await noteSpent(b.base, "spare", { until: 0, why: "login", says: "Not logged in · Please run /login" });
+  assert.equal(await b.logins.turnEnded(accountRanDry(ranOut(SPENT))), false);
+  assert.equal(b.logins.resumeArmed, true);
+  assert.equal(await b.logins.lookForRoom(), false, "nothing has room yet");
+  assert.deepEqual(b.said, []);
+
+  await noteBack(b.base, "spare");
+  assert.equal(await b.logins.lookForRoom(), true);
+  assert.deepEqual(b.said, ["spare"], "the refused turn runs on the login that came back, not days later");
+  assert.equal(b.logins.resumeArmed, false);
+  assert.equal(b.emitted.at(-1).subtype, "resumed_after_limit");
+  assert.equal(await b.logins.resumeWhenRoomOpens(), false, "and it runs only once");
+  assert.deepEqual(b.said, ["spare"]);
+});
+
+test("a seat waiting for a reset leaves a login alone until its reset has settled", async () => {
+  const b = waitingSeat();
+  await noteSpent(b.base, DEFAULT_ACCOUNT, { until: Date.now() + 48 * 3600000 });
+  await noteSpent(b.base, "spare", { until: Date.now() + 3600000 });
+  await b.logins.turnEnded(accountRanDry(ranOut(SPENT)));
+  await noteSpent(b.base, "spare", { until: Date.now() - 1000 });
+  assert.equal(await b.logins.resumeWhenRoomOpens(), false, "a second after the reset the provider can still refuse");
+  await noteSpent(b.base, "spare", { until: Date.now() - 60000 });
+  assert.equal(await b.logins.resumeWhenRoomOpens(), true);
+  assert.deepEqual(b.said, ["spare"]);
+});
+
+test("room that opens does not wake a seat that is busy, cancelled its resume or has its other login paused", async () => {
+  let busy = false;
+  const b = waitingSeat({ busy: () => busy });
+  await noteSpent(b.base, DEFAULT_ACCOUNT, { until: Date.now() + 48 * 3600000 });
+  await noteSpent(b.base, "spare", { until: Date.now() + 48 * 3600000 });
+  await b.logins.turnEnded(accountRanDry(ranOut(SPENT)));
+  await noteBack(b.base, "spare");
+  await writeAccountPaused(b.base, "spare", true);
+  assert.equal(await b.logins.resumeWhenRoomOpens(), false, "a paused login is not room");
+  await writeAccountPaused(b.base, "spare", false);
+  busy = true;
+  assert.equal(await b.logins.resumeWhenRoomOpens(), false);
+  busy = false;
+  b.logins.cancelResume();
+  assert.equal(await b.logins.resumeWhenRoomOpens(), false);
+  assert.deepEqual(b.said, []);
+});
+
+test("the claude driver looks for room every minute, asleep or not", () => {
+  assert.match(driver, /if \(leaving\) return;\s*if \(await logins\.resumeWhenRoomOpens\(\)\) return;\s*if \(!sleeping\) await logins\.goHome\(\);/);
 });
 
 test("a new turn from the person cancels the planned resume", async () => {

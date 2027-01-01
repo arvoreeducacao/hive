@@ -93,7 +93,7 @@ test("the seat key shows only for the nine seats the digits reach", () => {
 });
 
 test("the worktree chip is the branch cut in the middle, and it copies the whole branch", () => {
-  const [tree] = model({ seat: { trees: [{ repo: "dev-workspaces", branch: "jorge/-/oms-v2-juntar-skus", path: "/w/a" }] } }).heads;
+  const [tree] = model({ seat: { trees: [{ repo: "hive", branch: "jorge/-/oms-v2-juntar-skus", path: "/w/a" }] } }).heads;
   assert.equal(tree.text, "oms-v2-j…ar-skus");
   assert.equal(tree.copy, "jorge/-/oms-v2-juntar-skus");
   assert.equal(tree.cls, "tree");

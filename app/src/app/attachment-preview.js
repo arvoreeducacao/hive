@@ -1,15 +1,20 @@
 import { esc, phrase, renderMarkdown } from "./core.js";
 import { formatAttachmentSize } from "/assets/drops.mjs";
 import { attachmentIcon } from "./attachment-icons.js";
-import { TABLE_COLUMNS, TABLE_ROWS, TEXT_PREVIEW_BYTES, decodePreviewText, extensionOfName, filePreviewKind, highlightLanguageOf, previewTable, rendersByDefault, withoutFrontMatter } from "./file-preview.js";
+import { TABLE_COLUMNS, TABLE_ROWS, TEXT_PREVIEW_BYTES, decodePreviewText, extensionOfName, filePreviewKind, highlightLanguageOf, previewTable, rendersByDefault, showsWhole, withoutFrontMatter } from "./file-preview.js";
 import { ArchiveError, folderListing, readArchive, readEntry } from "./zip-preview.js";
+import { lift, originOf, putDown, resize } from "./cell-lift.js";
 import { toast } from "./composer-toast.js";
+import { mediaSrc } from "./media-face.js";
+import { PAGE_POLICY, fencedFile } from "./page-dress.js";
 
 const HIGHLIGHT_LINES = 5000;
 
 const SAVE_URL_KEPT_MS = 30_000;
 
 const COPIED_FOR_MS = 1500;
+
+const STREAMED = new Set(["video", "audio"]);
 
 const ARCHIVE_IMAGES = new Set(["png", "jpg", "jpeg", "gif", "webp", "bmp", "avif", "svg", "ico"]);
 
@@ -73,6 +78,8 @@ function tableHtml(table) {
   return `${note}${rowsNote}<div class="cp-pv-table"><table><thead><tr>${cells(head, "th")}</tr></thead><tbody>${rows.map((row) => `<tr>${cells(row, "td")}</tr>`).join("")}</tbody></table></div>`;
 }
 
+const sizeHtml = (view) => (view.size > 0 ? `<span class="cp-pv-size">${esc(formatAttachmentSize(view.size))}</span>` : "");
+
 function headHtml(view) {
   const toggle = rendersByDefault(view.kind) && view.text !== null
     ? `<button type="button" class="cp-pv-act" data-act="toggle" aria-pressed="${view.rendered}" aria-label="${esc(toggleLabel(view.kind, view.rendered))}" title="${esc(toggleLabel(view.kind, view.rendered))}">${attachmentIcon(view.rendered ? "code" : view.kind === "table" ? "table" : "eye")}</button>` : "";
@@ -84,11 +91,14 @@ function headHtml(view) {
   const saveSays = view.saving ? phrase("Preparing file…") : phrase("Save file");
   const save = `<button type="button" class="cp-pv-act" data-act="save" aria-label="${esc(saveSays)}" title="${esc(saveSays)}"${view.saving ? " disabled" : ""}>${attachmentIcon("download")}</button>`;
   const remove = view.remove ? `<button type="button" class="cp-pv-act" data-act="remove" aria-label="${esc(phrase("Remove from draft"))}" title="${esc(phrase("Remove from draft"))}">${attachmentIcon("trash")}</button>` : "";
-  const close = `<button type="button" class="cp-pv-act" data-act="close" aria-label="${esc(phrase("Close"))}" title="${esc(phrase("Close"))}">${attachmentIcon("x")}</button>`;
+  const close = view.beside ? "" : `<button type="button" class="cp-pv-act" data-act="close" aria-label="${esc(phrase("Close"))}" title="${esc(phrase("Close"))}">${attachmentIcon("x")}</button>`;
+  const zoomSays = view.full ? phrase("Fit to the space") : phrase("Actual size");
+  const zoom = view.beside && view.kind === "image" ? `<button type="button" class="cp-pv-act" data-act="zoom" aria-pressed="${view.full}" aria-label="${esc(zoomSays)}" title="${esc(zoomSays)}">${attachmentIcon(view.full ? "shrink" : "expand")}</button>` : "";
   const origin = view.origin === "draft" ? phrase("Draft") : phrase("Attachment");
-  return `<nav class="cp-pv-crumb"><span class="cp-pv-origin">${esc(origin)}</span><span class="cp-pv-sep" aria-hidden="true">›</span><span class="cp-pv-name" aria-current="page" title="${esc(view.fileName)}">${esc(view.fileName)}</span>`
-    + `${view.size > 0 ? `<span class="cp-pv-size">${esc(formatAttachmentSize(view.size))}</span>` : ""}</nav>`
-    + `<div class="cp-pv-acts">${toggle}${wrap}${copy}${save}${remove}${close}</div>`;
+  const from = view.beside ? "" : `<span class="cp-pv-origin">${esc(origin)}</span><span class="cp-pv-sep" aria-hidden="true">›</span>`;
+  return `${view.beside ? view.steps() : ""}<nav class="cp-pv-crumb">${from}<span class="cp-pv-name" aria-current="page" title="${esc(view.fileName)}">${esc(view.fileName)}</span>`
+    + `${sizeHtml(view)}</nav>`
+    + `<div class="cp-pv-acts">${toggle}${wrap}${copy}${zoom}${save}${remove}${close}</div>`;
 }
 
 function truncationNote(view) {
@@ -105,16 +115,16 @@ async function bodyHtml(view) {
     return `<pre class="cp-pv-code${view.wrap ? " wrap" : ""}"><code>${await codeHtml(view.text, view.fileName)}</code></pre>`;
   }
   if (kind === "markdown") return `<div class="cp-pv-md md">${renderMarkdown(withoutFrontMatter(view.text))}</div>`;
-  if (kind === "html") return `<iframe class="cp-pv-frame" sandbox="allow-scripts allow-forms allow-popups allow-downloads" srcdoc="${esc(view.text)}" title="${esc(view.fileName)}"></iframe>`;
+  if (kind === "html") return `<iframe class="cp-pv-frame" sandbox="allow-scripts allow-popups" csp="${esc(PAGE_POLICY)}" referrerpolicy="no-referrer" srcdoc="${esc(fencedFile(view.text))}" title="${esc(view.fileName)}"></iframe>`;
   if (kind === "table") {
     const table = previewTable(view.text, view.fileName, view.type);
     const meta = `<p class="cp-pv-meta">${esc(phrase("{rows} rows · {columns} columns · {size}", { rows: table.total.toLocaleString(), columns: Math.min(table.columns, TABLE_COLUMNS).toLocaleString(), size: formatAttachmentSize(view.size) }))}</p>`;
     return meta + tableHtml(table);
   }
-  if (kind === "pdf") return `<iframe class="cp-pv-frame pdf" src="${esc(view.url)}" title="${esc(view.fileName)}"></iframe>`;
-  if (kind === "image") return `<div class="cp-pv-media"><img src="${esc(view.url)}" alt="${esc(view.fileName)}" data-fail="${esc(phrase("Unable to load image."))}"></div>`;
-  if (kind === "audio") return `<div class="cp-pv-media audio"><audio controls preload="metadata" src="${esc(view.url)}" data-fail="${esc(phrase("Unable to load audio."))}"></audio></div>`;
-  if (kind === "video") return `<div class="cp-pv-media video"><video controls playsinline src="${esc(view.url)}" data-fail="${esc(phrase("Unable to load video."))}"></video></div>`;
+  if (kind === "pdf") return `<iframe class="cp-pv-frame pdf" src="${esc(view.url)}${view.beside ? "#navpanes=0&view=FitH" : ""}" title="${esc(view.fileName)}"></iframe>`;
+  if (kind === "image") return `<div class="cp-pv-media picture${view.full ? " full" : ""}"${view.beside ? ` tabindex="0" role="group" aria-label="${esc(view.fileName)}"` : ""}><img src="${esc(view.url)}" alt="${esc(view.fileName)}" data-fail="${esc(phrase("Unable to load image."))}"></div>`;
+  if (kind === "audio") return `<div class="cp-pv-media audio"><audio controls${view.play ? " autoplay" : ""} preload="metadata" src="${esc(view.url)}" data-fail="${esc(phrase("Unable to load audio."))}"></audio></div>`;
+  if (kind === "video") return `<div class="cp-pv-media video"><video controls playsinline${view.play ? " autoplay" : ""} preload="metadata"${view.poster ? ` poster="${esc(view.poster)}"` : ""} src="${esc(view.url)}" data-fail="${esc(phrase("Unable to load video."))}"></video></div>`;
   if (kind === "archive") return archiveHtml(view);
   const ext = extensionOfName(view.fileName);
   const why = ext
@@ -146,7 +156,13 @@ function archiveHtml(view) {
   return `${bar}<table class="cp-zip-list" aria-label="${esc(phrase("Archive entries"))}"><thead><tr><th>${esc(phrase("Name"))}</th><th>${esc(phrase("Size"))}</th><th>${esc(phrase("Modified"))}</th></tr></thead><tbody>${rows}</tbody></table>${empty}`;
 }
 
+const streams = (view) => !view.blob && !!view.path && (view.kind === "image" || (STREAMED.has(view.kind) && view.where !== "cloud"));
+
 async function loadView(view) {
+  if (view.beside && streams(view)) {
+    view.url = `${mediaSrc(view)}${view.revision ? `&again=${view.revision}` : ""}`;
+    return;
+  }
   const blob = await readBytes(view);
   view.blob = blob;
   view.size = view.size || blob.size;
@@ -201,22 +217,36 @@ function saveBlob(blob, name) {
   return true;
 }
 
+function dropView(view) {
+  view.alive = false;
+  for (const url of [view.url, view.archive?.opened?.url]) if (url?.startsWith("blob:")) { try { URL.revokeObjectURL(url); } catch {} }
+}
+
 function closeAttachmentPreview() {
   if (!open) return;
   const view = open;
   open = null;
-  view.scrim.remove();
   document.removeEventListener("keydown", view.onKey, true);
-  for (const url of [view.url, view.archive?.opened?.url].filter(Boolean)) { try { URL.revokeObjectURL(url); } catch {} }
+  view.root.classList.add("leaves");
+  putDown(view.root.firstElementChild, view.cameFrom, () => view.root.remove());
+  dropView(view);
   view.returnTo?.focus?.();
 }
 
+function paintHead(view) {
+  const head = view.root.querySelector(".cp-pv-head");
+  const held = head.contains(document.activeElement) ? document.activeElement.dataset.act : "";
+  head.innerHTML = headHtml(view);
+  if (held) head.querySelector(`[data-act="${held}"]`)?.focus({ preventScroll: true });
+}
+
 async function paintPreview(view) {
-  view.scrim.querySelector(".cp-pv-head").innerHTML = headHtml(view);
-  const note = view.scrim.querySelector(".cp-pv-note");
+  paintHead(view);
+  const note = view.root.querySelector(".cp-pv-note");
   note.textContent = truncationNote(view);
   note.hidden = !note.textContent;
-  const body = view.scrim.querySelector(".cp-pv-body");
+  const body = view.root.querySelector(".cp-pv-body");
+  if (view.loading || view.error) view.painted = "";
   if (view.loading) {
     body.innerHTML = `<div class="cp-pv-loading" role="status" aria-label="${esc(phrase("Loading file"))}"><span class="cp-spin" aria-hidden="true"></span></div>`;
     return;
@@ -227,8 +257,17 @@ async function paintPreview(view) {
   }
   const tag = ++view.paints;
   const html = await bodyHtml(view);
-  if (tag !== view.paints || open !== view) return;
-  body.innerHTML = html;
+  if (tag !== view.paints || !view.alive || html === view.painted) return;
+  view.painted = html;
+  const fill = () => { body.innerHTML = html; };
+  if (view.beside) fill();
+  else resize(view.root.firstElementChild, fill);
+  const picture = view.beside && body.querySelector(".cp-pv-media.picture > img");
+  if (picture) {
+    const settle = () => picture.parentElement?.classList.toggle("whole", showsWhole(picture.naturalWidth, picture.naturalHeight));
+    if (picture.complete && picture.naturalWidth) settle();
+    else picture.addEventListener("load", settle, { once: true });
+  }
   for (const media of body.querySelectorAll("[data-fail]")) {
     media.addEventListener("error", () => {
       media.closest(".cp-pv-media")?.replaceWith(Object.assign(document.createElement("div"), { className: "cp-pv-none", textContent: media.dataset.fail }));
@@ -247,11 +286,30 @@ async function load(view) {
     view.error = String(wrong?.message || phrase("Could not load this file."));
   }
   view.loading = false;
-  if (open === view) await paintPreview(view);
+  if (view.alive) await paintPreview(view);
 }
 
-async function act(view, name, hit) {
+function zoomPicture(stage, full, at) {
+  const picture = stage?.querySelector("img");
+  if (!picture) return;
+  const before = picture.getBoundingClientRect();
+  const across = at && before.width ? (at.clientX - before.left) / before.width : 0;
+  const down = at && before.height ? (at.clientY - before.top) / before.height : 0;
+  stage.classList.toggle("full", full);
+  if (!at) return;
+  const after = picture.getBoundingClientRect();
+  stage.scrollLeft += after.left + after.width * across - at.clientX;
+  stage.scrollTop += after.top + after.height * down - at.clientY;
+}
+
+async function act(view, name, hit, at = null) {
   if (name === "close") return closeAttachmentPreview();
+  if (name === "prev" || name === "next") return view.step(name === "next" ? 1 : -1);
+  if (name === "zoom") {
+    view.full = !view.full;
+    zoomPicture(view.root.querySelector(".cp-pv-media.picture"), view.full, at);
+    return paintHead(view);
+  }
   if (name === "retry") {
     view.revision += 1;
     if (view.path) view.blob = null;
@@ -261,14 +319,14 @@ async function act(view, name, hit) {
   if (name === "wrap") view.wrap = !view.wrap;
   if (name === "remove") {
     view.remove?.();
-    return closeAttachmentPreview();
+    return view.beside ? undefined : closeAttachmentPreview();
   }
   if (name === "copy") {
     const text = view.archive?.opened?.text ?? view.text ?? "";
     try {
       await navigator.clipboard.writeText(text);
       view.copied = true;
-      setTimeout(() => { view.copied = false; if (open === view) paintPreview(view); }, COPIED_FOR_MS);
+      setTimeout(() => { view.copied = false; if (view.alive) paintPreview(view); }, COPIED_FOR_MS);
     } catch {
       toast({ title: phrase("Could not copy file"), description: phrase("Try again.") });
     }
@@ -296,20 +354,41 @@ async function act(view, name, hit) {
     if (row.dataset.folder === "true") view.archive.folder = row.dataset.path;
     else await openArchiveEntry(view, row.dataset.path);
   }
-  if (open === view) await paintPreview(view);
+  if (view.alive) await paintPreview(view);
 }
 
-function openAttachmentPreview({ fileName, size = 0, type = "", blob = null, path = "", seat = "", where = "local", origin = "attachment", remove = null }) {
+const PARTS = '<header class="cp-pv-head"></header><p class="cp-pv-note" hidden></p><div class="cp-pv-body"></div>';
+
+function newView(root, { fileName, size = 0, type = "", blob = null, path = "", seat = "", where = "local", origin = "attachment", remove = null, play = false, poster = "" }, more = {}) {
+  const view = {
+    root, fileName: String(fileName || "file"), size: Number(size) || 0, type, blob, path, seat, where, origin, remove, play, poster,
+    kind: filePreviewKind(fileName, type), text: null, truncated: false, url: "", archive: null, alive: true, beside: false, full: false,
+    rendered: true, wrap: false, copied: false, saving: false, loading: true, error: "", revision: 0, paints: 0, painted: "", ...more
+  };
+  root.addEventListener("click", (ev) => {
+    if (!view.alive) return;
+    const row = ev.target.closest(".cp-zip-list tr[data-path]");
+    if (row) return void act(view, "zip-open", row);
+    const picture = view.beside && ev.target.closest(".cp-pv-media.picture > img");
+    if (picture) return void act(view, "zoom", picture, ev);
+    const hit = ev.target.closest("[data-act]");
+    if (!hit || hit.disabled) return;
+    if (view.beside) ev.stopPropagation();
+    act(view, hit.dataset.act, hit);
+  });
+  root.addEventListener("keydown", (ev) => {
+    const row = view.alive && ev.key === "Enter" && ev.target.closest?.(".cp-zip-list tr[data-path]");
+    if (row) act(view, "zip-open", row);
+  });
+  return view;
+}
+
+function openAttachmentPreview(asked) {
   closeAttachmentPreview();
   const scrim = document.createElement("div");
   scrim.className = "cp-preview-scrim";
-  scrim.innerHTML = `<div class="cp-preview" role="dialog" aria-modal="true" aria-label="${esc(fileName)}"><header class="cp-pv-head"></header><p class="cp-pv-note" hidden></p><div class="cp-pv-body"></div></div>`;
-  const view = {
-    scrim, fileName: String(fileName || "file"), size: Number(size) || 0, type, blob, path, seat, where, origin, remove,
-    kind: filePreviewKind(fileName, type), text: null, truncated: false, url: "", archive: null,
-    rendered: true, wrap: false, copied: false, saving: false, loading: true, error: "", revision: 0, paints: 0,
-    returnTo: document.activeElement
-  };
+  scrim.innerHTML = `<div class="cp-preview" role="dialog" aria-modal="true" aria-label="${esc(asked.fileName)}">${PARTS}</div>`;
+  const view = newView(scrim, asked, { returnTo: document.activeElement, cameFrom: originOf(document.activeElement) });
   view.onKey = (ev) => {
     if (ev.key !== "Escape" || open !== view) return;
     ev.preventDefault();
@@ -317,23 +396,26 @@ function openAttachmentPreview({ fileName, size = 0, type = "", blob = null, pat
     closeAttachmentPreview();
   };
   scrim.addEventListener("mousedown", (ev) => { if (ev.target === scrim) closeAttachmentPreview(); });
-  scrim.addEventListener("click", (ev) => {
-    const row = ev.target.closest(".cp-zip-list tr[data-path]");
-    if (row) return void act(view, "zip-open", row);
-    const hit = ev.target.closest("[data-act]");
-    if (hit && !hit.disabled) act(view, hit.dataset.act, hit);
-  });
-  scrim.addEventListener("keydown", (ev) => {
-    const row = ev.key === "Enter" && ev.target.closest?.(".cp-zip-list tr[data-path]");
-    if (row) act(view, "zip-open", row);
-  });
   document.addEventListener("keydown", view.onKey, true);
   document.body.appendChild(scrim);
   open = view;
+  lift(scrim.firstElementChild, view.cameFrom);
   load(view).then(() => scrim.querySelector('[data-act="close"]')?.focus({ preventScroll: true }));
+  return view;
+}
+
+function mountPreview(host, asked, { steps = () => "", step = () => {} } = {}) {
+  const root = document.createElement("div");
+  root.className = "cp-preview beside";
+  root.innerHTML = PARTS;
+  host.replaceChildren(root);
+  const view = newView(root, asked, { beside: true, steps, step });
+  view.ready = load(view);
+  view.drop = () => dropView(view);
+  view.sizeHtml = () => sizeHtml(view);
   return view;
 }
 
 const previewOpen = () => !!open;
 
-export { closeAttachmentPreview, openAttachmentPreview, previewOpen };
+export { closeAttachmentPreview, mountPreview, openAttachmentPreview, previewOpen };

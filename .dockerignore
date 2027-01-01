@@ -6,7 +6,6 @@ app
 mobile
 infra
 !infra/docker/workspace-boot.sh
-arvore
 docs
 **/tests
 **/*.test.mjs

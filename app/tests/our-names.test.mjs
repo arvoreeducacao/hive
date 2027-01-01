@@ -20,7 +20,6 @@ const tracked = () =>
 const BINARY = /\.(png|jpg|jpeg|gif|webp|icns|ico|woff2?|ttf|otf|mp3|mp4|zip|ipa|apk|keystore|jks|p12|pdf)$/i;
 
 const SKIP = [
-  /^arvore\//,
   /(^|\/)package-lock\.json$/,
   /(^|\/)node_modules\//,
   /^app\/tests\/our-names\.test\.mjs$/
@@ -28,21 +27,19 @@ const SKIP = [
 
 const WHERE_A_FORK_WRITES_ITS_OWN_IDENTITY = [/^app\/package\.json$/, /^raycast\/package\.json$/];
 
-const REACH_INTO_THE_DEPLOYMENT_FOLDER_BY_PATH = [
-  /^\.github\/workflows\/(arvore|deploy|register-phone|release|release-ios|release-linux)\.yml$/,
-  /^\.dockerignore$/,
+const NAME_WHO_BUILT_IT = [
   /^README\.md$/,
   /^CONTRIBUTING\.md$/
 ];
 
-const PROSE_THAT_MAY_NAME_WHO_HOSTS_IT = [/^site\//, /^docs\//];
+const PROSE_THAT_MAY_NAME_WHO_HOSTS_IT = [/^docs\//];
 
 const source = () =>
   tracked().filter((path) =>
     !BINARY.test(path) &&
     !SKIP.some((one) => one.test(path)) &&
     !WHERE_A_FORK_WRITES_ITS_OWN_IDENTITY.some((one) => one.test(path)) &&
-    !REACH_INTO_THE_DEPLOYMENT_FOLDER_BY_PATH.some((one) => one.test(path))
+    !NAME_WHO_BUILT_IT.some((one) => one.test(path))
   );
 
 const code = () => source().filter((path) => !PROSE_THAT_MAY_NAME_WHO_HOSTS_IT.some((one) => one.test(path)));
@@ -94,7 +91,7 @@ test("nobody's address, account or identity is written down anywhere, tests incl
 
 test("the installer picks a deployment file up without naming whose it is", () => {
   const setup = read("infra/scripts/setup.sh");
-  assert.match(setup, /for candidate in "\$DIR"\/\*\/hive\.defaults/, "setup.sh stopped looking for a deployment file");
+  assert.match(setup, /for candidate in "\$HUB"\/\*\/hive\.defaults "\$DIR"\/\*\/hive\.defaults/, "setup.sh stopped looking for a deployment file");
   assert.doesNotMatch(setup, /arvore/i, "setup.sh names the deployment it is supposed to find by glob");
 });
 
@@ -116,28 +113,22 @@ test("which releases the app looks at comes from how it was built", () => {
 });
 
 const REVIEWED_PIXELS = {
-  "app/assets/icon.icns": "3b5921acf50718589c9e71414090ddee1ff83685859f415690fff87fa0310c10",
-  "app/assets/icon.png": "f2f843dc968bc0a122d57360666e42de3ee7ac632cfd0e5a654797291ef9cd45",
-  "app/assets/meet-captions/extension/icons/icon-128.png": "db1d9c04f9994759b60667354bf110e0716b201cecb10b6c6e1820fba1a13dea",
-  "app/assets/meet-captions/extension/icons/icon-16.png": "b9aa35cbaa1fde9ee032dbd8b865d0ce8c0c293d4d71ed1d90660de18fb56b61",
-  "app/assets/meet-captions/extension/icons/icon-32.png": "3073889a1af55eeaa348e06011e2263593900bf9e534b8d7d555e553d0eadd13",
-  "app/assets/meet-captions/extension/icons/icon-48.png": "4da51d18af3a0872b265929c03eacc6993f43db8547cafa2190da6e5159a31cb",
+  "app/assets/icon.icns": "82009ae2c8532b8caa5df6a212ef95fc7073ac57ff43e1a245964efc679f1e0e",
+  "app/assets/icon.png": "6926d8e59ee791039bff52a9fba133633329c308f66d9bf6b259a30ffad97606",
+  "app/assets/menu-bar-Template.png": "846fc5b95d7472b933fce043154e87bfee51acf959c4d6108447f2fc47a0d381",
+  "app/assets/menu-bar-Template@2x.png": "38a57be1e4b180aae496c7a001b35aa25289bdcc51c7ed1b16ead8e1a338d472",
   "docs/assets/screenshots/asks.png": "f3fc0fd7e8ae5553ff89c9d66a08813a9341fca707ded250611c7cd2498d35f0",
   "docs/assets/screenshots/chat.png": "866e6eb29872033aecb4f7d3cfa5046e8fee197f260a397c6932f6e334cb25f7",
-  "docs/assets/screenshots/row.png": "8a256abf8295ce43c779e6d4fee6f91f1c3718c17653f5fe73a2045582025430",
   "docs/assets/screenshots/composer.png": "3cf1801069a68ac8805d3d5d552b994995b205645887f35dda5c9877fff43562",
+  "docs/assets/screenshots/row.png": "8a256abf8295ce43c779e6d4fee6f91f1c3718c17653f5fe73a2045582025430",
   "docs/assets/screenshots/wall.png": "eed93a6aba73d989e74b29ca6f8d1f8b59758aa4b40aa48e7516f33152f1f2bb",
   "docs/composer-picker/fechado.png": "13484bf7e490497bac789e631f7e0274c3cf40535271f393517ae9f89881a364",
   "docs/composer-picker/modelos.png": "8b6f25cd041f0350c0fa8d681fd99f36301fb42d54e34631ae14a8c3ad2f4ebc",
   "docs/composer-picker/raciocinio.png": "16be8232a231009271315b966ddd58fe1eb568ad092f359bc31fc7fc8952fe1e",
   "docs/composer-picker/travado.png": "1904a966ce7762dbfb604a5c421c2846a41411311bee42fd97f015a2885320a1",
-  "raycast/assets/icon.png": "ed26e314776c1f1e435bb854b3d7215fb78a834f191845770a3556dcc0daa8b8",
-  "server/phone/icon-180.png": "db50b58722f7c1ba4dd6973b9927cd554c95cb65514f8da292c05b3e1d0f3b34",
-  "server/phone/icon-512.png": "deb689a1874c245a6d73ebe2ca920069a513cfb7595fd58ce108d8807dda3fc7",
-  "site/src/assets/composer/footer-pills.png": "13484bf7e490497bac789e631f7e0274c3cf40535271f393517ae9f89881a364",
-  "site/src/assets/composer/model-picker.png": "8b6f25cd041f0350c0fa8d681fd99f36301fb42d54e34631ae14a8c3ad2f4ebc",
-  "site/src/assets/composer/other-agent.png": "1904a966ce7762dbfb604a5c421c2846a41411311bee42fd97f015a2885320a1",
-  "site/src/assets/composer/reasoning-picker.png": "16be8232a231009271315b966ddd58fe1eb568ad092f359bc31fc7fc8952fe1e"
+  "raycast/assets/icon.png": "6f6d175cff372bf78c9737cb84e90fbf934a63598baa4d123d685ce83c03fc32",
+  "server/phone/icon-180.png": "baba79fb32f09505b865f6497a087915b0ac450bc7c273d1aab1659ed9cd67c3",
+  "server/phone/icon-512.png": "050c401e3122d2b05e41f9eda3d95241edc760115d5e3302d162b64a8ab47a4b"
 };
 
 const HOW_TO_DECLARE_A_PICTURE =

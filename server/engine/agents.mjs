@@ -1,8 +1,10 @@
-import { gatewayEntries } from "../gateway/mcp-gateway.mjs";
-import { peerEntry } from "./peer-module.mjs";
+import { gatewayEntries, GATEWAY_TOKEN_ENV, PEER_SERVER } from "../gateway/mcp-gateway.mjs";
+import { peerServerFor } from "./mcp-routing.mjs";
+import { peerMcpConfig } from "./codex-app-server.mjs";
 import { modelsFromConfigOptions as parseKimiConfigOptions, setModelParams } from "./kimi-acp.mjs";
 import * as agy from "./antigravity-stream.mjs";
 import * as agyAcp from "./antigravity-acp.mjs";
+import { runnableModels, withModelManifest } from "./model-catalog.mjs";
 
 export { parseKimiConfigOptions };
 
@@ -22,8 +24,6 @@ function toolResult(id, output, failed) {
 function warning(message) {
   return { type: "driver", subtype: "warning", message: String(message || "").slice(0, 400) };
 }
-
-const PEER_MCP = peerEntry();
 
 const ANSI = /\[[0-9;]*m/g;
 
@@ -136,21 +136,23 @@ function claudeGeneration(m) {
   return found ? { family: found[1], rank: Number(found[2]) * 100 + Number(found[3] || 0) } : null;
 }
 
-function latestClaudeGenerations(rows) {
+function olderClaudeGeneration(rows) {
   const newest = new Map();
   for (const m of rows) {
     const generation = claudeGeneration(m);
     if (generation && generation.rank > (newest.get(generation.family) ?? -1)) newest.set(generation.family, generation.rank);
   }
-  return rows.filter((m) => {
-    if (m.value === "default") return true;
+  return (m) => {
+    if (m.value === "default") return false;
     const generation = claudeGeneration(m);
-    return !generation || generation.rank === newest.get(generation.family);
-  });
+    return !!generation && generation.rank !== newest.get(generation.family);
+  };
 }
 
-export function normalizeClaudeModels(rows) {
-  return latestClaudeGenerations(Array.isArray(rows) ? rows : []).map((m) => ({
+export function normalizeClaudeModels(rows, { version = "", now } = {}) {
+  const list = Array.isArray(rows) ? rows : [];
+  const older = olderClaudeGeneration(list);
+  return withModelManifest("claude", list.map((m) => ({
     value: m.value,
     label: m.displayName || m.value,
     description: m.description || "",
@@ -161,7 +163,8 @@ export function normalizeClaudeModels(rows) {
     efforts: (m.supportedEffortLevels || []).map((v) => effortRow(v)),
     defaultEffort: "",
     badges: m.supportsFastMode ? ["fast mode"] : [],
-  }));
+    legacy: older(m),
+  })), { version, now });
 }
 
 const CLAUDE_MODEL_ID = /^claude-[a-z]+-\d+(?:-\d{1,2})?$/;
@@ -234,7 +237,7 @@ export function withoutVariant(id) {
 }
 
 export function pickModelRow(models, id) {
-  const rows = Array.isArray(models) ? models : [];
+  const rows = runnableModels(models);
   if (!rows.length) return null;
   const want = String(id || "");
   if (!want) return rows.find((m) => m.isDefault) || null;
@@ -295,13 +298,16 @@ export function opencodeMcpKey(name) {
   return /^[A-Za-z]/.test(clean) ? clean : `mcp_${clean}`;
 }
 
-export function opencodeMcpConfig({ seat = "", base = "", peerMcp = "", gateway = null, remote = [], env = process.env } = {}) {
+export function opencodeMcpConfig({ seat = "", side = "", base = "", peerMcp = "", gateway = null, remote = [], env = process.env } = {}) {
   const mcp = {};
   if (seat && peerMcp) {
-    mcp.hive = { type: "local", command: [process.execPath, peerMcp], environment: { HIVE_SEAT: seat, HIVE_STATE_DIR: base }, enabled: true };
+    const hive = peerServerFor({ seat, side, home: base, entry: peerMcp, gateway, env });
+    mcp[PEER_SERVER] = hive.type === "http"
+      ? { type: "remote", url: hive.url, enabled: true, headers: hive.headers }
+      : { type: "local", command: [hive.command, ...hive.args], environment: hive.env, enabled: true };
   }
   if (gateway?.port) {
-    const token = env.HIVE_MCP_GATEWAY_TOKEN || "";
+    const token = gateway?.token !== undefined ? gateway.token : env[GATEWAY_TOKEN_ENV] || "";
     for (const { name, url } of gatewayEntries(gateway)) mcp[opencodeMcpKey(name)] = { type: "remote", url, enabled: true, ...(token ? { headers: { Authorization: `Bearer ${token}` } } : {}) };
   }
   for (const one of remote) {
@@ -316,8 +322,8 @@ export const agents = {
     label: "OpenCode",
     binary: "opencode",
     effortLevels: ["low", "medium", "high", "xhigh", "max"],
-    turnEnv({ seat = "", base = "", peerMcp = "", gateway = null, remote = [], env = process.env } = {}) {
-      const content = opencodeMcpConfig({ seat, base, peerMcp, gateway, remote, env });
+    turnEnv({ seat = "", side = "", base = "", peerMcp = "", gateway = null, remote = [], env = process.env } = {}) {
+      const content = opencodeMcpConfig({ seat, side, base, peerMcp, gateway, remote, env });
       return content ? { OPENCODE_CONFIG_CONTENT: content } : {};
     },
     turnArgs({ text, images = [], model = "", effort = "", sessionId = "" }) {
@@ -374,10 +380,10 @@ export const agents = {
     label: "Codex",
     binary: "codex",
     effortLevels: ["low", "medium", "high", "xhigh"],
-    turnArgs({ text, images = [], model = "", effort = "", sessionId = "", seat = "", base = "" }) {
+    turnArgs({ text, images = [], model = "", effort = "", sessionId = "", seat = "", side = "", base = "", gateway = null, env = process.env }) {
       const args = sessionId ? ["exec", "resume", sessionId] : ["exec"];
       args.push("--json", "--dangerously-bypass-approvals-and-sandbox", "--skip-git-repo-check");
-      if (seat) args.push("-c", `mcp_servers.hive={command=${JSON.stringify(process.execPath)},args=[${JSON.stringify(PEER_MCP)}],env={HIVE_SEAT=${JSON.stringify(seat)},HIVE_STATE_DIR=${JSON.stringify(base)}}}`);
+      if (seat) args.push("-c", peerMcpConfig(seat, base, { side, gateway, env }));
       if (model) args.push("--model", model);
       if (effort) args.push("-c", `model_reasoning_effort="${effort}"`);
       for (const f of images) args.push("--image", f);
@@ -388,7 +394,7 @@ export const agents = {
       const models = await this.listCatalog({ run, ...io });
       return models.map((m) => ({ value: m.value, displayName: m.label, description: m.description }));
     },
-    async listCatalog({ rpc }) {
+    async listCatalog({ rpc, run }) {
       if (!rpc) throw new Error("this seat's driver cannot reach the codex app-server");
       const rows = await rpc("codex", ["app-server"], async (call) => {
         await call("initialize", {
@@ -404,7 +410,8 @@ export const agents = {
         } while (cursor);
         return all;
       });
-      return parseCodexCatalog(rows);
+      const version = run ? await run("codex", ["--version"]).catch(() => "") : "";
+      return withModelManifest("codex", parseCodexCatalog(rows), { version: /(\d+\.\d+\.\d+)/.exec(version)?.[1] || "" });
     },
     async listMcp(run) {
       return parseCodexMcpList(await run("codex", ["mcp", "list", "--json"]));
@@ -580,7 +587,10 @@ agents.antigravity = {
     const models = await this.listCatalog({ run, ...io });
     return models.map((m) => ({ value: m.value, displayName: m.label, description: m.description }));
   },
-  async listCatalog({ rpc, run }) {
+  async listCatalog(io) {
+    return withModelManifest("antigravity", await this.listAgyCatalog(io));
+  },
+  async listAgyCatalog({ rpc, run }) {
     if (rpc) {
       try {
         return await rpc(agy.BINARY, agyAcp.acpArgs(), async (call) => {

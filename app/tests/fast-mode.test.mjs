@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import { seatArgv, seatCommand } from "../../server/engine/seat-command.mjs";
 
 const driver = readFileSync(new URL("../../server/engine/driver.mjs", import.meta.url), "utf8");
+const launch = readFileSync(new URL("../../server/engine/claude-options.mjs", import.meta.url), "utf8");
 const server = readFileSync(new URL("../server.mjs", import.meta.url), "utf8");
 const sessions = readFileSync(new URL("../../server/sessions.mjs", import.meta.url), "utf8");
 
@@ -32,7 +33,7 @@ test("the spawn passes fast mode from the draft to the local seat", () => {
 
 test("the Claude driver turns fast mode on and off through the session's flag settings and keeps it across naps", () => {
   assert.match(driver, /let fastMode = typeof storedSession\.fast === "boolean" \? storedSession\.fast : bornFast;/);
-  assert.match(driver, /if \(fastMode\) options\.settings = \{ \.\.\.\(options\.settings \|\| \{\}\), fastMode: true \};/);
+  assert.match(launch, /if \(fastMode\) options\.settings = \{ \.\.\.\(options\.settings \|\| \{\}\), fastMode: true \};/);
   const wear = slice(driver, "async function wearFastMode(on) {", "let effortRestored");
   assert.match(wear, /session\.applyFlagSettings\(\{ fastMode: on \}\)/);
   assert.match(wear, /persistSession\(\{ fast: on \}\)/);
@@ -48,7 +49,7 @@ test("a custom model the person added is let through the driver's catalogue chec
 });
 
 test("the Claude driver predicts the next prompt only when the person turned it on", () => {
-  assert.match(driver, /if \(promptSuggestionsWanted\(\{ env: process\.env, anonymous \}\)\) options\.promptSuggestions = true;/);
+  assert.match(launch, /if \(promptSuggestionsWanted\(\{ env: process\.env, anonymous \}\)\) options\.promptSuggestions = true;/);
 });
 
 test("a fast-mode change and a predicted prompt do not count as the chat working", () => {

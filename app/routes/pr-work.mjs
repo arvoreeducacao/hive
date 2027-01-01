@@ -1,7 +1,9 @@
 import { randomUUID } from "node:crypto";
 import { mkdirSync, existsSync } from "node:fs";
 import { join } from "node:path";
-import { freeFolder, isProject, PROJECT_WORKTREES } from "../lib/hub-projects.mjs";
+import { githubRepoOf } from "../lib/config.mjs";
+import { currentNames } from "../lib/github-names.mjs";
+import { freeFolder, hubProjects, isProject, PROJECT_WORKTREES } from "../lib/hub-projects.mjs";
 import {
   BRANCH_NOW_ARGS,
   DIRTY_ARGS,
@@ -54,24 +56,35 @@ export function createPrWorkDomain({ gh, git, spawn, hub }) {
     throw refusal(502, `gh did not return this PR: ${reasonOf(said)}`);
   }
 
-  async function hubCheckoutOf(ask) {
-    if (!isProject(hub, ask.name)) throw refusal(409, `${ask.name} is not in the hub; clone ${ask.repo} into the hub first`);
-    const dir = join(hub, ask.name);
-    const origin = await git(dir, ORIGIN_ARGS);
-    if (!originIs(origin.out, ask.repo)) throw refusal(409, `the ${ask.name} folder in the hub is not a clone of ${ask.repo}`);
-    return dir;
+  async function renamedFolderOf(ask) {
+    const folders = await Promise.all(hubProjects(hub).map(async ({ name }) => ({ name, repo: githubRepoOf((await git(join(hub, name), ORIGIN_ARGS)).out) })));
+    const cloned = folders.filter(({ repo }) => repo);
+    if (!cloned.length) return "";
+    const names = await currentNames(gh, [ask.repo, ...cloned.map(({ repo }) => repo)]);
+    const wanted = names.get(ask.repo.toLowerCase());
+    return (wanted && cloned.find(({ repo }) => names.get(repo) === wanted)?.name) || "";
   }
 
-  async function placeInWorktree(ask, facts, dir) {
+  async function hubFolderOf(ask) {
+    const known = isProject(hub, ask.name);
+    if (known && originIs((await git(join(hub, ask.name), ORIGIN_ARGS)).out, ask.repo)) return ask.name;
+    const renamed = await renamedFolderOf(ask);
+    if (renamed) return renamed;
+    if (known) throw refusal(409, `the ${ask.name} folder in the hub is not a clone of ${ask.repo}`);
+    throw refusal(409, `${ask.name} is not in the hub; clone ${ask.repo} into the hub first`);
+  }
+
+  async function placeInWorktree(ask, facts, folder) {
+    const dir = join(hub, folder);
     const plan = checkoutPlan(facts, ask.number);
     if (plan.error) throw refusal(409, plan.error);
     const fetched = await git(dir, plan.fetch, FETCH_WAIT);
     if (!fetched.ok) throw refusal(502, `git could not fetch the PR from origin: ${reasonOf(fetched)}`);
     const holder = branchHolder((await git(dir, ["worktree", "list", "--porcelain"])).out, plan.local);
     if (holder && existsSync(holder)) return { plan, cwd: holder, tree: holder, branch: plan.local, reused: true };
-    if (holder) await git(dir, ["worktree", "prune"]);
+    if (holder) await git(dir, ["worktree", "remove", "--force", holder]);
     const fresh = !(await git(dir, branchExistsArgs(plan))).ok;
-    const home = join(hub, PROJECT_WORKTREES, ask.name);
+    const home = join(hub, PROJECT_WORKTREES, folder);
     mkdirSync(home, { recursive: true });
     const path = freeFolder(home, prWorktreeFolder(ask.number));
     const made = await git(dir, worktreeAddArgs(plan, path, fresh), WORKTREE_WAIT);
@@ -85,10 +98,11 @@ export function createPrWorkDomain({ gh, git, spawn, hub }) {
     return { plan, cwd: path, tree: path, branch: plan.local, diverged, made: { dir, path, branch: fresh ? plan.local : "" } };
   }
 
-  async function placeHere(ask, facts, dir) {
+  async function placeHere(ask, facts, folder) {
+    const dir = join(hub, folder);
     const dirty = await git(dir, DIRTY_ARGS);
-    if (!dirty.ok) throw refusal(409, `git could not read ${ask.name} in the hub: ${reasonOf(dirty)}`);
-    if (dirty.out.trim()) throw refusal(409, `${ask.name} in the hub has uncommitted changes; commit or stash them first`);
+    if (!dirty.ok) throw refusal(409, `git could not read ${folder} in the hub: ${reasonOf(dirty)}`);
+    if (dirty.out.trim()) throw refusal(409, `${folder} in the hub has uncommitted changes; commit or stash them first`);
     const checked = await gh(prCheckoutArgs(ask), { cwd: dir, timeout: CHECKOUT_WAIT });
     if (!checked.ok) throw refusal(409, `gh could not check out the PR: ${reasonOf(checked)}`);
     const now = await git(dir, BRANCH_NOW_ARGS);
@@ -97,12 +111,12 @@ export function createPrWorkDomain({ gh, git, spawn, hub }) {
 
   async function placeFor(ask, facts) {
     if (ask.intent === "explain") {
-      const project = isProject(hub, ask.name) ? ask.name : "";
+      const project = isProject(hub, ask.name) ? ask.name : await renamedFolderOf(ask);
       return { project, cwd: project ? join(hub, project) : hub, tree: "", branch: "" };
     }
-    const dir = await hubCheckoutOf(ask);
-    const placed = await inGitTurn(() => (ask.place === "here" ? placeHere(ask, facts, dir) : placeInWorktree(ask, facts, dir)));
-    return { project: ask.name, ...placed };
+    const folder = await hubFolderOf(ask);
+    const placed = await inGitTurn(() => (ask.place === "here" ? placeHere(ask, facts, folder) : placeInWorktree(ask, facts, folder)));
+    return { project: folder, ...placed };
   }
 
   async function dropMade(made) {

@@ -14,7 +14,6 @@ const source = (name) => readFileSync(join(HERE, "src/app", `${name}.js`), "utf8
 const st = await state();
 await views();
 const { $, stateColor } = await app("core");
-const { dayViewModel } = await app("day");
 const { diffs, markCurrent, prListViewModel, prMidViewModel, seen, toggleSeen, unmarkLast } = await app("thread");
 const { CI_LABEL } = await app("prs");
 const { shelfFiltersViewModel, shelfGalleryViewModel } = await app("shelf");
@@ -27,127 +26,6 @@ const { providersViewModel } = await app("providers");
 const { palPreviewViewModel } = await app("palette");
 const { artClock } = await app("subagents-dock");
 const { ago } = await app("pod");
-
-/* ── the day ───────────────────────────────────────── */
-
-const dayModel = (day, over = {}) => {
-  st.dayBoardOpen = false;
-  for (const [key, value] of Object.entries(over)) st[key] = value;
-  return dayViewModel(day);
-};
-
-const errand = (name, over = {}) => ({
-  errand: name, asked: "", prs: [], closed: false,
-  seats: [{ name: `${name}-1`, title: name, state: "needs", now: "asking you", asks: [] }],
-  ...over
-});
-
-const emptyDay = { needsYou: [], cameBack: [], onTheWay: [], byHand: [] };
-
-test("a day with nothing open has no brief, no fold and no zone — the screen falls back to the empty state", () => {
-  const model = dayModel({ ...emptyDay });
-  assert.equal(model.brief, null);
-  assert.equal(model.fold, null);
-  assert.deepEqual(model.zones, []);
-  assert.equal(model.count, "");
-});
-
-test("the count says how many things you asked for, and adds the ones you opened by hand", () => {
-  assert.equal(dayModel({ ...emptyDay, needsYou: [errand("a")] }).count, "1 thing you asked for");
-  const both = dayModel({ ...emptyDay, needsYou: [errand("a"), errand("b")], byHand: [errand("c")] });
-  assert.equal(both.count, "2 things you asked for · 1 chat you opened by hand");
-  assert.equal(dayModel({ ...emptyDay, byHand: [errand("c")] }).count, "1 chat you opened by hand");
-  assert.equal(dayModel({ ...emptyDay, byHand: [errand("c"), errand("d")] }).count, "2 chats you opened by hand");
-});
-
-test("a request waiting on you carries its cap, the name you can rename, and what the seat is saying", () => {
-  const [line] = dayModel({ ...emptyDay, needsYou: [errand("ship it", { asked: "faz aí" })] }).brief.lines;
-  assert.equal(line.kind, "needs");
-  assert.equal(line.cap, "waiting on you");
-  assert.equal(line.errand, "ship it");
-  assert.equal(line.name, "ship it");
-  assert.equal(line.said, "asking you");
-  assert.equal(line.asked, "you asked: “faz aí”");
-  assert.equal(line.fronts, "");
-});
-
-test("a request with one seat and no question offers the button that opens the chat", () => {
-  const [line] = dayModel({ ...emptyDay, needsYou: [errand("solo")] }).brief.lines;
-  assert.deepEqual(line.slots, []);
-  assert.equal(line.acts.kind, "goto");
-  assert.equal(line.acts.goto, "solo-1");
-});
-
-test("a seat that is asking gets a slot the question card can land in, named when there is more than one front", () => {
-  const two = errand("many", {
-    seats: [
-      { name: "a", title: "Ana", state: "needs", now: "", asks: [{ id: "q1" }] },
-      { name: "b", title: "Bea", state: "needs", now: "", asks: [] }
-    ]
-  });
-  const [line] = dayModel({ ...emptyDay, needsYou: [two] }).brief.lines;
-  assert.deepEqual(line.slots.map((s) => [s.ask, s.seat]), [["q1", "a"]]);
-  assert.match(line.slots[0].head, /<div class="daskw">Ana is asking<\/div>/);
-  assert.equal(line.acts.kind, "none");
-  assert.equal(line.fronts, "· 2 fronts");
-});
-
-test("what came back offers I saw this, and says so even when there is no PR to open", () => {
-  const [line] = dayModel({ ...emptyDay, cameBack: [errand("done", { prs: [] })] }).brief.lines;
-  assert.equal(line.acts.kind, "back");
-  assert.equal(line.acts.errand, "done");
-  assert.deepEqual(line.acts.links, []);
-  assert.equal(line.acts.nothing, "nothing to open yet");
-});
-
-test("a PR link is shortened to repo#number, and anything else keeps its url", () => {
-  const one = errand("pr", { prs: ["https://github.com/acme/hive/pull/702", "https://x/y"] });
-  const [line] = dayModel({ ...emptyDay, cameBack: [one] }).brief.lines;
-  assert.deepEqual(line.acts.links.map((l) => l.say), ["hive#702", "https://x/y"]);
-});
-
-test("the greeting counts everything and bolds what is waiting on you", () => {
-  const model = dayModel({ ...emptyDay, needsYou: [errand("a")], onTheWay: [errand("b")] });
-  assert.equal(model.brief.hi.lead, "2 things of yours are up.");
-  assert.equal(model.brief.hi.bold, "One is waiting on you.");
-  const calm = dayModel({ ...emptyDay, onTheWay: [errand("b")] });
-  assert.equal(calm.brief.hi.bold, "");
-  assert.equal(calm.brief.hi.lead, "Nothing is waiting on you.");
-});
-
-test("the fold counts requests, chats and the ones you opened by hand — bolding only the requests", () => {
-  const model = dayModel({ ...emptyDay, needsYou: [errand("a")], byHand: [errand("c")] });
-  assert.deepEqual(model.fold.bits.map((b) => [b.bold, b.say]), [[true, "1 request"], [false, "1 chat open"], [false, "1 you opened by hand"]]);
-  assert.equal(model.fold.say, "open the board");
-  assert.equal(model.fold.up, false);
-  assert.equal(model.boardOpen, false);
-});
-
-test("the board carries one zone per kind, and only the kinds that have something", () => {
-  const model = dayModel({ ...emptyDay, needsYou: [errand("a")], byHand: [errand("c")] });
-  assert.deepEqual(model.zones.map((z) => z.key), ["needs", "hand"]);
-  assert.equal(model.zones[1].hand, true);
-  const [row] = model.zones[0].errands;
-  assert.equal(row.fronts, "1 front");
-  assert.equal(row.seats[0].glyph, "g-needs");
-  assert.equal(row.seats[0].colour, stateColor("needs"));
-  assert.equal(row.seats[0].state, "needs you");
-  assert.equal(row.foot, null);
-});
-
-test("in the board, what came back always shows its foot with I saw this", () => {
-  const model = dayModel({ ...emptyDay, cameBack: [errand("done")] });
-  const [row] = model.zones[0].errands;
-  assert.equal(row.foot.seen, "done");
-  assert.equal(row.foot.seenSay, "I saw this");
-});
-
-test("a seat with something running says how many instead of its state", () => {
-  const one = errand("live", { seats: [{ name: "a", title: "Ana", state: "working", now: "", asks: [], live: [1, 2] }] });
-  const model = dayModel({ ...emptyDay, onTheWay: [one] });
-  assert.equal(model.zones[0].errands[0].seats[0].state, "2 running");
-  assert.equal(model.zones[0].errands[0].seats[0].live, true);
-});
 
 /* ── the pr list ───────────────────────────────────── */
 
@@ -265,7 +143,7 @@ test("while the diff has not landed the queue says it is reading, and no file ro
   const model = prMid({ prs: [pull()], openPr: "k1" });
   assert.equal(model.queue.files, null);
   assert.match(model.queue.reading, /reading the diff/);
-  assert.equal(model.queue.caption, "files ");
+  assert.equal(model.queue.caption, "files");
 });
 
 test("every file says what it weighs, which one is open and which were already seen", () => {
@@ -460,6 +338,11 @@ test("a worktree row says what is holding it and how much of the biggest one it 
   assert.equal(small.badges.length, 0);
 });
 
+test("a worktree git could not read says so instead of looking free", () => {
+  const model = worktrees({ wt: { hub: "/hub", at: 0, trees: [tree({ unread: true, keep: "unread" })], idle: 1, sweep: 0 } });
+  assert.deepEqual(model.groups[0].rows[0].badges.map((b) => [b.key, b.say]), [["unread", "git could not read it"]]);
+});
+
 test("the row being deleted says it is going and refuses another click", () => {
   const model = worktrees({ wt: { hub: "/hub", at: 0, trees: [tree()], idle: 0, sweep: 0 }, wtBusy: "/w/one" });
   assert.equal(model.groups[0].rows[0].busy, true);
@@ -525,7 +408,7 @@ test("a manifest that read carries its counts, and every skill and mcp says whic
       mcps: [
         { name: "linear", declared: true, wired: true, gateway: false, remote: true, scoped: false },
         { name: "acme-mysql", declared: true, wired: true, gateway: true, remote: false, scoped: true },
-        { name: "criar-postgresql", declared: true, wired: false, gateway: false, remote: false, scoped: true },
+        { name: "shop-postgresql", declared: true, wired: false, gateway: false, remote: false, scoped: true },
         { name: "sentry", declared: false, wired: true, gateway: true, remote: false, scoped: false }
       ],
       counts: {
@@ -557,7 +440,7 @@ test("a manifest that read carries its counts, and every skill and mcp says whic
     ["repo-line", "extra", "repository", "extra is on disk, but not in hive.json", "write it into hive.json"],
     ["skill-line", "", "skills", "1 folder(s) in .claude/skills, but not in hive.json: pr-lens", "write it into hive.json"],
     ["skill-file", "mobile-app", "skill", "mobile-app is in hive.json, but .claude/skills/mobile-app/SKILL.md does not exist", "create the SKILL.md"],
-    ["mcp-serve", "criar-postgresql", "mcp", "1 in hive.json with no url and no command, so the hive knows where they apply but not how to reach them: criar-postgresql", "set it up"],
+    ["mcp-serve", "shop-postgresql", "mcp", "1 in hive.json with no url and no command, so the hive knows where they apply but not how to reach them: shop-postgresql", "set it up"],
     ["mcp-line", "", "mcp", "1 reachable (in .mcp.json or servers.json), but not in hive.json, so the hive does not know where they apply: sentry", "write it into hive.json"]
   ]);
 });
@@ -1081,7 +964,6 @@ test("every line is numbered from where the file was read, and the line asked fo
 /* ── the wiring ────────────────────────────────────── */
 
 const HOOKS = [
-  ["day", "paintDay(force = false) {", "daySolid.show("],
   ["thread", "paintPrList() {", "prListSolid.show("],
   ["thread", "paintPrMid() {", "prMidSolid.show("],
   ["worktrees", "paintWorktrees() {", "worktreesSolid.show("],
@@ -1108,7 +990,6 @@ test("every panel is painted by its solid view, and by nothing else", () => {
 });
 
 const MOUNTS = [
-  ["day", "mountDay", "day-body"],
   ["thread", "mountPrList", "pr-items"], ["thread", "mountPrMid", "pr-mid"], ["worktrees", "mountWorktrees", "worktrees"],
   ["pod", "mountWorkspace", "ws-scroll"], ["usage", "mountUsage", "usage"], ["providers", "mountProviders", "providers"],
   ["pod", "mountPortaria", "pt-body"],
@@ -1124,7 +1005,6 @@ test("each panel is mounted on the host the manual painter wrote into, and that 
 });
 
 const KEPT_BY_SOLID = {
-  "day-body": "day",
   "sh-gal": "shelf",
   "sh-filters": "shelf",
   "pr-items": "thread",
@@ -1140,7 +1020,7 @@ const KEPT_BY_SOLID = {
   "pal-prev": "palette"
 };
 
-const PANEL_MODULES = ["day", "shelf", "thread", "worktrees", "pod", "usage", "new-chat", "providers", "history", "palette"];
+const PANEL_MODULES = ["shelf", "thread", "worktrees", "pod", "usage", "new-chat", "providers", "history", "palette"];
 
 test("nothing writes straight into a host solid owns — solid would lose the page there", () => {
   for (const host of Object.keys(KEPT_BY_SOLID)) {
@@ -1167,7 +1047,6 @@ test("the panels build into the one bundle, keeping the markup the css and the h
       assert.ok(built.includes(mount), `the bundle does not carry ${mount}`);
     }
     for (const piece of [
-      "day-brief", "dfold", "dboard", "day-zone", "eseat", "dask", "drow",
       "sh-card", "sh-band", "sh-f", "sh-lab", "sh-th",
       "pr-item", "pr-head", "pr-queue", "gauge", "pr-blank",
       "wt-group", "wt-del", "ws-repo", "ws-chip", "pt-row", "pt-code", "pt-join",

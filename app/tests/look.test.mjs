@@ -48,7 +48,7 @@ test("with the keyboard in a session, opening it alone answers on a key the pty 
   const wasTyping = st.typing;
   st.mirrorDev = "juno";
   st.mirrorOpen = false;
-  st.team = { me: "rafa", devs: [{ dev: "juno", up: true, seats: [] }] };
+  st.team = { me: "rute", devs: [{ dev: "juno", up: true, seats: [] }] };
   st.typing = "a-seat";
   const press = (binding) => {
     st.keys = { fullscreen: binding };
@@ -94,17 +94,17 @@ test("with no row remembered the position is kept", () => {
 /* ── @name in the composer ── */
 
 const seats = [
-  { name: "rafa-api", title: "the api work" },
-  { name: "rafa-front", title: "the front work" },
+  { name: "rute-api", title: "the api work" },
+  { name: "rute-front", title: "the front work" },
   { name: "solo", title: "" }
 ];
 
 test("the whole name wins even when it is a prefix of another", () => {
-  assert.equal(pickSeat([{ name: "rafa" }, { name: "rafael" }], "rafa").seat.name, "rafa");
+  assert.equal(pickSeat([{ name: "rute" }, { name: "renan" }], "rute").seat.name, "rute");
 });
 
 test("an ambiguous prefix says so instead of picking the first in silence", () => {
-  const got = pickSeat(seats, "rafa");
+  const got = pickSeat(seats, "rute");
   assert.equal(got.seat, undefined);
   assert.match(got.error, /fits 2 seats/);
   assert.match(got.error, /the-api-work, the-front-work/, "it says the names the person reads, not the ones the machine handed out");

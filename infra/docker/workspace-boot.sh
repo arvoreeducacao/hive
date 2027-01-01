@@ -60,6 +60,10 @@ if [ ! -s "$HUB/.env" ] && [ -s /workspace/secrets/env ] && [ -d "$HUB" ]; then
   cp /workspace/secrets/env "$HUB/.env" && chmod 600 "$HUB/.env" \
     || boot_error hub-env "could not seed $HUB/.env from the secret"
 fi
+if [ -s "$HUB/.env" ]; then
+  node "${HIVE_SERVER_DIR:-/app/server}/engine/vault-fill.mjs" "$HUB/.env" >> /workspace/hive/boot.log 2>&1 \
+    || boot_error hub-env-vault "could not put the container's own values over the 1Password references in $HUB/.env"
+fi
 MCP_DIR="$HUB/.mcp-servers"
 MCP_LOCK="$MCP_DIR/package-lock.json"
 MCP_STAMP="$MCP_DIR/node_modules/.lock-stamp"
@@ -94,10 +98,12 @@ if command -v tmux >/dev/null 2>&1; then
   if [ -s /workspace/home/.claude/.credentials.json ] && [ -d "$HUB" ]; then
     HOME=/workspace/home node -e 'const fs=require("fs");const p=process.env.HOME+"/.claude.json";let j={};try{j=JSON.parse(fs.readFileSync(p,"utf8"))}catch(e){}j.projects=j.projects||{};j.projects[process.argv[1]]=Object.assign({},j.projects[process.argv[1]]||{},{hasTrustDialogAccepted:true});fs.writeFileSync(p,JSON.stringify(j,null,2))' "$HUB" \
       || boot_error remote-control-trust "could not mark $HUB as trusted"
-    tmux new-session -d -s rc 2>/dev/null || true
-    tmux send-keys -t rc "export HOME=/workspace/home PATH=/workspace/npm-global/bin:\$PATH && cd $HUB && claude remote-control" Enter || true
-    sleep 12
-    tmux send-keys -t rc "y" Enter || true
+    if [ "${HIVE_REMOTE_CONTROL:-1}" != "0" ]; then
+      tmux new-session -d -s rc 2>/dev/null || true
+      tmux send-keys -t rc "export HOME=/workspace/home PATH=/workspace/npm-global/bin:\$PATH && cd $HUB && claude remote-control" Enter || true
+      sleep 12
+      tmux send-keys -t rc "y" Enter || true
+    fi
   else
     boot_error remote-control "no credential yet — sign in with claude inside this container, then restart it"
   fi

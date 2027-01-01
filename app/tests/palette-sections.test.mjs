@@ -25,8 +25,8 @@ function hive() {
     archived: [],
     spawning: [],
     sessions: [
-      { name: "funil", title: "Etapa nova no funil", where: "local", agent: "claude", state: "ready", cwd: "/w/sales", trees: [{ repo: "lead-engine", branch: "2601-etapa-nova", path: "/w/sales" }], finish: { at: iso(HOUR) } },
-      { name: "retry", title: "Retry da cadência no WhatsApp", where: "local", agent: "codex", state: "needs", cwd: "/w/sales", trees: [{ repo: "lead-engine", branch: "812-retry-cadencia", path: "/w/sales-retry" }], finish: { at: iso(2 * HOUR) } },
+      { name: "funil", title: "Etapa nova no funil", where: "local", agent: "claude", state: "ready", cwd: "/w/crm", trees: [{ repo: "lead-engine", branch: "2601-etapa-nova", path: "/w/crm" }], finish: { at: iso(HOUR) } },
+      { name: "retry", title: "Retry da cadência no WhatsApp", where: "local", agent: "codex", state: "needs", cwd: "/w/crm", trees: [{ repo: "lead-engine", branch: "812-retry-cadencia", path: "/w/crm-retry" }], finish: { at: iso(2 * HOUR) } },
       { name: "orq", title: "Orquestrador", where: "cloud", agent: "claude", state: "working", cwd: "/workspace/hub", turnSince: iso(3 * HOUR) }
     ]
   };
@@ -108,6 +108,16 @@ for (const raycast of [false, true]) {
     } finally { turn(false); }
   });
 }
+
+test("the conversation look lists no row for a screen it does not have, and the classic look keeps both", () => {
+  const listed = (action) => under(palModel(`> ${phrase(core.ACTION_SAID[action])}`), phrase("actions")).some((r) => r.action === action);
+  hive();
+  assert.deepEqual(["routines", "tasks", "scrollUp"].map(listed), [true, true, true]);
+  document.body.classList.add("look-cell");
+  try {
+    assert.deepEqual(["routines", "tasks", "scrollUp"].map(listed), [false, false, true]);
+  } finally { document.body.classList.remove("look-cell"); }
+});
 
 test("every action of the key map is found by typing, a new one included, with no list to update", () => {
   hive();

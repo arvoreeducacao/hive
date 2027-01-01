@@ -1,12 +1,25 @@
 import { apiPost } from "/assets/api.mjs";
 import { saveConfig } from "./brand-face.js";
 import { $, esc, phrase, st } from "./core.js";
-import { microphoneChoices, microphones } from "./meetings-prefs.js";
 import { ask } from "./pod.js";
 import { whenMotionChanges } from "./pure-helpers.js";
 import { onDictation, pullDictation, repaintDictation } from "./stt.js";
 
 const BUSY_BEAT = 700;
+
+export async function microphones() {
+  try {
+    const all = await navigator.mediaDevices.enumerateDevices();
+    return all.filter((one) => one.kind === "audioinput" && one.deviceId && one.deviceId !== "default" && one.deviceId !== "communications");
+  } catch { return []; }
+}
+
+export function microphoneChoices(devices, chosen) {
+  const choices = [["", phrase("the system default")]];
+  devices.forEach((one, index) => choices.push([one.deviceId, one.label || phrase("microphone {n}", { n: index + 1 })]));
+  if (chosen && !choices.some(([id]) => id === chosen)) choices.push([chosen, phrase("the one you picked — not plugged in right now")]);
+  return choices;
+}
 
 export const STT_LANGUAGES = [
   ["", "work it out from what I say"],

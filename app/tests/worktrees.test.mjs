@@ -15,7 +15,7 @@ const { WT_BEAT, closeWorktrees, openWorktrees, worktreeGroups, worktreesOnScree
 const { beatOn } = await load("core");
 const { openPrs } = await load("thread");
 const { openUsage } = await load("usage");
-const { openWelcome } = await load("avatars");
+const { openWelcome } = await load("entrance");
 
 function slice(text, from, to, what) {
   const a = text.indexOf(from);
@@ -26,11 +26,12 @@ function slice(text, from, to, what) {
 
 const srv = new Function(`
   const WT_IDLE_HOURS = 1;
+  const STALE_WORKTREE_HOURS = 72;
   const statSync = () => ({ mtimeMs: 0 });
   const readFileSync = () => { throw new Error("no file here"); };
   const join = (...parts) => parts.join("/");
   ${slice(server, "function readWorktreeWalk", "let wtCache =", "server.mjs")}
-  return { readWorktreeWalk, readWorktreeStats, worktreeKeep, worktreeRows, worktreeSummary };
+  return { readWorktreeWalk, worktreeKeep, worktreeRows, worktreeSummary };
 `)();
 
 const folders = (windows, seats, trails, saved) => new Function(`
@@ -64,8 +65,8 @@ const WALK = [
   "branch refs/heads/ViniDev-/-old",
   "prunable gitdir file points to non-existent location",
   "",
-  "==repo\t/hub/dev-workspaces/.git",
-  "worktree /hub/dev-workspaces",
+  "==repo\t/hub/hive/.git",
+  "worktree /hub/hive",
   "HEAD c0f909c0000000000000000000000000000000aa",
   "branch refs/heads/main",
   "",
@@ -79,7 +80,7 @@ const WALK = [
 test("the walk keeps the worktrees a repo hangs off, never the repo itself", () => {
   const trees = srv.readWorktreeWalk(WALK);
   assert.deepEqual(trees.map((t) => t.path), ["/tmp/scratch/wt-api", "/tmp/scratch/wt-old", "/hub/wt-hive"]);
-  assert.deepEqual(trees.map((t) => t.repo), ["api", "api", "dev-workspaces"]);
+  assert.deepEqual(trees.map((t) => t.repo), ["api", "api", "hive"]);
   assert.equal(trees[0].main, "/hub/api", "the repo it belongs to is where git has to be told to remove it");
   assert.equal(trees[0].branch, "ViniDev-/-guard");
   assert.equal(trees[0].head, "b4eb8f0e");
@@ -91,14 +92,8 @@ test("a walk that says nothing is an empty list, not a crash", () => {
   assert.deepEqual(srv.readWorktreeWalk(undefined), []);
 });
 
-test("the stats line carries what nobody kept", () => {
-  const stats = srv.readWorktreeStats("/tmp/a\t3\t0\n/tmp/b\t0\t2\nnonsense\n");
-  assert.deepEqual(stats.get("/tmp/a"), { loose: 3, ahead: 0 });
-  assert.deepEqual(stats.get("/tmp/b"), { loose: 0, ahead: 2 });
-  assert.equal(stats.has("nonsense"), false);
-});
-
-test("the four gates: a seat, a file, a commit and a lock each hold a worktree back", () => {
+test("the five gates: a seat, a folder git could not read, a file, a commit and a lock each hold a worktree back", () => {
+  assert.equal(srv.worktreeKeep({ seat: "", unread: true, loose: 0, ahead: 0 }), "unread");
   assert.equal(srv.worktreeKeep({ seat: "shipping", loose: 0, ahead: 0 }), "seat");
   assert.equal(srv.worktreeKeep({ seat: "", loose: 4, ahead: 0 }), "loose");
   assert.equal(srv.worktreeKeep({ seat: "", loose: 0, ahead: 2 }), "ahead");
@@ -159,6 +154,27 @@ test("a seat sitting in it keeps a worktree alive however old the files are", ()
   assert.equal(row.keep, "seat");
 });
 
+test("a seat that only passed through a worktree stops holding it after three days untouched", () => {
+  const [row] = srv.worktreeRows([tree({ seat: "old-chat", touched: NOW - 72 * 24 * HOUR })], { hours: 1, now: NOW });
+  assert.equal(row.seat, "", "a chat left open for months pinned worktrees nobody could delete");
+  assert.equal(row.keep, "");
+  assert.equal(row.idle, true);
+  assert.equal(row.sweep, true);
+  const said = srv.worktreeSummary([row]);
+  assert.equal(said.stale, 1, "and it counts toward the 3-day button");
+});
+
+test("a seat visit still holds a worktree it may need while it is under three days old", () => {
+  const [row] = srv.worktreeRows([tree({ seat: "shipping", touched: NOW - 71 * HOUR })], { hours: 1, now: NOW });
+  assert.equal(row.seat, "shipping");
+  assert.equal(row.sweep, false);
+});
+
+test("a seat visit to a worktree nobody could read the time of keeps holding it", () => {
+  const [row] = srv.worktreeRows([tree({ seat: "shipping", touched: 0 })], { hours: 1, now: NOW });
+  assert.equal(row.seat, "shipping");
+});
+
 test("work nobody kept is idle on the screen but never swept", () => {
   const [loose] = srv.worktreeRows([tree({ loose: 6 })], { hours: 1, now: NOW });
   const [ahead] = srv.worktreeRows([tree({ ahead: 2 })], { hours: 1, now: NOW });
@@ -185,6 +201,7 @@ test("measuring the worktrees leaves the files to du, so the server never stops 
   const measure = new Function("walked", `
     const quoted = (text) => "'" + text + "'";
     const inBash = (script) => [script];
+    const outOfTheWay = (command) => command;
     const sh = async () => "1024\\t/tmp/wt\\n";
     const readdirSync = (path) => { walked.push(path); return []; };
     const statSync = (path) => { walked.push(path); return { mtimeMs: 0 }; };
@@ -195,6 +212,20 @@ test("measuring the worktrees leaves the files to du, so the server never stops 
   assert.equal(measured.get("/tmp/wt").bytes, 1024 * 1024);
   assert.equal(measured.get("/tmp/unreadable").bytes, null, "a folder du could not read stays unsized, not zero");
   assert.deepEqual(walked, [], "41 worktrees walked file by file froze the whole hive for seconds");
+});
+
+test("only the worktrees untouched for 3 days that may be swept count toward the 3-day button", () => {
+  const DAY = 24 * 3600000;
+  const rows = srv.worktreeRows([
+    tree({ path: "/old", touched: NOW - 5 * DAY }),
+    tree({ path: "/old-held", touched: NOW - 5 * DAY, ahead: 2 }),
+    tree({ path: "/young", touched: NOW - 2 * DAY })
+  ], { hours: 1, now: NOW, measured: new Map([["/old", { bytes: 700 }], ["/old-held", { bytes: 50 }], ["/young", { bytes: 300 }]]) });
+  const said = srv.worktreeSummary(rows);
+  assert.equal(said.sweep, 2);
+  assert.equal(said.stale, 1, "a commit nobody pushed keeps the old one, and the two-day one is too young");
+  assert.equal(said.staleBytes, 700);
+  assert.equal(said.staleHours, 72);
 });
 
 test("the summary is what the sidebar shows, and it only frees what it may sweep", () => {
@@ -239,7 +270,7 @@ test("the walk is asked of the hub and the removal is asked of the repo, never o
   assert.match(remove, /if \(row\.seat\) return \{ error/, "a seat in it stops the removal before git is called");
   assert.match(remove, /if \(!force && row\.keep\) return \{ error/, "and work nobody kept needs the person to insist");
   const drop = slice(server, "async function dropWorktree", "async function removeWorktree", "server.mjs");
-  assert.match(drop, /"worktree", "prune"/, "a folder git lost is pruned, not removed");
+  assert.doesNotMatch(drop, /"prune"/, "prune forgets every folder git lost in that repository, and not only the one that was asked for");
   assert.match(drop, /"worktree", "remove"/);
   assert.ok(!drop.includes("rmSync"), "nothing here deletes a folder by hand — git does it or it does not happen");
 });

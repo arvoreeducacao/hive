@@ -218,17 +218,17 @@ test("discoverOAuthServer refuses metadata that points the endpoints at internal
 });
 
 test("resolveRemoteHeaders and isOAuthCandidate distinguish static auth from OAuth servers", () => {
-  const teamDrive = {
+  const desk = {
     url: "https://drive.example.com/gateway/drive/mcp",
     headers: {
-      "CF-Access-Client-Id": "${TEAM_DRIVE_ACCESS_CLIENT_ID:-}",
-      "CF-Access-Client-Secret": "${TEAM_DRIVE_ACCESS_CLIENT_SECRET:-}",
+      "CF-Access-Client-Id": "${DESK_DRIVE_ACCESS_CLIENT_ID:-}",
+      "CF-Access-Client-Secret": "${DESK_DRIVE_ACCESS_CLIENT_SECRET:-}",
     },
   };
-  assert.deepEqual(resolveRemoteHeaders(teamDrive.headers, {}), {});
-  assert.equal(isOAuthCandidate(teamDrive, {}), true);
-  assert.equal(isOAuthCandidate({ url: "https://notes.example.com/api/mcp", headers: { Authorization: "Bearer ${AVEIA_MCP_TOKEN}" } }, { AVEIA_MCP_TOKEN: "secret" }), false);
-  assert.equal(isOAuthCandidate({ url: "https://notes.example.com/api/mcp", headers: { Authorization: "Bearer ${AVEIA_MCP_TOKEN}" } }, {}), false);
+  assert.deepEqual(resolveRemoteHeaders(desk.headers, {}), {});
+  assert.equal(isOAuthCandidate(desk, {}), true);
+  assert.equal(isOAuthCandidate({ url: "https://notes.example.com/api/mcp", headers: { Authorization: "Bearer ${NOTES_MCP_TOKEN}" } }, { NOTES_MCP_TOKEN: "secret" }), false);
+  assert.equal(isOAuthCandidate({ url: "https://notes.example.com/api/mcp", headers: { Authorization: "Bearer ${NOTES_MCP_TOKEN}" } }, {}), false);
   assert.equal(isOAuthCandidate({ url: "https://mcp.linear.app/mcp" }, {}), true);
   assert.equal(isOAuthCandidate({ url: "http://evil.example.com/mcp" }, {}), false);
 });
@@ -267,8 +267,8 @@ test("createOAuthGrantStore enforces 0600 permissions, URL binding and single-fl
 
   const store = createOAuthGrantStore(dir);
   const mcpUrl = `${baseUrl}/mcp`;
-  store.write("team-drive", {
-    server: "team-drive",
+  store.write("desk-drive", {
+    server: "desk-drive",
     url: mcpUrl,
     token_endpoint: `${baseUrl}/oauth/token`,
     client_id: "client_1",
@@ -278,28 +278,28 @@ test("createOAuthGrantStore enforces 0600 permissions, URL binding and single-fl
     needs_auth: false,
   });
 
-  const mode = statSync(store.grantPath("team-drive")).mode & 0o777;
+  const mode = statSync(store.grantPath("desk-drive")).mode & 0o777;
   assert.equal(mode, 0o600);
-  assert.equal(store.hasUsableGrant("team-drive", mcpUrl), true);
-  assert.equal(store.hasUsableGrant("team-drive", "https://other.example.com/mcp"), false);
+  assert.equal(store.hasUsableGrant("desk-drive", mcpUrl), true);
+  assert.equal(store.hasUsableGrant("desk-drive", "https://other.example.com/mcp"), false);
   assert.throws(() => store.grantPath("../evil"), /invalid MCP server name/);
 
   const [a, b] = await Promise.all([
-    store.freshToken("team-drive", mcpUrl),
-    store.freshToken("team-drive", mcpUrl),
+    store.freshToken("desk-drive", mcpUrl),
+    store.freshToken("desk-drive", mcpUrl),
   ]);
   assert.equal(a, "tok-ref-1");
   assert.equal(b, "tok-ref-1");
   assert.equal(mock.refreshCount, 1);
 
-  const forced = await store.freshToken("team-drive", mcpUrl, { forceRefresh: true });
+  const forced = await store.freshToken("desk-drive", mcpUrl, { forceRefresh: true });
   assert.equal(forced, "tok-ref-2");
-  assert.equal(store.read("team-drive").refresh_token, "ref-2");
+  assert.equal(store.read("desk-drive").refresh_token, "ref-2");
 
   mock.setRevokeRefresh(true);
-  await assert.rejects(store.freshToken("team-drive", mcpUrl, { forceRefresh: true }), OAuthSignedOut);
-  assert.equal(store.grantNeedsAuth("team-drive", mcpUrl), true);
-  assert.equal(store.hasUsableGrant("team-drive", mcpUrl), false);
+  await assert.rejects(store.freshToken("desk-drive", mcpUrl, { forceRefresh: true }), OAuthSignedOut);
+  assert.equal(store.grantNeedsAuth("desk-drive", mcpUrl), true);
+  assert.equal(store.hasUsableGrant("desk-drive", mcpUrl), false);
 });
 
 test("gateway proxies /mcp/remote/:name, refreshes expired tokens on 401 and stays out of /mcp/hub", async (t) => {

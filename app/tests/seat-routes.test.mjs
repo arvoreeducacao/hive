@@ -7,6 +7,7 @@ const PNG = "data:image/png;base64,YQ==";
 function seatHarness() {
   const routes = new Map();
   const calls = {
+    spares: [],
     erased: [],
     retitled: [],
     guessed: [],
@@ -17,6 +18,7 @@ function seatHarness() {
     saved: [],
     bridge: [],
     buzzes: [],
+    phoned: [],
     shells: [],
     renamed: [],
     reads: [],
@@ -26,7 +28,9 @@ function seatHarness() {
     forgotten: [],
     shotsForgotten: [],
     archived: [],
+    noted: [],
     revived: [],
+    pods: [],
     retired: []
   };
   const spawning = new Map([["opening", { id: "opening" }]]);
@@ -36,6 +40,7 @@ function seatHarness() {
     ticks: 0,
     structured: false,
     say: { ok: true },
+    pod: { ok: true },
     answer: { ok: true, left: 0 },
     save: { files: ["/tmp/one.png"], error: "" },
     bridge: { oneshot: async (...args) => { calls.bridge.push(args); return { ok: true }; } },
@@ -50,6 +55,9 @@ function seatHarness() {
     archive: { ok: true, archived: "seat" },
     archiveError: "",
     revive: { ok: true, name: "seat-2" },
+    comesBack: false,
+    reopen: { ok: true, name: "seat", title: "Seat" },
+    reopenError: "",
     errands: {},
     opening: new Set(),
     tied: new Set(),
@@ -58,6 +66,11 @@ function seatHarness() {
   registerSeatRoutes((method, path, handler) => routes.set(path, { method, handler }), {
     knowsHost: (id) => !state.strangers.has(id),
     bodyOf: async (req) => req.body || {},
+    warmASpare: async (body) => {
+      calls.spares.push(body);
+      if (state.spareError) throw new Error(state.spareError);
+      return { ok: true, kept: false };
+    },
     openJob: (body) => {
       calls.jobs.push(["open", body]);
       return { id: `job-${calls.jobs.filter((one) => one[0] === "open").length}`, name: body.name || "seat" };
@@ -69,10 +82,16 @@ function seatHarness() {
     fleetTick: async () => { state.ticks++; },
     structuredSeat: () => state.structured,
     typeText: async (...args) => { calls.typed.push(args); },
+    podSay: async (...args) => { calls.pods.push(args); return state.pod; },
     deliverAnswer: async (...args) => { calls.answers.push(args); return state.answer; },
     saveFiles: async (...args) => { calls.saved.push(args); return state.save; },
     bridgeFor: () => state.bridge,
-    phoneBridgeFor: () => ({ buzz: async (...args) => { calls.buzzes.push(args); return state.buzz; } }),
+    phoneBridgeFor: () => ({
+      buzz: async (...args) => { calls.buzzes.push(args); return state.buzz; },
+      call: async (...args) => { calls.phoned.push(args); return { ok: true, id: "a1b2c3d4" }; },
+      hangUp: async (...args) => { calls.phoned.push(args); return { ok: true }; },
+      takeCallOff: async (...args) => { calls.phoned.push(args); return { ok: false, error: "no call waiting with that id" }; }
+    }),
     hiveHome: "/hive",
     readErrands: () => state.errands,
     selfCloseDelay: 0,
@@ -98,6 +117,11 @@ function seatHarness() {
     historyClosedSeat: (...args) => { calls.archiveFixed.push(args); },
     forgetSeat: (...args) => { calls.forgotten.push(args); },
     forgetShots: async (name) => { calls.shotsForgotten.push(name); },
+    noteClosedSeat: (...args) => { calls.noted.push(args); return state.comesBack; },
+    reopenLastClosed: async () => {
+      if (state.reopenError) throw new Error(state.reopenError);
+      return state.reopen;
+    },
     archiveSeat: async (...args) => {
       calls.archived.push(args);
       if (state.archiveError) throw new Error(state.archiveError);
@@ -111,25 +135,27 @@ function seatHarness() {
     },
     archivedSeats,
     saveArchivedSeats: () => { state.archivedWrites++; },
-    readFileImpl: async (path) => { calls.reads.push(path); return Buffer.from(path); }
+    readFileImpl: async (path) => { calls.reads.push(path); return state.kept ?? Buffer.from(path); }
   });
-  const call = async (path, body = {}) => {
+  const call = async (path, body = {}, query = "") => {
     const answers = [];
     const json = (value, status = 200) => { answers.push({ value, status }); };
-    await routes.get(path).handler({ body }, {}, new URL(`http://hive${path}`), json);
+    await routes.get(path).handler({ body }, {}, new URL(`http://hive${path}${query}`), json);
     return answers;
   };
   return { routes, calls, spawning, archivedSeats, state, call };
 }
 
-test("the seat room registers every extracted route as POST in server order", () => {
+test("the seat room registers every extracted route in server order, and only a read is not a POST", () => {
   const { routes } = seatHarness();
   assert.deepEqual([...routes].map(([path, route]) => [path, route.method]), [
+    ["/api/spare", "POST"],
     ["/api/spawn", "POST"],
     ["/api/say", "POST"],
     ["/api/answer", "POST"],
     ["/api/show", "POST"],
     ["/api/buzz", "POST"],
+    ["/api/call", "POST"],
     ["/api/shell", "POST"],
     ["/api/spawning/forget", "POST"],
     ["/api/rename", "POST"],
@@ -137,13 +163,25 @@ test("the seat room registers every extracted route as POST in server order", ()
     ["/api/next-prompt", "POST"],
     ["/api/attach", "POST"],
     ["/api/screenshot", "POST"],
+    ["/api/seat/compact", "POST"],
+    ["/api/seat/size", null],
     ["/api/seat/leftovers", "POST"],
     ["/api/kill", "POST"],
     ["/api/seat/archive", "POST"],
     ["/api/seat/erase", "POST"],
     ["/api/seat/unarchive", "POST"],
+    ["/api/seat/reopen", "POST"],
     ["/api/seat/forget-archived", "POST"]
   ]);
+});
+
+test("a spare that cannot be warmed answers why and never fails the screen that asked", async () => {
+  const hive = seatHarness();
+  assert.deepEqual(await hive.call("/api/spare", { where: "local", structured: true }), [{ value: { ok: true, kept: false }, status: 200 }]);
+  assert.deepEqual(hive.calls.spares, [{ where: "local", structured: true }]);
+  assert.deepEqual(hive.calls.jobs, [], "warming a spare opened a chat");
+  hive.state.spareError = "tmux would not open the spare";
+  assert.deepEqual(await hive.call("/api/spare"), [{ value: { ok: false, why: "tmux would not open the spare" }, status: 200 }]);
 });
 
 test("spawn validates the mission and starts the accepted job without waiting", async () => {
@@ -156,12 +194,12 @@ test("spawn validates the mission and starts the accepted job without waiting", 
 
 test("a chat opened by another chat opens its own, the same way the person's chat does", async () => {
   const hive = seatHarness();
-  hive.state.errands = { "chat-abre-chat": { errand: "acervo" }, "biblion-capas": { errand: "acervo", by: "chat-abre-chat" } };
+  hive.state.errands = { "chat-abre-chat": { errand: "acervo" }, "reader-capas": { errand: "acervo", by: "chat-abre-chat" } };
 
   const [child] = await hive.call("/api/spawn", { prompt: "olha o acervo", by: "chat-abre-chat" });
   assert.equal(child.status, 202);
 
-  const [grandchild] = await hive.call("/api/spawn", { prompt: "olha as capas", by: "biblion-capas" });
+  const [grandchild] = await hive.call("/api/spawn", { prompt: "olha as capas", by: "reader-capas" });
   assert.equal(grandchild.status, 202);
   assert.equal(hive.calls.jobs.filter((one) => one[0] === "open").length, 2);
 });
@@ -185,7 +223,7 @@ test("say preserves peer delivery, cloud wakeup, structured seats and terminal i
   const hive = seatHarness();
   assert.deepEqual(await hive.call("/api/say", { name: "bad", text: "hi" }), [{ value: { error: "missing name" }, status: 400 }]);
   assert.deepEqual(await hive.call("/api/say", { name: "seat", text: "hi", from: "from" }), [{ value: { ok: true, delivered: true }, status: 200 }]);
-  assert.deepEqual(hive.calls.says, [["seat", "from", "hi"]]);
+  assert.deepEqual(hive.calls.says, [["seat", "from", "hi", "", { aside: true }]]);
 
   hive.state.wake = { ok: true, woke: true };
   hive.state.structured = true;
@@ -200,7 +238,29 @@ test("say preserves peer delivery, cloud wakeup, structured seats and terminal i
   assert.deepEqual(await hive.call("/api/say", { name: "seat", text: "cloud", where: "cloud" }), [{ value: { error: "asleep" }, status: 503 }]);
 });
 
-test("say pushes into a local structured seat only when the caller cannot type it itself", async () => {
+test("a chat is asked to summarize itself without being on screen, and says how big it is", async () => {
+  const hive = seatHarness();
+  assert.deepEqual(await hive.call("/api/seat/compact", { name: "bad" }), [{ value: { error: "missing name" }, status: 400 }]);
+  assert.equal((await hive.call("/api/seat/compact", { name: "seat" }))[0].status, 400, "a terminal has no conversation to summarize");
+  assert.deepEqual(hive.calls.bridge, []);
+
+  hive.state.structured = true;
+  assert.deepEqual(await hive.call("/api/seat/compact", { name: "seat" }), [{ value: { ok: true }, status: 200 }]);
+  assert.match(hive.calls.bridge[0][0], /sock\/seat\.sock$/);
+  assert.deepEqual(hive.calls.bridge[0][1], { type: "control", op: "compact", focus: "" });
+
+  hive.state.bridge = { oneshot: async () => ({ ok: false, error: "driver socket: gone" }) };
+  assert.deepEqual(await hive.call("/api/seat/compact", { name: "seat" }), [{ value: { error: "driver socket: gone" }, status: 400 }]);
+
+  const size = (kept) => { hive.state.kept = kept; return hive.call("/api/seat/size", {}, "?name=seat"); };
+  assert.deepEqual(await size(JSON.stringify({ idle_compact: { worked: true, tokens: 412000 } })), [{ value: { tokens: 412000, summarized: false }, status: 200 }]);
+  assert.deepEqual(await size(JSON.stringify({ idle_compact: { worked: false, tokens: 38000 } })), [{ value: { tokens: 38000, summarized: true }, status: 200 }]);
+  assert.deepEqual(await size(JSON.stringify({ title: "new" })), [{ value: { tokens: 0, summarized: false }, status: 200 }]);
+  assert.deepEqual(await size("not json"), [{ value: { tokens: 0, summarized: false }, status: 200 }]);
+  assert.equal((await hive.call("/api/seat/size", {}, "?name=bad"))[0].status, 400);
+});
+
+test("say pushes into a structured seat, here or in the cloud, only when the caller cannot type it itself", async () => {
   const hive = seatHarness();
   hive.state.structured = true;
   assert.deepEqual(await hive.call("/api/say", { name: "seat", text: "local" }), [{ value: { ok: true, delivered: false }, status: 200 }]);
@@ -211,8 +271,11 @@ test("say pushes into a local structured seat only when the caller cannot type i
   assert.match(hive.calls.bridge[0][0], /sock\/seat\.sock$/);
   assert.deepEqual(hive.calls.bridge[0][1], { type: "say", text: "from outside" });
 
-  assert.deepEqual(await hive.call("/api/say", { name: "seat", text: "cloud", where: "cloud", push: true }), [{ value: { ok: true, delivered: false }, status: 200 }]);
+  assert.deepEqual(await hive.call("/api/say", { name: "seat", text: "cloud", where: "cloud", push: true }), [{ value: { ok: true, delivered: true }, status: 200 }]);
   assert.equal(hive.calls.bridge.length, 1);
+  assert.deepEqual(hive.calls.pods, [["seat", "cloud"]]);
+  hive.state.pod = { ok: false, error: "the pod is gone" };
+  assert.deepEqual(await hive.call("/api/say", { name: "seat", text: "cloud", where: "cloud", push: true }), [{ value: { error: "the pod is gone" }, status: 400 }]);
 
   hive.state.bridge = { oneshot: async () => ({ ok: false, error: "busy" }) };
   assert.deepEqual(await hive.call("/api/say", { name: "seat", text: "again", push: true }), [{ value: { error: "busy" }, status: 400 }]);
@@ -244,13 +307,22 @@ test("show validates and saves phone images before using the bridge or terminal"
 test("buzz goes to the phone through the sync door, and shell turns thrown errors into input errors", async () => {
   const hive = seatHarness();
   assert.deepEqual(await hive.call("/api/buzz", { seat: 7, text: 9, where: "elsewhere" }), [{ value: { sent: 1 }, status: 200 }]);
-  assert.deepEqual(hive.calls.buzzes, [["7", "9"]]);
+  assert.deepEqual(hive.calls.buzzes, [["7", "9", { answers: [] }]]);
   hive.state.buzz = { ok: false, error: "that chat is not travelling to the phone from this machine" };
   assert.deepEqual(await hive.call("/api/buzz"), [{ value: { error: "that chat is not travelling to the phone from this machine" }, status: 409 }]);
 
   assert.deepEqual(await hive.call("/api/shell", { cwd: "/repo" }), [{ value: { ok: true, name: "terminal" }, status: 200 }]);
   hive.state.shellError = "cannot open";
   assert.deepEqual(await hive.call("/api/shell", { cwd: "/repo" }), [{ value: { error: "cannot open" }, status: 400 }]);
+});
+
+test("a call goes to the phone with its time and answers, and is taken off by its id", async () => {
+  const hive = seatHarness();
+  assert.deepEqual(await hive.call("/api/call", { seat: "trip", text: "Get changed", at: 1773060000000, answers: ["Going"] }), [{ value: { ok: true, id: "a1b2c3d4" }, status: 200 }]);
+  assert.deepEqual(await hive.call("/api/call", { seat: "trip", off: "a1b2c3d4" }), [{ value: { error: "no call waiting with that id" }, status: 409 }]);
+  assert.deepEqual(hive.calls.phoned, [["trip", "Get changed", { answers: ["Going"], at: 1773060000000 }], ["trip", "a1b2c3d4"]]);
+  assert.deepEqual(await hive.call("/api/call", { seat: "trip", over: true }), [{ value: { ok: true }, status: 200 }]);
+  assert.deepEqual(hive.calls.phoned.at(-1), ["trip"]);
 });
 
 test("a terminal asked on a host the hive does not keep is refused before any shell opens", async () => {
@@ -419,4 +491,40 @@ test("a chat's terminal that would not die is handed to the server's retry queue
   const plain = seatHarness();
   plain.state.kill = { ok: false, error: "seat would not close" };
   assert.deepEqual(await plain.call("/api/kill", { name: "seat", where: "local" }), [{ value: { error: "seat would not close" }, status: 502 }], "a chat that would not close still says so");
+});
+
+test("a chat the person closed keeps its pictures while it can still be reopened", async () => {
+  const hive = seatHarness();
+  hive.state.comesBack = true;
+  await hive.call("/api/kill", { name: "seat", where: "local" });
+  assert.deepEqual(hive.calls.noted, [["local", "seat"]]);
+  assert.deepEqual(hive.calls.shotsForgotten, []);
+});
+
+test("a chat closed by a chat is not one the person closed, so it is not kept to reopen", async () => {
+  const hive = seatHarness();
+  hive.state.comesBack = true;
+  hive.state.errands = { seat: { by: "from" } };
+  await hive.call("/api/kill", { name: "seat", where: "local", by: "from" });
+  await hive.call("/api/kill", { name: "seat", where: "local", by: "seat" });
+  assert.deepEqual(hive.calls.noted, []);
+  assert.deepEqual(hive.calls.shotsForgotten, ["seat", "seat"]);
+});
+
+test("a close the server refused leaves nothing to reopen", async () => {
+  const hive = seatHarness();
+  hive.state.kill = { ok: false, error: "the pod hung up" };
+  await hive.call("/api/kill", { name: "seat", where: "cloud" });
+  assert.deepEqual(hive.calls.noted, []);
+});
+
+test("reopening answers with the chat, with nothing left, or with the reason it failed", async () => {
+  const hive = seatHarness();
+  assert.deepEqual(await hive.call("/api/seat/reopen"), [{ value: { ok: true, name: "seat", title: "Seat" }, status: 200 }]);
+  hive.state.reopen = { ok: true, none: true };
+  assert.deepEqual(await hive.call("/api/seat/reopen"), [{ value: { ok: true, none: true }, status: 200 }]);
+  hive.state.reopen = { error: "tmux refused", title: "Seat" };
+  assert.deepEqual(await hive.call("/api/seat/reopen"), [{ value: { error: "tmux refused", title: "Seat" }, status: 400 }]);
+  hive.state.reopenError = "boom";
+  assert.deepEqual(await hive.call("/api/seat/reopen"), [{ value: { error: "boom" }, status: 400 }]);
 });
