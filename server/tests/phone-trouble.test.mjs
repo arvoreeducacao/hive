@@ -45,14 +45,15 @@ test("the error the chat said out loud is the error the turn ended with, cut or 
   assert.ok(!sameTrouble("", "") && !sameTrouble("all good", ""));
 });
 
-test("a message that did not leave the phone stays with its pictures until it is sent", async () => {
+test("a message that did not leave the phone stays with its pictures and files until it is sent", async () => {
   const store = storeOf();
+  const menu = { name: "menu.pdf", size: 1 };
   const unsent = createUnsent(store);
   await unsent.load();
-  await unsent.add("letter", { id: "a", at: 5, text: "swap the fish", pictures: [{ bytes: new Uint8Array([1]), w: 2, h: 3, preview: "blob:1" }], error: "Load failed" });
+  await unsent.add("letter", { id: "a", at: 5, text: "swap the fish", pictures: [{ bytes: new Uint8Array([1]), w: 2, h: 3, preview: "blob:1" }], files: [menu], error: "Load failed" });
   const later = createUnsent(store);
   await later.load();
-  assert.deepEqual(later.of("letter"), [{ id: "a", at: 5, text: "swap the fish", pictures: [{ bytes: new Uint8Array([1]), w: 2, h: 3 }], error: "Load failed" }]);
+  assert.deepEqual(later.of("letter"), [{ id: "a", at: 5, text: "swap the fish", pictures: [{ bytes: new Uint8Array([1]), w: 2, h: 3 }], files: [menu], error: "Load failed" }]);
   assert.deepEqual(later.of("other"), []);
 
   assert.equal(await later.again("letter", "a", async () => { throw new Error("the chat is closed"); }), false);

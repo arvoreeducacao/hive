@@ -1,12 +1,13 @@
 import { randomUUID } from "node:crypto";
 import { join } from "node:path";
+import { withAttachments } from "../../server/sync/attachments.mjs";
 import { Device } from "../../server/sync/device.mjs";
 import { createNames } from "../../server/sync/names.mjs";
 import { createRunner } from "../../server/sync/runner.mjs";
 import { fileStore } from "../../server/sync/store.mjs";
 import { createTrust } from "../../server/sync/trust.mjs";
 import { oneshot } from "../../server/bridge.mjs";
-import { keepPhoneAttachment, phoneAttachmentPaths, withAttachments } from "./phone-attachments.mjs";
+import { keepPhoneAttachment, phoneAttachmentPaths } from "./phone-attachments.mjs";
 import { keepPhonePicture, phonePicturePaths } from "./phone-pictures.mjs";
 import { keysOfPhone, onePerPhone } from "./phone-rows.mjs";
 
@@ -87,6 +88,7 @@ export function createPhoneBridge({
 
   const reply = answer && (async (kind, payload) => {
     if (kind === "picture" && pictureDir) return keepPhonePicture(pictureDir, payload);
+    if (kind === "attachment" && payload?.check) return { chats: true };
     if (kind === "attachment" && pictureDir) return keepPhoneAttachment(pictureDir, payload);
     return answer(kind, payload);
   });

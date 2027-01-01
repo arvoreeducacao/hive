@@ -1040,6 +1040,13 @@ export function createSyncBroker({ dataDir, audience, owner = "owner", trusted =
         return asJson({ id });
       }
 
+      if (leaf === "/blobs" && method === "DELETE" && seatPath[3]) {
+        if (!mayRun(seat, device)) return refuse("only the seat's runner drops what it already kept", 403);
+        if (!BLOB_ID.test(seatPath[3])) return refuse("no such blob", 404);
+        rmSync(join(blobDir(seat.id), `${seatPath[3]}.json`), { force: true });
+        return asJson({ id: seatPath[3] });
+      }
+
       if (leaf === "/blobs" && method === "GET" && seatPath[3]) {
         if (!BLOB_ID.test(seatPath[3])) return refuse("no such blob", 404);
         const file = join(blobDir(seat.id), `${seatPath[3]}.json`);

@@ -271,6 +271,49 @@ test("a picture reaches the phone with its size, a heavy one goes smaller, and o
   }
 });
 
+test("a file sent to an open chat is written next to its pictures, leaves the server, and one that is missing sends nothing", async () => {
+  const { root, base, mac, broker, fetchImpl } = stage();
+  writeFileSync(join(base, "events", "fair.ndjson"), line(1, { type: "user", subtype: "say", message: { content: [{ type: "text", text: "hello" }] } }));
+  const device = await Device.fromIdentity({ name: "mac", secret: mac.secret, publicSsh: mac.publicSsh, store: fileStore(join(root, "mac-store")), fetchImpl, lean: true });
+  await device.enroll("http://sync/sync");
+  const said = [];
+  const runner = createRunner({ device, base, seats: async () => [{ name: "fair", title: "Fair" }], say: async (seat, cmd) => { said.push(cmd); return { ok: true }; }, pollMs: 50, fleetMs: 1000 });
+  const phone = await Device.create({ name: "phone", fetchImpl });
+  try {
+    await runner.start();
+    await phone.pair("http://sync/sync", (await device.openCode()).code);
+    phone.listen(() => {});
+    await waitFor(() => phone.replica.get("fair")?.events.length === 1);
+    const done = () => phone.replica.get("fair").events.map((one) => one.value).filter((one) => one?.type === "intent-done");
+    const put = (text) => phone.putBlob("fair", new TextEncoder().encode(text));
+
+    const pieces = [await put("one "), await put("two")];
+    await phone.intend("fair", { type: "say", text: "read this", files: [{ name: "../Plano da Feira.PDF", pieces }] });
+    await waitFor(() => said.length === 1 && done().length === 1);
+    const [written] = readdirSync(join(base, "shots", "fair"));
+    assert.match(written, /^phone-[0-9a-f]{16}-plano-da-feira\.pdf$/);
+    assert.equal(readFileSync(join(base, "shots", "fair", written), "utf8"), "one two");
+    assert.deepEqual(said[0], { type: "say", text: `read this\n\n@${join(base, "shots", "fair", written)}` });
+    assert.equal(done()[0].files, 1);
+    const left = (id) => phone.getBlob("fair", id).then(() => true, () => false);
+    for (let tries = 0; tries < 50 && (await left(pieces[1])); tries += 1) await new Promise((rest) => setTimeout(rest, 20));
+    assert.deepEqual([await left(pieces[0]), await left(pieces[1])], [false, false], "the server kept what the computer already has");
+
+    const whole = await put("whole");
+    await phone.intend("fair", { type: "say", text: "and this", files: [{ name: "a.txt", pieces: [whole] }, { name: "b.txt", pieces: ["0123456789abcdef"] }] });
+    await waitFor(() => done().length === 2);
+    assert.deepEqual([done()[1].ok, done()[1].error], [false, "a file did not reach the computer: add it again"]);
+    assert.equal(said.length, 1, "the chat read a message with a file missing");
+    assert.deepEqual([readdirSync(join(base, "shots", "fair")).length, await left(whole)], [1, true], "trying again needs the file that did arrive");
+    await assert.rejects(phone.dropBlob("fair", whole), /runner/);
+  } finally {
+    runner.stop();
+    phone.stream?.stop();
+    broker.close();
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test("a side chat reaches the phone with its parent on it, and its end wakes nobody while the parent is there", async () => {
   const { root, base, mac, broker, fetchImpl } = stage();
   const say = (at, text) => line(at, { type: "assistant", message: { content: [{ type: "text", text }] } });

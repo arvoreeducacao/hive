@@ -1,6 +1,7 @@
 import { linkApp } from "/phone/app-link.mjs";
-import { splitAttached } from "/phone/attached.mjs";
+import { OLD_FOR_FILES, filesOf, leftFilesBehind, splitAttached } from "/phone/attached.mjs";
 import { receiveShared } from "/phone/shared.mjs";
+import { createRecents, recentChats } from "/phone/recents.mjs";
 import { fromStdB64, toB64 } from "/phone/crypto.mjs";
 import { Device } from "/phone/device.mjs";
 import { avatarFor, avatarSvg, parseAvatar } from "/phone/avatar.mjs";
@@ -100,6 +101,8 @@ const BIRTH_WAIT_MS = 60000;
 const PICTURE_WAIT_MS = 30000;
 const FILES_CEILING = 10;
 const FILE_PIECE_BYTES = 3 << 20;
+const FILE_BYTES = 50 << 20;
+const FILES_CHECK_MS = 8000;
 const VOICE_READY_MS = 15000;
 const VOICE_WAIT_MS = 180000;
 const WAVE_BARS = 40;
@@ -435,6 +438,8 @@ const PT_BR = {
   "a file did not reach the computer: add it again": "um arquivo não chegou ao computador: junte de novo",
   "the Hive on the computer is older than this page: update it there to send files with a new chat": "o Hive do computador é mais antigo que esta página: atualize lá para mandar arquivos num chat novo",
   "up to {n} files in one message": "no máximo {n} arquivos por mensagem",
+  "the Hive on the computer is older than this page: update it there to send files": "o Hive do computador é mais antigo que esta página: atualize lá para mandar arquivos",
+  "that file is over the attachment limit": "esse arquivo passa do limite de anexo",
   "your computer is not listening right now: open the Hive there first": "seu computador não está ouvindo agora: abra o Hive lá primeiro",
   "the chat did not open": "o chat não abriu",
   "the computer could not start it. Your message is kept": "o computador não conseguiu começar. Sua mensagem está guardada",
@@ -602,6 +607,8 @@ dressStatic();
 const store = await idbStore();
 let device = await Device.restore({ name: "phone", store });
 const unsent = createUnsent(store);
+const goingOut = new Map();
+const tellRecents = createRecents();
 await unsent.load();
 let shown = "";
 let streamUp = false;
@@ -1674,6 +1681,7 @@ function paintFleet() {
   if (isOn("othersScreen")) paintOthers(rows);
   paintHeader(rows);
   if (shown) paintKids();
+  if (synced || rows.length) tellRecents(recentChats(rows));
   notifyTurns(rows);
 }
 
@@ -1965,14 +1973,16 @@ function pageBubble(div, v, row) {
   return div;
 }
 
+const wordsSaid = (text) => splitAttached(withoutShots(text)).text;
 const sameText = (a, b) => String(a || "").trim().replace(/\s+/g, " ") === String(b || "").trim().replace(/\s+/g, " ");
 const withoutShots = (text) => String(text || "").replace(/(?:(?:^|\s+)(?:\/\S+celular-\d+(?:-\d+)?\.\w+|\[Image #\d+\]))+$/, "");
 const typedIn = (v) => (v.pictures?.length ? withoutShots(v.text).replace(/\[Image #(\d+)\]/g, (_, n) => t("(picture {n})", { n })) : v.from ? String(v.text || "") : slackWords(v.text));
 const picturesOf = (intent) => [...(Array.isArray(intent?.images) ? intent.images : []), ...(intent?.image?.id ? [intent.image] : [])].filter((one) => one?.id);
 
 function rowsOf(held) {
-  const events = (held?.events || []).map((one) => ({ ...one, lane: "events" }));
   const intents = (held?.intents || []).map((one) => ({ ...one, lane: "intents" }));
+  const askedBy = new Map(intents.map((one) => [one.n, one.intent]));
+  const events = (held?.events || []).map((one) => ({ ...one, value: leftFilesBehind(one.value, askedBy.get(one.value?.n)), lane: "events" }));
   const done = new Set(events.filter((one) => one.value?.type === "intent-done").map((one) => one.value.n));
   const echoes = events.filter((one) => one.value?.type === "user" && !one.value.from);
   const landed = new Set();
@@ -1980,7 +1990,7 @@ function rowsOf(held) {
   const refused = new Set(events.filter((one) => one.value?.type === "intent-done" && one.value.ok === false).map((one) => one.value.n));
   for (const intent of [...intents.filter((one) => !refused.has(one.n)), ...intents.filter((one) => refused.has(one.n))]) {
     if (intent.intent?.type !== "say") continue;
-    const echoed = echoes.find((one) => !taken.has(one) && one.at >= (intent.at || 0) - 2000 && sameText(withoutShots(one.value.text), intent.intent.text));
+    const echoed = echoes.find((one) => !taken.has(one) && one.at >= (intent.at || 0) - 2000 && sameText(wordsSaid(one.value.text), wordsSaid(intent.intent.text)) && (!filesOf(intent.intent).length || wordsSaid(one.value.text) !== withoutShots(one.value.text)));
     if (!echoed) continue;
     taken.add(echoed);
     echoed.said = intent.mine ? "here" : "other";
@@ -2036,7 +2046,7 @@ function paintThread() {
   const working = (being && !unborn) || stuck || (!!seat && !seat.closedAt && seat.online && stateOf(seat, held) === "working");
   liveWaits = net.lost ? (navigator.onLine ? "waiting for the connection" : "waiting for the internet") : stuck ? "waiting for the computer" : "";
   const calm = cellOn();
-  const nodes = threadNodes(withUnsent(withBorn(rowsOf(whole), being || born?.seat === shown ? born : null), unsent.of(shown)), { gapBefore: !!whole?.gapBefore, more: !!whole?.more, working, ends: calm });
+  const nodes = threadNodes(withUnsent(withBorn(rowsOf(whole), being || born?.seat === shown ? born : null), [...unsent.of(shown), ...(goingOut.get(shown) || [])]), { gapBefore: !!whole?.gapBefore, more: !!whole?.more, working, ends: calm });
   if (being && born?.slow) nodes.push({ key: "slow", kind: "slow" });
   if (unborn) nodes.push({ key: "unborn", kind: "unborn", trouble: born.failed });
   keepTheFirstWords(thread, nodes);
@@ -2148,12 +2158,13 @@ function markNet(el, state, { told = false } = {}) {
 }
 
 function markMine(el, { row, refused }) {
-  const lost = !!row.unsent || refused !== undefined || (!!row.born && !!born?.failed);
+  const going = !!row.unsent?.going;
+  const lost = (!!row.unsent && !going) || refused !== undefined || (!!row.born && !!born?.failed);
   const waits = cellOn() && !!row.unsent?.waits;
-  el.classList.toggle("waiting", !waits && (!row.done || (!!row.unsent && unsent.trying(row.unsent.id))));
+  el.classList.toggle("waiting", !waits && (!row.done || going || (!!row.unsent && unsent.trying(row.unsent.id))));
   el.classList.toggle("lost", lost && !waits);
   markNet(el, waits ? "waits" : wentOut.has(`${shown}/${row.n}`) ? "went" : "");
-  if (waits) return;
+  if (waits || going) return;
   if (row.unsent || refused !== undefined) lostLine(el, row, row.unsent ? row.unsent.error : refused);
 }
 
@@ -2691,11 +2702,11 @@ function renderNode(node) {
     if (row.born) return bornBubble(row);
     const text = v.text ?? (v.type === "answer" ? Object.values(v.answers || {}).flat().map(withoutAdvice).join(", ") : JSON.stringify(v));
     if (row.unsent) {
-      const div = myBubble(text, { at: row.at });
+      const div = myBubble(text, { at: row.at, names: filesOf(row.unsent).map((one) => one.name) });
       thumbsInto(div.querySelector(".bub"), row.unsent.pictures);
       return div;
     }
-    return myBubble(text, { seat: shown, list: picturesOf(v), at: row.at });
+    return myBubble(text, { seat: shown, list: picturesOf(v), at: row.at, names: filesOf(v).map((one) => one.name) });
   }
   const v = row.value || {};
   const at = saidAt(row);
@@ -3138,7 +3149,7 @@ function paintSeat(id) {
 }
 
 function paintBox() {
-  $("box").classList.toggle("blank", !$("typed").value.trim() && !SEAT_BOX.pictures.length);
+  $("box").classList.toggle("blank", !$("typed").value.trim() && !SEAT_BOX.pictures.length && !SEAT_BOX.files.length);
   $("draftBox").classList.toggle("blank", !$("draftTyped").value.trim() && !DRAFT_BOX.pictures.length && !DRAFT_BOX.files.length);
 }
 
@@ -3316,6 +3327,7 @@ function leaveUnborn() {
   if (typed) $("draftTyped").value = [$("draftTyped").value.trim(), typed].filter(Boolean).join("\n\n");
   const room = PICTURES_CEILING - DRAFT_BOX.pictures.length;
   DRAFT_BOX.pictures.push(...SEAT_BOX.pictures.splice(0, room));
+  DRAFT_BOX.files.push(...SEAT_BOX.files.splice(0, FILES_CEILING - DRAFT_BOX.files.length));
   $("typed").value = "";
   $("send").disabled = false;
   $("seatScreen").classList.remove("unborn");
@@ -3772,23 +3784,31 @@ async function addPictures(box, files) {
 }
 
 function addFiles(box, files) {
-  const list = files.filter((one) => one.size);
+  const list = files.filter((one) => one.size && one.size <= FILE_BYTES);
+  if (files.some((one) => one.size > FILE_BYTES)) toast(raised(t("that file is over the attachment limit")));
   const room = FILES_CEILING - box.files.length;
   if (list.length > room) toast(t("up to {n} files in one message", { n: FILES_CEILING }));
   box.files.push(...list.slice(0, room));
   paintTray(box);
 }
 
-async function takeShared({ text, files }) {
-  if (text) {
-    $("draftTyped").value = [$("draftTyped").value.trim(), text].filter(Boolean).join("\n\n");
-    keepMission($("draftTyped").value);
-    fitMission();
+function typeShared(box, text) {
+  $(box.typed).value = [$(box.typed).value.trim(), text].filter(Boolean).join("\n\n");
+  if (box === SEAT_BOX) {
+    growTyped();
+    keepShownDraft({ now: true });
+    return;
   }
-  const images = files.filter((one) => one.type.startsWith("image/")).slice(0, PICTURES_CEILING - DRAFT_BOX.pictures.length);
-  if (images.length) await addPictures(DRAFT_BOX, images);
-  addFiles(DRAFT_BOX, files.filter((one) => !images.includes(one)));
+  keepMission($(box.typed).value);
+  fitMission();
 }
+
+const takeShared = (box) => async ({ text, files }) => {
+  if (text) typeShared(box, text);
+  const images = files.filter((one) => one.type.startsWith("image/")).slice(0, PICTURES_CEILING - box.pictures.length);
+  if (images.length) await addPictures(box, images);
+  addFiles(box, files.filter((one) => !images.includes(one)));
+};
 
 function picturesPasted(box) {
   return (event) => {
@@ -4242,7 +4262,7 @@ const renewal = createRenewal({
   own: document.querySelector('meta[name="hive-build"]')?.content || "",
   kept: { getItem: (key) => sessionStorage.getItem(key), setItem: (key, value) => sessionStorage.setItem(key, value) },
   onList: () => !shown && isOn("fleet") && ![...PUSHED].some(isOn),
-  busy: () => dictation.state !== "idle" || !!pendingBirth || !!born?.failed || sendingNow > 0 || (!!shown && $("typed").value !== (device?.replica.get(shown)?.draft || "")) || SEAT_BOX.pictures.length > 0 || DRAFT_BOX.pictures.length > 0 || !!document.querySelector(".sheetWrap.on, .viewer.on") || (isOn("draftScreen") && !!$("draftTyped").value.trim()) || document.activeElement?.matches?.("input, textarea"),
+  busy: () => dictation.state !== "idle" || !!pendingBirth || !!born?.failed || sendingNow > 0 || (!!shown && $("typed").value !== (device?.replica.get(shown)?.draft || "")) || [SEAT_BOX, DRAFT_BOX].some((box) => box.pictures.length + box.files.length > 0) || !!document.querySelector(".sheetWrap.on, .viewer.on") || (isOn("draftScreen") && !!$("draftTyped").value.trim()) || document.activeElement?.matches?.("input, textarea"),
   reload: () => {
     rememberScroll();
     keepShownDraft({ now: true });
@@ -4257,6 +4277,7 @@ async function startOver() {
   await unsent.load();
   keepMission("");
   device = null;
+  tellRecents([]);
 }
 
 async function boot() {
@@ -4282,18 +4303,21 @@ async function boot() {
   synced = true;
   paintFleet();
   const wanted = params.get("open");
-  if (wanted && device.seats.has(wanted)) {
+  const shares = params.has("share");
+  const open = wanted && device.seats.has(wanted) && !(shares && device.seats.get(wanted).closedAt);
+  if (open) {
     openSeat(wanted);
     if (params.get("view") === "board" && cellOn()) openBoard(wanted);
   }
   attach();
   armNotices();
-  if (params.has("new")) {
+  if (shares && open) receiveShared(takeShared(SEAT_BOX));
+  else if (params.has("new") || shares) {
     openDraft();
     if (params.get("new") === "voice" && canListen()) $(DRAFT_BOX.talk).click();
-    if (params.get("new") === "share") receiveShared(takeShared);
+    if (params.get("new") === "share" || shares) receiveShared(takeShared(DRAFT_BOX));
   }
-  if (wanted && !device.seats.has(wanted)) {
+  if (wanted && !shares && !device.seats.has(wanted)) {
     const once = device.listen((note) => { if ((note.kind === "seat" || note.kind === "caught-up") && device.seats.has(wanted) && !shown) { openSeat(wanted); once(); } });
   }
 }
@@ -4620,13 +4644,15 @@ for (const id of ["fleetScroll", "othersScroll"]) whenHeld($(id), {
 $("compose").onsubmit = async (event) => {
   event.preventDefault();
   const typed = $("typed").value.trim();
-  if ((!typed && !SEAT_BOX.pictures.length) || !shown) return;
+  if ((!typed && !SEAT_BOX.pictures.length && !SEAT_BOX.files.length) || !shown) return;
   if (shown === BEING_BORN) { born.next = true; $("send").disabled = true; return; }
   const text = withQuote(replying, typed);
   replyTo("");
   const seat = shown;
   const sending = SEAT_BOX.pictures;
+  const files = SEAT_BOX.files;
   SEAT_BOX.pictures = [];
+  SEAT_BOX.files = [];
   $("typed").value = "";
   $("typed").style.height = "auto";
   keepDraft(shown, "", { now: true });
@@ -4635,15 +4661,39 @@ $("compose").onsubmit = async (event) => {
   $("send").disabled = true;
   sendingNow += 1;
   tap();
-  try { await sayTo(seat, text, sending); }
+  try { await sayTo(seat, text, sending, files); }
   finally { sendingNow -= 1; $("send").disabled = false; fitCompose(); paintBox(); }
 };
 
-async function deliver(seat, { text, pictures: sending = [] }) {
+async function checkFilesArrive(seat) {
+  if (seat?.runnerKind !== "mac") return;
+  const computer = computerOf(seat);
+  if (!computer) throw new Error("your computer is not listening right now");
+  const said = await device.ask(computer.fingerprint, "attachment", { check: true }, { timeoutMs: FILES_CHECK_MS }).catch((wrong) => {
+    if (/does not answer that|came in empty/.test(wrong.message)) return null;
+    throw wrong;
+  });
+  if (!said?.chats) throw new Error(OLD_FOR_FILES);
+}
+
+async function putFiles(seat, files) {
+  if (!files.length) return [];
+  await checkFilesArrive(device.seats.get(seat));
+  const sent = [];
+  for (const file of files) {
+    const pieces = [];
+    for (let from = 0; from < file.size; from += FILE_PIECE_BYTES) pieces.push(await device.putBlob(seat, new Uint8Array(await file.slice(from, from + FILE_PIECE_BYTES).arrayBuffer())));
+    sent.push({ name: file.name, size: file.size, pieces });
+  }
+  return sent;
+}
+
+async function deliver(seat, { text, pictures: sending = [], files = [] }) {
+  const papers = await putFiles(seat, files);
   const images = [];
   for (const one of sending) images.push({ id: await device.putBlob(seat, one.bytes), mime: "image/jpeg", w: one.w, h: one.h });
   sending.forEach((one, at) => pictures.seed(seat, images[at].id, one.preview || previewOf(one)));
-  return device.intend(seat, images.length ? { type: "say", text, images } : { type: "say", text });
+  return device.intend(seat, { type: "say", text, ...(images.length ? { images } : {}), ...(papers.length ? { files: papers } : {}) });
 }
 
 const wentOut = new Set();
@@ -4671,15 +4721,27 @@ async function sendWhatWaited() {
 
 const previewOf = (one) => URL.createObjectURL(new Blob([one.bytes], { type: "image/jpeg" }));
 
-async function sayTo(seat, text, sending = []) {
+function showGoing(seat, one) {
+  goingOut.set(seat, [...(goingOut.get(seat) || []), one]);
+  if (shown !== seat) return;
+  stick = true;
+  paintThread();
+  toTheEnd();
+}
+
+async function sayTo(seat, text, sending = [], files = []) {
+  const going = { id: pageId(), text, pictures: sending, files, at: Date.now(), going: true };
+  if (sending.length || files.length) showGoing(seat, going);
   try {
     if (net.lost) throw new Error("failed to fetch");
-    await deliver(seat, { text, pictures: sending });
+    await deliver(seat, { text, pictures: sending, files });
   } catch (wrong) {
     const waits = cellOn() && lostNetwork(wrong.message);
     if (!waits) feel("wrong");
-    unsent.add(seat, { id: pageId(), text, pictures: sending, error: wrong.message, waits });
+    unsent.add(seat, { id: pageId(), text, pictures: sending, files, error: wrong.message, waits });
     for (const one of sending) URL.revokeObjectURL(one.preview);
+  } finally {
+    goingOut.set(seat, (goingOut.get(seat) || []).filter((one) => one !== going));
   }
   if (shown !== seat) return;
   stick = true;
@@ -4712,6 +4774,7 @@ function backToTheBox(id) {
   $("typed").value = [one.text, $("typed").value.trim()].filter(Boolean).join("\n\n");
   const room = PICTURES_CEILING - SEAT_BOX.pictures.length;
   SEAT_BOX.pictures.push(...one.pictures.slice(0, room).map((kept) => ({ ...kept, preview: previewOf(kept) })));
+  SEAT_BOX.files.push(...filesOf(one).slice(0, FILES_CEILING - SEAT_BOX.files.length));
   paintTray(SEAT_BOX);
   growTyped();
   keepShownDraft({ now: true });

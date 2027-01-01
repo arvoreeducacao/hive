@@ -1,5 +1,5 @@
 import { execFile } from "node:child_process";
-import { closeSync, existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, readSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { appendFileSync, closeSync, existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, readSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { isPassingTrouble } from "../engine/messages.mjs";
@@ -11,6 +11,7 @@ import { localPath } from "../phone/markdown.mjs";
 import { missedCallText } from "../phone/calls.mjs";
 import { ARCHIVED } from "../phone/rooms.mjs";
 import { sayWithShots } from "../shot.mjs";
+import { LOST_ATTACHMENT, attachmentIdFor, withAttachments } from "./attachments.mjs";
 import { LIVE_MS, createLive } from "./live.mjs";
 import { onlyTalk } from "./only-talk.mjs";
 import { NAMELESS_FROM, createNames } from "./names.mjs";
@@ -55,6 +56,7 @@ export const SERVICE_BIRTH_FRESH_MS = 24 * 60 * 60 * 1000;
 export const MISSION_CEILING = 20000;
 export const MISSION_PICTURES = 6;
 export const MISSION_ATTACHMENTS = 10;
+export const FILE_PIECES = 17;
 export const SHOT_TYPES = { ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp", ".gif": "image/gif" };
 const ASIDE_CEILING = 1200;
 export const NOTE_SUBTYPES = new Set(["todo", "interrupted", "exit", "error", "warning", "started", "slept", "woke", "model_changed", "effort_changed", "account_changed", "windowed", "rewound"]);
@@ -613,6 +615,44 @@ export function createRunner({ device, base, seats, parents = async () => [], sa
     keepDraft(nameOf(note.seat), note.text, note.at);
   }
 
+  async function keepFile(seat, name, file) {
+    const pieces = (Array.isArray(file?.pieces) ? file.pieces : []).map(String);
+    if (!pieces.length || pieces.length > FILE_PIECES) throw new Error("it came without its pieces");
+    const dir = join(base, "shots", name);
+    mkdirSync(dir, { recursive: true });
+    const path = join(dir, attachmentIdFor(cut(file.name, 200)));
+    try {
+      for (const piece of pieces) {
+        const bytes = await device.getBlob(seat, piece);
+        if (!bytes) throw new Error("it is sealed with a key this machine does not have");
+        appendFileSync(path, bytes);
+      }
+    } catch (wrong) {
+      rmSync(path, { force: true });
+      throw wrong;
+    }
+    return { path, pieces };
+  }
+
+  async function keepFiles(seat, name, asked) {
+    const files = [];
+    for (const file of (Array.isArray(asked) ? asked : []).slice(0, MISSION_ATTACHMENTS)) {
+      try { files.push(await keepFile(seat, name, file)); }
+      catch (wrong) {
+        log(`sync: ${name} could not keep a file from the phone: ${wrong.message}`);
+        for (const one of files) rmSync(one.path, { force: true });
+        return null;
+      }
+    }
+    return files;
+  }
+
+  async function dropPieces(seat, name, files) {
+    for (const piece of files.flatMap((one) => one.pieces)) {
+      await device.dropBlob(seat, piece).catch((wrong) => log(`sync: a file of ${name} stayed on the server: ${wrong.message}`));
+    }
+  }
+
   async function takeIntent(note) {
     if (note.kind !== "intent" || note.locked || note.entry.by === device.fingerprint) return;
     const name = nameOf(note.seat);
@@ -643,17 +683,21 @@ export function createRunner({ device, base, seats, parents = async () => [], sa
       log(`sync: the call of ${name} ended: ${cut(intent.ended, 20)}`);
       return;
     }
+    const files = await keepFiles(note.seat, name, intent.files);
     const cmd = intent.type === "answer" ? { type: "answer", id: intent.id, answers: intent.answers || {} }
       : intent.type === "interrupt" ? { type: "interrupt" }
       : intent.type === "control" ? controlOf(intent)
-      : { ...sayWithShots(intent.text, kept), ...(Number.isInteger(intent.about) && intent.about > 0 ? { about: intent.about } : {}), ...(intent.call ? { call: cut(intent.call, 40) } : {}) };
+      : { ...sayWithShots(withAttachments(intent.text, (files || []).map((one) => one.path)), kept), ...(Number.isInteger(intent.about) && intent.about > 0 ? { about: intent.about } : {}), ...(intent.call ? { call: cut(intent.call, 40) } : {}) };
     let reply;
     if (!cmd) reply = { ok: false, error: "that is not a control a chat takes" };
+    else if (!files) reply = { ok: false, error: LOST_ATTACHMENT };
     else { try { reply = await say(name, cmd); } catch (wrong) { reply = { ok: false, error: String(wrong?.message || wrong) }; } }
     const done = { type: "intent-done", n: note.entry.n, ok: !!reply?.ok, error: reply?.ok ? "" : cut(reply?.error || "the chat did not answer", 200), echo: cut(intent.text || intent.op || intent.type || "", 200) };
     if (cmd?.type === "control" && reply?.ok) done.reply = replyOf(reply);
+    if (files?.length) done.files = files.length;
     await device.write(note.seat, done).catch(() => {});
-    log(`sync: ${name} took ${cmd.type} from ${String(note.entry.by).slice(7, 17)}: ${reply?.ok ? "ok" : reply?.error}`);
+    if (reply?.ok && files?.length) dropPieces(note.seat, name, files);
+    log(`sync: ${name} took ${cmd?.type || "nothing"} from ${String(note.entry.by).slice(7, 17)}: ${reply?.ok ? "ok" : reply?.error}`);
   }
 
   const writtenSince = (file, since) => existsSync(file) && statSync(file).mtimeMs >= since;
