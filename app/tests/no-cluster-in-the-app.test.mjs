@@ -38,10 +38,11 @@ test("a deployment script is run by the path it was found at, never joined to th
     "a whole path joined to the checkout again points nowhere, so the script quietly never runs");
 });
 
-test("a deployment the hub carries has its scripts found there, and the checkout still wins when it has them", () => {
+test("a deployment the hub carries has its scripts found there, before a checkout that has them too", () => {
   const inHub = (place) => place.startsWith("/hub/");
   assert.equal(deploymentScriptIn({ repo: "/repo", hub: "/hub", dir: "acme", name: "pod-power.sh", exists: inHub }), "/hub/acme/scripts/pod-power.sh");
-  assert.equal(deploymentScriptIn({ repo: "/repo", hub: "/hub", dir: "acme", name: "pod-power.sh", exists: () => true }), "/repo/acme/scripts/pod-power.sh");
+  assert.equal(deploymentScriptIn({ repo: "/repo", hub: "/hub", dir: "acme", name: "pod-power.sh", exists: () => true }), "/hub/acme/scripts/pod-power.sh");
+  assert.equal(deploymentScriptIn({ repo: "/repo", hub: "/hub", dir: "acme", name: "pod-power.sh", exists: (place) => place.startsWith("/repo/") }), "/repo/acme/scripts/pod-power.sh");
   assert.equal(deploymentScriptIn({ hub: "/hub", dir: "acme", name: "pod-power.sh", exists: () => false }), "/hub/acme/scripts/pod-power.sh");
   assert.equal(deploymentScriptIn({ repo: "/repo", hub: "/hub", dir: "", name: "pod-power.sh" }), "");
 });

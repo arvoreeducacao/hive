@@ -1,7 +1,10 @@
+import { cellOn } from "./cell-on.js";
+import { devicesPageModel, dropQuestion, screenLink } from "./devices-page.js";
 import { $, esc, every, phrase, raycastOn, screenOpens, solidMounts, st, stopBeat, svgIcon } from "./core.js";
-import { closeDay, dayOnScreen } from "./day.js";
 import { releaseKeyboard } from "./focus-navigation.js";
+import { readInvite } from "./invite-scene.js";
 import { closeMore } from "./new-chat.js";
+import { closeMacForm, forgetMac, openMac, pullMacs, sendMacForm, setMacForm } from "./other-macs.js";
 import { closeShelf, shelfOnScreen } from "./shelf.js";
 import { toClipboard } from "./terminal-history.js";
 import { closePrs, exitReview, prsOnScreen } from "./thread.js";
@@ -417,7 +420,7 @@ function wsChipModel(item, sides, marks) {
 function workspaceViewModel() {
   const w = st.wsState;
   const title = phrase("The workspace");
-  if (!w) return { top: null, title, note: phrase("reading the hub…") };
+  if (!w) return { top: null, title, note: phrase("reading the hub…"), waiting: true };
   const top = { title, hub: w.hub || "", refresh: phrase("refresh"), closeSay: phrase("close") };
   const read = w.state === "read";
   const shared = {
@@ -644,7 +647,7 @@ st.portariaLink = "";
 
 const portariaOnScreen = () => !$("portaria").hidden;
 
-const KIND_GLYPH = { phone: "i-screen", mac: "i-local", pod: "i-cloud", peer: "i-user", service: "i-plug" };
+const KIND_GLYPH = { phone: "i-screen", mac: "i-local", pod: "i-cloud", peer: "i-user", service: "i-plug", screen: "i-local" };
 
 function ptAgo(at) {
   if (!at) return phrase("never");
@@ -672,23 +675,32 @@ function ptIn(at) {
   return phrase("in {n} days", { n: Math.round(hours / 24) });
 }
 
+function ptWaitingLine(one) {
+  if (one.kind === "service") return phrase("it will only open new chats");
+  if (one.hosted) return phrase("your server will read the chats that the T3 Code app shows");
+  return phrase("the code on it must be {code}", { code: one.check });
+}
+
 function ptDeviceLine(one) {
+  if (one.waiting) return `${one.changed ? phrase("its keys changed since you allowed it") : phrase("waiting for you to allow it")} · ${ptWaitingLine(one)}`;
+  if (one.hosted) return phrase("the T3 Code app · your server reads the chats it shows · {when}", { when: ptAgo(one.lastSeen) });
   if (one.kind === "phone") {
-    return `${phrase("paired {when}", { when: ptAgo(one.pairedAt) })} · ${one.online ? phrase("reading now") : phrase("last awake {when}", { when: ptAgo(one.lastSeen) })}`;
+    return `${one.app ? `${phrase("with the {name} app", { name: one.app })} · ` : ""}${phrase("paired {when}", { when: ptAgo(one.pairedAt) })} · ${one.online ? phrase("reading now") : phrase("last awake {when}", { when: ptAgo(one.lastSeen) })}`;
   }
   if (one.kind === "mac") {
-    if (one.here) return phrase("the machine you are on");
+    if (one.here) return one.check ? phrase("the machine you are on · its code is {code}", { code: one.check }) : phrase("the machine you are on");
     if (one.fromFile) return phrase("a key the trust file vouches for — no machine ever came in with it");
     return phrase("another machine of yours · {when}", { when: ptAgo(one.lastSeen) });
   }
   if (one.kind === "pod") return phrase("remote · {when}", { when: ptAgo(one.lastSeen) });
+  if (one.kind === "screen") return `${phrase("opens this whole hive")} · ${one.online ? phrase("connected now") : ptAgo(one.lastSeen)}`;
   if (one.kind === "service") return phrase("a service · only opens new chats · paired {when}", { when: ptAgo(one.pairedAt) });
   return phrase("paired {when}", { when: ptAgo(one.pairedAt) });
 }
 
 function paintPortaria() {
-  const model = portariaViewModel();
-  $("pt-count").textContent = model.count;
+  const model = cellOn() ? devicesPageModel() : portariaViewModel();
+  $("pt-count").textContent = model.count || "";
   portariaSolid.show(model);
   for (const one of $("pt-body").querySelectorAll("[data-pt]")) one.disabled = false;
 }
@@ -696,15 +708,20 @@ function paintPortaria() {
 let portariaSolid = null;
 
 function ptPillModel(one) {
+  if (one.waiting) return { cls: "pt-pill wait", say: phrase("waiting") };
   if (one.kind === "phone") return one.online ? { cls: "pt-pill ok", say: phrase("reading") } : { cls: "pt-pill wait", say: phrase("paired") };
   if (one.kind === "pod") return { cls: "pt-pill cloud", say: phrase("remote") };
   if (one.kind === "service") return { cls: "pt-pill ok", say: phrase("service") };
+  if (one.kind === "screen") return { cls: "pt-pill ok", say: phrase("computer") };
   return { cls: "pt-pill ok", say: phrase("inside") };
 }
 
 function ptDeviceActModels(one) {
-  return [{ key: "revoke", kind: "button", cls: "btn risk", pt: "revoke", dataKey: one.fingerprint, say: phrase("revoke") }];
+  const goes = { key: "revoke", kind: "button", cls: "btn risk", pt: "revoke", dataKey: one.fingerprint, say: phrase("revoke") };
+  return one.waiting ? [{ key: "allow", kind: "button", cls: "btn go", pt: "allow", dataKey: one.fingerprint, dataCheck: one.check, say: phrase("allow") }, goes] : [goes];
 }
+
+const canGo = (one) => ["phone", "service", "screen"].includes(one.kind) || one.waiting;
 
 function portariaViewModel() {
   if (!st.portaria) return { count: phrase("reading…"), zones: false, error: "" };
@@ -720,30 +737,34 @@ function portariaViewModel() {
   const phoneSaid = st.portaria.phone || {};
   const phonePage = phoneSaid.host ? phoneSaid.host.replace(/\/sync$/, "/phone/") : "";
   const pairing = st.portaria.pairing;
-  const pairLink = pairing && pairing.kind !== "service" && phonePage ? `${phonePage}?code=${pairing.code}` : "";
+  const forScreen = pairing?.kind === "screen";
+  const pairLink = pairing && !forScreen && pairing.kind !== "service" && phonePage ? `${phonePage}?code=${pairing.code}#token=${pairing.code}` : "";
   return {
     count: [
       `${ptCount(devices.length, "1 device", "{n} devices")} · ${ptCount(inside, "1 person", "{n} people")}`,
       door
     ].filter(Boolean).join(" · "),
     zones: true, error: "",
-    devicesSay: phrase("devices"), devicesCount: devices.length, pairSay: phrase("pair a device"), pairServiceSay: phrase("connect a service"),
+    devicesSay: phrase("devices"), devicesCount: devices.length, pairSay: phrase("pair a device"), pairServiceSay: phrase("connect a service"), pairScreenSay: phrase("connect a computer"),
     code: pairing ? {
       num: pairing.code,
       link: pairLink,
+      ...(forScreen ? { copies: screenLink(phoneSaid.host, pairing.code), copySay: phrase("copy the link"), copiedSay: phrase("The link is copied. Paste it in the Hive of the other computer.") } : {}),
       qrSay: phrase("QR code that pairs the phone"),
-      say: pairing.kind === "service"
+      say: forScreen
+        ? phrase("paste the link in the hive of the other computer · {left} left · works once · it opens this whole hive", { left: ptLeft(pairing.expiresAt) })
+        : pairing.kind === "service"
         ? phrase("give the service {url} and this code · {left} left · works once · it can only open new chats", { url: phoneSaid.host || "the hive address, /sync", left: ptLeft(pairing.expiresAt) })
         : pairLink
-          ? phrase("scan it with the phone camera, or open {url} and type the code · {left} left · works once · five wrong tries close it", { url: phonePage, left: ptLeft(pairing.expiresAt) })
+          ? phrase("scan it with the phone camera or inside the T3 Code app, or open {url} and type the code · {left} left · works once · five wrong tries close it", { url: phonePage, left: ptLeft(pairing.expiresAt) })
           : phrase("open {url} on the phone and type it · {left} left · works once · five wrong tries close it", { url: "the hive address, /phone/", left: ptLeft(pairing.expiresAt) }),
       close: phrase("close")
     } : null,
     devices: devices.map((one) => ({
       key: one.fingerprint, icon: KIND_GLYPH[one.kind] || "i-user", title: one.name, said: ptDeviceLine(one),
       pill: ptPillModel(one),
-      ghost: one.kind === "phone" || one.kind === "service" ? "" : phrase("always"),
-      acts: one.kind === "phone" || one.kind === "service" ? ptDeviceActModels(one) : []
+      ghost: canGo(one) ? "" : phrase("always"),
+      acts: canGo(one) ? ptDeviceActModels(one) : []
     })),
     devicesEmpty: { head: phrase("no device of yours is here"), say: phrase("a phone comes in with an eight-letter code") },
     behind: phoneSaid.error ? phrase("the phones could not be listed: {why}", { why: phoneSaid.error }) : phoneSaid.why || "",
@@ -783,17 +804,72 @@ function portariaViewModel() {
 }
 
 solidMounts.push((hive) => {
-  portariaSolid = hive.mountPortaria($("pt-body"));
+  portariaSolid = hive.mountPortaria($("pt-body"), {
+    actions: {
+      again: () => { st.portaria = null; paintPortaria(); return pullPortaria(); },
+      macTyped: (more) => { setMacForm(more); paintPortaria(); },
+      macSend: () => sendMac()
+    }
+  });
 });
 
+async function sendMac() {
+  const sending = sendMacForm();
+  paintPortaria();
+  const mac = await sending;
+  await pullMacs();
+  paintPortaria();
+  if (mac) return showMac(mac.id);
+  ($("mac-code") || $("mac-link"))?.focus();
+}
+
+async function showMac(id) {
+  await openMac(id);
+  paintPortaria();
+}
+
+async function macAct(what, hit) {
+  if (what === "mac-open") return showMac(hit.dataset.key);
+  if (what === "mac-home") return void window.hiveVisit.home();
+  if (what === "mac-new") setMacForm({ open: true });
+  if (what === "mac-close") closeMacForm();
+  if (what === "mac-forget") {
+    if (!await sureToDrop(what, hit.getBoundingClientRect())) return;
+    await forgetMac(hit.dataset.key);
+    await pullMacs();
+  }
+  paintPortaria();
+  if (what === "mac-new") $("mac-link")?.focus();
+}
+
 async function pullPortaria() {
+  const macs = pullMacs();
   try {
     st.portaria = await (await fetch("/api/portaria")).json();
   } catch {
     st.portaria = { error: phrase("the hive on this machine did not answer") };
   }
+  await macs;
   if (portariaOnScreen()) paintPortaria();
 }
+
+async function sureToDrop(what, at) {
+  if (cellOn()) {
+    const [title, text] = dropQuestion(what);
+    return ask(title, text, what === "cancel" ? phrase("Cancel the invite") : phrase("Remove"), { at });
+  }
+  return window.confirm(what === "cancel" ? phrase("cancel this invite?") : phrase("revoke this access? whatever is open on it drops now."));
+}
+
+async function handInvite(made) {
+  if (!cellOn() || !made?.link) return;
+  try {
+    await navigator.clipboard.writeText(made.link);
+    st.portariaSaid = phrase("The invite is copied. Send it to one person, in a private message.");
+  } catch {}
+}
+
+document.addEventListener("hive:look", () => { if (portariaOnScreen()) paintPortaria(); });
 
 async function portariaDo(op, extra = {}) {
   st.portariaSaid = "";
@@ -820,18 +896,22 @@ function openPortaria() {
   if (usageOnScreen()) closeUsage();
   if (wsOnScreen()) closeWorkspace();
   if (shelfOnScreen()) closeShelf();
-  if (dayOnScreen()) closeDay();
   $("portaria").hidden = false;
   paintPortaria();
   pullPortaria();
   every("portaria", 15000, pullPortaria);
   every("portaria-tick", 1000, () => { if (st.portaria?.pairing) paintPortaria(); });
+  every("portaria-pairing", 2000, () => { if (st.portaria?.pairing) pullPortaria(); });
+  every("portaria-macs", 3000, async () => { if (st.macs.some((one) => one.state !== "up")) { await pullMacs(); paintPortaria(); } });
 }
 
 function closePortaria() {
   $("portaria").hidden = true;
   stopBeat("portaria");
   stopBeat("portaria-tick");
+  stopBeat("portaria-pairing");
+  stopBeat("portaria-macs");
+  closeMacForm();
 }
 
 $("btn-portaria").addEventListener("click", () => (portariaOnScreen() ? closePortaria() : openPortaria()));
@@ -847,13 +927,15 @@ $("pt-body").addEventListener("click", async (e) => {
   const hit = e.target.closest("[data-pt]");
   if (!hit) return;
   const what = hit.dataset.pt;
+  if (what.startsWith("mac-")) return macAct(what, hit);
   if (what === "copy") {
-    try { await navigator.clipboard.writeText(hit.dataset.link || ""); st.portariaSaid = phrase("link copied · send it in a DM, not in a channel"); } catch {}
+    try { await navigator.clipboard.writeText(hit.dataset.link || ""); st.portariaSaid = hit.dataset.said || phrase("link copied · send it in a DM, not in a channel"); } catch {}
     return paintPortaria();
   }
   if (what === "join") {
     const box = $("pt-link");
-    const link = String(box?.value || "").trim();
+    const pasted = String(box?.value || "").trim();
+    const link = readInvite(pasted)?.link || pasted;
     if (!link) { st.portariaSaid = phrase("paste the link they sent you first"); return paintPortaria(); }
     hit.disabled = true;
     st.portariaLink = link;
@@ -866,11 +948,11 @@ $("pt-body").addEventListener("click", async (e) => {
     return paintPortaria();
   }
   if (what === "revoke" || what === "forget" || what === "cancel") {
-    const label = what === "cancel" ? phrase("cancel this invite?") : phrase("revoke this access? whatever is open on it drops now.");
-    if (!window.confirm(label)) return;
+    if (!await sureToDrop(what, hit.getBoundingClientRect())) return;
   }
   hit.disabled = true;
-  await portariaDo(what, { fingerprint: hit.dataset.key || "", link: hit.dataset.link || "" });
+  const done = await portariaDo(what, { fingerprint: hit.dataset.key || "", link: hit.dataset.link || "", check: hit.dataset.check || "" });
+  if (what === "invite") await handInvite(done);
   await pullPortaria();
   paintPortaria();
 });

@@ -31,14 +31,14 @@ test("a chat out of usage says when it comes back, and the banner offers cancel 
   const box = document.createElement("div");
   box.innerHTML = limitBanner(e);
   assert.match(box.textContent, /Usage limit reached/);
-  assert.match(box.querySelector(".cp-limit-on").textContent, new RegExp(`Resumes by itself at ${clock(at)}`));
+  assert.match(box.querySelector(".cp-limit-on").textContent, new RegExp(`Goes on by itself at ${clock(at)}`));
   assert.ok(box.querySelector('[data-act="limit-cancel"]'));
   assert.ok(box.querySelector('[data-act="limit-snooze"]'));
 
   svEvent(e, { type: "driver", subtype: "resume_cancelled" });
   box.innerHTML = limitBanner(e);
   assert.equal(box.querySelector('[data-act="limit-cancel"]'), null, "cancelled, it offers to resume again");
-  assert.match(box.querySelector('[data-act="limit-resume"]').textContent, /Resume at/);
+  assert.match(box.querySelector('[data-act="limit-resume"]').textContent, /Go on by itself at/);
 
   svEvent(e, { type: "driver", subtype: "resumed_after_limit", account: "work" });
   assert.equal(limitBanner(e), "", "the banner leaves once the turn runs again");

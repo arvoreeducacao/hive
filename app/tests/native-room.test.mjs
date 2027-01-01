@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 
 import { execFile } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -138,8 +138,8 @@ test("a probe the system refuses to spawn answers not ok instead of rejecting, s
   const from = server.indexOf("function shr(cmd, args, opts = {}) {");
   const probe = server.slice(from, server.indexOf("async function sh(", from));
   assert.match(probe, /const run = IS_WINDOWS \? spawnable\(cmd, argv, \{ env \}\) : \{ file: cmd, args: argv, verbatim: false \};/);
-  assert.match(probe, /try \{\s+const child = execFile\(run\.file, run\.args, \{[^\n]*windowsVerbatimArguments: run\.verbatim/);
-  assert.match(probe, /\} catch \(wrong\) \{\s+resolve\(\{ ok: false, out: "", error: String\(wrong\?\.message \|\| wrong\) \}\);/);
+  assert.match(probe, /try \{\s+child = execFile\(run\.file, run\.args, \{[^\n]*windowsVerbatimArguments: run\.verbatim/);
+  assert.match(probe, /\} catch \(wrong\) \{\s+return resolve\(\{ ok: false, out: "", error: String\(wrong\?\.message \|\| wrong\) \}\);/);
 });
 
 test("claude is the copy the hive already keeps when there is one, and where.exe otherwise", async () => {
@@ -204,7 +204,7 @@ test("a seat on a shim nobody can read through gets cmd with one escaped line, s
 });
 
 test("on Windows a seat on an npm shim gets every argument whole through the real pty, and one cmd has to read runs none of them", { skip: process.platform !== "win32" }, async () => {
-  const root = mkdtempSync(join(tmpdir(), "hive-room-shim-"));
+  const root = realpathSync.native(mkdtempSync(join(tmpdir(), "hive-room-shim-")));
   const prefix = join(root, "Jo Doe", "npm");
   const said = join(root, "said.json");
   const ran = join(root, "ran.txt");

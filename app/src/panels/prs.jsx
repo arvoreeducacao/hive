@@ -1,5 +1,6 @@
 import { For, Show } from "solid-js";
 import { mountView } from "../view.jsx";
+import { Waiting } from "./waiting.jsx";
 import { Empty, Icon, Loading } from "./window.jsx";
 
 function Seat(props) {
@@ -91,7 +92,7 @@ function PrMid(props) {
         <>
           <details class="pr-body" attr:open={props.model.body.open ? "" : undefined}>
             <summary>{props.model.body.summary}</summary>
-            <div class="text" innerHTML={props.model.body.html} />
+            <div class="text pr-md md" innerHTML={props.model.body.html} />
           </details>
           <div class="pr-queue">
             <p class="caption">{props.model.queue.caption}</p>
@@ -161,7 +162,7 @@ function PrHeadWindow(props) {
     <div class="pr-head">
       <h2 class="pw-h1">{h().title}</h2>
       <div class="pw-strip">
-        <Show when={h().link} fallback={<span>{h().where}</span>}>
+        <Show when={h().link} fallback={<Show when={h().where}><span>{h().where}</span></Show>}>
           <span><a data-out="1" href={h().link.href} target="_blank" rel="noreferrer">{h().link.say}</a></span>
         </Show>
         <Show when={h().chip}><span class="warn"><Icon id="i-warn" />{h().chip}</span></Show>
@@ -195,7 +196,9 @@ function PrGaugeWindow(props) {
 function PrMidWindow(props) {
   return (
     <Show when={props.model.head} fallback={
-      <Show when={props.model.empty}><Empty empty={props.model.empty} actions={props.actions} /></Show>
+      <Show when={!props.model.waiting} fallback={<Waiting shape="read" say={props.model.waiting} />}>
+        <Show when={props.model.empty}><Empty empty={props.model.empty} actions={props.actions} /></Show>
+      </Show>
     }>
       <PrHeadWindow head={props.model.head} actions={props.actions} />
       <Show when={props.model.conflict}>{(conflict) => (

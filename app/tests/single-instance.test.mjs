@@ -17,7 +17,7 @@ const FLEET_WORK = [
   "await loadFleet();",
   "mirrorFleetToTheBox();",
   "await reconcileLocalFleet()",
-  "keepAutopushAlive()",
+  "endOldAutopush()",
   "fleetTick()"
 ];
 
@@ -54,7 +54,7 @@ test("the app reads that exit as a reused server, not a death", () => {
   assert.match(main, /const ANOTHER_HIVE_OWNS_THE_PORT = 75;/);
   const onExit = main.slice(main.indexOf('server.on("exit"'), main.indexOf('if (await waitForServer())'));
   const bail = onExit.indexOf("if (code === ANOTHER_HIVE_OWNS_THE_PORT) return;");
-  const dialog = onExit.indexOf("showErrorBox");
+  const dialog = onExit.indexOf("sayBroken(\"failed\"");
   assert.ok(bail > 0 && dialog > bail, "the death dialog fires before the reused-server check");
 });
 

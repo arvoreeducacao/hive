@@ -1,0 +1,13 @@
+{
+  "title": { "en": "Open your Hive from another computer", "pt-BR": "Abra o seu Hive em outro computador" },
+  "text": {
+    "en": "Connect a laptop with a link and it shows the whole Hive of the computer where your chats run. Only the two computers can read what goes between them.",
+    "pt-BR": "Ligue um notebook com um link e ele mostra o Hive inteiro do computador onde os seus chats rodam. Só os dois computadores leem o que passa entre eles."
+  },
+  "words": {
+    "one": { "en": "Plan the garden", "pt-BR": "Planejar o jardim" },
+    "two": { "en": "Trip in July", "pt-BR": "Viagem de julho" },
+    "three": { "en": "Paint the gate", "pt-BR": "Pintar o portão" },
+    "said": { "en": "The roses go by the gate.", "pt-BR": "As rosas ficam junto do portão." }
+  }
+}

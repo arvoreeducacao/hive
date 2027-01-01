@@ -3,7 +3,7 @@ import { createProviderTransfers, providerTransferWaiting, unsupportedTransferCo
 import { spawn, spawnSync } from "node:child_process";
 import { closeSync, existsSync, fstatSync, mkdirSync, openSync, readFileSync, readSync, readdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
-import { followEvents, oneshot, slimEvent, tailWindow, trimForPhone } from "./bridge.mjs";
+import { followEvents, oneshot, slimEvent, tailWindow, trimForPhone, withWords } from "./bridge.mjs";
 import { linesBackward, readTurns, scanHistory } from "./events-tail.mjs";
 import { createDiaryIndex } from "./diary-index.mjs";
 import { sideOf, tmuxSession, seatSockPath, isSeatNamedPipe } from "./engine/paths.mjs";
@@ -102,8 +102,9 @@ export function codeModeOfSession(sessionsDir, id) {
 
 const AMBIENT_EVENTS = new Set(["stream_event", "system", "rate_limit_event", "memory", "command_lifecycle", "prompt_suggestion"]);
 const TURNLESS_DRIVER_NOTES = new Set([
-  "provider_changed", "started_fresh", "shell", "started", "presence", "mcp_gateway", "mcp_peer", "mcp_routed",
-  "claude_binary", "woke", "warning", "model_changed", "effort_changed", "title_changed", "edit_failed", "interrupt_failed", "stop_task_failed", "stale_interrupt_dropped", "unsaid", "windowed", "diary_reset", "rewound", "forked", "mcp_app", "fast_changed", "queue_held", "queue_released", "force_stopped", "resaid", "resume_cancelled", "restart_continued", "restart_gave_up", "effort_routed", "subagent_routed"
+  "board", "provider_changed", "started_fresh", "shell", "started", "presence", "mcp_gateway", "mcp_peer", "mcp_routed",
+  "claude_binary", "spare_worn", "spare_dropped", "woke", "warning", "model_changed", "effort_changed", "title_changed", "edit_failed", "interrupt_failed", "stop_task_failed", "stale_interrupt_dropped", "unsaid", "windowed", "diary_reset", "rewound", "forked", "mcp_app", "fast_changed", "queue_held", "queue_released", "force_stopped", "resaid", "resume_cancelled", "restart_continued", "restart_gave_up", "effort_routed", "subagent_routed",
+  "internet_lost", "internet_back", "internet_blinked",
 ]);
 const RECONNECT_TIMEOUT = 20000;
 
@@ -597,7 +598,7 @@ export function createSessions({
           });
         }
         for (const row of page.rows) events.push(shape(row.event));
-        return { events, seq: page.seq, earlier: page.more, first: page.rows[0]?.event?.seq ?? 0 };
+        return { events: withWords(events, page.begun), seq: page.seq, earlier: page.more, first: page.rows[0]?.event?.seq ?? 0 };
       }
 
       const phone = !from && window === "tail";
@@ -617,7 +618,7 @@ export function createSessions({
         });
       }
       for (let at = cut.start; at < rows.length; at++) events.push(rows[at].slim);
-      return { events, seq: read.seq, earlier: more, first: rows[cut.start]?.event?.seq ?? 0 };
+      return { events: withWords(events, read.begun && shape(read.begun)), seq: read.seq, earlier: more, first: rows[cut.start]?.event?.seq ?? 0 };
     },
 
     stop() {

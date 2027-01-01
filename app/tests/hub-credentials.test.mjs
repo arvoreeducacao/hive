@@ -7,10 +7,10 @@ const servers = {
     "acme-mysql": { command: "node", env: { MYSQL_HOST: "${MYSQL_HOST}", MYSQL_PASSWORD: "${MYSQL_PASSWORD}" } },
     context7: { command: "npx", env: { CONTEXT7_API_KEY: "${CONTEXT7_API_KEY}" } },
     sentry: { command: "npx", env: { SENTRY_ACCESS_TOKEN: "${SENTRY_ACCESS_TOKEN}" } },
-    tracker: { url: "https://tracker.example/mcp", headers: { Authorization: "Basic ${TRACKER_MCP_AUTH}" } }
+    langfuse: { url: "https://langfuse.example/mcp", headers: { Authorization: "Basic ${LANGFUSE_MCP_AUTH}" } }
   }
 };
-const mcpJson = { mcpServers: { hub: { headers: { Authorization: "Bearer ${HIVE_MCP_GATEWAY_TOKEN}" } }, aveia: { headers: { Authorization: "Bearer ${AVEIA_MCP_TOKEN}" } } } };
+const mcpJson = { mcpServers: { hub: { headers: { Authorization: "Bearer ${HIVE_MCP_GATEWAY_TOKEN}" } }, notes: { headers: { Authorization: "Bearer ${NOTES_MCP_TOKEN}" } } } };
 
 test("envValuesOf le chave e valor, tirando aspas", () => {
   assert.deepEqual(envValuesOf('A=1\nB="dois"\n# C=3\nD=\n'), { A: "1", B: "dois", D: "" });
@@ -31,19 +31,19 @@ test("credentialsOf lista so as credenciais, sem valor, com o arquivo primeiro",
     "MYSQL_PASSWORD=senha-antiga",
     "CONTEXT7_API_KEY=op://Privado/context7/credencial",
     "SENTRY_ACCESS_TOKEN=valor-cru",
-    "AVEIA_MCP_TOKEN=outro-valor",
+    "NOTES_MCP_TOKEN=outro-valor",
     "HIVE_MCP_GATEWAY_TOKEN=do-gateway"
   ].join("\n");
   const got = credentialsOf({ envText, servers, mcpJson });
   assert.deepEqual(got.items.map((item) => [item.key, item.kind]), [
-    ["AVEIA_MCP_TOKEN", "file"],
     ["MYSQL_PASSWORD", "file"],
+    ["NOTES_MCP_TOKEN", "file"],
     ["SENTRY_ACCESS_TOKEN", "file"],
-    ["TRACKER_MCP_AUTH", "empty"],
+    ["LANGFUSE_MCP_AUTH", "empty"],
     ["CONTEXT7_API_KEY", "vault"]
   ]);
   assert.equal(got.items.find((item) => item.key === "MYSQL_PASSWORD").unused, true);
-  assert.deepEqual(got.items.find((item) => item.key === "TRACKER_MCP_AUTH").servers, ["tracker"]);
+  assert.deepEqual(got.items.find((item) => item.key === "LANGFUSE_MCP_AUTH").servers, ["langfuse"]);
   assert.deepEqual(got.counts, { total: 5, file: 3, empty: 1, vault: 1, sso: 0 });
   assert.doesNotMatch(JSON.stringify(got), /senha-antiga|valor-cru|outro-valor|do-gateway|op:\/\//);
 });
@@ -75,7 +75,7 @@ test("credentialKindOf reads AUTH and the profile from the nearest prefix, as th
   const values = { IDENTITY_POSTGRESQL_AUTH: "iam", IDENTITY_POSTGRESQL_PASSWORD: "", IDENTITY_POSTGRESQL_AWS_PROFILE: "db-profile", AWS_PROFILE: "other" };
   assert.equal(credentialKindOf("IDENTITY_POSTGRESQL_PASSWORD", values), "sso");
   assert.equal(credentialCheckOf("IDENTITY_POSTGRESQL_PASSWORD", values).profile, "db-profile");
-  assert.equal(credentialKindOf("STUDIO_POSTGRESQL_PASSWORD", { ...values, STUDIO_POSTGRESQL_PASSWORD: "cru" }), "file");
+  assert.equal(credentialKindOf("SUPER_POSTGRESQL_PASSWORD", { ...values, SUPER_POSTGRESQL_PASSWORD: "cru" }), "file");
   assert.equal(credentialKindOf("IDENTITY_POSTGRESQL_PASSWORD", { IDENTITY_AUTH: "iam" }), "sso");
 });
 
@@ -91,5 +91,5 @@ test("credentialsOf leaves out the key that only picks the sign-in mode", () => 
   assert.equal(on.items.find((item) => item.key === "IDENTITY_POSTGRESQL_PASSWORD").kind, "sso");
   const off = credentialsOf({ envText: "IDENTITY_POSTGRESQL_PASSWORD=op://Employee/hub-env/x", servers: withIdentity });
   assert.equal(off.items.some((item) => item.key === "IDENTITY_POSTGRESQL_AUTH"), false);
-  assert.equal(off.items.find((item) => item.key === "TRACKER_MCP_AUTH").kind, "empty");
+  assert.equal(off.items.find((item) => item.key === "LANGFUSE_MCP_AUTH").kind, "empty");
 });

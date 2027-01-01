@@ -26,6 +26,7 @@ test("a login that holds a key reads as signed in with its spend, and the CLI is
   assert.equal(credits.loggedIn, true);
   assert.equal(credits.apiKey, true);
   assert.equal(credits.tier, "api key");
+  assert.equal(credits.apiVia, "anthropic");
   assert.equal(credits.budgetUsd, 20);
   assert.equal(credits.spentUsd, 5);
   assert.ok(credits.renewsAt > Date.now());

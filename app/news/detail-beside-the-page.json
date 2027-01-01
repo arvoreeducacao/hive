@@ -1,0 +1,15 @@
+{
+  "order": 1,
+  "title": { "en": "The detail stands beside the page", "pt-BR": "O detalhe fica ao lado" },
+  "text": { "en": "In Memories, History and Pull requests, what goes with it opens beside the text, and one click takes you there.", "pt-BR": "Em Memórias, Histórico e Pull requests, o que tem a ver aparece ao lado do texto, e um clique leva até lá." },
+  "words": {
+    "one": { "en": "Lisbon", "pt-BR": "Lisboa" },
+    "two": { "en": "Garden", "pt-BR": "Horta" },
+    "three": { "en": "Piano", "pt-BR": "Piano" },
+    "linked": { "en": "Linked", "pt-BR": "Ligadas" },
+    "seat": { "en": "Window seats", "pt-BR": "Lugar na janela" },
+    "bags": { "en": "One bag each", "pt-BR": "Uma mala cada" },
+    "from": { "en": "Where it came from", "pt-BR": "De onde veio" },
+    "chat": { "en": "Flights in May", "pt-BR": "Voos de maio" }
+  }
+}

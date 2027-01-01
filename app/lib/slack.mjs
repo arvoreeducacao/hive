@@ -354,6 +354,76 @@ async function threadData(key, link, maxAge = 45000) {
   }
 }
 
+const SAID_ON_SLACK = new Set(["", "file_share", "thread_broadcast", "me_message"]);
+const ANSWERS_A_PAGE = "200";
+const ANSWER_PAGES = 5;
+
+const unescaped = (text) => text.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&");
+
+function plainOnSlack(text, names) {
+  const said = String(text || "")
+    .replace(AT_USER, (whole, id) => `@${names.users[id] || id}`)
+    .replace(AT_CHANNEL, (whole, id) => `#${names.channels[id] || id}`)
+    .replace(/<([^>|]+)\|([^>]+)>/g, "$2 ($1)")
+    .replace(/<([^>]+)>/g, "$1");
+  return unescaped(said).trim();
+}
+
+function groupOnSlack(raw, mine) {
+  const handles = String(raw || "").replace(/^mpdm-/, "").replace(/-\d+$/, "").split("--").filter((one) => one && one !== mine);
+  return handles.join(", ");
+}
+
+async function placeOnSlack(channel, ts) {
+  const me = await whoOnSlack();
+  if (!me.ok) throw new Error(me.why);
+  const found = (await askSlack("conversations.info", { channel })).channel || {};
+  if (ts) await askSlack("conversations.replies", { channel, ts, limit: "1" });
+  const direct = !!(found.is_im || found.is_mpim);
+  const name = found.is_im ? (await personOnSlack(found.user)).name : found.is_mpim ? groupOnSlack(found.name, me.name) : `#${found.name || channel}`;
+  return { name: name || channel, direct };
+}
+
+async function pagesOnSlack(method, params) {
+  const messages = [];
+  let cursor = "";
+  for (let page = 0; page < ANSWER_PAGES; page += 1) {
+    const answer = await askSlack(method, { ...params, limit: ANSWERS_A_PAGE, ...(cursor ? { cursor } : {}) });
+    messages.push(...(answer.messages || []));
+    cursor = answer.response_metadata?.next_cursor || "";
+    if (!cursor) break;
+  }
+  return messages;
+}
+
+async function answersOnSlack({ channel, ts = "", direct = false, after = 0 }) {
+  const me = await whoOnSlack();
+  if (!me.ok) throw new Error(me.why);
+  const oldest = Number(after).toFixed(6);
+  const read = [];
+  if (ts) read.push(pagesOnSlack("conversations.replies", { channel, ts, oldest }));
+  if (direct) read.push(pagesOnSlack("conversations.history", { channel, oldest }));
+  const found = new Map();
+  for (const m of (await Promise.all(read)).flat()) {
+    if (m?.ts && Number(m.ts) > after && SAID_ON_SLACK.has(m.subtype || "")) found.set(m.ts, m);
+  }
+  const messages = [...found.values()].sort((a, b) => Number(a.ts) - Number(b.ts));
+  const names = await namesInside(messages);
+  const said = [];
+  for (const m of messages) {
+    const person = await personOnSlack(m.user);
+    const files = (m.files || []).map((f) => `(${f?.name || "file"})`);
+    said.push({
+      at: Number(m.ts),
+      mine: m.user === me.id,
+      app: !m.user || person.isApp,
+      who: person.name,
+      text: [plainOnSlack(m.text, names), ...files].filter(Boolean).join(" ")
+    });
+  }
+  return said;
+}
+
 function threadsIn(text) {
   try {
     const raw = JSON.parse(text);
@@ -488,6 +558,9 @@ export {
   reactOnSlack,
   markOnSlack,
   slackFileOut,
+  placeOnSlack,
+  answersOnSlack,
+  slackWhy,
   facesOnSlack,
   nameFromEmail
 };

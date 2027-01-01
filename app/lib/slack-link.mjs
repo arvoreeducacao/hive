@@ -1,4 +1,4 @@
-import { forgetLink, readLink, writeLink } from "./slack-hive.mjs";
+import { forgetLink, readLink, writeLink } from "../../server/slack/slack-hive.mjs";
 
 export const LINK_POLL = 2000;
 

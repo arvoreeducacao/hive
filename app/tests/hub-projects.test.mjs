@@ -1,10 +1,10 @@
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
 import { execFile, execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { branchOwnerOf, branchesFrom, dropMadeFolder, hubProjects, isBranchName, isProjectName, projectBranches, seatFolder, worktreePathsFrom } from "../lib/hub-projects.mjs";
+import { branchOwnerOf, branchesFrom, dropMadeFolder, hubProjects, isBranchName, isProject, isProjectName, projectBranches, seatFolder, worktreePathsFrom } from "../lib/hub-projects.mjs";
 import { registerProjectRoutes } from "../routes/projects.mjs";
 
 const HUB = realpathSync(mkdtempSync(join(tmpdir(), "hive-projects-")));
@@ -40,6 +40,33 @@ test("the projects are the hub's own checkouts, never a worktree, a hidden folde
   ]);
   assert.deepEqual(hubProjects(""), []);
   assert.deepEqual(hubProjects(join(HUB, "nowhere")), []);
+});
+
+test("a folder renamed through a shortcut shows once, under its new name, and its chats open in the folder itself", async () => {
+  const hub = realpathSync(mkdtempSync(join(tmpdir(), "hive renamed ")));
+  const outside = realpathSync(mkdtempSync(join(tmpdir(), "hive-outside-")));
+  try {
+    for (const dir of [join(hub, "api-acme"), join(hub, "leaf"), outside]) {
+      mkdirSync(dir, { recursive: true });
+      run(dir, "init", "-q", "-b", "main");
+      run(dir, "commit", "-q", "--allow-empty", "-m", "first");
+    }
+    symlinkSync("api-acme", join(hub, "acme-api"));
+    symlinkSync(outside, join(hub, "elsewhere"));
+    symlinkSync("gone", join(hub, "broken"));
+    assert.deepEqual(hubProjects(hub).map((one) => one.name), ["acme-api", "elsewhere", "leaf"]);
+    const folder = join(hub, "api-acme");
+    for (const project of ["acme-api", "api-acme"]) {
+      assert.ok(isProject(hub, project), `${project} is still a project`);
+      assert.deepEqual(await seatFolder({ hub, name: "x", project, git }), { cwd: folder, made: false });
+    }
+    assert.deepEqual(await seatFolder({ hub, name: "x", project: "elsewhere", git }), { cwd: join(hub, "elsewhere"), made: false });
+    const placed = await seatFolder({ hub, name: "x", project: "acme-api", worktree: true, git });
+    assert.equal(placed.project, folder);
+    assert.equal(run(placed.cwd, "rev-parse", "HEAD"), run(folder, "rev-parse", "HEAD"));
+  } finally {
+    for (const dir of [hub, outside]) rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 test("a project name is a single folder and a branch name cannot climb out of refs", () => {
@@ -133,12 +160,12 @@ test("a local chat is born in the folder its project asks for, and a worktree ma
 });
 
 test("the branch prefix is the person's git name, and the hive name when git has none", async () => {
-  assert.equal(branchOwnerOf("Jonas Costa"), "jonas-costa");
+  assert.equal(branchOwnerOf("Jorge"), "jorge");
   assert.equal(branchOwnerOf("  Ana  María O'Brien\n"), "ana-maria-o-brien");
   assert.equal(branchOwnerOf(""), "");
   const sdr = join(HUB, "lead-engine");
   run(sdr, "config", "user.name", "");
-  const placed = await seatFolder({ hub: HUB, name: "sem-nome", project: "lead-engine", worktree: true, owner: "jonas", git });
-  assert.equal(placed.branch, "jonas/-/sem-nome");
+  const placed = await seatFolder({ hub: HUB, name: "sem-nome", project: "lead-engine", worktree: true, owner: "juno", git });
+  assert.equal(placed.branch, "juno/-/sem-nome");
   await dropMadeFolder(placed, git);
 });

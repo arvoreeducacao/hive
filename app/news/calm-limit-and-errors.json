@@ -1,0 +1,11 @@
+{
+  "order": 2,
+  "title": { "en": "A limit shows when it ends", "pt-BR": "O limite mostra quando acaba" },
+  "text": { "en": "See the hour, the time left, and let the chat go on by itself. When something fails, your message is kept.", "pt-BR": "Veja a hora, quanto falta e deixe o chat continuar sozinho. Quando algo falha, sua mensagem fica guardada." },
+  "words": {
+    "back": { "en": "Back at 14:00", "pt-BR": "Volta às 14:00" },
+    "left": { "en": "in 12 min", "pt-BR": "em 12 min" },
+    "why": { "en": "No account has room left.", "pt-BR": "Todas as contas estão no limite." },
+    "alone": { "en": "Go on by itself", "pt-BR": "Continuar sozinho" }
+  }
+}

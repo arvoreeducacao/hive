@@ -1,4 +1,9 @@
-import { esc, phrase, renderMarkdown, st } from "./core.js";
+import { esc, phrase, st } from "./core.js";
+import { cellOn } from "./cell-on.js";
+import { sayUp } from "./cell-words.js";
+import { faceHtml } from "./pr-face.js";
+import { prMarkdown } from "./pr-markdown.js";
+import { waitHtml } from "./waiting.js";
 import { ago } from "./pod.js";
 import { applyPrView, commits, deleteBranch, diffs, hidePr, loadNewCommits, mergePr, mergeState, openPrs, prFilterSay, pullCommits, pullDiff, pullPrs, pullTalk, talks } from "./thread.js";
 import { closePrViews, prViewsTriggerHtml, togglePrViews } from "./pr-views.js";
@@ -64,31 +69,19 @@ function askForTab(p, repaint) {
   if (side.tab === "code") pullViewed(p.key, repaint);
 }
 
-/* PR text is rendered with html escaped, so the tags bots use become markdown instead of showing as text. */
-const GITHUB_HTML = [
-  [/<summary>([\s\S]*?)<\/summary>/gi, "\n**$1**\n"],
-  [/<br\s*\/?>/gi, "\n"],
-  [/<a\s[^>]*href="([^"]+)"[^>]*>([\s\S]*?)<\/a>/gi, "[$2]($1)"],
-  [/<img\s[^>]*>/gi, ""],
-  [/<\/?(details|sub|sup|p|div|span|picture|source|b|strong|em|i|code|kbd|blockquote|h\d)(\s[^>]*)?>/gi, ""]
-];
-
-const tamed = (text) => GITHUB_HTML.reduce((said, [tag, as]) => said.replace(tag, as), String(text || ""));
-
-const markdown = (text) => renderMarkdown(tamed(text));
-
-const avatar = (who) => (who ? `<img class="tp-av" src="https://github.com/${encodeURIComponent(who)}.png?size=40" alt="" loading="lazy">` : "");
+const waits = (shape, say, look = "tp-none tp-pad") => (cellOn() ? waitHtml(shape, say) : `<p class="${look}">${esc(say)}</p>`);
 
 const when = (iso) => (iso ? phrase("{when} ago", { when: ago(iso) }) : "");
 
 function checksLine(p, icon) {
+  const line = (look, glyph, says) => `<span class="tp-ck${look}" title="${esc(says)}">${icon(glyph)}<span>${esc(says)}</span></span>`;
   const checks = p.checks || [];
-  if (!checks.length) return `<span class="tp-ck">${icon("circleDashed")}<span>${esc(phrase("No checks reported"))}</span></span>`;
+  if (!checks.length) return line("", "circleDashed", phrase("No checks reported"));
   const failed = checks.filter((c) => c.state === "failed").length;
   const running = checks.filter((c) => c.state === "running").length;
-  if (failed) return `<span class="tp-ck bad">${icon("circleX")}<span>${esc(phrase("{n} of {total} checks failed", { n: failed, total: checks.length }))}</span></span>`;
-  if (running) return `<span class="tp-ck run">${icon("working")}<span>${esc(phrase("{n} of {total} checks running", { n: running, total: checks.length }))}</span></span>`;
-  return `<span class="tp-ck ok">${icon("done")}<span>${esc(phrase("All checks passed"))}</span></span>`;
+  if (failed) return line(" bad", "circleX", phrase("{n} of {total} checks failed", { n: failed, total: checks.length }));
+  if (running) return line(" run", "working", phrase("{n} of {total} checks running", { n: running, total: checks.length }));
+  return line(" ok", "done", phrase("All checks passed"));
 }
 
 function headHtml(p, icon) {
@@ -111,7 +104,7 @@ function headHtml(p, icon) {
         <span class="tp-more"><button type="button" class="tp-ib" data-act="pr-menu" title="${esc(phrase("More"))}">${icon("more")}</button>${menu}</span>
       </div>
       <h1 class="tp-title" title="${esc(p.title || "")}">${esc(p.title || p.key)}</h1>
-      <div class="tp-meta">${avatar(p.author)}<span class="tp-who">${esc(p.author || "")}</span><span class="tp-dot">·</span><span>${esc(p.updatedAt ? phrase("updated {when}", { when: when(p.updatedAt) }) : "")}</span>
+      <div class="tp-meta">${faceHtml(p.author)}<span class="tp-who">${esc(p.author || "")}</span><span class="tp-dot">·</span><span>${esc(p.updatedAt ? phrase("updated {when}", { when: when(p.updatedAt) }) : "")}</span>
         <button type="button" class="tp-code" data-act="pr-copy" data-copy="${esc(checkout)}" title="${esc(phrase("Copy checkout command"))}">${esc(checkout)}</button></div>
       <div class="tp-branch"><span class="tp-refs"><code title="${esc(p.base || "")}">${esc(p.base || "")}</code>${icon("arrowLeft")}<code title="${esc(p.branch || "")}">${esc(p.branch || "")}</code></span>
         <span class="tp-stat">${icon("diff")}<span>${esc(phrase(files === 1 ? "1 file" : "{n} files", { n: files }))}</span><span class="add">+${Number(p.added) || 0}</span><span class="del">−${Number(p.removed) || 0}</span></span></div>
@@ -120,7 +113,7 @@ function headHtml(p, icon) {
 }
 
 function menuHtml(p) {
-  const item = (act, label) => `<button type="button" data-act="${act}">${esc(phrase(label))}</button>`;
+  const item = (act, label) => `<button type="button" data-act="${act}">${esc(sayUp(phrase(label)))}</button>`;
   const actions = menuItemsHtml(p, item);
   return `<div class="tp-menu">
       ${actions}${actions ? '<span class="tp-msep" role="separator"></span>' : ""}
@@ -150,8 +143,8 @@ function commentHtml(t, icon) {
   const verdict = t.kind === "review" ? `<span class="tp-verdict v-${esc(t.verdict || "")}">${esc(phrase(VERDICT_SAID[t.verdict] || t.verdict || "reviewed"))}</span>` : "";
   const at = t.kind === "inline" && t.path ? `<div class="tp-at">${icon("file")}<span>${esc(t.path)}${t.line ? `:${t.line}` : ""}</span></div>` : "";
   return `<article class="tp-cmt">
-      <header>${avatar(t.who)}<b>${esc(t.who)}</b>${verdict}<span class="tp-when">${esc(when(t.when))}</span></header>
-      ${at}${t.body ? `<div class="tp-md md">${markdown(t.body)}</div>` : ""}
+      <header>${faceHtml(t.who)}<b>${esc(t.who)}</b>${verdict}<span class="tp-when">${esc(when(t.when))}</span></header>
+      ${at}${t.body ? `<div class="tp-md md">${prMarkdown(t.body)}</div>` : ""}
     </article>`;
 }
 
@@ -160,13 +153,13 @@ function summaryHtml(p, icon) {
   const labels = p.labels || [];
   const none = `<span class="tp-none">${esc(phrase("None"))}</span>`;
   const people = reviewers.length
-    ? reviewers.map(([who, verdict]) => `<span class="tp-person${verdict ? ` v-${esc(verdict)}` : ""}" title="${esc(verdict ? phrase(VERDICT_SAID[verdict] || verdict) : phrase("review requested"))}">${avatar(who)}${esc(who)}</span>`).join("")
+    ? reviewers.map(([who, verdict]) => `<span class="tp-person${verdict ? ` v-${esc(verdict)}` : ""}" title="${esc(verdict ? phrase(VERDICT_SAID[verdict] || verdict) : phrase("review requested"))}">${faceHtml(who)}${esc(who)}</span>`).join("")
     : none;
   const tags = labels.length
     ? labels.map((l) => `<span class="tp-label" style="--lc:#${esc(String(l.color || "888").replace(/[^0-9a-f]/gi, ""))}">${esc(l.name)}</span>`).join("")
     : none;
   const description = side.fold.description
-    ? `<div class="tp-md md">${p.body ? markdown(p.body) : `<span class="tp-none">${esc(phrase("PR with no description"))}</span>`}</div>`
+    ? `<div class="tp-md md">${p.body ? prMarkdown(p.body) : `<span class="tp-none">${esc(phrase("PR with no description"))}</span>`}</div>`
     : "";
   const checks = side.fold.checks
     ? `<ul class="tp-checks">${(p.checks || []).map((c) => `<li class="c-${esc(c.state)}">${icon(c.state === "passed" ? "done" : c.state === "failed" ? "circleX" : c.state === "running" ? "working" : "circleDashed")}<a href="${esc(c.url || p.url)}" target="_blank" rel="noreferrer">${esc(c.name)}</a>${c.workflow ? `<span class="tp-when">${esc(c.workflow)}</span>` : ""}</li>`).join("") || `<li class="tp-none">${esc(phrase("No checks reported"))}</li>`}</ul>`
@@ -175,7 +168,7 @@ function summaryHtml(p, icon) {
   const said = (talk || []).filter((t) => t.kind !== "inline" && (t.body || t.kind === "review"));
   const order = side.newest ? said.slice().reverse() : said;
   const comments = !side.fold.comments ? ""
-    : !talk ? `<p class="tp-none">${esc(phrase("reading the conversation…"))}</p>`
+    : !talk ? waits("notes", phrase("reading the conversation…"), "tp-none")
     : order.length ? order.map((t) => commentHtml(t, icon)).join("")
     : `<p class="tp-none">${esc(phrase("No comments yet."))}</p>`;
   const sort = `<button type="button" class="tp-sort" data-act="pr-sort">${icon("sort")}<span>${esc(phrase(side.newest ? "Newest first" : "Oldest first"))}</span></button>`;
@@ -187,13 +180,13 @@ function summaryHtml(p, icon) {
     </div>
     <section class="tp-sec">${foldHead(icon, "description", esc(phrase("Description")))}${description}</section>
     <section class="tp-sec">${foldHead(icon, "checks", esc(phrase("Checks")))}${checks}</section>
-    <section class="tp-sec">${foldHead(icon, "comments", esc(phrase("Comments ({n})", { n: talk ? said.length : 0 })), sort)}${comments}</section>`;
+    <section class="tp-sec">${foldHead(icon, "comments", esc(talk ? phrase("Comments ({n})", { n: said.length }) : phrase("Comments")), sort)}${comments}</section>`;
 }
 
 function timelineHtml(p, icon) {
   const talk = talks.get(p.key);
   const list = commits.get(p.key);
-  if (!talk || !list) return `<p class="tp-none tp-pad">${esc(phrase("reading the timeline…"))}</p>`;
+  if (!talk || !list) return waits("notes", phrase("reading the timeline…"));
   const events = [
     ...list.map((c) => ({ when: c.when, html: `<div class="tp-ev">${icon("commit")}<div class="tp-evb"><span class="tp-evl"><b>${esc(c.who)}</b> ${esc(phrase("committed"))} <a class="tp-sha" href="${esc(`https://github.com/${p.repo}/commit/${c.sha}`)}" target="_blank" rel="noreferrer">${esc(c.sha)}</a><span class="tp-when">${esc(when(c.when))}</span></span><span class="tp-evt">${esc(c.title)}</span></div></div>` })),
     ...talk.map((t) => ({ when: t.when, html: `<div class="tp-ev">${icon(t.kind === "review" ? "eye" : "message")}<div class="tp-evb">${commentHtml(t, icon)}</div></div>` }))
@@ -278,7 +271,7 @@ function sendThreads(p) {
 
 function codeHtml(p, icon) {
   const files = diffs.get(p.key);
-  if (!files) return `<p class="tp-none tp-pad">${esc(phrase("reading the diff…"))}</p>`;
+  if (!files) return cellOn() ? `<div class="tp-review"><div class="tp-queue">${waitHtml("few")}</div><div class="tp-of">${waitHtml("code", phrase("reading the diff…"))}</div></div>` : waits("code", phrase("reading the diff…"));
   if (!files.length) return `<p class="tp-none tp-pad">${esc(phrase("This PR has no diff to show."))}</p>`;
   const here = openFileOf(p, files);
   const names = shortNames(files);
@@ -374,15 +367,15 @@ function prSideKeys(event, chat, switchTo, repaint) {
 
 function mergeActionsHtml(p, icon) {
   const busy = merging.get(p.key);
-  if (busy) return `<button type="button" class="tp-mb" disabled aria-busy="true">${icon("working", "tp-spin")}${esc(phrase(MERGE_BUSY[busy].says))}</button>`;
+  if (busy) return `<button type="button" class="tp-mb" disabled aria-busy="true">${icon("working", "tp-spin")}${esc(sayUp(phrase(MERGE_BUSY[busy].says)))}</button>`;
   const m = mergeState(p);
   if (!m || m.locked) return "";
-  if (m.armed) return m.force ? `<button type="button" class="tp-mb warn" data-act="pr-force">${esc(phrase("force merge"))}</button>` : "";
+  if (m.armed) return m.force ? `<button type="button" class="tp-mb warn" data-act="pr-force">${esc(sayUp(phrase("force merge")))}</button>` : "";
   const look = m.ready ? " go" : m.confirm ? " bad" : "";
-  const merge = `<button type="button" class="tp-mb${look}" data-act="pr-merge">${icon("merge")}${esc(m.label)}</button>`;
+  const merge = `<button type="button" class="tp-mb${look}" data-act="pr-merge">${icon("merge")}${esc(sayUp(m.label))}</button>`;
   if (!m.force) return merge;
   const more = `<button type="button" class="tp-mb more" data-act="pr-merge-more" aria-haspopup="menu" aria-expanded="${side.mergeMenu}" aria-label="${esc(phrase("more ways to merge"))}">${icon("down")}</button>`;
-  const menu = side.mergeMenu ? `<div class="tp-menu up" role="menu"><button type="button" role="menuitem" data-act="pr-force">${esc(phrase("force merge"))}</button></div>` : "";
+  const menu = side.mergeMenu ? `<div class="tp-menu up" role="menu"><button type="button" role="menuitem" data-act="pr-force">${esc(sayUp(phrase("force merge")))}</button></div>` : "";
   return `<span class="tp-split">${merge}${more}${menu}</span>`;
 }
 
@@ -390,11 +383,11 @@ function barStateHtml(p, icon) {
   const say = (look, glyph, html) => `<span class="tp-say ${look}">${icon(glyph)}<span>${html}</span></span>`;
   const trouble = mergeTrouble.get(p.key);
   if (trouble) return say("bad", "circleX", esc(trouble));
-  if (p.state === "merged") return say("merged", "merge", `${esc(phrase("merged into"))} <code>${esc(p.base || "main")}</code>`);
+  if (p.state === "merged") return say("merged", "merge", `${esc(sayUp(phrase("merged into")))} <code>${esc(p.base || "main")}</code>`);
   if (merging.has(p.key)) return "";
   const m = mergeState(p);
-  if (m?.locked) return say("warn", "failed", esc(m.label));
-  if (m?.armed) return say("armed", "clock", esc(phrase(MERGE_ARMED_LONG)));
+  if (m?.locked) return say("warn", "failed", esc(sayUp(m.label)));
+  if (m?.armed) return say("armed", "clock", esc(sayUp(phrase(MERGE_ARMED_LONG))));
   return "";
 }
 
@@ -443,7 +436,7 @@ function barHtml(p, icon) {
   if (headMoved(p) && !merging.has(p.key)) return movedBarHtml(p, icon);
   const comment = `<button type="button" class="tp-mb quiet" data-act="pr-compose" aria-pressed="${side.composing}">${icon("message")}${esc(phrase("Comment"))}</button>`;
   const branch = p.state !== "open" && p.state !== "draft" && p.branchLeft
-    ? `<button type="button" class="tp-mb quiet" data-act="pr-branch">${icon("trash")}${esc(phrase("delete branch"))}</button>`
+    ? `<button type="button" class="tp-mb quiet" data-act="pr-branch">${icon("trash")}${esc(sayUp(phrase("delete branch")))}</button>`
     : "";
   const state = side.reviewTrouble ? `<span class="tp-say bad">${icon("circleX")}<span>${esc(side.reviewTrouble)}</span></span>` : barStateHtml(p, icon);
   const actions = `${sendReviewHtml(p, icon)}${mergeActionsHtml(p, icon)}`;
@@ -468,7 +461,7 @@ function prSideHtml(icon, repaint, chat = "") {
   if (!side.key) return { main: "", compose: "", bar: "" };
   const p = prOf(side.key);
   const strip = (label) => `<div class="tp-strip">${label ? `<span class="tp-tab">${icon("pr")}<span>${esc(label)}</span></span>` : ""}<span class="tp-fill"></span><button type="button" class="tp-ib" data-act="pr-close">${icon("x")}</button></div>`;
-  if (!p) return { main: `${strip("")}<p class="tp-none tp-pad">${esc(phrase("reading the PR…"))}</p>`, compose: "", bar: "" };
+  if (!p) return { main: `${strip("")}<div class="tp-body">${waits("read", phrase("reading the PR…"))}</div>`, compose: "", bar: "" };
   if (p.error) return { main: `${strip(p.key)}<p class="tp-none tp-pad">${esc(p.error)}</p>`, compose: "", bar: "" };
   holdHead("side", p);
   askForTab(p, repaint);

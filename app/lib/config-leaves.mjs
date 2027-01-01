@@ -9,7 +9,8 @@ export function editLeaves(text, patch, current, path = []) {
   let out = text;
   for (const [key, value] of Object.entries(patch)) {
     const here = [...path, key];
-    if (!isPlainObject(value)) {
+    const holdsSomethingElse = current?.[key] !== undefined && !isPlainObject(current[key]);
+    if (!isPlainObject(value) || holdsSomethingElse) {
       out = applyEdits(out, modify(out, here, value, JSONC_FORMAT));
       continue;
     }

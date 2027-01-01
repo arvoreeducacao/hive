@@ -134,6 +134,22 @@ export function seatCommand({
   return `${arrival.go}${arrival.then}${words.join("")}`;
 }
 
+const ROOM_FOR_THE_TITLE = "_".repeat(240);
+
+export function spareCommand({ hub, spare, id, sessionId, idleMs, owner = 0, model = "", effort = "", fast = false, compactAt = "", stateDir = "", accountDir = "", side = "local" }) {
+  const held = carriedEnv(posixValues(providerEnv("claude", accountDir)));
+  const words = ["node", quoteForShell(spare), "--spare", quoteForShell(id), "--cwd", quoteForShell(hub), "--session-id", quoteForShell(sessionId), "--idle-ms", String(Number(idleMs) || 0)];
+  if (owner) words.push("--owner", String(Number(owner)));
+  if (model) words.push("--model", quoteForShell(model));
+  if (effort) words.push("--effort", quoteForShell(effort));
+  if (fast === true) words.push("--fast");
+  if (compactAt) words.push("--autocompact", quoteForShell(compactAt));
+  words.push("--title-room", ROOM_FOR_THE_TITLE);
+  return `cd ${quoteForShell(hub)} && ${held}HIVE_SIDE=${quoteForShell(side)} HIVE_STATE_DIR=${quoteForShell(stateDir)} ${words.join(" ")}`;
+}
+
+export const spareTitle = ({ driver, name, stateDir }) => `node ${driver} --name ${name} HIVE_SEAT=${name} HIVE_STATE_DIR=${stateDir}`;
+
 export const SHELL_PROGRAM = "shell";
 
 function carriedEnvMap(carry) {

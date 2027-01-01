@@ -1,17 +1,19 @@
 import { isFaceKey, isRetiredWear, parseWear, wearKey } from "../assets/avatar/avatar.mjs";
 import { AUTOCOMPACT_AUTO, AUTOCOMPACT_FLOOR_K, AUTOCOMPACT_CEILING_K, PROMPT_SUGGESTIONS_ENV, CODE_MODE_ENV, autocompactThousands } from "../../server/engine/agents.mjs";
+import { CONVERSATION_TALK, TALK_ENV } from "../../server/engine/protocol.mjs";
 import { STT_DEFAULT_MODEL, STT_MODELS } from "./stt-download.mjs";
 import { cleanQuietDays } from "./quiet-seats.mjs";
-import { cleanDiaryDays } from "./diary-prune.mjs";
-import { cleanMeetingSettings } from "./meetings.mjs";
+import { CLEANUP_FOLDERS, cleanCleanupDays } from "./storage-cleanup.mjs";
 import { TITLE_INSTRUCTIONS_CEILING, TITLE_PROJECTS_CEILING, TITLE_PROJECT_NAME_CEILING, noTitleInstructions } from "../assets/title-instructions.mjs";
 import { cleanThreads } from "../assets/thread-rules.mjs";
 import { PR_VIEWS_MAX, PR_VIEW_FILTERS, PR_VIEW_NAME_MAX, PR_VIEW_QUERY_MAX, cleanPrView } from "../assets/pr-views.mjs";
 import { cleanBehaviorPatch } from "./behavior-config.mjs";
 import { CONTINUE_ENV } from "../../server/engine/restart-continuation.mjs";
 import { START_OVER_ENV, START_OVER_RANGE_K } from "../../server/engine/start-over.mjs";
+import { readSky } from "../assets/sky.mjs";
 import { themeCssProblem } from "../assets/theme-css.mjs";
 import { cleanMultiplexer } from "./multiplexer.mjs";
+import { driveOriginOf } from "./drive.mjs";
 
 export const isPlainObject = (v) => !!v && typeof v === "object" && !Array.isArray(v);
 
@@ -171,7 +173,7 @@ export const BRAND_FACE_DEFAULT = "auto";
 export const GAZE_CHOICES = ["off", "window", "screen"];
 export const GAZE_DEFAULT = "screen";
 
-export const LOOK_CHOICES = ["classic", "dimension"];
+export const LOOK_CHOICES = ["classic", "dimension", "cell"];
 export const LOOK_DEFAULT = "classic";
 export const EXPERIENCE_DEFAULT = "raycast";
 export const EXPERIENCE_CHOICES = ["raycast"];
@@ -202,9 +204,9 @@ export function contextUsageEnv(config) {
 
 export const LIMITS_FOOT_DEFAULT = false;
 
-export { PROMPT_SUGGESTIONS_ENV, CODE_MODE_ENV };
+export { PROMPT_SUGGESTIONS_ENV, CODE_MODE_ENV, TALK_ENV };
 
-export const SEAT_TUNING_ENVS = [CONTEXT_USAGE_ENV, PROMPT_SUGGESTIONS_ENV, CODE_MODE_ENV, START_OVER_ENV, CONTINUE_ENV];
+export const SEAT_TUNING_ENVS = [CONTEXT_USAGE_ENV, PROMPT_SUGGESTIONS_ENV, CODE_MODE_ENV, TALK_ENV, START_OVER_ENV, CONTINUE_ENV];
 
 export const START_OVER_DEFAULT_K = 48;
 
@@ -223,6 +225,7 @@ export function seatTuningEnv(config) {
     ...contextUsageEnv(config),
     ...(config?.promptSuggestions ? { [PROMPT_SUGGESTIONS_ENV]: "1" } : {}),
     ...(config?.codeMode ? { [CODE_MODE_ENV]: "1" } : {}),
+    ...(config?.look === "cell" ? { [TALK_ENV]: CONVERSATION_TALK } : {}),
     ...(startOver !== START_OVER_DEFAULT_K ? { [START_OVER_ENV]: String(startOver * 1000) } : {}),
     ...(config?.continueAfterRestart === false ? { [CONTINUE_ENV]: "0" } : {})
   };
@@ -401,6 +404,16 @@ export function cleanLook(raw, where, problems) {
   return LOOK_DEFAULT;
 }
 
+export const CHANNEL_CHOICES = ["stable", "nightly"];
+export const CHANNEL_DEFAULT = "stable";
+
+export function cleanChannel(raw, where, problems) {
+  if (raw === undefined) return CHANNEL_DEFAULT;
+  if (typeof raw === "string" && CHANNEL_CHOICES.includes(raw.trim())) return raw.trim();
+  problems.push(`${where}: channel should be ${CHANNEL_CHOICES.join(", ")}`);
+  return CHANNEL_DEFAULT;
+}
+
 export function cleanVisual(raw, where, problems) {
   if (raw === undefined) return VISUAL_DEFAULT;
   if (typeof raw === "string" && VISUAL_CHOICES.includes(raw.trim())) return raw.trim();
@@ -469,6 +482,30 @@ export function cleanShelf(raw, where, problems) {
   if (typeof raw === "string" && GITHUB_REPO_URL.test(raw.trim())) return raw.trim();
   problems.push(`${where}: shelf should be the https url of a private GitHub repo`);
   return "";
+}
+
+const DRIVE_FOLDER_ID = /^[A-Za-z0-9_-]{8,64}$/;
+const DRIVE_HELP_CEILING = 300;
+
+export function cleanDrive(raw, where, problems) {
+  if (raw === undefined || raw === "" || raw === null) return null;
+  const given = typeof raw === "string" ? { url: raw } : raw;
+  if (!isPlainObject(given)) {
+    problems.push(`${where}: drive should be { "url": "https://…", "folder": "<folder id>" }`);
+    return null;
+  }
+  const url = driveOriginOf(given.url);
+  if (!url) {
+    problems.push(`${where}: drive.url should be the https address of the company Drive`);
+    return null;
+  }
+  const folder = given.folder === undefined || given.folder === "" ? "" : String(given.folder).trim();
+  const help = typeof given.help === "string" ? given.help.replace(/[\u0000-\u001f]/g, " ").trim().slice(0, DRIVE_HELP_CEILING) : "";
+  if (folder && !DRIVE_FOLDER_ID.test(folder)) {
+    problems.push(`${where}: drive.folder should be the id of a Drive folder`);
+    return { url, folder: "", help };
+  }
+  return { url, folder, help };
 }
 
 export function cleanThemeName(raw, where, problems) {
@@ -546,6 +583,12 @@ export function cleanGlass(raw, where, problems) {
   return cleanWhole(raw, "glass", GLASS_RANGE, GLASS_AUTO, where, problems);
 }
 
+export function cleanSky(raw, where, problems) {
+  const { sky, wrong } = readSky(raw);
+  for (const one of wrong) problems.push(`${where}: ${one}`);
+  return sky;
+}
+
 export function cleanChatWidth(raw, where, problems) {
   if (raw === undefined) return CHAT_WIDTH_DEFAULT;
   if (CHAT_WIDTH_WORDS.includes(raw)) return raw;
@@ -564,12 +607,11 @@ export function cleanWear(raw, where, problems) {
     problems.push(`${where}: wear should be "slot:piece slot:piece", like "glasses:round hat:cap"`);
     return "";
   }
-  const kept = wearKey(parseWear(raw));
   const asked = typeof raw === "string"
-    ? raw.trim().split(/\s+/).filter(Boolean).filter((part) => !isRetiredWear(...part.split(":"))).length
-    : Object.keys(raw).filter((slot) => !isRetiredWear(slot, raw[slot])).length;
-  if (asked !== kept.split(" ").filter(Boolean).length) problems.push(`${where}: some of the wear is not a piece the hive has, and was left out`);
-  return kept;
+    ? raw.trim().split(/\s+/).filter(Boolean)
+    : Object.entries(raw).map((piece) => piece.join(":"));
+  if (asked.some((piece) => !isRetiredWear(...piece.split(":")) && !wearKey(piece))) problems.push(`${where}: some of the wear is not a piece the hive has, and was left out`);
+  return wearKey(parseWear(raw));
 }
 
 export function cleanAvatar(raw, where, problems) {
@@ -727,12 +769,14 @@ export function cleanPatch(patch) {
   if (patch.threadWidth !== undefined) clean.threadWidth = cleanThreadWidth(patch.threadWidth, "patch", problems);
   if (patch.splitsLearned !== undefined) clean.splitsLearned = cleanFlag(patch.splitsLearned, "splitsLearned", "patch", problems, false);
   if (patch.look !== undefined) clean.look = cleanLook(patch.look, "patch", problems);
+  if (patch.channel !== undefined) clean.channel = cleanChannel(patch.channel, "patch", problems);
   if (patch.theme !== undefined) clean.theme = cleanThemeName(patch.theme, "patch", problems);
   if (patch.themes !== undefined) clean.themes = cleanThemes(patch.themes, "patch", problems);
   if (patch.appearance !== undefined) clean.appearance = cleanAppearance(patch.appearance, "patch", problems);
   if (patch.themeLight !== undefined) clean.themeLight = cleanThemeLight(patch.themeLight, "patch", problems);
   if (patch.contrast !== undefined) clean.contrast = cleanContrast(patch.contrast, "patch", problems);
   if (patch.glass !== undefined) clean.glass = cleanGlass(patch.glass, "patch", problems);
+  if (patch.sky !== undefined) clean.sky = cleanSky(patch.sky, "patch", problems);
   if (patch.panelMotion !== undefined) clean.panelMotion = cleanPanelMotion(patch.panelMotion, "patch", problems);
   if (patch.chatWidth !== undefined) clean.chatWidth = cleanChatWidth(patch.chatWidth, "patch", problems);
   if (patch.dim !== undefined) clean.dim = cleanFlag(patch.dim, "dim", "patch", problems);
@@ -749,12 +793,16 @@ export function cleanPatch(patch) {
   if (patch.screenReaderWindowTitle !== undefined) clean.screenReaderWindowTitle = cleanFlag(patch.screenReaderWindowTitle, "screenReaderWindowTitle", "patch", problems, false);
   if (patch.promptSuggestions !== undefined) clean.promptSuggestions = cleanFlag(patch.promptSuggestions, "promptSuggestions", "patch", problems, true);
   if (patch.codeMode !== undefined) clean.codeMode = cleanFlag(patch.codeMode, "codeMode", "patch", problems, false);
+  if (patch.menuBarIcon !== undefined) clean.menuBarIcon = cleanFlag(patch.menuBarIcon, "menuBarIcon", "patch", problems, false);
+  if (patch.sideDock !== undefined) clean.sideDock = cleanFlag(patch.sideDock, "sideDock", "patch", problems, false);
+  if (patch.sideDockInCaptures !== undefined) clean.sideDockInCaptures = cleanFlag(patch.sideDockInCaptures, "sideDockInCaptures", "patch", problems, false);
   if (patch.continueAfterRestart !== undefined) clean.continueAfterRestart = cleanFlag(patch.continueAfterRestart, "continueAfterRestart", "patch", problems, true);
   if (patch.multiplexer !== undefined) clean.multiplexer = cleanMultiplexer(patch.multiplexer, "patch", problems);
   if (patch.autoUpdateAgents !== undefined) clean.autoUpdateAgents = cleanFlag(patch.autoUpdateAgents, "autoUpdateAgents", "patch", problems, true);
   if (patch.keepAwakeWhileAgentsWork !== undefined) clean.keepAwakeWhileAgentsWork = cleanFlag(patch.keepAwakeWhileAgentsWork, "keepAwakeWhileAgentsWork", "patch", problems, true);
   if (patch.closeQuietAfterDays !== undefined) clean.closeQuietAfterDays = cleanQuietDays(patch.closeQuietAfterDays, "patch", problems);
-  if (patch.pruneDiariesAfterDays !== undefined) clean.pruneDiariesAfterDays = cleanDiaryDays(patch.pruneDiariesAfterDays, "patch", problems);
+  if (patch.cleanupAfterDays !== undefined) clean.cleanupAfterDays = cleanCleanupDays(patch.cleanupAfterDays, "patch", problems);
+  if (patch.cleanupFolders !== undefined) clean.cleanupFolders = cleanFolderPatch(patch.cleanupFolders, problems);
   if (patch.threads !== undefined) clean.threads = cleanThreads(patch.threads, "patch", problems, { partial: true });
   if (patch.share !== undefined) clean.share = cleanFlag(patch.share, "share", "patch", problems);
   if (patch.knocks !== undefined) clean.knocks = cleanFlag(patch.knocks, "knocks", "patch", problems);
@@ -763,10 +811,10 @@ export function cleanPatch(patch) {
   if (patch.sttLanguage !== undefined) clean.sttLanguage = cleanSttLanguage(patch.sttLanguage, "patch", problems);
   if (patch.sttMic !== undefined) clean.sttMic = cleanSttMic(patch.sttMic, "patch", problems);
   if (patch.sttModel !== undefined) clean.sttModel = cleanSttModel(patch.sttModel, "patch", problems);
-  if (patch.meetings !== undefined) clean.meetings = cleanMeetingSettings(patch.meetings, "patch", problems);
   if (patch.machines !== undefined) clean.machines = cleanFlag(patch.machines, "machines", "patch", problems, false);
   if (patch.machine !== undefined) clean.machine = cleanMachine(patch.machine, "patch", problems);
   if (patch.shelf !== undefined) clean.shelf = cleanShelf(patch.shelf, "patch", problems);
+  if (patch.drive !== undefined) clean.drive = cleanDrive(patch.drive, "patch", problems);
   if (patch.avatar !== undefined) clean.avatar = cleanAvatar(patch.avatar, "patch", problems);
   if (patch.wear !== undefined) clean.wear = cleanWear(patch.wear, "patch", problems);
   if (patch.keys !== undefined) clean.keys = cleanKeys(patch.keys, "patch", problems);
@@ -775,4 +823,18 @@ export function cleanPatch(patch) {
   if (patch.prViews !== undefined) clean.prViews = cleanPrViews(patch.prViews, "patch", problems);
   Object.assign(clean, cleanBehaviorPatch(patch, problems));
   return { clean, problems };
+}
+
+function cleanFolderPatch(raw, problems) {
+  const clean = {};
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
+    problems.push(`patch: cleanupFolders should be an object like { "videos": false }`);
+    return clean;
+  }
+  for (const [name, on] of Object.entries(raw)) {
+    if (!CLEANUP_FOLDERS.includes(name)) problems.push(`patch: cleanupFolders.${name} is not a folder the hive cleans`);
+    else if (typeof on !== "boolean") problems.push(`patch: cleanupFolders.${name} should be true or false`);
+    else clean[name] = on;
+  }
+  return clean;
 }

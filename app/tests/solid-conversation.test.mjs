@@ -11,7 +11,7 @@ const { legacyRows } = await app("timeline-rows");
 const { backgroundWorkLine } = await app("background-work");
 
 const seat = () => ({
-  name: "rafa", tag: "t", where: "local", at: Date.now(), atBottom: false,
+  name: "rute", tag: "t", where: "local", at: Date.now(), atBottom: false,
   scroll: { scrollTop: 0, scrollHeight: 0 }, host: document.createElement("div"),
   tools: new Map(), subs: new Map(), conv: hive.svConvSeed(), convView: null, subsView: null
 });
@@ -55,13 +55,13 @@ test("the quotes the box pinned come back as their own cards, and the rest as th
 });
 
 test("a mention is woven into the body the block already holds, never into a second one", () => {
-  st.data = { sessions: [{ name: "rafa", state: "idle", where: "local" }] };
+  st.data = { sessions: [{ name: "rute", state: "idle", where: "local" }] };
   const e = seat();
-  const bubble = hive.svConvLine(e, "sv-user", "fala #rafa");
+  const bubble = hive.svConvLine(e, "sv-user", "fala #rute");
   hive.svConvMentions(bubble);
   assert.equal(e.conv.blocks.length, 1);
-  assert.match(bubble.body, /^fala <span class="ctx-chip" data-kind="chat" data-seat="rafa"/);
-  assert.equal((bubble.body.match(/data-seat="rafa"/g) || []).length, 1);
+  assert.match(bubble.body, /^fala <span class="ctx-chip" data-kind="chat" data-seat="rute"/);
+  assert.equal((bubble.body.match(/data-seat="rute"/g) || []).length, 1);
 });
 
 test("an image the person sent hangs on the bubble, keyed so two of the same file still show twice", () => {
@@ -71,7 +71,7 @@ test("an image the person sent hangs on the bubble, keyed so two of the same fil
   hive.svConvThumb(e, bubble, "/tmp/a.png");
   assert.equal(bubble.thumbs.length, 2);
   assert.equal(new Set(bubble.thumbs.map((one) => one.key)).size, 2);
-  assert.match(bubble.thumbs[0].src, /path=%2Ftmp%2Fa\.png&where=local&name=rafa/);
+  assert.match(bubble.thumbs[0].src, /path=%2Ftmp%2Fa\.png&where=local&name=rute/);
 });
 
 test("each picture wears the number its mark carries in the words, and the file's name", () => {
@@ -407,7 +407,7 @@ test("a picture the model named in its words hangs under what it said, once per 
   hive.svConvSaid(e, "o print: `/tmp/a.png` e file:///tmp/a.png, e o outro em /tmp/b.png");
   const said = e.conv.blocks[0];
   assert.deepEqual(said.shots.map((one) => one.path), ["/tmp/a.png", "/tmp/b.png"]);
-  assert.equal(said.shots[0].src, "/api/image?path=%2Ftmp%2Fa.png&where=local&name=rafa");
+  assert.equal(said.shots[0].src, "/api/image?path=%2Ftmp%2Fa.png&where=local&name=rute");
   assert.equal(said.shots[1].alt, "b.png");
 });
 
@@ -415,4 +415,21 @@ test("words without a picture hang nothing", () => {
   const e = seat();
   hive.svConvSaid(e, "só texto, e https://x.dev/a.png é da web");
   assert.deepEqual(e.conv.blocks[0].shots, []);
+});
+
+test("a silent turn never shows its mark while it streams, and a text that only starts alike does", () => {
+  const e = seat();
+  hive.svConvStream(e, "[qui");
+  hive.svConvStream(e, "et]");
+  assert.equal(e.draft ?? null, null);
+  assert.deepEqual(kinds(e), []);
+  for (const pieces of [["[quiet]", "\n"], ["[quiet]", ".", " "], ["**", "[quiet]", "**"], ["`[qui", "et]`", ".\n"]]) {
+    e.held = "";
+    for (const piece of pieces) hive.svConvStream(e, piece);
+    assert.equal(e.draft ?? null, null, JSON.stringify(pieces));
+  }
+  e.held = "";
+  hive.svConvStream(e, "[");
+  hive.svConvStream(e, "PR](x) entrou");
+  assert.equal(e.draft.raw, "[PR](x) entrou");
 });

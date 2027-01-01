@@ -1,3 +1,4 @@
+import { cellOn } from "./cell-on.js";
 import { editBox } from "./composer-editing.js";
 import { fileIconOf, fileKindOf, fileParts } from "./composer-file-kinds.js";
 import { rankCommands } from "./composer-search.js";
@@ -6,6 +7,7 @@ import { peerChoices, personChoices, seatHandle, seatLabel } from "./pure-helper
 import { MENU_MARK, SLASH_FAMILY_NAME, SLASH_FAMILY_ORDER, slashFamily } from "./structured-seats.js";
 import { PR_SETTLE_MS, filterPullRequests, prEmptyText, prRowHtml } from "./pr-mentions.js";
 import { putHidden } from "./dom-writes.js";
+import { faceSvg } from "./team.js";
 
 const CARET_KEYS = new Set(["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Home", "End", "PageUp", "PageDown"]);
 
@@ -26,6 +28,24 @@ function fileRow(path, i, sel) {
   return `<div class="sg sg-file${sel ? " sel" : ""}" data-i="${i}" title="${esc(path)}"><svg class="ft" data-kind="${kind}" aria-hidden="true"><use href="#${fileIconOf(kind)}"/></svg><span class="val"><bdi>${esc(parts.name)}</bdi></span><span class="desc">${esc(parts.folder)}</span></div>`;
 }
 
+const CELL_FAMILY_NAME = { seat: "in this chat", repo: "skills of the project", packaged: "from plugins" };
+
+const familySays = (family) => phrase((cellOn() ? CELL_FAMILY_NAME : SLASH_FAMILY_NAME)[family]);
+
+const CELL_COMMAND_SAYS = {
+  model: "Change the model of this chat", effort: "Change how hard the model thinks", account: "Change the account of this chat", mcp: "See the connections of this chat",
+  context: "See how full this chat is", agents: "See the helpers of this chat", config: "Change the settings of this chat", compact: "Summarize the chat and go on in it",
+  fresh: "Start over and take an extract along", clear: "Start over with an empty chat"
+};
+
+const plainlySaid = (name, family) => cellOn() && family === "seat" && Object.hasOwn(CELL_COMMAND_SAYS, name);
+
+const commandSays = (name, info, family) => (plainlySaid(name, family) ? phrase(CELL_COMMAND_SAYS[name]) : info?.description || "");
+
+const personRow = (dev, i, sel) => `<div class="sg${sel ? " sel" : ""}" data-i="${i}"><span class="sg-face" aria-hidden="true">${faceSvg(dev, `ask-${dev}`)}</span><span class="val">${esc(dev)}</span></div>`;
+
+const signOf = (seat) => (cellOn() ? `<i class="rc-dot ${esc(seat.state || "idle")}" aria-hidden="true"></i>` : `<span class="mark">#</span>`);
+
 const familyOf = (name, info) => info?.[name]?.family || slashFamily(name);
 
 function suggestMenu({ textarea, suggest, mine, commands, files, prs = null, grow = () => {}, onPick = () => {} }) {
@@ -40,7 +60,7 @@ function suggestMenu({ textarea, suggest, mine, commands, files, prs = null, gro
     menu = null;
     putHidden(suggest, true);
     putHidden(suggestKeys, true);
-    suggestList.innerHTML = "";
+    if (!cellOn()) suggestList.innerHTML = "";
   };
 
   const pickPr = (pr) => {
@@ -75,10 +95,11 @@ function suggestMenu({ textarea, suggest, mine, commands, files, prs = null, gro
     const m = menu;
     if (!m) return closeMenu();
     suggest.hidden = false;
+    suggest.dataset.kind = m.kind;
     const raycast = composerShaped();
     if (m.prItems) return renderHashMenu(m, emptyMsg);
     if (!m.items.length && raycast) {
-      const how = m.kind === "slash" && m.known ? `<span>${esc(phrase("check the spelling — {n} goes back to the whole list", { n: "⌫" }))}</span>` : "";
+      const how = m.kind === "slash" && m.known ? `<span>${esc(cellOn() ? phrase("Delete what you typed to see them all") : phrase("check the spelling — {n} goes back to the whole list", { n: "⌫" }))}</span>` : "";
       suggestList.innerHTML = `<div class="none"><b>${esc(emptyMsg || "nothing here")}</b>${how}</div>`;
       suggestKeys.hidden = true;
       return;
@@ -91,19 +112,22 @@ function suggestMenu({ textarea, suggest, mine, commands, files, prs = null, gro
     let group = "";
     const rows = m.items.map((item, i) => {
       if (m.kind === "file") return fileRow(item, i, i === m.sel);
+      if (m.kind === "person" && cellOn()) return personRow(item, i, i === m.sel);
       const info = m.kind === "slash" ? m.info?.[item] : null;
       /* a chat is offered by the name it goes by on the rail, and the handle under it is what the
          box will carry — the person picks the name they know and reads back the word they typed. */
       const shown = m.kind === "peer" ? seatLabel(item) : item;
       const handle = m.kind === "peer" && seatHandle(item) !== shown ? `<span class="hint">#${esc(seatHandle(item))}</span>` : "";
-      const hint = info?.argumentHint ? `<span class="hint">${esc(info.argumentHint)}</span>` : "";
-      const desc = info?.description ? `<span class="desc">${esc(info.description)}</span>` : "";
+      const family = m.kind === "slash" ? familyOf(item, m.info) : "";
+      const hint = info?.argumentHint && !plainlySaid(item, family) ? `<span class="hint">${esc(info.argumentHint)}</span>` : "";
+      const says = commandSays(item, info, family);
+      const desc = says ? `<span class="desc">${esc(says)}</span>` : "";
+      const sign = m.kind === "peer" ? signOf(item) : `<span class="mark">${MENU_MARK[m.kind]}</span>`;
       const row = raycast
-        ? `<div class="sg${i === m.sel ? " sel" : ""}" data-i="${i}"><span class="mark">${MENU_MARK[m.kind]}</span><span class="val"><bdi>${m.kind === "slash" ? matchMarked(shown, m.q) : esc(shown)}</bdi></span>${handle}${hint}${desc}</div>`
-        : `<div class="sg${i === m.sel ? " sel" : ""}" data-i="${i}"><span class="mark">${MENU_MARK[m.kind]}</span><span class="val"><bdi>${esc(shown)}</bdi></span>${handle}${hint}${desc}</div>`;
+        ? `<div class="sg${i === m.sel ? " sel" : ""}" data-i="${i}">${sign}<span class="val"><bdi>${m.kind === "slash" ? matchMarked(shown, m.q) : esc(shown)}</bdi></span>${handle}${hint}${desc}</div>`
+        : `<div class="sg${i === m.sel ? " sel" : ""}" data-i="${i}">${sign}<span class="val"><bdi>${esc(shown)}</bdi></span>${handle}${hint}${desc}</div>`;
       if (m.kind !== "slash") return row;
-      const family = familyOf(item, m.info);
-      const head = family === group ? "" : `<div class="grp">${esc(phrase(SLASH_FAMILY_NAME[family]))}</div>`;
+      const head = family === group ? "" : `<div class="grp">${esc(familySays(family))}</div>`;
       group = family;
       return head + row;
     }).join("");
@@ -145,7 +169,7 @@ function suggestMenu({ textarea, suggest, mine, commands, files, prs = null, gro
     const chats = m.items.map((item, i) => {
       const shown = seatLabel(item);
       const handle = seatHandle(item) !== shown ? `<span class="hint">#${esc(seatHandle(item))}</span>` : "";
-      return `<div class="sg${i === m.sel ? " sel" : ""}" data-i="${i}"><span class="mark">#</span><span class="val"><bdi>${esc(shown)}</bdi></span>${handle}</div>`;
+      return `<div class="sg${i === m.sel ? " sel" : ""}" data-i="${i}">${signOf(item)}<span class="val"><bdi>${esc(shown)}</bdi></span>${handle}</div>`;
     }).join("");
     const pullRows = m.prItems.map((pr, j) => prRowHtml(pr, { selected: m.items.length + j === m.sel, index: m.items.length + j, here: m.prRepo })).join("");
     const prSays = m.prLoading ? phrase("Finding pull request...") : prEmptyText({ error: m.prError, available: m.prAvailable, query: m.q });
@@ -226,7 +250,7 @@ function suggestMenu({ textarea, suggest, mine, commands, files, prs = null, gro
       return;
     }
     const at = before.match(/(^|[\s([{'"])@([\w./~-]*)$/);
-    if (at) {
+    if (at && !cellOn()) {
       const q = at[2];
       const start = caret - q.length - 1;
       if (keptShut("file", start)) return;

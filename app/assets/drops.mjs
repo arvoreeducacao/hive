@@ -28,7 +28,7 @@ const mb = (bytes) => {
 export function fileRefusal(file) {
   const name = String(file?.name || "").trim();
   if (!name) return phrase("a file with no name does not go in");
-  if (isRunnableName(name)) return phrase("{name} is something the machine runs, not something a session reads", { name });
+  if (isRunnableName(name)) return phrase("{name} is a program, and a chat does not read programs", { name });
   if (!(file.size > 0)) return phrase("{name} is empty — a folder has to be dropped as the files inside it", { name });
   if (file.size > FILE_CEILING) return phrase("{name} is {size} — {ceiling} is the ceiling for one file", { name, size: mb(file.size), ceiling: mb(FILE_CEILING) });
   return "";
@@ -119,7 +119,7 @@ export function admitAttachments(files, { held = 0, heldImageBytes = 0 } = {}) {
       continue;
     }
     if (isRunnableName(name)) {
-      refused.push(phrase("{name} is something the machine runs, not something a session reads", { name }));
+      refused.push(phrase("{name} is a program, and a chat does not read programs", { name }));
       continue;
     }
     if (kind === "unsupported-image") {

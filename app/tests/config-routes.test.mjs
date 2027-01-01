@@ -10,7 +10,8 @@ function configHarness() {
     bodyOf: async (req) => req.body,
     readConfig: async () => { reads++; return { config: { language: "en" }, file: "~/.hive/config.jsonc" }; },
     writeConfig: async (patch) => { writes.push(patch); return { config: patch, migrated: "" }; },
-    shotsUsage: async () => ({ chats: 2, files: 5, bytes: 1024 })
+    shotsUsage: async () => ({ chats: 2, files: 5, bytes: 1024 }),
+    fonts: async () => [{ name: "Hack", fixed: true }]
   });
   const call = async (method, body = {}) => {
     const route = routes.find((one) => one.path === "/api/config" && (one.method === null || one.method === method));
@@ -27,6 +28,7 @@ test("config registers POST before its method-agnostic read route", () => {
     { method: "POST", path: "/api/config" },
     { method: null, path: "/api/config" },
     { method: null, path: "/api/shots/usage" },
+    { method: "GET", path: "/api/fonts" },
     { method: "POST", path: "/api/themes/agent" },
     { method: null, path: "/api/themes/agent" }
   ]);
@@ -38,6 +40,14 @@ test("the shots usage route hands over what the server measured", async () => {
   const answers = [];
   await route.handler({}, {}, new URL("http://hive/api/shots/usage"), (value, status = 200) => answers.push({ value, status }));
   assert.deepEqual(answers, [{ value: { chats: 2, files: 5, bytes: 1024 }, status: 200 }]);
+});
+
+test("the fonts route hands over the families of the computer the Hive runs on", async () => {
+  const { routes } = configHarness();
+  const route = routes.find((one) => one.path === "/api/fonts");
+  const answers = [];
+  await route.handler({}, {}, new URL("http://hive/api/fonts"), (value, status = 200) => answers.push({ value, status }));
+  assert.deepEqual(answers, [{ value: { fonts: [{ name: "Hack", fixed: true }] }, status: 200 }]);
 });
 
 test("GET config returns the current configuration", async () => {

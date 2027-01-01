@@ -4,7 +4,7 @@ import { app, state, views } from "./dom.mjs";
 import { readFileSync } from "node:fs";
 import { BLOCK_SIZE_DEFAULT, BRAND_FACE_DEFAULT, GAZE_DEFAULT, LIMITS_FOOT_DEFAULT, LOOK_DEFAULT, PETS_OFF, TOOL_CALLS_DEFAULT, VISUAL_DEFAULT } from "../lib/config.mjs";
 import { QUIET_DAYS_DEFAULT } from "../lib/quiet-seats.mjs";
-import { DIARY_DAYS_DEFAULT } from "../lib/diary-prune.mjs";
+import { CLEANUP_DAYS_DEFAULT } from "../lib/storage-cleanup.mjs";
 
 await state();
 await views();
@@ -19,7 +19,7 @@ const visibleRows = () => rows().filter((row) => !row.classList.contains("miss")
 
 test("every pane is made of groups of cards, and every control row names its title and its controls", () => {
   const panes = [...$("pref-body").querySelectorAll(".pref-pane")];
-  assert.equal(panes.length, 14);
+  assert.equal(panes.length, 13);
   for (const pane of panes) assert.ok(pane.querySelector(".set-group .set-card .set-row"), `${pane.dataset.pane} has no card`);
   for (const row of $("pref-body").querySelectorAll(".set-row[data-control]")) {
     assert.ok(row.querySelector(".set-title")?.textContent.trim(), `${row.dataset.control} has no title`);
@@ -28,13 +28,13 @@ test("every pane is made of groups of cards, and every control row names its tit
 });
 
 test("the controls keep the ids the rest of the app reaches for", () => {
-  const ids = ["f-look", "f-lang", "f-sans", "f-mono", "f-term", "f-chat-line", "f-chat-gap", "cfg-path", "cfg-ignored", "f-visual", "t-stt", "stt-say", "stt-box", "f-stt-model", "stt-state", "stt-bar", "stt-get", "stt-stop", "stt-drop", "f-stt-mic", "f-stt-lang", "cfg-mug", "cfg-open", "cfg-pick", "cfg-face", "cfg-roll", "cfg-strip", "f-pet", "f-brand", "f-gaze", "s-needs", "p-needs", "t-needs", "s-answered", "p-answered", "t-answered", "p-asked", "t-knocks", "s-knocks-say", "s-volume", "s-volume-n", "f-layout", "f-size", "f-shots", "f-tools", "f-compact", "t-context-usage", "s-context-usage-say", "t-agent-updates", "s-agent-updates-say", "f-quiet-days", "f-diary-days", "slack-state", "slack-code-box", "slack-code", "slack-connect", "slack-forget", "help-hint", "help-leader", "help-keys", "btn-dim", "k-dim", "btn-share", "btn-phone", "btn-machines", "in-machine", "ver"];
+  const ids = ["f-look", "f-lang", "f-sans", "f-mono", "f-term", "f-chat-line", "f-chat-gap", "cfg-path", "cfg-ignored", "f-visual", "t-stt", "stt-say", "stt-box", "f-stt-model", "stt-state", "stt-bar", "stt-get", "stt-stop", "stt-drop", "f-stt-mic", "f-stt-lang", "cfg-mug", "cfg-open", "cfg-pick", "cfg-face", "cfg-roll", "cfg-strip", "f-pet", "f-brand", "f-gaze", "s-needs", "p-needs", "t-needs", "s-answered", "p-answered", "t-answered", "p-asked", "t-knocks", "s-knocks-say", "s-volume", "s-volume-n", "f-layout", "f-size", "f-shots", "f-tools", "f-compact", "t-context-usage", "s-context-usage-say", "t-agent-updates", "s-agent-updates-say", "f-quiet-days", "f-cleanup-days", "storage-clean", "storage-list", "slack-state", "slack-code-box", "slack-code", "slack-connect", "slack-forget", "help-hint", "help-leader", "help-keys", "btn-dim", "k-dim", "btn-share", "btn-phone", "btn-machines", "in-machine", "ver"];
   for (const id of ids) assert.equal(document.querySelectorAll(`#${id}`).length, 1, `#${id} should be on the page once`);
 });
 
 test("the defaults the cards reset to are the ones the config file falls back to", () => {
   assert.equal(SETTING_DEFAULTS["f-look"], LOOK_DEFAULT);
-  assert.equal(SETTING_DEFAULTS["f-visual"], VISUAL_DEFAULT);
+  assert.equal(SETTING_DEFAULTS["f-visual"](), VISUAL_DEFAULT);
   assert.equal(SETTING_DEFAULTS["f-gaze"], GAZE_DEFAULT);
   assert.equal(SETTING_DEFAULTS["f-brand"], BRAND_FACE_DEFAULT);
   assert.equal(SETTING_DEFAULTS["f-pet"], PETS_OFF);
@@ -42,7 +42,7 @@ test("the defaults the cards reset to are the ones the config file falls back to
   assert.equal(SETTING_DEFAULTS["t-limits-foot"], LIMITS_FOOT_DEFAULT);
   assert.equal(SETTING_DEFAULTS["f-size"], BLOCK_SIZE_DEFAULT);
   assert.equal(SETTING_DEFAULTS["f-quiet-days"][0], String(QUIET_DAYS_DEFAULT));
-  assert.equal(SETTING_DEFAULTS["f-diary-days"][0], String(DIARY_DAYS_DEFAULT));
+  assert.equal(SETTING_DEFAULTS["f-cleanup-days"][0], String(CLEANUP_DAYS_DEFAULT));
 });
 
 test("the switches that left the ⋯ menu live in their sections and reset to what a new hive starts with", () => {
@@ -163,7 +163,9 @@ test("the search looks in every section at once and keeps only the rows that mat
 
 test("words match in any order and without accents, and a section name brings its whole section", () => {
   searchSettings("chat closed");
-  assert.ok(visibleRows().includes("f-diary-days"));
+  assert.ok(visibleRows().includes("f-quiet-days"));
+  searchSettings("untouched clear");
+  assert.ok(visibleRows().includes("f-cleanup-days storage-clean"));
   searchSettings("intérface");
   assert.ok(visibleRows().includes("f-sans"));
   searchSettings("notices");

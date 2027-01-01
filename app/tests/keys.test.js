@@ -104,13 +104,12 @@ test("the pod key is gone with its screen, and a file that still names it is nei
   assert.deepEqual(overrides(), {});
 });
 
-test("your day answers a key out of the box on the ctrl family — it used to be the one line with nothing on it", () => {
-  assert.deepEqual(apply({}), []);
-  assert.equal(whichAction(ev("KeyY", { ctrl: true, shift: true })).action, "day");
-  assert.equal(keyHint("day"), "Ctrl+Shift+Y");
-  apply({ leader: "on" });
-  assert.equal(whichChord(ev("KeyD")).action, "day");
-  assert.equal(whichChord(ev("KeyQ")).action, "dim", "dim moved off the d, so the day could have it");
+test("the day key is gone with its screen, and a file that still names it is neither refused nor obeyed", () => {
+  assert.deepEqual(apply({ day: "alt+d", "leader.day": "d" }), []);
+  assert.equal(whichAction(ev("KeyD", { alt: true })), null);
+  assert.equal(whichAction(ev("KeyY", { ctrl: true, shift: true })), null);
+  assert.equal("day" in DEFAULT_KEYS, false);
+  assert.deepEqual(overrides(), {});
 });
 
 test("every action the app runs is on the panel, can take a key, and answers after the leader", () => {
@@ -131,7 +130,7 @@ test("rename, the worktrees, the themes, the doctor and the window of its own bi
   assert.equal(whichAction(ev("KeyT", { ctrl: true, shift: true })).action, "themes");
   assert.equal(whichAction(ev("KeyG", { ctrl: true, shift: true })).action, "doctor");
   assert.equal(whichAction(ev("KeyI", { ctrl: true, shift: true })).action, "detach");
-  assert.deepEqual(overrides(), { ...file, newChat: "off" }, "the default of a new chat steps aside for the key the file gave the worktrees");
+  assert.deepEqual(overrides(), { ...file, newChat: "off", reopenChat: "off" }, "the defaults of a new chat and of reopening one step aside for the keys the file gave the worktrees and the themes");
   apply({ leader: "on" });
   assert.equal(whichChord(ev("KeyK")).action, "worktrees");
   assert.equal(whichChord(ev("KeyT", { shift: true })).action, "themes");

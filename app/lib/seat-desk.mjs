@@ -1,4 +1,4 @@
-import { sayWithShot } from "../../server/shot.mjs";
+import { sayWithShots } from "../../server/shot.mjs";
 
 export const EVENTS_PATH = /^\/api\/sessions\/([^/?]+)\/events(?:\?(.*))?$/;
 export const COMMAND_PATH = /^\/api\/sessions\/([^/?]+)\/command$/;
@@ -49,7 +49,7 @@ export function createDesk(sessions, { base = "", keep = null, now = () => Date.
       const seat = decodeURIComponent(shown[1]);
       const kept = keep(base, seat, body?.image, { at: now() });
       if (kept.error) return { ok: false, status: 400, error: kept.error };
-      const said = await sessions.command(seat, sayWithShot(body?.text, kept.path));
+      const said = await sessions.command(seat, sayWithShots(body?.text, [kept.path]));
       if (said?.ok) return { ok: true, status: 200, body: { ...said, path: kept.path } };
       return { ok: false, status: 502, error: said?.error || "the seat did not take the picture" };
     }

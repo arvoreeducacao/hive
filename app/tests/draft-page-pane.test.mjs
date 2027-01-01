@@ -10,13 +10,14 @@ const { bootSolid } = await app("shared");
 const { render } = await app("arrange");
 const { paintYards, webOfSeat } = await app("chat-and-panes");
 const { openPageInASeat } = await app("page-in-a-seat");
-const { drafts } = await app("draft-seat");
+const { discardDraft, drafts } = await app("draft-seat");
+const { movePanel, openPrTab, sidePanelOpenFor } = await app("side-panel");
 
 const SHELF = {
   repo: "https://github.com/acme/artifacts",
-  me: "art",
+  me: "ari",
   pages: [{
-    slug: "guarda-roupa-do-avatar-do-hive", title: "Guarda-roupa do avatar do Hive", label: "in-review", owner: "art", at: 20,
+    slug: "guarda-roupa-do-avatar-do-hive", title: "Guarda-roupa do avatar do Hive", label: "in-review", owner: "ari", at: 20,
     tabs: { documento: { versions: [{ n: 1, label: "in-review", at: 20 }] } }
   }]
 };
@@ -54,6 +55,7 @@ function hive() {
   st.shelfOpen = null;
   st.webChat = null;
   for (const name of [...webOfSeat.keys()]) webOfSeat.delete(name);
+  localStorage.removeItem("hive.web.tabs");
   for (const one of [...drafts.values()]) { one.e.host.remove(); drafts.delete(one.id); }
   document.getElementById("webyard").innerHTML = "";
   render();
@@ -69,7 +71,38 @@ test("the empty chat a page opens in is dressed like an open seat, so the pane h
   assert.ok(tile, "the yard finds the tile by data-name, and the draft tile had none");
   assert.ok(tile.classList.contains("open"), "without .open the .arting grid never places the pane");
   assert.ok(tile.classList.contains("arting"));
-  assert.ok(tile.querySelector(".art.web .art-stage"), "the pane was never painted into the tile");
+  assert.ok(tile.querySelector(".art.sp .art.web .art-stage"), "the page was never painted into the side panel");
+  assert.equal(tile.querySelector(":scope > .art.web"), null, "a new chat draws no pane outside the side panel");
+  assert.ok(tile.querySelector('.sp-tab[data-tab="browser"]'), "the page has its tab in the panel's bar");
+});
+
+test("the panel of a new chat offers only the browser, and is never written down", async () => {
+  hive();
+  await openPageInASeat({ slug: "guarda-roupa-do-avatar-do-hive", tab: "documento", version: 0 });
+  const key = st.webChat;
+  const tile = () => document.querySelector(`.tile.draft[data-name="${key}"]`);
+  tile().querySelector('[data-act="sp-new"]').click();
+  assert.deepEqual([...tile().querySelectorAll("button.sp-li[data-surface]")].map((one) => one.dataset.surface), ["browser"]);
+  assert.doesNotMatch(localStorage.getItem("hive.sidePanel") || "", /draft:/);
+  assert.equal(openPrTab(key, "org/repo#1"), false, "a chat that does not exist yet has no pull request to show");
+});
+
+test("a new chat hands its panel to the chat it becomes, and a discarded one leaves nothing behind", async () => {
+  hive();
+  await openPageInASeat({ slug: "guarda-roupa-do-avatar-do-hive", tab: "documento", version: 0 });
+  const key = st.webChat;
+  movePanel(key, "atendimento-leitura");
+  assert.equal(sidePanelOpenFor(key), false);
+  assert.equal(sidePanelOpenFor("atendimento-leitura"), true);
+  assert.match(localStorage.getItem("hive.sidePanel"), /atendimento-leitura/);
+
+  hive();
+  await openPageInASeat({ slug: "guarda-roupa-do-avatar-do-hive", tab: "documento", version: 0 });
+  const gone = st.webChat;
+  discardDraft(drafts.get(gone.slice(6)));
+  assert.equal(st.webChat, null);
+  assert.equal(sidePanelOpenFor(gone), false);
+  assert.equal(document.querySelector(`.art.sp[data-name="${gone}"]`), null);
 });
 
 test("the page gets a frame of its own even though the chat is not a seat yet", async () => {

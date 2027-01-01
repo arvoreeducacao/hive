@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { FLEET_PATH, FLEET_RETRY_CEILING, FLEET_RETRY_FIRST, HIVE_BEAT, HIVE_BEAT_PUSHED, driveHive, hiveBeatFor, isFleetMoved, keepFleetSocket, oneAtATime } from "../src/app/fleet-socket.js";
+import { FLEET_PATH, FLEET_RETRY_CEILING, FLEET_RETRY_FIRST, HIVE_BEAT, HIVE_BEAT_PUSHED, askHive, driveHive, hiveBeatFor, isFleetMoved, keepFleetSocket, oneAtATime } from "../src/app/fleet-socket.js";
 
 const HERE = fileURLToPath(new URL("..", import.meta.url));
 const NUDGE = JSON.stringify({ type: "fleet-moved", at: 1 });
@@ -84,6 +84,29 @@ test("a pull that throws does not wedge the queue", async () => {
   await pull();
   await pull();
   assert.equal(calls, 2);
+});
+
+test("an answer that never comes is given up on, and the next pull asks again", async () => {
+  const asked = [];
+  const silent = (path, { signal }) => new Promise((_, fail) => {
+    asked.push(path);
+    signal.addEventListener("abort", () => fail(signal.reason));
+  });
+  const keepAlive = setInterval(() => {}, 50);
+  try {
+    const pull = oneAtATime(() => askHive(silent, 10));
+    await pull();
+    await pull();
+  } finally {
+    clearInterval(keepAlive);
+  }
+  assert.deepEqual(asked, ["/api/hive", "/api/hive"]);
+});
+
+test("the window never asks for the fleet without a limit on the wait", () => {
+  const source = readFileSync(join(HERE, "src/app/focus-navigation.js"), "utf8");
+  assert.match(source, /askHive\(apiGet\)/);
+  assert.doesNotMatch(source, /apiGet\("\/api\/hive"\)/, "a request with no limit holds every later one behind it");
 });
 
 test("only a fleet-moved message counts as a nudge", () => {

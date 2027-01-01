@@ -1,5 +1,6 @@
 import { For, Show } from "solid-js";
 import { mountView } from "../view.jsx";
+import { ExtensionsPage } from "./extensions-page.jsx";
 
 function Mark(props) {
   return (
@@ -251,7 +252,7 @@ function Detail(props) {
   );
 }
 
-function Extensions(props) {
+function Classic(props) {
   return (
     <Show when={!props.model.trouble} fallback={<><div class="usage-top"><h2>{props.model.title}</h2></div><p class="usage-note">{props.model.trouble}</p></>}>
      <Show when={props.model.view !== "explore"} fallback={<Store store={props.model.store} tabs={props.model.tabs} title={props.model.title} actions={props.actions} />}>
@@ -272,6 +273,10 @@ function Extensions(props) {
      </Show>
     </Show>
   );
+}
+
+function Extensions(props) {
+  return <Show when={props.model.cell} fallback={<Classic {...props} />}><ExtensionsPage model={props.model} actions={props.actions} /></Show>;
 }
 
 export function mountExtensions(host, extras) {

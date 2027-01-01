@@ -5,13 +5,6 @@ export const SHOTS_DAYS = 7;
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-export function shotsDaysOf(env = process.env) {
-  const asked = String(env.HIVE_SHOTS_DAYS ?? "").trim();
-  if (asked === "") return SHOTS_DAYS;
-  const days = Number(asked);
-  return Number.isFinite(days) && days >= 0 ? days : SHOTS_DAYS;
-}
-
 export function staleShots(files, { now = Date.now(), days = SHOTS_DAYS } = {}) {
   if (!days) return [];
   const edge = now - days * DAY_MS;

@@ -1,9 +1,11 @@
+import assert, { AssertionError } from "node:assert";
 import { registerHooks } from "node:module";
 import { after } from "node:test";
 import * as hooks from "./hooks.mjs";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { join } from "node:path";
+import { isDeepStrictEqual } from "node:util";
 import { Window } from "happy-dom";
 
 registerHooks(hooks);
@@ -45,6 +47,30 @@ if (!globalThis.Option) globalThis.Option = function (text = "", value = "") { c
 globalThis.__hiveTestWindow = window;
 after(() => window.happyDOM.abort());
 
+const holdsNode = (value) => value instanceof window.Node || (Array.isArray(value) && value.some(holdsNode));
+const named = (value) => {
+  if (Array.isArray(value)) return value.map(named);
+  if (!(value instanceof window.Node)) return value;
+  const id = value.id ? ` id="${value.id}"` : "";
+  const look = typeof value.className === "string" && value.className ? ` class="${value.className}"` : "";
+  return `<${String(value.nodeName).toLowerCase()}${id}${look}>`;
+};
+for (const kit of [assert, assert.strict]) {
+  for (const [name, same] of [["equal", Object.is], ["strictEqual", Object.is], ["deepEqual", isDeepStrictEqual], ["deepStrictEqual", isDeepStrictEqual]]) {
+    const check = kit[name];
+    kit[name] = function compare(actual, expected, message) {
+      if (!holdsNode(actual) && !holdsNode(expected)) return check(...arguments);
+      if (same(actual, expected)) return undefined;
+      if (message instanceof Error) throw message;
+      const [was, wanted] = [named(actual), named(expected)];
+      throw new AssertionError({ message: message || `got ${JSON.stringify(was)}, expected ${JSON.stringify(wanted)}`, actual: was, expected: wanted, operator: name, stackStartFn: compare });
+    };
+  }
+}
+
+export const until = async (holds, patience = 10000) => {
+  for (const end = Date.now() + patience; !holds() && Date.now() < end;) await new Promise((done) => setTimeout(done, 10));
+};
 export const dom = window;
 export const app = (module) => import(new URL(`../src/app/${module}.js`, import.meta.url).href);
 export const state = () => import(new URL("../src/state.js", import.meta.url).href).then((m) => m.st);

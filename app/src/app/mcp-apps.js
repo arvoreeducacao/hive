@@ -1,4 +1,6 @@
 import { phrase } from "./core.js";
+import { lift, putDown } from "./cell-lift.js";
+import { cellOn } from "./cell-on.js";
 import { svCmd } from "./chat-stretches.js";
 import { svConvAppendAfter } from "./conversation-model.js";
 import { appVariables, liveTheme, makeAppFrame } from "./page-dress.js";
@@ -242,8 +244,11 @@ function mountApp(e, card, meta, html) {
     if (mode === live.mode || !fullscreenWorks) return live.mode;
     live.mode = mode;
     card.dataset.mode = mode;
-    if (mode === "fullscreen") box.showPopover();
-    else if (box.matches(":popover-open")) box.hidePopover();
+    if (mode === "fullscreen") {
+      if (cellOn()) card.style.minHeight = `${card.offsetHeight}px`;
+      box.showPopover();
+      lift(box, card);
+    } else if (box.matches(":popover-open")) putDown(box, card, () => { if (live.mode === "inline") { box.hidePopover(); card.style.minHeight = ""; } });
     grow.querySelector("use")?.setAttribute("href", mode === "fullscreen" ? "#i-x" : "#i-expand");
     grow.setAttribute("aria-label", mode === "fullscreen" ? phrase("Exit full screen") : phrase("Open full screen"));
     grow.title = grow.getAttribute("aria-label");

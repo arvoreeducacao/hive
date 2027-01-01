@@ -97,9 +97,9 @@ test("nothing scanned yet is not a crash", () => {
 test("both ways a seat leaves fix the archive, and both do it before the fleet forgets", () => {
   const ways = {
     archiveSeat: cut("archiveSeat"),
-    "/api/kill": SEAT_ROUTES.slice(
-      SEAT_ROUTES.indexOf('on("POST", "/api/kill"'),
-      SEAT_ROUTES.indexOf('on("POST", "/api/seat/archive"')
+    createSeatCloser: SEAT_ROUTES.slice(
+      SEAT_ROUTES.indexOf("  return async (name, where"),
+      SEAT_ROUTES.indexOf("export function registerSeatRoutes(")
     )
   };
   for (const [leaving, body] of Object.entries(ways)) {
@@ -132,7 +132,8 @@ test("a chat's terminal is reserved before the first wait, so an X at any moment
 });
 
 test("the repair reaches the route that closes a seat", () => {
-  assert.match(SEAT_ROUTES, /^\s+historyClosedSeat,$/m, "routes/seats.mjs never takes historyClosedSeat from its context");
+  assert.match(SEAT_ROUTES, /createSeatCloser\(\{[^}]*historyClosedSeat[^}]*\}\)/, "the closing never takes historyClosedSeat");
+  assert.match(SEAT_ROUTES, /const closeSeat = createSeatCloser\(context\);/, "the route closes some other way");
   assert.match(SERVER, /killSeatWindow, historyClosedSeat, forgetSeat/, "server.mjs never hands historyClosedSeat to registerSeatRoutes");
 });
 

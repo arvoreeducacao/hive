@@ -11,7 +11,7 @@ const driver = readFileSync(join(HERE, "../engine/driver.mjs"), "utf8");
 const hook = (hook_event, subtype = "hook_response") => ({ type: "system", subtype, hook_id: "h1", hook_name: `${hook_event}:x`, hook_event, stdout: "{}", stderr: "", output: "", outcome: "success" });
 
 test("the driver asks the sdk for every hook event and drops the ones nobody reads", () => {
-  assert.match(driver, /includeHookEvents: true/);
+  assert.match(readFileSync(join(HERE, "../engine/claude-options.mjs"), "utf8"), /includeHookEvents: true/);
   assert.match(driver, /if \(!hookFate\(message\)\.shown\) continue;/);
 });
 

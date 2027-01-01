@@ -14,7 +14,9 @@ export async function leftoversOf(seat) {
 }
 
 function heldSay(tree) {
+  if (tree.held === "unread") return phrase("something git could not read");
   if (tree.held === "loose") return phrase("{n} files nobody committed", { n: tree.loose || "" }).trim();
+  if (tree.held === "ahead" && !tree.branch) return phrase("{n} commits no branch holds", { n: tree.ahead || "" }).trim();
   if (tree.held === "ahead") return phrase("{n} commits nobody pushed", { n: tree.ahead || "" }).trim();
   if (tree.held === "locked") return phrase("a lock somebody put there");
   return "";

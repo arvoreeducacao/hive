@@ -12,7 +12,7 @@ const { createAppHost } = await app("mcp-apps");
 const { appPolicy } = await app("page-dress");
 
 const APP = "7c2f4e1a-5b3d-4e8f-9a6c-2d1b0e3f4a5b";
-const META = { id: APP, server: "metabase", tool: "sales_by_region", title: "Vendas por região", description: "Sales per region in a month", resourceUri: "ui://sales/app.html", csp: { connectDomains: ["https://api.example.com"], resourceDomains: ["https://cdn.example.com"] }, prefersBorder: true, toolUseId: "toolu_app", input: { month: "2026-10" }, result: { content: [{ type: "text", text: "rows" }], structuredContent: { rows: [1] } } };
+const META = { id: APP, server: "metabase", tool: "loans_by_network", title: "Empréstimos por rede", description: "Loans per network in a month", resourceUri: "ui://loans/app.html", csp: { connectDomains: ["https://api.example.com"], resourceDomains: ["https://cdn.example.com"] }, prefersBorder: true, toolUseId: "toolu_app", input: { month: "2026-10" }, result: { content: [{ type: "text", text: "rows" }], structuredContent: { rows: [1] } } };
 const fetched = [];
 const realFetch = globalThis.fetch;
 globalThis.fetch = async (url) => {
@@ -106,9 +106,9 @@ test("the app policy reaches only the domains the app declared, over secure addr
 });
 
 async function appOnScreen(e) {
-  svToolCard(e, { id: "toolu_app", name: "mcp__metabase__sales_by_region", input: { month: "2026-10" } }, true);
+  svToolCard(e, { id: "toolu_app", name: "mcp__metabase__loans_by_network", input: { month: "2026-10" } }, true);
   svToolResult(e, { tool_use_id: "toolu_app", content: [{ type: "text", text: "rows" }] }, true);
-  svEvent(e, { type: "driver", subtype: "mcp_app", tool_use_id: "toolu_app", app: { id: APP, server: "metabase", tool: "sales_by_region", title: "Vendas por região", prefersBorder: true } });
+  svEvent(e, { type: "driver", subtype: "mcp_app", tool_use_id: "toolu_app", app: { id: APP, server: "metabase", tool: "loans_by_network", title: "Empréstimos por rede", prefersBorder: true } });
   await settle();
   const card = e.host.querySelector(".sv-mcp-app");
   return { card, frame: card?.querySelector("iframe.sv-mcp-app-frame") };
@@ -140,7 +140,7 @@ test("the app learns its tool as a whole MCP tool, input schema included, so a s
   frame.contentWindow.postMessage = (message) => said.push(message);
   fromApp(frame, { jsonrpc: "2.0", id: 1, method: "ui/initialize", params: { protocolVersion: "2026-01-26", appCapabilities: {} } });
   await settle();
-  assert.deepEqual(said.at(-1).result.hostContext.toolInfo, { tool: { name: "sales_by_region", title: "Vendas por região", description: "Sales per region in a month", inputSchema: { type: "object" } } });
+  assert.deepEqual(said.at(-1).result.hostContext.toolInfo, { tool: { name: "loans_by_network", title: "Empréstimos por rede", description: "Loans per network in a month", inputSchema: { type: "object" } } });
 });
 
 test("a tool that changes things waits for the person, and a refusal never reaches the chat", async () => {
@@ -167,7 +167,7 @@ test("a tool that changes things waits for the person, and a refusal never reach
   await settle();
   assert.deepEqual(said.at(-1), { jsonrpc: "2.0", id: 2, result: { content: [{ type: "text", text: "saved" }] } });
   assert.deepEqual(e.sent.filter((cmd) => cmd.op === "mcpAppCall").map((cmd) => [cmd.app, cmd.tool]), [[APP, "save_card"]]);
-  fromApp(frame, { jsonrpc: "2.0", id: 3, method: "tools/call", params: { name: "sales_by_region", arguments: { segment: "public" } } });
+  fromApp(frame, { jsonrpc: "2.0", id: 3, method: "tools/call", params: { name: "loans_by_network", arguments: { segment: "public" } } });
   await settle();
   assert.equal(ask.hidden, true, "a read-only tool runs without asking");
   assert.equal(said.at(-1).id, 3);

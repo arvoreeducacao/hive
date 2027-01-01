@@ -1,15 +1,18 @@
 import { TASK_DONE, forgetBackgroundTasks, noteBackgroundTask, openBackgroundWork } from "./background-work.js";
-import { artifactTabOf, closeBrowser, openArtifactTab, showingArtifact } from "./chat-and-panes.js";
+import { artifactTabOf, closeBrowser, openArtifactTab, openWebPage, showingArtifact } from "./chat-and-panes.js";
 import { svConvCards, svConvDiff, svConvShow, svConvShowSubs, svConvSubLanded, svConvSubOpen, svConvSubPin, svConvSubStep, svConvSubUnpin, svConvSubs, svConvTool, svConvToolLanded } from "./conversation-model.js";
 import { esc, phrase, raycastOn, st } from "./core.js";
 import { openTile } from "./focus-navigation.js";
 import { isPageTool, svPageLanded, svPageRow } from "./html-pages.js";
 import { liveOf } from "./leader-key.js";
+import { titlePage } from "./link-face.js";
+import { cellOn } from "./cell-on.js";
 import { shotOfInput } from "./session-images.js";
 import { pullShelf, shelfTabsOf, shelfVersionsOf } from "./shelf.js";
 import { structPool, svAppend } from "./structured-seats.js";
 import { SKILL_TOOL, artifactLink, oneLine, toolArg, toolFace, toolTitle, unwrapHiveCall } from "./tool-face.js";
 import { clockOptions } from "./clock-format.js";
+import { stepWords } from "./cell-words.js";
 
 const AGENT_TOOL = /^(agent|task)$/i;
 
@@ -34,8 +37,7 @@ function svSubEcho(e, id, text) {
 function svSubCall(e, id, rawBlock) {
   const block = unwrapHiveCall(rawBlock);
   const face = toolFace(block.name);
-  const label = face.server ? `${face.server} ${face.label}` : face.label;
-  const step = svSubStep(e, id, face.kind, face.glyph, `${label} ${toolArg(block.name, block.input)}`.trim(), block.id);
+  const step = svSubStep(e, id, face.kind, face.glyph, `${stepWords(block.name, face)} ${toolArg(block.name, block.input)}`.trim(), block.id);
   if (step) return svConvSubOpen(e, step, toolTitle(block.name, block.input));
   return step;
 }
@@ -146,7 +148,7 @@ function diffLines(text) {
 
 function repaintToolDiffs() {
   for (const e of structPool.values()) {
-    for (const one of svConvCards(e)) one.diff = svConvDiff(one.body);
+    for (const one of svConvCards(e)) one.diff = svConvDiff(one.body) || one.edit?.lines || null;
     svConvShow(e);
   }
 }
@@ -155,19 +157,29 @@ const ARTIFACT_TOOL = /^artifact$/i;
 
 const SHELF_TOOL = /^(mcp__)?hive(__|:)publish$/i;
 
+const HIDDEN_TAB = /^context(o)?$/i;
+
+const DRIVE_PAGE = /^https:\/\/\S+\/drive\/i\/[\w-]+/;
+
 function artifactPublish(name, input) {
   const inp = input && typeof input === "object" ? input : {};
   const called = String(name || "");
-  if (SHELF_TOOL.test(called)) return typeof inp.path === "string" && !!inp.path.trim();
+  if (SHELF_TOOL.test(called)) return typeof inp.path === "string" && !!inp.path.trim() && !HIDDEN_TAB.test(String(inp.tab || "").trim());
   if (!ARTIFACT_TOOL.test(called)) return false;
   const action = String(inp.action || "publish");
   return action === "publish" && typeof inp.file_path === "string" && !!inp.file_path.trim();
 }
 
+const PAGE_TITLE = /^(?:in the company Drive|on the shelf) as "([^"\n]+)"/m;
+
+const titleSaid = (text) => PAGE_TITLE.exec(String(text || ""))?.[1] || "";
+
 function artifactSaid(text) {
   const said = String(text || "");
   const shape = /Published\s+(\S+)\s+at\s+(https?:\/\/\S+)/.exec(said);
   if (shape) return { path: shape[1], url: shape[2].replace(/[.,;)\]]+$/, "") };
+  const inDrive = /https:\/\/\S+\/drive\/i\/[\w-]+\S*/.exec(said);
+  if (inDrive) return { path: "", url: inDrive[0].replace(/[.,;)\]]+$/, "") };
   const shelved = /hive:\/\/shelf\/\S+/.exec(said);
   if (shelved) return { path: "", url: shelved[0].replace(/[.,;)\]]+$/, "") };
   return { path: "", url: artifactLink(said) };
@@ -178,7 +190,7 @@ function artifactFace(input) {
   const path = String(inp.file_path || inp.path || "");
   return {
     path,
-    name: path.split("/").pop() || "page.html",
+    name: oneLine(inp.page || "") || path.split("/").pop() || "page.html",
     tab: String(inp.tab || ""),
     glyph: /(canvas|mockup|screens?|telas)/i.test(path) ? "i-screen" : "i-doc",
     label: String(inp.label || ""),
@@ -206,14 +218,28 @@ function svArtRow(e, block, live) {
   row.querySelector(".aver").textContent = face.label ? `\u00b7 ${face.label}` : "";
   row.querySelector(".asay").textContent = face.says;
   row.title = `${face.path}\n\n${face.says}`.trim();
+  row.tabIndex = 0;
+  row.setAttribute("role", "button");
   row.addEventListener("click", () => openArtifact(e, row));
+  row.addEventListener("keydown", (ev) => {
+    if (ev.target !== row || (ev.key !== "Enter" && ev.key !== " ")) return;
+    ev.preventDefault();
+    openArtifact(e, row);
+  });
+  if (cellOn()) row.step = svConvTool(e, block, live);
+  else svAppend(e, row);
   e.tools.set(block.id, row);
-  svAppend(e, row);
-  if (!live) row.classList.remove("running");
+  if (live) return row;
+  row.classList.remove("running");
+  if (row.step) row.step.running = false;
   return row;
 }
 
 function svArtLanded(e, row, block, live) {
+  if (row.step) {
+    e.tools.set(block.tool_use_id, row.step);
+    svConvToolLanded(e, block, live);
+  }
   row.classList.remove("running");
   const text = typeof block.content === "string"
     ? block.content
@@ -227,6 +253,13 @@ function svArtLanded(e, row, block, live) {
   const said = artifactSaid(text);
   if (said.path) row.dataset.path = said.path;
   if (said.url) row.dataset.url = said.url;
+  const title = titleSaid(text);
+  if (title) row.querySelector(".aname").textContent = title;
+  titlePage(said.url, title);
+  if (DRIVE_PAGE.test(said.url || "")) {
+    row.querySelector(".aver").textContent = "";
+    row.title = title || row.title;
+  }
   row.querySelector(".ago").textContent = phrase("open");
   if (live) keepArtifact(e, row).then((index) => paintArtRow(row, index));
 }
@@ -238,6 +271,7 @@ function paintArtRow(row, index) {
   row.dataset.key = index.key;
   row.dataset.slug = index.slug || "";
   if (mine) row.dataset.v = String(mine.n);
+  if (DRIVE_PAGE.test(row.dataset.url || "")) return;
   const tag = artifactTag(mine?.n, row.dataset.label);
   row.querySelector(".aver").textContent = tag ? `\u00b7 ${tag}` : "";
 }
@@ -296,11 +330,19 @@ function shelfPaneIndex(page, wanted, v) {
 }
 
 
+function artCannotOpen(row) {
+  row.classList.add("still");
+  row.querySelector(".ago").textContent = phrase("published");
+  row.removeAttribute("role");
+  row.removeAttribute("tabindex");
+}
+
 async function openArtifact(e, row) {
-  if (!row.dataset.path || row.classList.contains("running")) return;
+  if (!row.dataset.path || row.matches(".running, .still")) return;
+  if (DRIVE_PAGE.test(row.dataset.url || "")) return void openWebPage(e.name, row.dataset.url);
   let index = await artifactIndexOf(e, row);
   if (!index || !(index.versions || []).length) index = await keepArtifact(e, row);
-  if (!index || index.error) return;
+  if (!index || index.error) return void artCannotOpen(row);
   paintArtRow(row, index);
   if (showingArtifact(e.name, index.slug)) return closeBrowser();
   openArtifactTab(e.name, index, 0);

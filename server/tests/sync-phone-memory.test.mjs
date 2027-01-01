@@ -3,8 +3,8 @@ import assert from "node:assert/strict";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { CLOSED_SHOWN_MS, createSyncBroker } from "../sync/broker.mjs";
-import { Device, EVENTS_KEPT, LEAN_REPLICA_KEY, RECENT_REPLICA_KEY, memoryStore } from "../sync/device.mjs";
+import { CLOSED_SHOWN, CLOSED_SHOWN_MS, EVENTS_CEILING, EVENTS_FLOOR, createSyncBroker } from "../sync/broker.mjs";
+import { Device, EARLIER_PAGE, EVENTS_KEPT, LEAN_REPLICA_KEY, RECENT_REPLICA_KEY, memoryStore } from "../sync/device.mjs";
 import { localFetch } from "../sync/mount.mjs";
 import { rawOfSsh } from "../sync/crypto.mjs";
 import { newIdentity } from "../identity.mjs";
@@ -41,6 +41,61 @@ test("a phone keeps only the newest events of a chat, without their ciphertext",
   assert.equal(kept.events.length, EVENTS_KEPT, "a new event pushes the oldest out");
   assert.equal(kept.events.at(-1).value.text, "mais uma");
   assert.equal(kept.gapBefore, 52);
+  done();
+});
+
+test("going up the conversation brings what came before, down to the first event, and what the phone keeps stays small", async () => {
+  const { mac, phone, store, done } = await hiveWithPhone();
+  const total = EVENTS_KEPT + EARLIER_PAGE + 50;
+  await mac.openSeat({ id: "comprido", title: "um chat comprido" });
+  await phone.sync();
+  await phone.intend("comprido", { type: "say", text: "pode mandar ver" });
+  for (let at = 1; at <= total; at += 1) await mac.write("comprido", { type: "tool", name: "Bash", text: `passo ${at}` });
+  await phone.sync();
+  const near = phone.threadOf("comprido");
+  assert.deepEqual([near.more, near.events.length, near.gapBefore], [true, EVENTS_KEPT, total - EVENTS_KEPT + 1]);
+
+  assert.equal(await phone.readEarlier("comprido"), true);
+  assert.deepEqual([phone.threadOf("comprido").events[0].seq, phone.hasEarlier("comprido")], [51, true]);
+  await mac.write("comprido", { type: "assistant", text: "mais uma" });
+  await phone.sync();
+  assert.equal(await phone.readEarlier("comprido"), true);
+  const whole = phone.threadOf("comprido");
+  assert.deepEqual(whole.events.map((one) => one.seq), Array.from({ length: total + 1 }, (_, at) => at + 1), "nothing is missing or said twice, not even what left the phone meanwhile");
+  assert.deepEqual([whole.more, whole.gapBefore, whole.intents.length], [false, 0, 1]);
+  for (const field of ["ct", "nonce", "sig"]) assert.equal(field in whole.events[0], false);
+  assert.equal(await phone.readEarlier("comprido"), false);
+  assert.equal(phone.replica.get("comprido").events.length, EVENTS_KEPT);
+  assert.equal((await store.get(RECENT_REPLICA_KEY)).comprido.events.length, EVENTS_KEPT, "the part it went up to read is not saved");
+  done();
+});
+
+test("what the person said before the part on the screen waits for the rest of that part", async () => {
+  let clock = 1000000;
+  const { mac, phone, done } = await hiveWithPhone({ now: () => clock });
+  await mac.openSeat({ id: "comprido", title: "um chat comprido" });
+  await phone.sync();
+  await mac.write("comprido", { type: "user", text: "pode mandar ver" });
+  phone.takeIntent("comprido", { by: "f", seq: 1, n: 1, at: clock }, { type: "say", text: "pode mandar ver" });
+  clock += 60000;
+  for (let at = 1; at <= EVENTS_KEPT; at += 1) await mac.write("comprido", { type: "tool", name: "Bash", text: `passo ${at}` });
+  phone.replica.get("comprido").events = [];
+  phone.cursors.comprido.events = 0;
+  await phone.sync();
+  assert.equal(phone.threadOf("comprido").intents.length, 0, "alone at the top it reads as a message nobody took");
+  await phone.readEarlier("comprido");
+  assert.equal(phone.threadOf("comprido").intents.length, 1);
+  done();
+});
+
+test("a conversation the server already trimmed says so at its beginning", async () => {
+  const { mac, phone, done } = await hiveWithPhone();
+  await mac.openSeat({ id: "longo", title: "um chat comprido" });
+  for (let at = 1; at <= EVENTS_CEILING + 1; at += 1) await mac.write("longo", { type: "tool", name: "Bash", text: `passo ${at}` });
+  await phone.sync();
+  while (phone.hasEarlier("longo")) await phone.readEarlier("longo");
+  const whole = phone.threadOf("longo");
+  assert.deepEqual([whole.more, whole.events.length, whole.gapBefore], [false, EVENTS_FLOOR, EVENTS_CEILING + 2 - EVENTS_FLOOR]);
   done();
 });
 
@@ -118,5 +173,26 @@ test("a chat closed more than a week ago leaves the phone, and comes back if it 
   await reopened.sync();
   assert.equal(reopened.replica.get("velho").title, "de volta");
   assert.deepEqual(reopened.replica.get("velho").events.map((one) => one.value.text), ["voltou"]);
+  done();
+});
+
+test("the phone holds the last chats you closed, and every one you archived for as long as it is archived", async () => {
+  let clock = Date.now();
+  const { mac, phone, done } = await hiveWithPhone({ now: () => clock });
+  const shut = async (id) => { await mac.openSeat({ id, title: id }); await mac.closeSeat(id); clock += 1000; };
+  await shut("guardado");
+  await mac.setPlace("guardado", "archived");
+  for (let at = 0; at <= CLOSED_SHOWN; at += 1) await shut(`chat-${at}`);
+  await mac.openSeat({ id: "aberto", title: "aberto" });
+  const ids = async () => (await phone.call("GET", "/seats")).seats.map((one) => one.id);
+  const now = await ids();
+  assert.equal(now.length, CLOSED_SHOWN + 2);
+  assert.equal(now.includes("chat-0"), false, "the oldest one you closed makes room");
+  assert.equal(now.includes("chat-1"), true);
+  assert.equal(now.includes("guardado"), true);
+  clock += CLOSED_SHOWN_MS + 1000;
+  assert.deepEqual((await ids()).sort(), ["aberto", "guardado"]);
+  await mac.setPlace("guardado", "");
+  assert.deepEqual(await ids(), ["aberto"], "a chat that left the archive is a closed one again");
   done();
 });

@@ -15,7 +15,7 @@ globalThis.fetch = (url, init) => {
   if (said === "/api/prs/tool" && body.tool === "pull_request_respond" && body.args.body === "falha") return Promise.resolve(answered({ error: "GitHub is down" }, 400));
   if (said === "/api/prs/tool") return Promise.resolve(answered({ ok: true, result: { repository: "o/api", number: 1 } }));
   if (said.startsWith("/api/prs/labels?")) return Promise.resolve(answered({ labels: [{ name: "backend", color: "1d76db" }, { name: "feature", color: "0e8a16" }, { name: "bug", color: "d73a4a" }] }));
-  if (said.startsWith("/api/prs/reviewers?")) return Promise.resolve(answered({ reviewers: [{ name: "marina-lima" }, { name: "pedro-alves" }] }));
+  if (said.startsWith("/api/prs/reviewers?")) return Promise.resolve(answered({ reviewers: [{ name: "marina-souza" }, { name: "paulo-alves" }] }));
   if (said === "/api/prs/update-branch") return Promise.resolve(answered({ ok: true }));
   if (said === "/api/prs/revert") return Promise.resolve(answered({ ok: true, key: "o/api#9", url: "https://github.com/o/api/pull/9" }));
   if (said === "/api/prs/link") return Promise.resolve(answered({ ok: true }));
@@ -36,7 +36,7 @@ await app("chat-bar");
 bootSolid();
 
 const seat = (name) => ({ name, where: "local", kind: "chat", structured: true, model: "Opus 5.5", state: "done", title: name, agent: "claude", cwd: `/tmp/${name}`, trees: [] });
-const pull = (over = {}) => ({ session: "work", key: KEY, repo: "o/api", number: 1, files: 2, title: "feat: classes", body: "O que muda", state: "open", ci: "passed", url: "https://github.com/o/api/pull/1", base: "main", branch: "b", labels: [{ name: "backend", color: "1d76db" }], reviewers: ["marina-lima"], ...over });
+const pull = (over = {}) => ({ session: "work", key: KEY, repo: "o/api", number: 1, files: 2, title: "feat: classes", body: "O que muda", state: "open", ci: "passed", url: "https://github.com/o/api/pull/1", base: "main", branch: "b", labels: [{ name: "backend", color: "1d76db" }], reviewers: ["marina-souza"], ...over });
 st.LIMIT = 4;
 st.data = { sessions: [seat("work")], spawning: [], archived: [], pod: { up: false, name: "" } };
 st.blocks = [{ id: "b0", label: "", manual: true, keys: ["work"] }];
@@ -130,23 +130,23 @@ test("labels are picked from the repository's own and applied as one change", as
 test("asking for a review adds the people picked, and the ones already asked stay asked", async () => {
   click(pane().querySelector('[data-act="pr-picker-open"][data-kind="reviewers"]'));
   await settle();
-  const marina = pane().querySelector('[data-act="pr-pick-option"][data-name="marina-lima"]');
+  const marina = pane().querySelector('[data-act="pr-pick-option"][data-name="marina-souza"]');
   assert.equal(marina.getAttribute("aria-disabled"), "true");
   click(marina);
   await settle();
-  assert.equal(pane().querySelector('[data-act="pr-pick-option"][data-name="marina-lima"]').getAttribute("aria-checked"), "true", "an asked reviewer cannot be dropped from here");
+  assert.equal(pane().querySelector('[data-act="pr-pick-option"][data-name="marina-souza"]').getAttribute("aria-checked"), "true", "an asked reviewer cannot be dropped from here");
   const query = pane().querySelector(".tp-pquery");
   query.focus();
-  query.value = "ped";
+  query.value = "pau";
   query.dispatchEvent(new Event("input", { bubbles: true }));
   await settle();
   assert.ok(document.activeElement === query, "typing in the filter keeps the caret in it");
-  assert.deepEqual([...pane().querySelectorAll(".tp-opt")].filter((one) => !one.hidden).map((one) => one.dataset.name), ["pedro-alves"]);
-  click(pane().querySelector('[data-act="pr-pick-option"][data-name="pedro-alves"]'));
+  assert.deepEqual([...pane().querySelectorAll(".tp-opt")].filter((one) => !one.hidden).map((one) => one.dataset.name), ["paulo-alves"]);
+  click(pane().querySelector('[data-act="pr-pick-option"][data-name="paulo-alves"]'));
   await settle();
   click(act("pr-picker-apply"));
   await settle();
-  assert.deepEqual(toolCall("pull_request_update").body.args, { repository: "o/api", number: 1, requestReviewers: ["pedro-alves"] });
+  assert.deepEqual(toolCall("pull_request_update").body.args, { repository: "o/api", number: 1, requestReviewers: ["paulo-alves"] });
 });
 
 test("a merged PR offers a revert PR, which opens linked to the chat", async () => {

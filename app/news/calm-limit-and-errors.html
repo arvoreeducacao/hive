@@ -1,0 +1,23 @@
+<style>
+.limit{position:relative;box-sizing:border-box;width:296px;height:152px;padding:18px 20px;border-radius:22px;border:1px solid rgba(255,255,255,.13);background:#1D1C1A;box-shadow:0 20px 44px rgba(0,0,0,.42);color:#F1EFEB;overflow:hidden;animation:card 6s infinite both var(--out)}
+.line{display:flex;align-items:baseline;gap:10px}
+.back{font-size:21px;font-weight:700;letter-spacing:-.01em}
+.left{font-size:12.5px;font-weight:600;color:#E9B263}
+.why{margin-top:2px;font-size:12px;color:#A9A59C}
+.bar{position:absolute;left:20px;right:20px;top:78px;height:26px}
+.bar::after{content:"";position:absolute;left:0;right:0;bottom:0;height:6px;border-radius:3px;background:rgba(255,255,255,.16)}
+.fill{position:absolute;z-index:1;left:0;bottom:0;width:82%;height:6px;border-radius:3px;background:linear-gradient(to right,#C97B2E,#E9B263);transform-origin:0 50%;animation:fill 6s infinite both var(--out)}
+.dots{position:absolute;left:0;bottom:7px;width:82%;height:18px;background:radial-gradient(circle,#E9B263 1.1px,transparent 1.5px) 100% 100%/6px 6px;-webkit-mask:linear-gradient(to right,transparent,#000);mask:linear-gradient(to right,transparent,#000);animation:dots 6s infinite both}
+.turn{position:absolute;left:20px;right:20px;bottom:14px;display:flex;align-items:center;justify-content:space-between;font-size:12.5px;font-weight:600}
+.flip{position:relative;width:36px;height:22px;border-radius:11px;box-shadow:inset 0 0 0 1.5px #A9A59C}
+.lit{position:absolute;inset:0;border-radius:11px;background:#E9B263;animation:lit 6s infinite both}
+.knob{position:absolute;top:3px;left:3px;width:16px;height:16px;border-radius:50%;background:#A9A59C;animation:knob 6s infinite both}
+.touch{position:absolute;z-index:4;right:22px;bottom:9px;width:32px;height:32px;border-radius:50%;background:rgba(255,255,255,.42);animation:touch 6s infinite both}
+@keyframes card{0%{transform:translateY(60px) scale(.96);opacity:0}12%,95%{transform:none;opacity:1}100%{transform:none;opacity:0}}
+@keyframes fill{0%,12%{transform:scaleX(0)}40%,100%{transform:none}}
+@keyframes dots{0%,30%{opacity:0}48%,100%{opacity:.75}}
+@keyframes touch{0%,48%{opacity:0;transform:scale(1.8)}55%{opacity:1;transform:scale(1)}59%{transform:scale(.78);opacity:.9}68%,100%{opacity:0;transform:scale(1.6)}}
+@keyframes lit{0%,59%{opacity:0}65%,100%{opacity:1}}
+@keyframes knob{0%,59%{transform:none;background:#A9A59C}67%,100%{transform:translateX(14px);background:#171513}}
+</style>
+<div class="limit"><div class="line"><span class="back">{{back}}</span><span class="left">{{left}}</span></div><div class="why">{{why}}</div><div class="bar"><i class="dots"></i><i class="fill"></i></div><div class="turn"><span>{{alone}}</span><span class="flip"><i class="lit"></i><i class="knob"></i></span></div><span class="touch"></span></div>

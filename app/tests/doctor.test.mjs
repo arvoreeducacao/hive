@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
+import { once } from "node:events";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -22,7 +23,7 @@ const ctx = {
   dev: "ada",
   pod: "ws-ada-0",
   sts: "ws-ada",
-  ns: "dev-workspaces",
+  ns: "hive",
   onACluster: true,
   serverUrl: "https://hive-ada.example.com",
   serverKey: "SHA256:key",
@@ -31,9 +32,9 @@ const ctx = {
   podHub: "/workspace/repos/acme-hub",
   hubFolder: "acme-hub",
   reposOwner: "acme",
-  expectedRepos: ["acme-hub", "dev-workspaces"],
-  trustedDirs: ["/workspace/repos/acme-hub", "/workspace/repos/dev-workspaces", "/workspace/hive"],
-  repo: "/Users/ada/repos/dev-workspaces",
+  expectedRepos: ["acme-hub", "hive"],
+  trustedDirs: ["/workspace/repos/acme-hub", "/workspace/repos/hive", "/workspace/hive"],
+  repo: "/Users/ada/repos/hive",
   bin: "/Users/ada/.local/bin",
   key: "/Users/ada/.hive/key-ada",
   publicKey: "AAAAC3NzaC1lZDI1NTE5AAAAIExample",
@@ -325,6 +326,39 @@ test("an asleep pod collapses its dependents into a single warning", () => {
   assert.equal(items.some((i) => "dependsOn" in i || "asleep" in i), false);
 });
 
+const atItsAddress = { ...ctx, onACluster: false, cloudChats: 0 };
+const neverUsed = (from) => [
+  { id: "cloud-door", title: "door", state: "ok", detail: "answers", fix: null },
+  { id: "last-boot", title: "last boot", state: "warn", detail: "the last boot failed on remote-control", fix: null },
+  readings.checkCredential('{"absent":true}', from),
+  { id: "repos", title: "repos", state: "fail", detail: "not cloned: hub", fix: null },
+  { id: "gh", title: "gh", state: "fail", detail: "gh is not logged in on the server", fix: null },
+  { id: "disk", title: "disk", state: "warn", detail: "91% used", fix: null }
+];
+
+test("a server that runs no chat asks for nothing a chat would need there", () => {
+  const items = readings.restIdleServer(neverUsed(atItsAddress), atItsAddress);
+  const state = Object.fromEntries(items.map((one) => [one.id, one.state]));
+  assert.deepEqual(state, { "cloud-door": "ok", "last-boot": "skip", credential: "skip", repos: "skip", gh: "skip", disk: "warn" });
+  assert.equal(items.find((one) => one.id === "gh").detail, readings.NO_CHAT_RUNS_THERE);
+  assert.equal(items.some((one) => "neverSignedIn" in one), false);
+  for (const one of items) assert.deepEqual(normalizeItem(one), one);
+});
+
+test("the notices of the server come back with its first chat, on a cluster, and when a credential was there and broke", () => {
+  for (const other of [{ ...atItsAddress, cloudChats: 1 }, { ...atItsAddress, cloudChats: null }, { ...atItsAddress, onACluster: true }]) {
+    const items = readings.restIdleServer(neverUsed(other), other);
+    assert.equal(items.find((one) => one.id === "gh").state, "fail");
+    assert.equal(items.some((one) => "neverSignedIn" in one), false);
+  }
+  for (const lost of ["{}", "not json", '{"token":false}', '{"absent":false}']) {
+    const broken = neverUsed(atItsAddress).map((one) => (one.id === "credential" ? readings.checkCredential(lost, atItsAddress) : one));
+    const items = readings.restIdleServer(broken, atItsAddress);
+    assert.equal(items.find((one) => one.id === "gh").state, "fail");
+    assert.equal(items.find((one) => one.id === "credential").state, "fail");
+  }
+});
+
 test("nothing is skipped while the pod check itself is not a failure", () => {
   const items = readings.collapseRootCause([
     readings.checkPod(alive, ctx),
@@ -611,12 +645,12 @@ test("remote control: no session, not connected, alive", () => {
 test("repos: absent, no .git, complete", () => {
   const absent = readings.checkRepos("ok acme-hub", ctx);
   assert.equal(absent.state, "fail");
-  assert.match(absent.detail, /not cloned: dev-workspaces/);
+  assert.match(absent.detail, /not cloned: hive/);
   assert.match(absent.fix.command, /git clone/);
-  const noGit = readings.checkRepos("ok acme-hub\nno-git dev-workspaces", ctx);
+  const noGit = readings.checkRepos("ok acme-hub\nno-git hive", ctx);
   assert.equal(noGit.state, "fail");
-  assert.match(noGit.detail, /no \.git: dev-workspaces/);
-  assert.equal(readings.checkRepos("ok acme-hub\nok dev-workspaces\nok other", ctx).state, "ok");
+  assert.match(noGit.detail, /no \.git: hive/);
+  assert.equal(readings.checkRepos("ok acme-hub\nok hive\nok other", ctx).state, "ok");
 });
 
 test("canonical hub context", () => {
@@ -793,7 +827,7 @@ test("with the probe answering, the 20 items come from one snapshot", async () =
     "==boot", "2026-08-19T09:00:00Z boot", "2026-08-20T09:00:00Z boot",
     "==cloudsessions", JSON.stringify({ repo: "https://github.com/ada/claude-sessions.git", script: true, lastSync: Date.now() - 120000, lastLog: "2026-08-19T12:00:00.000Z pulled=0 pushed=2 unchanged=40", now: Date.now() }),
     "==control", "Ready",
-    "==repos", "ok acme-hub", "ok dev-workspaces",
+    "==repos", "ok acme-hub", "ok hive",
     "==gh", "logged-in adaandrade",
     "==context", `present tip=abc123 behind=0 dirty=0 at=${new Date().toISOString()}`, "seat:ok", "stale:",
     "==mcpenv", JSON.stringify({ ok: true, configurados: 14, envFile: "/workspace/repos/acme-hub/.env", faltando: {} }),
@@ -915,6 +949,20 @@ test("an exec that truly hangs is still reported as a wait that ran out", async 
   const gh = items.find((i) => i.id === "gh");
   assert.equal(gh.state, "fail");
   assert.match(gh.detail, /the server did not answer within 1s/);
+});
+
+test("an installed app, with no clone of the hive, runs the deployment's scripts out of the hub", () => {
+  const hub = mkdtempSync(join(tmpdir(), "hive-doctor-hub-"));
+  const script = join(hub, "hive-acme", "scripts", "pod-door.sh");
+  mkdirSync(dirname(script), { recursive: true });
+  writeFileSync(join(hub, "hive-acme", "hive.defaults"), "HIVE_NAMESPACE=acme\n");
+  writeFileSync(script, "#!/usr/bin/env bash\n");
+  try {
+    assert.equal(readings.fixes.openDoor({ ...ctx, repo: "", hub }).command, `${script.replaceAll("\\", "/")} ada open`);
+    assert.equal(readings.fixes.openDoor({ ...ctx, repo: "", hub: "" }), null, "with no hub and no clone there is no script to offer");
+  } finally {
+    rmSync(hub, { recursive: true, force: true });
+  }
 });
 
 test("every fix that reaches into the pod names the container", () => {
@@ -1042,7 +1090,7 @@ test("--fix reaches for the fixes and leaves the investigations to be read", asy
     "==boot", "2026-08-19T09:00:00Z boot", "2026-08-19T09:01:00Z boot-error step=repos detail=clone-failed",
     "==cloudsessions", JSON.stringify({ repo: "https://github.com/ada/claude-sessions.git", script: true, lastSync: Date.now() - 120000, lastLog: "2026-08-19T12:00:00.000Z pulled=0 pushed=2 unchanged=40", now: Date.now() }),
     "==control", "Ready",
-    "==repos", "ok acme-hub", "ok dev-workspaces",
+    "==repos", "ok acme-hub", "ok hive",
     "==gh", "logged-in adaandrade",
     "==context", `present tip=abc behind=3 dirty=0 at=${new Date().toISOString()}`, "seat:stale", "stale:",
     "==mcpenv", JSON.stringify({ ok: true, configurados: 14, envFile: "/workspace/repos/acme-hub/.env", faltando: {} }),
@@ -1079,11 +1127,11 @@ test("checkMcpEnv names the servers whose credential is missing, as a warning: t
   const vazio = JSON.stringify({
     configurados: 14,
     envFile: "/workspace/repos/acme-hub/.env",
-    faltando: { "pedidos-tech": ["PEDIDOS_MCP_TOKEN"], metabase: ["METABASE_API_KEY"] },
+    faltando: { "orders": ["ORDERS_MCP_TOKEN"], metabase: ["METABASE_API_KEY"] },
   });
   const faltando = readings.checkMcpEnv(vazio, ctx);
   assert.equal(faltando.state, "warn");
-  assert.match(faltando.detail, /pedidos-tech: PEDIDOS_MCP_TOKEN/);
+  assert.match(faltando.detail, /orders: ORDERS_MCP_TOKEN/);
   assert.match(faltando.detail, /metabase: METABASE_API_KEY/);
   assert.match(faltando.fix.command, /pod-env\.sh/);
 
@@ -1092,13 +1140,43 @@ test("checkMcpEnv names the servers whose credential is missing, as a warning: t
   assert.match(semGateway.detail, /4671/);
 });
 
+const killedBy = (fix) => [...fix.command.matchAll(/HIVE_SEAT=(\S+) "\*\) kill (\d+);;/g)].map(([, seat, pid]) => [Number(pid), seat]);
+
+test("leftovers: the kill looks at the process again, so a pid that now belongs to something else is left alone", { skip: process.platform === "win32" }, async () => {
+  const sleeper = (seat) => spawn(process.execPath, ["-e", "setTimeout(() => {}, 30000)"], { env: { PATH: process.env.PATH, HIVE_SEAT: seat }, stdio: "ignore" });
+  const left = sleeper("gone");
+  const reused = sleeper("somebody-else");
+  const ended = once(left, "exit");
+  try {
+    const { command } = readings.fixes.killLeftovers({ platform: process.platform }, [{ pid: reused.pid, seat: "gone" }, { pid: left.pid, seat: "gone" }]);
+    const ran = spawnSync("bash", ["-c", command], { encoding: "utf8" });
+    assert.equal(ran.status, 0, ran.stderr);
+    assert.equal((await ended)[1], "SIGTERM");
+    assert.equal(reused.exitCode, null);
+    assert.equal(reused.signalCode, null);
+  } finally {
+    left.kill("SIGKILL");
+    reused.kill("SIGKILL");
+  }
+});
+
+test("leftovers: a pid or a chat name that is not one never reaches the shell", () => {
+  const rows = [{ pid: "7; rm -rf /", seat: "gone" }, { pid: 1, seat: "gone" }, { pid: 200, seat: "$(id)" }, { pid: 201, seat: "a\"b" }, { pid: 202, seat: "" }];
+  assert.equal(readings.fixes.killLeftovers(ctx, rows).command, "");
+  assert.deepEqual(killedBy(readings.fixes.killLeftovers(ctx, [...rows, { pid: 203, seat: "gone.2_x-y" }])), [[203, "gone.2_x-y"]]);
+  const found = readings.checkLeftovers({ measured: true, rows }, ctx);
+  assert.equal(found.state, "warn");
+  assert.equal(found.fix, null);
+});
+
 test("leftovers: a process tagged with a chat that has no window any more is a warning with the kill ready", () => {
   const rows = [{ pid: 80926, etime: "22:01:12", cpu: "564:02.10", command: "node tests/browser-navigate.test.mjs", seat: "aba-dirigida" }];
   const found = readings.checkLeftovers({ measured: true, rows }, ctx);
   assert.equal(found.state, "warn");
   assert.match(found.detail, /1 process left by chats that are closed/);
   assert.match(found.detail, /browser-navigate\.test\.mjs \(pid 80926, up 22:01:12, chat aba-dirigida\)/);
-  assert.equal(found.fix.command, "kill 80926");
+  assert.deepEqual(killedBy(found.fix), [[80926, "aba-dirigida"]]);
+  assert.equal(found.fix.heals, true, "the Hive stops them on its own, as it does when a chat closes");
   assert.equal(readings.checkLeftovers({ measured: true, rows: [] }, ctx).state, "ok");
   assert.equal(readings.checkLeftovers({ measured: false, rows: [] }, { ...ctx, platform: "win32" }).state, "skip");
 });
@@ -1118,15 +1196,15 @@ test("leftovers: the runner reads the process table against the tmux windows sti
   };
   const items = await runChecks({ ...ctx, hasConfig: true, configText: CONFIG, hubExists: true, platform: "darwin" }, {
     exec: describing(), processes, ask: DOOR_ANSWERS, platform: "darwin",
-    timeouts: { local: 200, cluster: 60, node: 40, probe: 80, podCheck: 90, door: 40 }
+    timeouts: { local: 200, cluster: 60, node: 40, probe: 80, podCheck: 90, door: 40, lookAgain: 5 }
   });
-  assert.deepEqual(asked, [["darwin", "hive-local"]]);
+  assert.deepEqual(asked, [["darwin", "hive-local"], ["darwin", "hive-local"]]);
   const found = items.find((i) => i.id === "leftovers");
   assert.equal(found.state, "warn");
   assert.match(found.detail, /pid 200, up 02:00, chat gone/);
   assert.doesNotMatch(found.detail, /pid 100/);
   assert.doesNotMatch(found.detail, /pid 151/, "a chat whose driver runs is alive even when no tmux window carries its name");
-  assert.equal(found.fix.command, "kill 200");
+  assert.deepEqual(killedBy(found.fix), [[200, "gone"]]);
 });
 
 test("leftovers: a chat of another hive on the same machine is never offered for killing", async () => {
@@ -1137,10 +1215,10 @@ test("leftovers: a chat of another hive on the same machine is never offered for
   const processes = async () => ({ rows: parseRows(table), windows: ["hub"] });
   const items = await runChecks({ ...ctx, stateDir: "/Users/ada/.hive", hasConfig: true, configText: CONFIG, hubExists: true, platform: "darwin" }, {
     exec: describing(), processes, ask: DOOR_ANSWERS, platform: "darwin",
-    timeouts: { local: 200, cluster: 60, node: 40, probe: 80, podCheck: 90, door: 40 }
+    timeouts: { local: 200, cluster: 60, node: 40, probe: 80, podCheck: 90, door: 40, lookAgain: 5 }
   });
   const found = items.find((i) => i.id === "leftovers");
-  assert.equal(found.fix.command, "kill 200");
+  assert.deepEqual(killedBy(found.fix), [[200, "gone"]]);
   assert.doesNotMatch(found.detail, /pid 400/);
 });
 
@@ -1149,11 +1227,27 @@ test("the doctor's hive is the state dir it was told about, or the .hive in the 
   assert.equal((await buildContext({ env: { HOME: "/Users/ada", HIVE_STATE_DIR: "/tmp/trial/.hive", PATH: "/usr/bin" }, home: "/Users/ada", repo: "/r" })).stateDir, "/tmp/trial/.hive");
 });
 
+test("leftovers: a chat caught while it closes is not one, only what is still there on a second look counts", async () => {
+  const closing = "  200 00:09 0:02.00 node tests/x.test.mjs HIVE_SEAT=closing PATH=/usr/bin";
+  const stuck = "  201 02:00 0:02.00 node tests/y.test.mjs HIVE_SEAT=gone PATH=/usr/bin";
+  const looks = async (tables) => {
+    const left = [...tables];
+    const processes = async () => ({ rows: parseRows(left.shift().join("\n")), windows: ["hub"] });
+    const items = await runChecks({ ...ctx, hasConfig: true, configText: CONFIG, hubExists: true, platform: "darwin" }, {
+      exec: describing(), processes, ask: DOOR_ANSWERS, platform: "darwin",
+      timeouts: { local: 200, cluster: 60, node: 40, probe: 80, podCheck: 90, door: 40, lookAgain: 5 }
+    });
+    return items.find((i) => i.id === "leftovers");
+  };
+  assert.equal((await looks([[closing], []])).state, "ok");
+  assert.deepEqual(killedBy((await looks([[closing, stuck], [stuck]])).fix), [[201, "gone"]]);
+});
+
 test("leftovers: when tmux does not list its windows, nothing is judged and no kill is offered", async () => {
   const processes = async () => ({ rows: parseRows("  200 02:00 0:02.00 node tests/x.test.mjs HIVE_SEAT=gone PATH=/usr/bin"), windows: null });
   const items = await runChecks({ ...ctx, hasConfig: true, configText: CONFIG, hubExists: true, platform: "darwin" }, {
     exec: describing(), processes, ask: DOOR_ANSWERS, platform: "darwin",
-    timeouts: { local: 200, cluster: 60, node: 40, probe: 80, podCheck: 90, door: 40 }
+    timeouts: { local: 200, cluster: 60, node: 40, probe: 80, podCheck: 90, door: 40, lookAgain: 5 }
   });
   const found = items.find((i) => i.id === "leftovers");
   assert.equal(found.state, "skip");

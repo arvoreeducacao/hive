@@ -5,6 +5,8 @@ import { closeProviders, providersOnScreen } from "./providers.js";
 import { closePrs, prsOnScreen } from "./thread.js";
 import { closeUsage, usageOnScreen } from "./usage.js";
 import { closeWorktrees, worktreesOnScreen } from "./worktrees.js";
+import { cellOn } from "./cell-on.js";
+import { extensionsPageModel } from "./extensions-page.js";
 
 const EX_BEAT = 30000;
 
@@ -15,6 +17,10 @@ const ORIGIN_COLOR = { "built-in": "var(--accent)", hub: "var(--violet)", person
 st.extensions = [];
 
 st.extensionsAsked = false;
+
+st.extensionsRead = false;
+
+st.extensionInside = false;
 
 st.extensionsTrouble = "";
 
@@ -295,7 +301,8 @@ function extensionsViewModel() {
 
 function paintExtensions() {
   if (!extensionsSolid) return;
-  extensionsSolid.show(extensionsViewModel());
+  const model = extensionsViewModel();
+  extensionsSolid.show(cellOn() ? extensionsPageModel(model) : model);
 }
 
 async function pullExtensions() {
@@ -309,8 +316,12 @@ async function pullExtensions() {
     return false;
   }
   st.extensionsTrouble = d.error || "";
+  st.extensionsRead = !d.error;
   st.extensions = Array.isArray(d.extensions) ? d.extensions : [];
-  if (!st.extensionOpen || !extensionOf(st.extensionOpen)) st.extensionOpen = st.extensions[0] ? keyOf(st.extensions[0]) : "";
+  if (!st.extensionOpen || !extensionOf(st.extensionOpen)) {
+    st.extensionOpen = st.extensions[0] ? keyOf(st.extensions[0]) : "";
+    st.extensionInside = false;
+  }
   if (extensionsOnScreen()) paintExtensions();
   return true;
 }
@@ -334,6 +345,26 @@ function selectExtension(key) {
   st.extensionOpen = key;
   st.extensionTab = "overview";
   paintExtensions();
+}
+
+function enterExtension(key) {
+  st.extensionInside = true;
+  selectExtension(key);
+}
+
+function leaveExtension() {
+  st.extensionInside = false;
+  st.extensionConfirm = null;
+  paintExtensions();
+}
+
+function stepBackInExtensions() {
+  if (!cellOn()) return false;
+  if (st.extensionConfirm) cancelUninstall();
+  else if (st.extensionsView === "explore" && st.catalogOpen) closeCard();
+  else if (st.extensionsView !== "explore" && st.extensionInside) leaveExtension();
+  else return false;
+  return true;
 }
 
 function pickExtensionTab(key) {
@@ -384,6 +415,7 @@ async function pullCatalog(fresh = false) {
 
 function pickView(key) {
   st.extensionsView = key === "explore" ? "explore" : "installed";
+  st.extensionInside = false;
   st.extensionConfirm = null;
   paintExtensions();
   if (st.extensionsView === "explore") pullCatalog();
@@ -414,6 +446,7 @@ function showInstalled(name, tab = "overview") {
   st.extensionsView = "installed";
   st.catalogOpen = "";
   if (one) st.extensionOpen = keyOf(one);
+  st.extensionInside = !!one;
   st.extensionTab = tab;
   paintExtensions();
 }
@@ -472,6 +505,8 @@ async function uninstallExtension() {
   pullCatalog(true);
 }
 
+document.addEventListener("hive:look", () => { if (extensionsOnScreen()) paintExtensions(); });
+
 function openExtensions(key = "") {
   releaseKeyboard();
   if (prsOnScreen()) closePrs();
@@ -480,6 +515,7 @@ function openExtensions(key = "") {
   if (portariaOnScreen()) closePortaria();
   if (providersOnScreen()) closeProviders();
   if (key) st.extensionOpen = key;
+  st.extensionInside = !!key;
   $("extensions").hidden = false;
   paintExtensions();
   pullExtensions();
@@ -495,6 +531,8 @@ solidMounts.push((hive) => {
   extensionsSolid = hive.mountExtensions($("extensions"), {
     actions: {
       select: selectExtension,
+      enter: enterExtension,
+      leave: leaveExtension,
       toggle: toggleExtension,
       tab: pickExtensionTab,
       check: () => pullExtensions(),
@@ -513,4 +551,4 @@ solidMounts.push((hive) => {
   });
 });
 
-export { cardOf as extensionCardOf, catalogDetailOf, closeExtensions, extensionOf, extensionsOnScreen, extensionsViewModel, fieldOf, markOf, openExtensions, paintExtensions, pullExtensions, statusOf as extensionStatusOf };
+export { cardOf as extensionCardOf, catalogDetailOf, closeExtensions, extensionOf, extensionsOnScreen, extensionsViewModel, fieldOf, markOf, openExtensions, paintExtensions, pullExtensions, stepBackInExtensions, statusOf as extensionStatusOf };

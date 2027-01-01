@@ -33,3 +33,10 @@ test("the comments at the top of the file survive a write", () => {
   const { text } = write({ threads: { workingSection: false } }, { threads: { autoSettleMerged: false } });
   assert.match(text, /^\/\/ hive settings/);
 });
+
+test("a setting that went back to null takes an object again, and the rest of the file stays", () => {
+  const { text, value } = write({ theme: "Nord", sky: null }, { sky: { clear: 40, texture: "comb" } });
+  assert.deepEqual(value, { theme: "Nord", sky: { clear: 40, texture: "comb" } });
+  assert.match(text, /^\/\/ hive settings/);
+  assert.deepEqual(write({ sky: { top: [1, 2], clear: 10 } }, { sky: { clear: 40 } }).value, { sky: { clear: 40 } });
+});

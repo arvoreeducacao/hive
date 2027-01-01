@@ -184,3 +184,20 @@ test("waiting for you is an ask, an unread end, a chat marked unread or one that
   assert.equal(waitsForYou(ask, { settledAt: 10 }, 0, true), false);
   assert.equal(waitsForYou(observationOf(idle({ finish: { at: "x", error: true } })), {}, 0, false), false, "a failure you already read stops counting");
 });
+
+test("a turn that ended in silence calls nobody, and the news before it still does", () => {
+  const quiet = idle({ finish: { at: "2026-10-29T10:00:00Z", error: false, quiet: true } });
+  const { said, see } = gate();
+  see(idle(), 0);
+  see(working, 1000);
+  see(quiet, 2000);
+  see(quiet, 5000);
+  assert.deepEqual(said, []);
+  const other = gate();
+  other.see(working, 0);
+  other.see(idle(), 1000);
+  other.see(working, 1500);
+  other.see(quiet, 2000);
+  other.see(quiet, 5000);
+  assert.deepEqual(other.said.map((one) => one.kind), ["completion"]);
+});

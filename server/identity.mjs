@@ -77,31 +77,28 @@ export function newNonce() {
   return randomBytes(16).toString("hex");
 }
 
+export const framed = (...parts) => Buffer.concat(parts.map((one) => sshString(String(one ?? ""))));
+
 export function canonical({ method, path, bodyHash, at, nonce, audience }) {
-  return Buffer.concat([
-    sshString("hive-request-v1"),
-    sshString(String(method || "").toUpperCase()),
-    sshString(String(path || "")),
-    sshString(String(bodyHash || "")),
-    sshString(String(at || "")),
-    sshString(String(nonce || "")),
-    sshString(String(audience || ""))
-  ]);
+  return framed("hive-request-v1", String(method || "").toUpperCase(), path || "", bodyHash || "", at || "", nonce || "", audience || "");
 }
 
-export function signRequest(secret, fields) {
-  const key = createPrivateKey(secret);
-  return signRaw(null, canonical(fields), key).toString("base64");
+export function signBytes(secret, bytes) {
+  return signRaw(null, bytes, createPrivateKey(secret)).toString("base64");
 }
 
-export function verifyRequest(publicSsh, signature, fields) {
+export function verifyBytes(publicSsh, signature, bytes) {
   const key = publicKeyOf(publicSsh);
   if (!key) return false;
-  let bytes;
-  try { bytes = Buffer.from(String(signature || ""), "base64"); } catch { return false; }
-  if (!bytes.length) return false;
-  try { return verifyRaw(null, canonical(fields), key, bytes); } catch { return false; }
+  let raw;
+  try { raw = Buffer.from(String(signature || ""), "base64"); } catch { return false; }
+  if (!raw.length) return false;
+  try { return verifyRaw(null, bytes, key, raw); } catch { return false; }
 }
+
+export const signRequest = (secret, fields) => signBytes(secret, canonical(fields));
+
+export const verifyRequest = (publicSsh, signature, fields) => verifyBytes(publicSsh, signature, canonical(fields));
 
 export function createGuard({ roster, audience, skewMs = SKEW_MS, nonceKept = NONCE_KEPT, now = () => Date.now() } = {}) {
   const seen = new Map();

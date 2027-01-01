@@ -1,8 +1,13 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { checkTeamMemory, findSecrets } from "../lib/team-memory-rules.mjs";
-import { branchFor, createTeamMemoryHub, deleteChanges, proposalChanges, repoOfRemote, rollupState, teamCopy, teamFileName } from "../lib/team-memory.mjs";
+import { mkdirSync, mkdtempSync, readFileSync, existsSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { findSecrets } from "../../server/team-memory-rules.mjs";
+import { createTeamMemoryClient, createTeamSender, editedPayload, readTeamFolder, teamCopy, teamFileName, teamPayloadOf } from "../lib/team-memory.mjs";
+import { createLocalMemories } from "../lib/local-memories.mjs";
 import { readMemory } from "../lib/memory-files.mjs";
+import { registerMemoryRoutes } from "../routes/memories.mjs";
 
 const memoryRaw = (name, body = "O fato.", extra = "") => `---\nname: ${name}\ndescription: "Descrição de ${name}"\nmetadata:\n  type: project\n  originSessionId: abc\n${extra}---\n\n${body}\n`;
 
@@ -19,181 +24,167 @@ test("the secret check is the one the hub CI runs, pattern by pattern", () => {
   assert.deepEqual(findSecrets("a.md", "o access_token do aluno é o Author Code"), []);
 });
 
-test("the folder check finds an unlisted file, a dangling link and a bad name, like the CI", () => {
-  const problems = checkTeamMemory({
-    index: "- [A](a.md) — x\n- [Sumiu](sumiu.md) — y\n",
-    files: { "a.md": memoryRaw("a"), "b.md": memoryRaw("b"), "C.md": memoryRaw("C") }
-  });
-  const kinds = problems.map((one) => `${one.file}:${one.kind}`);
-  assert.ok(kinds.includes("MEMORY.md:dangling"));
-  assert.ok(kinds.includes("b.md:unlisted"));
-  assert.ok(kinds.includes("C.md:file-name"));
-  assert.ok(!kinds.some((one) => one.startsWith("a.md")));
-});
-
-test("a file name becomes the hub's: lowercase, no accents, hyphens only", () => {
-  assert.equal(teamFileName("Reader_Híbrida é o nome.md"), "reader-hibrida-e-o-nome.md");
+test("a file name becomes the team's: lowercase, no accents, hyphens only", () => {
+  assert.equal(teamFileName("Leitura_Híbrida é o nome.md"), "leitura-hibrida-e-o-nome.md");
   assert.equal(teamFileName("---.md"), "memoria.md");
 });
 
 test("the team copy says scope team, takes the file's name and leaves the session id behind", () => {
-  const copy = teamCopy(memoryRaw("Reader_Híbrida", "corpo", "  scope: personal\n"), "reader-hibrida.md");
-  const memory = readMemory("reader-hibrida.md", copy);
-  assert.equal(memory.name, "reader-hibrida");
+  const copy = teamCopy(memoryRaw("Leitura_Híbrida", "corpo", "  scope: personal\n"), "leitura-hibrida.md");
+  const memory = readMemory("leitura-hibrida.md", copy);
+  assert.equal(memory.name, "leitura-hibrida");
   assert.equal(memory.scope, "team");
   assert.doesNotMatch(copy, /originSessionId/);
 });
 
-test("a proposal writes each memory, appends its line to the team index and passes the CI check", () => {
-  const built = proposalChanges({
-    memories: [
-      { id: "p/deploy.md", file: "deploy.md", raw: memoryRaw("deploy"), title: "Deploy em PR é preview", hook: "não é produção" },
-      { id: "p/sales.md", file: "sales.md", raw: memoryRaw("sales"), title: "", hook: "" }
-    ],
-    teamIndex: "# Memória do time\n- [Antiga](antiga.md) — já estava\n",
-    teamFiles: ["antiga.md"]
-  });
-  assert.equal(built.blocked, false);
-  assert.deepEqual(built.changes.map((one) => one.path), [".claude/team-memory/deploy.md", ".claude/team-memory/sales.md", ".claude/team-memory/MEMORY.md"]);
-  const index = built.changes.at(-1).content;
-  assert.equal(index, "# Memória do time\n- [Antiga](antiga.md) — já estava\n- [Deploy em PR é preview](deploy.md) — não é produção\n- [sales](sales.md) — Descrição de sales\n");
-  const files = { "antiga.md": memoryRaw("antiga"), ...Object.fromEntries(built.changes.slice(0, 2).map((one) => [one.path.split("/").pop(), one.content])) };
-  assert.deepEqual(checkTeamMemory({ index, files }), []);
+test("what goes up is the team copy with the index title and hook, checked by the same rules the server runs", () => {
+  const built = teamPayloadOf({ file: "Deploy.md", raw: memoryRaw("Deploy"), title: "Deploy em PR é preview", hook: "" });
+  assert.deepEqual(built.problems, []);
+  assert.equal(built.payload.file, "deploy.md");
+  assert.equal(built.payload.title, "Deploy em PR é preview");
+  assert.equal(built.payload.hook, "Descrição de Deploy", "with no hook in the index, the description is the hook");
+  assert.equal(readMemory("deploy.md", built.payload.raw).scope, "team");
+  assert.deepEqual(teamPayloadOf({ file: "x.md", raw: memoryRaw("x", `use ${GITHUB}`) }).problems.map((one) => one.kind), ["secret"]);
+  assert.deepEqual(teamPayloadOf({ file: "x.md", raw: "sem frontmatter" }).problems.map((one) => one.kind), ["no-frontmatter"]);
+  const edited = editedPayload({ file: "deploy.md", raw: built.payload.raw, title: "Deploy", hook: "h", section: "Infra" }, { description: "nova", body: "Corpo novo." });
+  assert.equal(readMemory("deploy.md", edited.payload.raw).description, "nova");
+  assert.equal(edited.payload.section, "Infra");
 });
 
-test("a proposal with a secret is blocked and says which memory and what it looks like", () => {
-  const built = proposalChanges({ memories: [{ id: "p/x.md", file: "x.md", raw: memoryRaw("x", `use ${GITHUB}`) }], teamIndex: "", teamFiles: [] });
-  assert.equal(built.blocked, true);
-  assert.deepEqual(built.problems.map((one) => [one.from, one.kind, one.what]), [["p/x.md", "secret", "GitHub token"]]);
+test("the old folder is read with its index, leaving out what is not a team file name", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "hive-team-folder-"));
+  writeFileSync(join(dir, "MEMORY.md"), "- [A](a.md)\n");
+  writeFileSync(join(dir, "a.md"), memoryRaw("a"));
+  writeFileSync(join(dir, "README.md"), "leia");
+  assert.deepEqual(await readTeamFolder(dir), { files: { "a.md": memoryRaw("a") }, index: "- [A](a.md)\n" });
+  assert.equal(await readTeamFolder(join(dir, "nada")), null);
 });
 
-test("a proposal never overwrites a team memory with the same file name", () => {
-  const built = proposalChanges({ memories: [{ id: "p/antiga.md", file: "antiga.md", raw: memoryRaw("antiga") }], teamIndex: "- [A](antiga.md)\n", teamFiles: ["antiga.md"] });
-  assert.equal(built.blocked, true);
-  assert.equal(built.problems[0].kind, "exists");
-});
-
-test("deleting a team memory removes the file and its index line", () => {
-  const built = deleteChanges({ file: "a.md", teamIndex: "- [A](a.md) — x\n- [B](b.md) — y\n" });
-  assert.deepEqual(built.changes, [{ path: ".claude/team-memory/a.md", content: null }, { path: ".claude/team-memory/MEMORY.md", content: "- [B](b.md) — y\n" }]);
-});
-
-test("the checks of a pull request read as one word", () => {
-  assert.equal(rollupState([]), "none");
-  assert.equal(rollupState([{ conclusion: "SUCCESS" }, { state: "SUCCESS" }]), "passing");
-  assert.equal(rollupState([{ conclusion: "SUCCESS" }, { status: "IN_PROGRESS", conclusion: "" }]), "pending");
-  assert.equal(rollupState([{ conclusion: "FAILURE" }, { status: "IN_PROGRESS" }]), "failing");
-});
-
-test("the repository comes from the hub remote, and the branch carries the login and the first file", () => {
-  assert.equal(repoOfRemote("https://github.com/acme/acme-hub.git"), "acme/acme-hub");
-  assert.equal(repoOfRemote("git@github.com:acme/hub.git"), "acme/hub");
-  assert.equal(repoOfRemote("https://gitlab.com/acme/hub"), "");
-  assert.equal(branchFor("Jonas", ["deploy-em-pr.md"], new Date("2026-11-10T12:34:56Z")), "jonas/-/memoria-deploy-em-pr-202611101234");
-});
-
-function fakeGh(answers) {
+function fakeServer(answers) {
   const calls = [];
-  const gh = async (args, opts = {}) => {
-    calls.push({ args, input: opts.input ? JSON.parse(opts.input) : undefined });
-    const key = args.join(" ");
-    for (const [match, answer] of answers) {
-      if (key.includes(match)) return typeof answer === "function" ? answer(args, opts) : answer;
-    }
-    return { ok: false, out: "", error: `no answer for ${key}` };
+  const client = {
+    get: async (path) => { calls.push(["GET", path]); return answers(path, null); },
+    post: async (path, payload) => { calls.push(["POST", path, payload]); return answers(path, payload); }
   };
-  return { gh, calls };
+  return { calls, server: async () => ({ client }) };
 }
 
-const ok = (value) => ({ ok: true, out: typeof value === "string" ? value : JSON.stringify(value), error: "" });
-
-const TREE = { data: { repository: { object: { entries: [
-  { name: "MEMORY.md", type: "blob", object: { text: "- [Antiga](antiga.md) — já estava\n" } },
-  { name: "antiga.md", type: "blob", object: { text: memoryRaw("antiga") } }
-] } } } };
-
-test("proposing opens one commit on a new branch from main and a pull request against main", async () => {
-  const { gh, calls } = fakeGh([
-    ["api user", ok("jonas\n")],
-    ["api graphql", ok(TREE)],
-    ["git/ref/heads/main", ok({ object: { sha: "main-sha" } })],
-    ["git/commits/main-sha", ok({ tree: { sha: "tree-sha" } })],
-    ["git/trees", ok({ sha: "new-tree" })],
-    ["POST repos/acme/hub/git/commits", ok({ sha: "new-commit" })],
-    ["git/refs", ok({ ref: "x" })],
-    ["pulls", ok({ number: 12, html_url: "https://github.com/acme/hub/pull/12" })]
-  ]);
-  const hub = createTeamMemoryHub({ gh, repo: "acme/hub", now: () => new Date("2026-11-10T12:00:00Z") });
-  const said = await hub.propose({ memories: [{ id: "p/deploy.md", file: "deploy.md", raw: memoryRaw("deploy"), title: "Deploy", hook: "preview" }], title: "Memória do time: deploy", body: "corpo" });
-  assert.equal(said.state, "ok");
-  assert.equal(said.pr.number, 12);
-  const tree = calls.find((one) => one.args.includes("repos/acme/hub/git/trees")).input;
-  assert.equal(tree.base_tree, "tree-sha");
-  assert.deepEqual(tree.tree.map((one) => one.path), [".claude/team-memory/deploy.md", ".claude/team-memory/MEMORY.md"]);
-  assert.match(tree.tree[1].content, /- \[Antiga\]\(antiga\.md\)[^\n]*\n- \[Deploy\]\(deploy\.md\) — preview\n$/);
-  assert.deepEqual(calls.find((one) => one.args.includes("repos/acme/hub/git/commits") && one.input).input.parents, ["main-sha"]);
-  assert.equal(calls.find((one) => one.args.includes("repos/acme/hub/git/refs")).input.ref, "refs/heads/jonas/-/memoria-deploy-202611101200");
-  assert.deepEqual(calls.find((one) => one.args.includes("repos/acme/hub/pulls")).input, { title: "Memória do time: deploy", body: "corpo", head: "jonas/-/memoria-deploy-202611101200", base: "main" });
+test("the client talks to the person's own server, and says so when there is none", async () => {
+  const none = createTeamMemoryClient({ server: async () => null });
+  assert.deepEqual(await none.state(), { state: "no-server" });
+  assert.equal(await none.ready(), false);
+  const { calls, server } = fakeServer((path) => (path === "/api/team-memory/put"
+    ? { ok: false, status: 422, body: { state: "blocked", error: "the team memory rules refuse it", problems: [{ kind: "secret" }] } }
+    : path === "/api/team-memory/undo" ? { ok: false, status: 404, body: { error: "no such route" }, error: "no such route" }
+    : { ok: true, status: 200, body: { files: [], index: "" } }));
+  const team = createTeamMemoryClient({ server });
+  assert.deepEqual(await team.state(), { files: [], index: "", state: "ok" });
+  assert.deepEqual((await team.put({ file: "a.md" })).problems, [{ kind: "secret" }]);
+  assert.deepEqual(await team.undo("x#1"), { state: "down", why: "no such route" });
+  assert.deepEqual(calls.map((one) => one.slice(0, 2)), [["GET", "/api/team-memory"], ["POST", "/api/team-memory/put"], ["POST", "/api/team-memory/undo"]]);
 });
 
-test("a blocked proposal never reaches GitHub past the read of main", async () => {
-  const { gh, calls } = fakeGh([["api graphql", ok(TREE)]]);
-  const hub = createTeamMemoryHub({ gh, repo: "acme/hub" });
-  const said = await hub.propose({ memories: [{ id: "p/x.md", file: "x.md", raw: memoryRaw("x", AWS) }], title: "t", body: "" });
-  assert.equal(said.state, "blocked");
-  assert.equal(calls.length, 1);
+function fakeTeam({ ready = true } = {}) {
+  const puts = [];
+  return {
+    puts,
+    ready: async () => ready,
+    put: async (payload) => { puts.push(payload); return { state: "ok", entry: { id: "SHA256:x#1", file: payload.file } }; },
+    remove: async (file) => { puts.push({ removed: file }); return { state: "ok" }; },
+    state: async () => ({ state: "ok", files: [] }),
+    history: async () => ({ state: "ok", history: [] }),
+    undo: async () => ({ state: "ok" }),
+    importFolder: async () => ({ state: "ok", imported: 0 })
+  };
+}
+
+test("nothing goes up without the audit: a held memory waits for the person, and going anyway records the hold", async () => {
+  const team = fakeTeam();
+  let audits = 0;
+  const send = createTeamSender({ team, audit: async () => { audits += 1; return { verdict: "held", reason: "manda rodar um comando" }; } });
+  const payload = teamPayloadOf({ file: "a.md", raw: memoryRaw("a") }).payload;
+  assert.deepEqual(await send({ key: "k", payload }), { state: "held", reason: "manda rodar um comando" });
+  assert.equal(team.puts.length, 0);
+  const forced = await send({ key: "k", payload, force: true });
+  assert.equal(forced.state, "ok");
+  assert.deepEqual(team.puts[0].audit, { verdict: "held", reason: "manda rodar um comando" });
+  assert.equal(audits, 1, "going anyway does not ask the audit again for the same text");
+
+  const clean = createTeamSender({ team, audit: async () => ({ verdict: "ok", reason: "fato do sistema" }) });
+  assert.equal((await clean({ key: "b", payload, fresh: true })).state, "ok");
+  assert.equal(team.puts.at(-1).fresh, true);
+  assert.deepEqual(team.puts.at(-1).audit, { verdict: "ok", reason: "fato do sistema" });
+
+  const nowhere = createTeamSender({ team: fakeTeam({ ready: false }), audit: async () => assert.fail("no audit without a server") });
+  assert.deepEqual(await nowhere({ key: "c", payload }), { state: "no-server" });
+  const secret = { ...payload, raw: memoryRaw("a", GITHUB) };
+  assert.equal((await clean({ key: "d", payload: secret })).state, "blocked");
 });
 
-test("the person who proposed cannot approve their own pull request", async () => {
-  const { gh, calls } = fakeGh([
-    ["api user", ok("jonas")],
-    ["pr view 7", ok({ author: { login: "Jonas" }, state: "OPEN", files: [{ path: ".claude/team-memory/a.md" }] })]
-  ]);
-  const hub = createTeamMemoryHub({ gh, repo: "acme/hub" });
-  assert.equal((await hub.approve(7)).state, "own");
-  assert.ok(!calls.some((one) => one.args.includes("review")));
+function routes(deps) {
+  const table = new Map();
+  registerMemoryRoutes((method, path, handler) => table.set(`${method} ${path}`, handler), deps);
+  return async (method, path, body = {}) => {
+    let said = null;
+    const json = (payload, status = 200) => { said = { status, body: payload }; };
+    await table.get(`${method} ${path}`)({ body }, null, new URL(`http://hive${path}`), json);
+    return said;
+  };
+}
+
+function place() {
+  const root = mkdtempSync(join(tmpdir(), "hive-memory-send-"));
+  const hub = join(root, "projects", "-Users-ana-hub", "memory");
+  mkdirSync(hub, { recursive: true });
+  writeFileSync(join(hub, "deploy.md"), memoryRaw("deploy", "O fato.", "  scope: team\n"));
+  writeFileSync(join(hub, "MEMORY.md"), "- [Deploy](deploy.md) — preview\n");
+  return { hub, local: createLocalMemories({ projectsRoot: join(root, "projects"), dataDir: join(root, "data"), home: "/Users/ana" }) };
+}
+
+test("once the server takes a memory the personal copy goes, and taking it back deletes the team entry and restores the copy", async () => {
+  const { hub, local } = place();
+  const team = fakeTeam();
+  let wrote = 0;
+  const ask = routes({ local, team, send: createTeamSender({ team, audit: async () => ({ verdict: "ok", reason: "" }) }), judge: async () => ({ verdicts: [], failures: [] }), changed: async () => { wrote += 1; }, bodyOf: async (req) => req.body });
+  const sent = await ask("POST", "/api/memories/mine/send", { id: "-Users-ana-hub/deploy.md" });
+  assert.equal(sent.status, 200);
+  assert.equal(sent.body.file, "deploy.md");
+  assert.equal(team.puts[0].title, "Deploy");
+  assert.equal(team.puts[0].hook, "preview");
+  assert.equal(existsSync(join(hub, "deploy.md")), false);
+  assert.equal(readFileSync(join(hub, "MEMORY.md"), "utf8"), "");
+  assert.equal(wrote, 1, "the folder the seats here read is written again right away");
+
+  const back = await ask("POST", "/api/memories/mine/take-back", { id: "-Users-ana-hub/deploy.md", file: "deploy.md", entry: sent.body.entry });
+  assert.equal(back.status, 200);
+  assert.deepEqual(team.puts.at(-1), { removed: "deploy.md" });
+  assert.equal(readMemory("deploy.md", readFileSync(join(hub, "deploy.md"), "utf8")).scope, "personal");
+  assert.equal(readFileSync(join(hub, "MEMORY.md"), "utf8"), "- [Deploy](deploy.md) — preview\n");
+
+  const status = await ask("POST", "/api/memories/mine/status", { ids: ["-Users-ana-hub/deploy.md"] });
+  assert.equal(status.body.team, "ok");
 });
 
-test("approving someone else's proposal reviews it and merges it, and a refused merge keeps the approval", async () => {
-  const view = ok({ author: { login: "bruno" }, state: "OPEN", files: [{ path: ".claude/team-memory/a.md" }] });
-  const merged = fakeGh([["api user", ok("jonas")], ["pr view 7", view], ["pr review 7", ok("")], ["pr merge 7", ok("")]]);
-  assert.equal((await createTeamMemoryHub({ gh: merged.gh, repo: "acme/hub" }).approve(7)).state, "ok");
-  assert.deepEqual(merged.calls.filter((one) => one.args[0] === "pr" && one.args[1] !== "view").map((one) => one.args.slice(0, 2).concat(one.args.slice(-1))), [["pr", "review", "--approve"], ["pr", "merge", "--merge"]]);
-  const held = fakeGh([["api user", ok("jonas")], ["pr view 7", view], ["pr review 7", ok("")], ["pr merge 7", { ok: false, out: "", error: "Pull request is not mergeable: required checks pending" }]]);
-  const said = await createTeamMemoryHub({ gh: held.gh, repo: "acme/hub" }).approve(7);
-  assert.equal(said.state, "approved");
-  assert.match(said.why, /required checks/);
+test("a held memory stays on this machine and the answer carries the reason", async () => {
+  const { hub, local } = place();
+  const team = fakeTeam();
+  const ask = routes({ local, team, send: createTeamSender({ team, audit: async () => ({ verdict: "held", reason: "audit did not answer" }) }), judge: async () => ({}), bodyOf: async (req) => req.body });
+  const held = await ask("POST", "/api/memories/mine/send", { id: "-Users-ana-hub/deploy.md" });
+  assert.deepEqual(held.body, { state: "held", reason: "audit did not answer" });
+  assert.equal(existsSync(join(hub, "deploy.md")), true);
+  const nowhere = routes({ local, team: fakeTeam({ ready: false }), send: createTeamSender({ team: fakeTeam({ ready: false }), audit: async () => ({ verdict: "ok", reason: "" }) }), judge: async () => ({}), bodyOf: async (req) => req.body });
+  assert.equal((await nowhere("POST", "/api/memories/mine/send", { id: "-Users-ana-hub/deploy.md" })).status, 409);
+  assert.equal((await nowhere("POST", "/api/memories/mine/status", { ids: [] })).body.team, "no-server");
 });
 
-test("the proposals tab lists only open pull requests that touch the team memory, with their content and checks", async () => {
-  const { gh } = fakeGh([
-    ["api user", ok("jonas")],
-    ["pr list", ok([
-      { number: 3, title: "outra coisa", files: [{ path: "README.md" }] },
-      { number: 4, title: "Memória do time: deploy", url: "u", author: { login: "bruno" }, headRefOid: "head4", statusCheckRollup: [{ conclusion: "SUCCESS" }], files: [{ path: ".claude/team-memory/deploy.md", changeType: "ADDED" }, { path: ".claude/team-memory/MEMORY.md", changeType: "MODIFIED" }] }
-    ])],
-    ["expr=head4:", ok({ data: { repository: { object: { entries: [
-      { name: "MEMORY.md", type: "blob", object: { text: "- [Deploy](deploy.md) — x\n" } },
-      { name: "deploy.md", type: "blob", object: { text: memoryRaw("deploy") } }
-    ] } } } })]
-  ]);
-  const said = await createTeamMemoryHub({ gh, repo: "acme/hub" }).proposals();
-  assert.equal(said.state, "ok");
-  assert.deepEqual(said.proposals.map((one) => one.number), [4]);
-  const [one] = said.proposals;
-  assert.equal(one.checks, "passing");
-  assert.deepEqual(one.problems, []);
-  assert.deepEqual(one.memories.map((memory) => [memory.file, memory.change, memory.name]), [["deploy.md", "added", "deploy"]]);
-});
-
-test("withdrawing closes the author's own open proposal and deletes its branch, and never someone else's", async () => {
-  const view = (login, state = "OPEN") => ok({ author: { login }, state, files: [{ path: ".claude/team-memory/a.md" }] });
-  const own = fakeGh([["api user", ok("jonasc")], ["pr view 7", view("Jonasc")], ["pr close 7", ok("")]]);
-  assert.equal((await createTeamMemoryHub({ gh: own.gh, repo: "acme/hub" }).withdraw({ repo: "acme/hub", number: 7 })).state, "ok");
-  assert.deepEqual(own.calls.find((one) => one.args[1] === "close").args, ["pr", "close", "7", "-R", "acme/hub", "--delete-branch"]);
-  const other = fakeGh([["api user", ok("jonasc")], ["pr view 7", view("rafa")]]);
-  assert.equal((await createTeamMemoryHub({ gh: other.gh, repo: "acme/hub" }).withdraw({ repo: "acme/hub", number: 7 })).state, "bad");
-  assert.ok(!other.calls.some((one) => one.args[1] === "close"));
-  const merged = fakeGh([["api user", ok("jonasc")], ["pr view 7", view("jonasc", "MERGED")]]);
-  assert.equal((await createTeamMemoryHub({ gh: merged.gh, repo: "acme/hub" }).withdraw({ repo: "acme/hub", number: 7 })).state, "bad");
+test("the hub files still to bring are the ones the server does not hold, even when it holds others", async () => {
+  const { local } = place();
+  const team = { ...fakeTeam(), state: async () => ({ state: "ok", files: [{ file: "deploy.md", raw: memoryRaw("deploy", "O fato.", "  scope: team\n"), title: "Deploy", hook: "preview", section: "Infra" }] }) };
+  const hubFolder = async () => ({ files: { "deploy.md": "x", "cron.md": "y", "fila.md": "z" }, index: "" });
+  const ask = routes({ local, team, send: async () => ({ state: "ok" }), judge: async () => ({}), hubFolder, bodyOf: async (req) => req.body });
+  const said = await ask("GET", "/api/memories/team");
+  assert.equal(said.body.memories.length, 1);
+  assert.equal(said.body.importable, 2);
+  const none = routes({ local, team, send: async () => ({ state: "ok" }), judge: async () => ({}), bodyOf: async (req) => req.body });
+  assert.equal((await none("GET", "/api/memories/team")).body.importable, 0);
 });

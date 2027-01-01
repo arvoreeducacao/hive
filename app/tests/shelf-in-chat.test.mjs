@@ -15,8 +15,9 @@ const st = await state();
 const { bootSolid } = await app("shared");
 const { render } = await app("arrange");
 const { artFileOf, shelfPaneIndex } = await app("subagents-dock");
-const { addWebTab, artifactTabOf, openArtifactTab, openKeptPage, shelvePreviews, webOfSeat, webStateOf } = await app("chat-and-panes");
+const { addWebTab, artifactTabOf, driveAddressOfShelf, learnTheDrive, moveShelfTabsToTheDrive, openArtifactTab, openKeptPage, shelvePreviews, webOfSeat, webStateOf } = await app("chat-and-panes");
 const { tilePagesModel } = await app("seat-menu");
+const { openPageInASeat } = await app("page-in-a-seat");
 
 const HERE = fileURLToPath(new URL("..", import.meta.url));
 const server = readFileSync(join(HERE, "server.mjs"), "utf8");
@@ -90,6 +91,7 @@ function hive({ seats = ["orquestrador"], shelf = SHELF, published = KEPT, open 
   st.threadChat = null;
   st.reviewChat = null;
   for (const name of [...webOfSeat.keys()]) webOfSeat.delete(name);
+  localStorage.removeItem("hive.web.tabs");
   asked.length = 0;
   toTheShelf.length = 0;
   render();
@@ -117,7 +119,7 @@ test("a tab or a version that is not there falls back to what is", () => {
 
 test("a page still says which file it is, on the shelf and in the keep", () => {
   assert.equal(artFileOf({ shelf: true, slug: "chat-orquestrador", tab: "telas" }), "a/chat-orquestrador/telas");
-  assert.equal(artFileOf({ key: "a1b2c3d4e5f6", path: "/tmp/rfc/telas-orquestrador.html" }), "telas-orquestrador.html");
+  assert.equal(artFileOf({ key: "a1b2c3".repeat(2), path: "/tmp/rfc/telas-orquestrador.html" }), "telas-orquestrador.html");
 });
 
 /* ── the pages a seat published, as cards in its chat ── */
@@ -138,6 +140,84 @@ test("the card says the file, the version and the state, and carries the title",
 
   openArtifactTab("orquestrador", { slug: "chat-orquestrador", tab: "documento" }, 2);
   assert.equal(tilePagesModel({ name: "orquestrador" }).cards[0].here, true, "the page on screen is marked on its own card");
+});
+
+test("once the Drive is known, a page of the old shelf opens at its old address on the Drive", () => {
+  hive({ open: "orquestrador" });
+  st.driveOrigin = "https://drive.northwind.example.com";
+  try {
+    assert.equal(driveAddressOfShelf("chat-orquestrador", "plano"), "https://drive.northwind.example.com/drive/a/shelf:chat-orquestrador?tab=plan");
+    assert.equal(driveAddressOfShelf("chat-orquestrador", ""), "https://drive.northwind.example.com/drive/a/shelf:chat-orquestrador");
+    const tab = openArtifactTab("orquestrador", { slug: "chat-orquestrador", tab: "lente" }, 2, true);
+    assert.equal(tab.kind, "web", "the Drive page is an ordinary web tab, not the shelf viewer");
+    assert.equal(tab.url, "https://drive.northwind.example.com/drive/a/shelf:chat-orquestrador?tab=lens");
+    assert.equal(webStateOf("orquestrador").tabs[webStateOf("orquestrador").active], tab);
+  } finally {
+    st.driveOrigin = "";
+  }
+  assert.equal(driveAddressOfShelf("chat-orquestrador", "plano"), "", "without a Drive the shelf viewer still opens the page");
+});
+
+test("a shelf page opened before the hive knew the Drive moves to the Drive when it learns it", () => {
+  hive({ open: "orquestrador" });
+  const early = openArtifactTab("orquestrador", { slug: "chat-orquestrador", tab: "plano" }, 0, true);
+  assert.equal(early.kind, "artifact");
+  st.driveOrigin = "http://127.0.0.1:5173";
+  try {
+    moveShelfTabsToTheDrive();
+    assert.equal(early.kind, "web");
+    assert.equal(early.url, "http://127.0.0.1:5173/drive/a/shelf:chat-orquestrador?tab=plan");
+  } finally {
+    st.driveOrigin = "";
+  }
+});
+
+test("with every web tab in use, a Drive page takes the shelf's own tab and never the page someone is reading", () => {
+  hive({ open: "orquestrador" });
+  const web = webStateOf("orquestrador");
+  const shelfTab = openArtifactTab("orquestrador", { slug: "chat-orquestrador", tab: "documento" }, 0, true);
+  while (addWebTab("orquestrador")) {}
+  const reading = web.tabs[web.active];
+  reading.url = "https://reading.northwind.example.com/";
+  st.driveOrigin = "https://drive.northwind.example.com";
+  try {
+    const tab = openArtifactTab("orquestrador", { slug: "chat-orquestrador", tab: "lente" }, 0, true);
+    assert.equal(tab, shelfTab, "the shelf viewer's tab became the Drive page");
+    assert.equal(reading.url, "https://reading.northwind.example.com/");
+  } finally {
+    st.driveOrigin = "";
+  }
+});
+
+test("with the Drive known, a shelf link clicked in a chat opens on the Drive in that chat and never asks the shelf", async () => {
+  hive({ open: "orquestrador", shelf: null });
+  learnTheDrive("https://drive.northwind.example.com");
+  try {
+    await openPageInASeat({ slug: "chat-orquestrador", tab: "plano", version: 2, from: "orquestrador" });
+    const web = webStateOf("orquestrador");
+    const tab = web.tabs[web.active];
+    assert.equal(tab.kind, "web");
+    assert.equal(tab.url, "https://drive.northwind.example.com/drive/a/shelf:chat-orquestrador?tab=plan");
+    assert.equal(st.webChat, "orquestrador", "the chat's browser shows it");
+    assert.deepEqual(asked.filter((one) => one.startsWith("/api/shelf")), [], "the hidden shelf is never asked for the page");
+    assert.deepEqual(toTheShelf, [], "and the shelf viewer never opens");
+  } finally {
+    learnTheDrive("");
+  }
+});
+
+test("a kept page that went to the Drive opens at its own Drive address, and only a Drive address is followed", () => {
+  hive({ open: "orquestrador" });
+  learnTheDrive("https://drive.northwind.example.com");
+  try {
+    const own = openArtifactTab("orquestrador", { slug: "chat-orquestrador", tab: "plano", url: "https://drive.northwind.example.com/drive/i/item_page_01?tab=plan" }, 0, true);
+    assert.equal(own.url, "https://drive.northwind.example.com/drive/i/item_page_01?tab=plan");
+    const elsewhere = openArtifactTab("orquestrador", { slug: "chat-orquestrador", tab: "plano", url: "https://pages.northwind.example.com/rfc" }, 0, true);
+    assert.equal(elsewhere.url, "https://drive.northwind.example.com/drive/a/shelf:chat-orquestrador?tab=plan");
+    assert.ok(webStateOf("orquestrador").tabs.every((one) => one.kind !== "artifact"), "no shelf tab is ever opened while the Drive is known");
+  } finally {
+    learnTheDrive("");
+  }
 });
 
 test("a closed tile shows the newest page and says how many are behind it", () => {
@@ -254,22 +334,22 @@ const untilTrue = async (look, tries = 300) => {
 
 const keepRoute = () => cut(artifactRoutes, 'on("POST", "/api/artifact/keep"', 'on(null, "/api/artifact/index"', "routes/artifacts.mjs");
 
-const keepDecides = (asked) => new Function(
+const keepTab = (asked) => new Function(
   "asked", "askedTab",
   cut(keepRoute(), "const wanted = askedTab", "const index = await keepArtifact", "the keep route")
-  + cut(keepRoute(), "const alsoShelve =", "if (!index.error &&", "the keep route")
-  + "return { tab: wanted.tab, shelved: alsoShelve };"
+  + "return wanted.tab;"
 )(asked, (hint) => (["documento", "telas", "plano", "lente"].includes(hint) ? { tab: hint } : (hint ? { tab: "", error: "no" } : { tab: "" })));
 
-test("keeping a page in the chat shelves it only when nobody else will, and never guesses the tab", () => {
-  assert.deepEqual(keepDecides({ tab: "plano" }), { tab: "plano", shelved: true }, "the tool that writes a page has no publish behind it — this is how it reaches the shelf");
-  assert.deepEqual(keepDecides({ tab: "plano", shelve: false }), { tab: "plano", shelved: false }, "a publish is coming, so the page is not shelved twice");
-  assert.deepEqual(keepDecides({ tab: "planos" }), { tab: "", shelved: false }, "a tab nobody knows is not quietly turned into documento here either");
-  assert.deepEqual(keepDecides({}), { tab: "", shelved: true }, "with no tab asked for, the filename still decides, as it always did");
+test("keeping a page in the chat reaches the shelf only through the hook that skips a hive with a Drive, and never guesses the tab", () => {
+  assert.match(keepRoute(), /shelveKeptWithoutDrive\(/);
+  assert.doesNotMatch(keepRoute(), /sendToShelf|mirrorToShelf|publishPage/, "keeping a page never writes to the shelf or the Drive by itself");
+  assert.equal(keepTab({ tab: "plano" }), "plano");
+  assert.equal(keepTab({ tab: "planos" }), "", "a tab nobody knows is not quietly turned into documento here either");
+  assert.equal(keepTab({}), "", "with no tab asked for, the filename still decides, as it always did");
 });
 
 test(
-  "a page published through the door reaches the chat even when the shelf has nowhere to put it",
+  "with no Drive set, a page published through the door goes to the shelf, and reaches the chat even when the shelf is not set either",
   { skip: APP_DEPS ? false : "the app dependencies are not installed, so server.mjs cannot boot here" },
   async () => {
     const home = await mkdtemp(join(tmpdir(), "hive-publish-"));
@@ -301,7 +381,7 @@ test(
       });
       assert.equal(published.code, 400, published.body);
       const answer = JSON.parse(published.body);
-      assert.match(answer.error, /no shelf repo yet/, "with no repo pointed at, publishing says what is missing");
+      assert.match(answer.error, /no shelf repo yet/, "with no Drive set, publishing goes to the shelf as before, and says the shelf is missing");
       assert.ok(answer.kept, "the page reached the chat anyway, so nothing written is lost");
 
       const invented = await ask({

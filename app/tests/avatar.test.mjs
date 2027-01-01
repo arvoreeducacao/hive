@@ -15,13 +15,13 @@ const balanced = (svg) => {
 };
 
 test("the same name always gets the same face", () => {
-  for (const name of ["jorge", "rosa", "art", "a"]) {
+  for (const name of ["jorge", "rosa", "ari", "a"]) {
     assert.deepEqual(avatarFor(name), avatarFor(name));
   }
 });
 
 test("different names spread across the catalogue", () => {
-  const names = ["jorge", "rosa", "vini-dev", "jonas", "renato", "art", "mariana", "ana", "bruno", "carla", "diego", "elisa"];
+  const names = ["jorge", "rosa", "vini-dev", "jonas", "renato", "ari", "mariana", "ana", "bruno", "carla", "diego", "elisa"];
   const seen = new Set(names.map((n) => avatarKey(avatarFor(n))));
   assert.ok(seen.size >= names.length - 1, `only ${seen.size} distinct faces for ${names.length} names`);
   const shapes = new Set(names.map((n) => avatarFor(n).shape));
@@ -239,6 +239,8 @@ test("the file keeps the clothes as words, drops what retired without complaint,
   assert.equal(cleanWear(undefined, "patch", problems), "");
   assert.equal(cleanWear("", "patch", problems), "");
   assert.equal(cleanWear("hair:mullet marks:blush glasses:round", "patch", problems), "glasses:round", "hair and marks left with the blob");
+  assert.equal(cleanWear("glasses:square hat:cap marks:moustache extra:headphones", "patch", problems), "glasses:square hat:cap extra:moustache", "the moustache moved and the headphones retired");
+  assert.equal(cleanWear("hat:cap hat:beanie", "patch", problems), "hat:cap", "one known hat stays, and the second is no unknown piece");
   assert.deepEqual(problems, []);
   assert.equal(cleanWear("hat:sombrero glasses:round", "patch", problems), "glasses:round");
   assert.equal(problems.length, 1, "the unknown piece is named, not swallowed");

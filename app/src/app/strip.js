@@ -1,5 +1,6 @@
 import { render } from "./arrange.js";
 import { activeItems, stripItems } from "./blocks.js";
+import { swelling } from "./cell-motion.js";
 import { $, phrase, st } from "./core.js";
 import { focusSeat, takeKeyboard } from "./focus-navigation.js";
 import { tiles } from "./leader-key.js";
@@ -21,7 +22,7 @@ function followInStrip(canvas) {
   const el = tiles.get(key);
   if (!el?.isConnected || el.parentElement !== canvas) return;
   if (wholeInView(el, canvas.getBoundingClientRect())) return;
-  el.scrollIntoView({ block: "nearest", inline: jumped ? "start" : "nearest", behavior: calmly() ? "auto" : "smooth" });
+  el.scrollIntoView({ block: "nearest", inline: jumped ? "start" : "nearest", behavior: calmly() || swelling() ? "auto" : "smooth" });
 }
 
 function forgetFollow() {

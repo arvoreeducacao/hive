@@ -8,7 +8,7 @@ import { createPrWatchDomain } from "../routes/pr-watch.mjs";
 import { createPrDomain } from "../routes/prs.mjs";
 import { askedOf, githubAnswer, prNode } from "./github-graphql-fake.mjs";
 
-const ME = "jonasc";
+const ME = "juno";
 const NOW = Date.parse("2026-11-30T12:00:00Z");
 const API = "acme/api-acme#4482";
 const WEB = "acme/frontend-acme-nextjs#3130";
@@ -328,7 +328,7 @@ test("the routes list the watches, start and stop one, and the stop button stops
 
 test("the watch reads through the panel's reader, which asks for the conversation and tells a rate limit from a failure", async () => {
   const calls = [];
-  let answer = () => prNode({ comments: { nodes: [said("kody-bot", 3, "found a bug")] }, reviews: { nodes: [] } });
+  let answer = () => prNode({ comments: { nodes: [said("review-bot", 3, "found a bug")] }, reviews: { nodes: [] } });
   const prs = createPrDomain({
     sh: async (cmd, args) => (args.join(" ") === "api user -q .login" ? ME : String(Math.floor((Date.now() + 900000) / 1000))),
     shr: async (cmd, args, opts) => {

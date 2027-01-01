@@ -11,13 +11,12 @@ const map = readFileSync(join(HERE, "assets", "page-map.mjs"), "utf8");
 
 test("every full screen and every modal comes in with the same short motion, and none of it under reduced motion", () => {
   assert.match(page, /\.modal\.on \.box \{ animation: boxIn 200ms var\(--ease\); \}/);
-  assert.match(page, /#day:not\(\[hidden\]\), #shelf:not\(\[hidden\]\), #prs:not\(\[hidden\]\), #usage:not\(\[hidden\]\), #worktrees:not\(\[hidden\]\), #pod:not\(\[hidden\]\), #portaria:not\(\[hidden\]\), #workspace:not\(\[hidden\]\) \{ animation: screenIn 180ms/);
+  assert.match(page, /#shelf:not\(\[hidden\]\), #prs:not\(\[hidden\]\), #usage:not\(\[hidden\]\), #worktrees:not\(\[hidden\]\), #pod:not\(\[hidden\]\), #portaria:not\(\[hidden\]\), #workspace:not\(\[hidden\]\) \{ animation: screenIn 180ms/);
   assert.match(page, /@media \(prefers-reduced-motion: reduce\) \{ \.modal\.on, \.modal\.on \.box \{ animation: none; \} \}/);
-  assert.match(page, /@media \(prefers-reduced-motion: reduce\) \{ #day:not\(\[hidden\]\)[^}]*\{ animation: none; \} \}/);
+  assert.match(page, /@media \(prefers-reduced-motion: reduce\) \{ #shelf:not\(\[hidden\]\)[^}]*\{ animation: none; \} \}/);
 });
 
 test("every full screen has a close button that says esc, not only the two that had one", () => {
-  assert.match(page, /<button class="ghost" id="day-close">close <kbd>esc<\/kbd><\/button>/);
   assert.match(page, /<button class="ghost" id="pt-close">close <kbd>esc<\/kbd><\/button>/);
   assert.match(src("panels/usage.jsx"), /<button class="ghost" id="usage-close" onClick=\{\(\) => props\.actions\.close\(\)\}>\{props\.model\.top\.closeSay\} <kbd>esc<\/kbd><\/button>/);
   assert.match(src("panels/workspace.jsx"), /<button class="ghost" id="ws-close">\{props\.top\.closeSay\} <kbd>esc<\/kbd><\/button>/);
@@ -29,7 +28,7 @@ test("every full screen has a close button that says esc, not only the two that 
 });
 
 test("a screen opening tells the popovers, and each popover closes on the word", () => {
-  for (const [file, opener] of [["app/usage.js", "openUsage"], ["app/day.js", "openDay"], ["app/shelf.js", "openShelf"], ["app/worktrees.js", "openWorktrees"], ["app/pod.js", "openPortaria"], ["app/pod.js", "openWorkspace"], ["app/team.js", "goToTeam"]]) {
+  for (const [file, opener] of [["app/usage.js", "openUsage"], ["app/shelf.js", "openShelf"], ["app/worktrees.js", "openWorktrees"], ["app/pod.js", "openPortaria"], ["app/pod.js", "openWorkspace"], ["app/team.js", "goToTeam"]]) {
     const body = src(file);
     const at = body.indexOf(`function ${opener}(`);
     assert.ok(at >= 0, `${file} has no ${opener}`);

@@ -78,7 +78,7 @@ test("no shell or script still points at the driver folder that is gone", () => 
   const guilty = [];
   for (const one of ["infra/scripts/setup.sh", "app/server.mjs"]) {
     for (const line of readFileSync(join(REPO, one), "utf8").split("\n")) {
-      if (/(dev-workspaces|DIR|HIVE_DIR|hive)\/driver\//.test(line)) guilty.push(`${one}: ${line.trim()}`);
+      if (/(hive|DIR|HIVE_DIR|hive)\/driver\//.test(line)) guilty.push(`${one}: ${line.trim()}`);
     }
   }
   assert.deepEqual(guilty, [], `the driver folder was deleted, and these still name it:\n${guilty.join("\n")}`);

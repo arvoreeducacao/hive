@@ -1,0 +1,9 @@
+{
+  "order": 0,
+  "title": { "en": "See pictures and videos inside the message", "pt-BR": "Veja fotos e vídeos dentro da mensagem" },
+  "text": { "en": "Pictures, videos, sounds and PDFs show where the chat talks about them, and a link is just a link, with no card under it.", "pt-BR": "Foto, vídeo, áudio e PDF aparecem onde o chat fala deles, e um link é só um link, sem cartão embaixo." },
+  "words": {
+    "ready": { "en": "The garden will look like this:", "pt-BR": "A horta vai ficar assim:" },
+    "next": { "en": "Shall I buy the seeds?", "pt-BR": "Posso comprar as sementes?" }
+  }
+}

@@ -36,7 +36,7 @@ test("a value the app no longer knows falls back on its own and is reported apar
   const { clean, problems } = cleanPatch({ look: "v2", keys: { new: "off" } });
   assert.equal(clean.look, "classic");
   assert.deepEqual(clean.keys, { new: "off" });
-  assert.deepEqual(problems, ["patch: look should be classic, dimension"]);
+  assert.deepEqual(problems, ["patch: look should be classic, dimension, cell"]);
 });
 
 test("a line the app cannot use costs that line, not the shortcuts in the same file", async () => {

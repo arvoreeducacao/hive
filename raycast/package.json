@@ -2,7 +2,7 @@
   "$schema": "https://www.raycast.com/schemas/extension.json",
   "name": "hive",
   "title": "Hive",
-  "description": "Open a Hive chat, jump to one, answer it, or open a page from the shelf without leaving what you are doing.",
+  "description": "Open a Hive chat, jump to one, or answer it without leaving what you are doing.",
   "icon": "icon.png",
   "author": "arvoreeducacao",
   "license": "Apache-2.0",
@@ -24,14 +24,6 @@
       "title": "Go to Hive Chat",
       "subtitle": "Hive",
       "description": "See the chats waiting on you, jump to one, or answer it from here.",
-      "mode": "view",
-      "icon": "icon.png"
-    },
-    {
-      "name": "open-shelf",
-      "title": "Open from Hive Shelf",
-      "subtitle": "Hive",
-      "description": "Find a page on the shelf by its title and open it in Hive.",
       "mode": "view",
       "icon": "icon.png"
     }

@@ -1,0 +1,11 @@
+{
+  "order": 4,
+  "title": { "en": "Sign in without covering the chat", "pt-BR": "Entre na conta sem cobrir o chat" },
+  "text": { "en": "The sign-in window opens inside the browser, over the page that asked for it.", "pt-BR": "A janela de login abre dentro do navegador, em cima da página que pediu." },
+  "words": {
+    "shop": { "en": "Plant shop", "pt-BR": "Loja de plantas" },
+    "enter": { "en": "Sign in", "pt-BR": "Entrar" },
+    "choose": { "en": "Choose an account", "pt-BR": "Escolha uma conta" },
+    "next": { "en": "Continue", "pt-BR": "Continuar" }
+  }
+}

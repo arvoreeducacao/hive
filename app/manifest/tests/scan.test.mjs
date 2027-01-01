@@ -1,6 +1,6 @@
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from "node:fs";
+import { mkdtempSync, mkdirSync, symlinkSync, writeFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { scan, stackOf } from "../scan.mjs";
@@ -42,6 +42,25 @@ test("scan acha só diretório que é repositório git", () => {
 test("scan devolve em ordem de nome", () => {
   const found = scan(root).map((r) => r.name);
   assert.deepEqual(found, [...found].sort((a, b) => a.localeCompare(b)));
+});
+
+test("a shortcut to a sibling folder stands for it, and one to a folder outside the hub is a repository of its own", () => {
+  const hub = mkdtempSync(join(tmpdir(), "shortcut-"));
+  try {
+    for (const name of ["old-name", "other"]) mkdirSync(join(hub, "hub", name, ".git"), { recursive: true });
+    mkdirSync(join(hub, "outside", ".git"), { recursive: true });
+    writeFileSync(join(hub, "hub", "old-name", "package.json"), pkg({ "@nestjs/core": "10" }));
+    symlinkSync(join(hub, "hub", "old-name"), join(hub, "hub", "new-name"), "junction");
+    symlinkSync(join(hub, "outside"), join(hub, "hub", "linked"), "junction");
+    symlinkSync(join(hub, "gone"), join(hub, "hub", "dangling"), "junction");
+    assert.deepEqual(scan(join(hub, "hub")), [
+      { name: "linked", stack: "unknown" },
+      { name: "new-name", stack: "nestjs" },
+      { name: "other", stack: "unknown" }
+    ]);
+  } finally {
+    rmSync(hub, { recursive: true, force: true });
+  }
 });
 
 test("stackOf lê a stack do próprio repositório", () => {

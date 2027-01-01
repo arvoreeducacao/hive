@@ -22,7 +22,7 @@ const st = await state();
 const { $ } = await app("core");
 const thread = await app("thread");
 
-const pull = (over = {}) => ({ key: "o/frontend#3121", repo: "o/frontend", number: 3121, title: "feat(panel): filter classes by grade", url: "https://github.com/o/frontend/pull/3121", state: "open", ci: "passed", mergeable: "mergeable", base: "main", branch: "pedro/filter-by-grade", author: "pedro-alves", files: 7, added: 188, removed: 34, ...over });
+const pull = (over = {}) => ({ key: "o/frontend#3121", repo: "o/frontend", number: 3121, title: "feat(panel): filter classes by grade", url: "https://github.com/o/frontend/pull/3121", state: "open", ci: "passed", mergeable: "mergeable", base: "main", branch: "paulo/filter-by-grade", author: "paulo-alves", files: 7, added: 188, removed: 34, ...over });
 const settle = () => new Promise((done) => setTimeout(done, 20));
 async function waitFor(check, ms = 5000) {
   const end = Date.now() + ms;

@@ -72,7 +72,8 @@ test("the server opens a seat inside its agent's own login folder and refuses an
 });
 
 test("the sign-in of any provider runs its own login command inside the login's variable, in a tmux window the screen can read", () => {
-  assert.match(server, /const words = \[\.\.\.Object\.entries\(env\)\.map\(\(\[k, v\]\) => `\$\{k\}=\$\{quoted\(v\)\}`\), \.\.\.spec\.login\.map\(quoted\)\];/);
+  assert.match(server, /const login = \[id === "claude" \? theClaude\(\) : spec\.login\[0\], \.\.\.spec\.login\.slice\(1\)\];/, "claude signs in with the same program the seats run");
+  assert.match(server, /const words = \[\.\.\.Object\.entries\(env\)\.map\(\(\[k, v\]\) => `\$\{k\}=\$\{quoted\(v\)\}`\), \.\.\.login\.map\(quoted\)\];/);
   assert.match(server, /"new-session", "-d", "-s", session, "-x", "120", "-y", "36", "-c", HOME, command/);
   assert.match(server, /if \(key && !TMUX_KEYS\.has\(key\)\) return \{ error/);
 });

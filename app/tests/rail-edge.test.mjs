@@ -81,3 +81,36 @@ test("a drag the system takes away puts the rail back as it was", () => {
   assert.equal(folded(), false, "leaving the window mid-drag rolls it back too");
   assert.equal(document.body.classList.contains("rail-edge-dragging"), false);
 });
+
+test("in the conversation look the edge sets the width of the sidebar, folds it when pulled shut and keeps the width it had", () => {
+  expanded();
+  document.body.classList.add("look-cell", "no-motion");
+  document.dispatchEvent(new CustomEvent("hive:look", { detail: "cell" }));
+  const wide = () => document.body.style.getPropertyValue("--k-side");
+  assert.equal(edge().title, "");
+  assert.equal(edge().getAttribute("aria-valuenow"), "288");
+  fire("pointerdown", 348);
+  fire("pointermove", 400);
+  assert.equal(wide(), "340px");
+  fire("pointermove", 900);
+  assert.equal(wide(), "440px", "it stops at the widest");
+  fire("pointermove", 388);
+  fire("pointerup", 388);
+  assert.equal(wide(), "328px");
+  assert.equal(localStorage.getItem("hive-rail-wide"), "328");
+  fire("pointerdown", 388);
+  fire("pointermove", 100);
+  assert.equal(folded(), true);
+  fire("pointerup", 120);
+  assert.equal(wide(), "328px", "folding does not eat the width");
+  assert.equal(saved(), "1");
+  fire("pointerdown", 72);
+  fire("pointerup", 72);
+  assert.equal(folded(), false);
+  edge().dispatchEvent(new window.KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true, cancelable: true }));
+  assert.equal(wide(), "344px");
+  edge().dispatchEvent(new window.MouseEvent("dblclick", { bubbles: true }));
+  assert.equal(wide(), "");
+  assert.equal(localStorage.getItem("hive-rail-wide"), "");
+  document.body.classList.remove("look-cell", "no-motion");
+});

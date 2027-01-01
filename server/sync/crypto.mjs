@@ -7,6 +7,9 @@ export const AGREE = "X25519";
 export const SEAL_INFO = "hive-seal-v1";
 export const REQUEST_TAG = "hive-request-v1";
 export const ENTRY_TAG = "hive-entry-v1";
+export const CHECK_TAG = "hive-check-v1";
+const CHECK_LETTERS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+const CHECK_LENGTH = 12;
 
 export const bytesOf = (text) => encoder.encode(String(text ?? ""));
 export const textOf = (bytes) => decoder.decode(bytes);
@@ -38,7 +41,7 @@ export function concat(...parts) {
 }
 
 const u32 = (n) => new Uint8Array([(n >>> 24) & 255, (n >>> 16) & 255, (n >>> 8) & 255, n & 255]);
-const framed = (fields) => concat(...fields.flatMap((field) => {
+export const framed = (fields) => concat(...fields.flatMap((field) => {
   const bytes = field instanceof Uint8Array ? field : bytesOf(field);
   return [u32(bytes.length), bytes];
 }));
@@ -77,6 +80,12 @@ export async function fingerprintOf(rawSignerPublic) {
   let binary = "";
   for (const byte of digest) binary += String.fromCharCode(byte);
   return `SHA256:${btoa(binary).replace(/=+$/, "")}`;
+}
+
+export async function checkCodeOf(rawSigner, rawAgreer, rawHost = null) {
+  const digest = await sha256(framed([CHECK_TAG, rawSigner, rawAgreer, ...(rawHost ? [rawHost] : [])]));
+  const letters = [...digest.slice(0, CHECK_LENGTH)].map((byte) => CHECK_LETTERS[byte % CHECK_LETTERS.length]).join("");
+  return letters.match(/.{4}/g).join(" ");
 }
 
 export const sign = async (privateKey, bytes) => new Uint8Array(await subtle.sign({ name: SIGN }, privateKey, bytes));

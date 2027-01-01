@@ -6,7 +6,7 @@ const st = await state();
 const { teamRailViewModel, railViewModel } = await app("mirror");
 const { mountTeamRail } = await import(new URL("../src/views.js", import.meta.url).href);
 
-const dev = (over = {}) => { const one = { dev: "guilherme", up: true, seats: [], ...over }; return { key: `k-${one.dev}`, machine: one.dev, ...one }; };
+const dev = (over = {}) => { const one = { dev: "gael", up: true, seats: [], ...over }; return { key: `k-${one.dev}`, machine: one.dev, ...one }; };
 const seats = (n) => Array.from({ length: n }, (_, i) => ({ name: `s${i}`, state: "needs" }));
 const team = (...devs) => { st.team = { me: "rita", sharing: true, poke: true, devs }; };
 const onlyGroup = () => { const g = teamRailViewModel().groups; return g.find((one) => one.devs.length) || g[0]; };
@@ -18,9 +18,9 @@ test("a mate's row carries a face, a name and a number — nothing about their w
   const view = mountTeamRail(host);
   view.show(teamRailViewModel());
   const row = host.querySelector(".item.team");
-  assert.equal(row.dataset.dev, "guilherme");
+  assert.equal(row.dataset.dev, "gael");
   assert.ok(row.querySelector(".team-av svg"), "the row wears a face");
-  assert.equal(row.querySelector(".name").textContent, "guilherme");
+  assert.equal(row.querySelector(".name").textContent, "gael");
   assert.equal(row.querySelector(".n").textContent, "2");
   assert.equal(row.getAttribute("data-state"), null);
   for (const leak of ["needs", "calls", "✋", "stalled", "summary", "★"]) {
@@ -61,7 +61,7 @@ test("what changes often is written in place, so a face keeps breathing", () => 
   st.block = 0;
   st.archOpen = false;
   const rail = JSON.stringify(railViewModel());
-  assert.ok(!rail.includes("guilherme"), "the seat rail's model carries no team row");
+  assert.ok(!rail.includes("gael"), "the seat rail's model carries no team row");
 });
 
 test("the face list is only rebuilt when the roster or a face changes", () => {
@@ -70,19 +70,19 @@ test("the face list is only rebuilt when the roster or a face changes", () => {
   try {
     team(dev({ seats: seats(1) }));
     view.show(teamRailViewModel());
-    const first = host.querySelector('.item.team[data-dev="guilherme"]');
+    const first = host.querySelector('.item.team[data-dev="gael"]');
     assert.equal(first.querySelector(".n").textContent, "1");
 
     team(dev({ seats: seats(5), up: false }));
     view.show(teamRailViewModel());
-    assert.equal(host.querySelector('.item.team[data-dev="guilherme"]'), first, "a seat opening or closing must not rebuild the faces");
+    assert.equal(host.querySelector('.item.team[data-dev="gael"]'), first, "a seat opening or closing must not rebuild the faces");
     assert.equal(first.querySelector(".n").textContent, "5");
 
     team(dev(), dev({ dev: "ana" }));
     view.show(teamRailViewModel());
-    assert.equal(host.querySelector('.item.team[data-dev="guilherme"]'), first, "the mate already on the rail keeps the row that was drawn for them");
+    assert.equal(host.querySelector('.item.team[data-dev="gael"]'), first, "the mate already on the rail keeps the row that was drawn for them");
     assert.equal(host.querySelectorAll(".item.team").length, 2, "a mate joining the roster gets a row of their own");
-    assert.deepEqual(onlyGroup().devs.map((one) => one.key), ["k-guilherme", "k-ana"], "the rows are keyed by the machine, so a face redraws only the row it belongs to");
+    assert.deepEqual(onlyGroup().devs.map((one) => one.key), ["k-gael", "k-ana"], "the rows are keyed by the machine, so a face redraws only the row it belongs to");
   } finally {
     view.dispose();
   }

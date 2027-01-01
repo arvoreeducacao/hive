@@ -22,6 +22,18 @@ function originOf(url) {
   }
 }
 
+function siteOwner(cookies) {
+  return async (site, origin) => {
+    if (site === new URL(origin).hostname) return true;
+    try {
+      await cookies.set({ url: origin, domain: site, name: "hive_passkey_site", value: "1", secure: true, expirationDate: 1 });
+      return true;
+    } catch {
+      return false;
+    }
+  };
+}
+
 function refusal(name, message) {
   return { error: { name, message } };
 }
@@ -237,4 +249,4 @@ function bridge({ dir, home, pick = pickBrowser, launch = spawn }) {
   };
 }
 
-module.exports = { BROWSERS, LANDING, originOf, signingScript, bundleIdOf, pickBrowser, linkOnePassword, devtoolsAddress, bridge };
+module.exports = { BROWSERS, LANDING, originOf, siteOwner, signingScript, bundleIdOf, pickBrowser, linkOnePassword, devtoolsAddress, bridge };

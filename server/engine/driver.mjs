@@ -1,5 +1,5 @@
 import { transferText, transferResult, transferEvent } from "./transfer-context.mjs";
-import { continueWanted, cutWork, restartPlan, shelvedIn } from "./restart-continuation.mjs";
+import { continueWanted, cutWork, endsOnlyATaskNote, restartPlan, shelvedIn } from "./restart-continuation.mjs";
 import { contextGauge, startOverBudget, startOverDue } from "./start-over.mjs";
 import { prepareContext } from "../provider-transfer.mjs";
 import { randomUUID } from "node:crypto";
@@ -8,26 +8,31 @@ import { existsSync } from "node:fs";
 import { connect } from "node:net";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { accountRanDry, assistantRanDry, compactRanDry, answerInput, dismissNote, endedOnApiError, eventLine, lastSeq, compactLine, noConversationToResume, untilSessionLetsGo, sayEvent, sayGate, queueMiss, resayCommand, hookFate, staleInterrupt, weaveImageMarks, imageEdge, IMAGE_EDGE_CEILING, birthBudget, peerSayText, unpackShots, shotsToForget, seatTitle, seatPreamble, answerHold, transcriptTail, transcriptFileOf, transcriptEntries, forkPoint, EDIT_NO_RECORD, queueKeeper, FORCE_STOPPED } from "./protocol.mjs";
+import { accountRanDry, assistantRanDry, compactRanDry, answerInput, dismissNote, endedOnApiError, eventLine, lastSeq, compactLine, noConversationToResume, untilSessionLetsGo, sayEvent, sayGate, queueMiss, resayCommand, hookFate, staleInterrupt, weaveImageMarks, imageEdge, IMAGE_EDGE_CEILING, birthBudget, peerSayText, unpackShots, shotsToForget, seatTitle, answerHold, transcriptTail, transcriptFileOf, transcriptEntries, forkPoint, EDIT_NO_RECORD, queueKeeper, FORCE_STOPPED, answersAQuestion } from "./protocol.mjs";
 import { DEFAULT_ACCOUNT, noteSpent } from "./accounts.mjs";
 import { accountFailover } from "./failover.mjs";
-import { apiRoom, budgetRefusal, costMeter, noteApiSpend, readApiLogin, SMALLEST_BUDGET_LEFT_USD } from "./api-login.mjs";
-import { normalizeClaudeModels, withHubClaudeModels, effortFromSettings, pickModelRow, autocompactFromConfig, withAppliedDefault, promptSuggestionsWanted, codeModeWanted, withCodeMode, codeModeRefusal, codeModeRefusesLogin } from "./agents.mjs";
+import { internetWait } from "./internet.mjs";
+import { apiLoginEnv, apiRoom, budgetRefusal, costMeter, envWithoutApiLogin, noteApiSpend, readApiLogin, SMALLEST_BUDGET_LEFT_USD } from "./api-login.mjs";
+import { normalizeClaudeModels, withHubClaudeModels, effortFromSettings, pickModelRow, withAppliedDefault, codeModeWanted, codeModeRefusesLogin } from "./agents.mjs";
+import { claudeEnv, claudeMcpServers, claudeOptions, preambleFor } from "./claude-options.mjs";
 import { ensureGateway, hubFor } from "../gateway/mcp-gateway.mjs";
-import { withHubSettings } from "./hub-settings.mjs";
-import { claudeConfigPath, readClaudeConfig, hubServers, peerServerFor, routedThroughGateway } from "./mcp-routing.mjs";
 import { readsOnly, wakesTheSeat, answerWhileAsleep } from "./seat-memory.mjs";
-import { sleepVerdict, restVerdict, sleepAfterMs, rebornArgs, rebornScript, canBeReborn, childrenGone, REBIRTH_CHILD_GRACE_MS, warmedActivityAt } from "../sleep.mjs";
+import { sleepVerdict, restVerdict, sleepAfterMs, rebornArgs, rebornScript, canBeReborn, childrenGone, REBIRTH_CHILD_GRACE_MS, NEWER_LOOK_MS, movesWhileAsleep, touchedAt, keepTouchedAt, warmedActivityAt } from "../sleep.mjs";
 import { idleCompactSettings, idleCompactVerdict, noteForIdleCompact, idleTagged } from "../idle-compact.mjs";
 import { stateDir, sideOf, hiveRoot, seatSockPath } from "./paths.mjs";
 import { hubClaudeModels } from "./hub-models.mjs";
 import { builtinClaudePath, chosenClaude, unmountable } from "./claude-binary.mjs";
-import { peerEntry } from "./peer-module.mjs";
 import { importSdk } from "./sdk-module.mjs";
 import { callResultOf, captureMcpApp, mcpAppOps, mightCarryApp } from "./mcp-apps.mjs";
 import { prepareShellEnv, shellEnvFileFor } from "./shell-env.mjs";
 import { ROUTE_WAIT_MS, askRouter, subagentRewrite, within } from "./route-door.mjs";
 import { effortCommand } from "./routing.mjs";
+import { onThePhone, talkOnTheWay } from "./talk.mjs";
+import { asConversation, makeMessages } from "./messages.mjs";
+import { boardDesk, makeBoard, openedByAnotherChat } from "./board.mjs";
+import { nameOnTheWay } from "./seat-name.mjs";
+import { configFaces } from "./spare-fit.mjs";
+import { takeSpare, wearSpare } from "./warm-session.mjs";
 import { aBirthCarriesAMission, aFullPaneMustNeverWedgeTheSeat, arg, forgetWhatTheNameHeld, missionShots, tailOfFile, makeSessionStore, makeWarnOnce, makeEventsTrouble, createSeatServer, makeDirsTrail, inputDirs } from "./seat-core.mjs";
 
 aFullPaneMustNeverWedgeTheSeat();
@@ -112,6 +117,7 @@ if (nameHadAChatBefore) await mkdir(shotsDir, { recursive: true });
 let seq = lastSeq(await tailOfFile(eventsFile));
 const workAtBirth = cutWork(await tailOfFile(eventsFile));
 const freshEventsFile = seq === 0;
+const diaryTouchedAt = bornAsleep ? touchedAt(eventsFile) : null;
 let appendChain = Promise.resolve();
 
 async function keepShots(shots) {
@@ -136,7 +142,11 @@ async function forgetOldShots(keep = SHOTS_KEPT) {
 
 const eventsTrouble = makeEventsTrouble(eventsFile);
 
-function emit(event) {
+let messages = null;
+
+function emit(written) {
+  let event = messages ? messages.rewrite(written) : written;
+  if (!event) return seq;
   if (event.type === "user") event = transferEvent(event, sessionStore);
   if (event.type === "result") transferResult(event, sessionStore);
   seq += 1;
@@ -158,8 +168,7 @@ for (const key of ["ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN"]) {
   }
 }
 
-if (!process.env.CLAUDE_CODE_ARTIFACT) process.env.CLAUDE_CODE_ARTIFACT = "1";
-process.env.ENABLE_CLAUDEAI_MCP_SERVERS = "false";
+claudeEnv(process.env);
 
 if (nameHadAChatBefore) {
   emit({ type: "driver", subtype: "warning", message: `a chat named ${name} lived here before and was closed; this one starts empty — the old conversation is still in the history, to revive` });
@@ -182,6 +191,16 @@ const sessionStore = makeSessionStore(sessionFile, storedSession, (e) => session
 const persistSession = sessionStore.persist;
 const births = birthBudget(sessionStore);
 const dirsTrail = makeDirsTrail(storedSession.dirs, persistSession);
+
+const talk = talkOnTheWay({ told: storedSession.talk_told, keep: (told) => persistSession({ talk_told: told }) });
+const phone = onThePhone();
+const board = makeBoard({ stored: storedSession.board, on: !anonymous && talk.born, keep: (kept) => persistSession({ board: kept }), emit, waits: (target) => gate.waits(target), enter: enterTheTurn });
+const toAChat = !anonymous && openedByAnotherChat(base, name);
+messages = makeMessages({ stored: storedSession.messages, keep: (kept) => persistSession({ messages: kept }), emit, on: () => !anonymous && talk.says, toAChat });
+let missionOfAChat = "";
+const spare = takeSpare();
+let nameless = resumeId ? storedSession.nameless === true : !!spare;
+let ownName = nameOnTheWay({ name, nameless, told: resumeId ? storedSession.told_name : "", keep: (told) => persistSession({ told_name: told }) });
 
 function channel() {
   const values = [];
@@ -256,7 +275,7 @@ async function userMessage(text, images = [], uuid = "") {
   return message;
 }
 
-const gate = sayGate({ kept: storedSession.queue, onChange: queueKeeper(persistSession, (event) => emit(event)) });
+const gate = sayGate({ kept: storedSession.queue, keptHeld: storedSession.queue_held === true, onChange: queueKeeper(persistSession, (event) => emit(event)) });
 let lastSaid = null;
 const plannedResume = storedSession.resume_after_limit;
 if (plannedResume?.said?.text && logins.restoreResume(plannedResume)) lastSaid = { text: plannedResume.said.text, images: plannedResume.said.images || [], providerContext: true };
@@ -265,10 +284,25 @@ let assistantRefused = null;
 let pendingEdit = null;
 let spendUnwritten = "";
 
+const internet = internetWait({
+  emit: (event) => emit(event),
+  resume: (text) => dispatchSay({ text, images: [], cid: null }),
+  close: () => {
+    emit({ type: "result", subtype: "interrupted", is_error: false, num_turns: 0, session_id: sessionId });
+    emit({ type: "driver", subtype: "interrupted", ms: 0 });
+    dispatchSay(gate.turnEnded());
+  },
+});
+
+function heardThem(text) {
+  if (!missionOfAChat || String(text ?? "").trim() !== missionOfAChat) messages.heard(text);
+}
+
 function dispatchSay(item) {
   if (!item) return;
   if (!item.providerContext) item = { ...item, text: transferText(item.text, sessionStore), providerContext: true };
   lastSaid = item;
+  heardThem(item.text);
   ensureAwake();
   const budgetGone = budgetGoneHere();
   if (budgetGone) return void refuseForBudget(item, budgetGone);
@@ -284,12 +318,25 @@ function dispatchSay(item) {
     .then((message) => input.push(message));
 }
 
+function sayNow(item) {
+  internet.drop();
+  dispatchSay(item);
+  if (item.cid) emit({ type: "driver", subtype: "said_now", cid: item.cid });
+}
+
+function enterTheTurn(target) {
+  const item = gate.held ? null : gate.take(target);
+  if (item) sayNow(item);
+  return !!item;
+}
+
 const SILENCE_IS_A_WEDGE_MS = 180000;
 const SILENCE_AFTER_AN_API_ERROR_MS = 30000;
 
 let sending = Promise.resolve();
 let routedEffort = "";
 let midTurn = false;
+let turnRuns = false;
 
 const effortPinned = () => sessionStore.meta.effort_pinned === true;
 
@@ -426,6 +473,8 @@ async function deliverMission() {
   if (!mission && !images.length) return;
   const said = sayEvent(mission, images);
   emit(said);
+  if (toAChat) missionOfAChat = mission;
+  else board.heard({ text: mission, uuid: said.uuid });
   dispatchSay(gate.push({ text: mission, images, uuid: said.uuid, mission: true }));
 }
 
@@ -449,6 +498,7 @@ async function canUseTool(toolName, toolInput, options) {
   if (toolName !== "AskUserQuestion") return { behavior: "allow", updatedInput: toolInput };
   const id = options?.toolUseID || `q-${seq + 1}`;
   emit({ type: "driver", subtype: "question", id, questions: toolInput.questions });
+  messages.asked();
   const settled = await new Promise((resolve) => pendingQuestions.set(id, resolve));
   if (settled?.dismissed) {
     emit({ type: "driver", subtype: "question_dismissed", id });
@@ -460,6 +510,7 @@ async function canUseTool(toolName, toolInput, options) {
     return { behavior: "deny", message: filled.error, toolUseID: options?.toolUseID };
   }
   emit({ type: "driver", subtype: "question_answered", id, answers: settled.answers });
+  messages.heard("answered");
   return { behavior: "allow", updatedInput: filled.input, toolUseID: options?.toolUseID };
 }
 
@@ -468,83 +519,60 @@ let sessionId = resumeId;
 const gateway = anonymous ? { ok: false, reason: "anonymous seat" } : await ensureGateway({ hub: hubFor(cwd) }).catch((e) => ({ ok: false, reason: String(e?.message || e) }));
 emit({ type: "driver", subtype: "mcp_gateway", ok: !!gateway.ok, started: !!gateway.started, replaced: gateway.replaced || null, port: gateway.port || null, reason: gateway.reason || null });
 
-const EFFORTS_A_SESSION_CAN_BE_BORN_ON = ["low", "medium", "high", "xhigh"];
+async function promptSubmitted(asked) {
+  heardThem(asked?.prompt);
+  const note = anonymous ? "" : [ownName.note(), talk.note(asked?.prompt), phone.note(), board.note()].filter(Boolean).join("\n\n");
+  return note ? { hookSpecificOutput: { hookEventName: "UserPromptSubmit", additionalContext: note } } : {};
+}
 
-const options = {
-  cwd,
-  permissionMode: "bypassPermissions",
-  disallowedTools: ["EnterPlanMode", "ExitPlanMode"],
-  includePartialMessages: true,
-  includeHookEvents: true,
-  systemPrompt: {
-    type: "preset",
-    preset: "claude_code",
-    append: seatPreamble(name, side),
-  },
-  canUseTool,
-  hooks: { PreToolUse: [{ matcher: "Agent|Task", hooks: [routeSubagent] }], PostToolUse: [{ hooks: [async (hookInput) => {
-    dirsTrail.note(hookInput.cwd, ...inputDirs(hookInput.tool_input, hookInput.cwd || cwd));
-    return {};
-  }] }] },
-};
+async function toolDone(hookInput) {
+  dirsTrail.note(hookInput.cwd, ...inputDirs(hookInput.tool_input, hookInput.cwd || cwd));
+  const owed = hookInput.agent_id ? "" : [talk.owes(), board.owes()].filter(Boolean).join("\n\n");
+  return owed ? { hookSpecificOutput: { hookEventName: "PostToolUse", additionalContext: owed } } : {};
+}
+
+async function turnStopping(hookInput) {
+  const reason = hookInput?.agent_id ? "" : messages.stopping(hookInput);
+  return reason ? { decision: "block", reason } : {};
+}
+
 function seatMcpServers(configDir) {
   if (anonymous) return {};
-  const hive = peerServerFor({ seat: name, side, home: base, entry: peerEntry(), gateway });
-  emit({ type: "driver", subtype: "mcp_peer", via: hive.type === "http" ? "gateway" : "stdio", port: gateway.port || null });
-  const own = { hive };
-  if (!gateway.ok || !gateway.token) return own;
-  const { routed, kept } = routedThroughGateway({
-    config: readClaudeConfig(claudeConfigPath(configDir)),
-    cwd,
-    served: hubServers(hubFor(cwd)),
-    port: gateway.port,
-    token: gateway.token,
-  });
-  if (Object.keys(routed).length) emit({ type: "driver", subtype: "mcp_routed", port: gateway.port, servers: Object.keys(routed), kept });
-  return { ...routed, ...own };
+  return claudeMcpServers({ name, side, base, cwd, configDir, gateway, emit });
 }
 
-options.mcpServers = seatMcpServers(logins.dir || process.env.CLAUDE_CONFIG_DIR || "");
-if (anonymous) {
-  delete options.systemPrompt.append;
-  options.settingSources = [];
-  options.strictMcpConfig = true;
-  options.persistSession = false;
-  persistSession({ anon: true });
-}
-if (chosenModel) options.model = chosenModel;
-if (resumeId) options.resume = resumeId;
-if (EFFORTS_A_SESSION_CAN_BE_BORN_ON.includes(effortLevel)) options.settings = { effortLevel };
-if (!anonymous) Object.assign(options, withHubSettings(options, hubFor(cwd)));
-if (fastMode) options.settings = { ...(options.settings || {}), fastMode: true };
-if (promptSuggestionsWanted({ env: process.env, anonymous })) options.promptSuggestions = true;
 const codeMode = codeModeWanted({ env: process.env, anonymous, bornWith: resumeId ? storedSession.codeMode : undefined });
+const mcpServers = seatMcpServers(logins.dir || process.env.CLAUDE_CONFIG_DIR || "");
+if (anonymous) persistSession({ anon: true });
 if (!resumeId && !anonymous) persistSession({ codeMode });
-if (codeMode) {
-  options.settings = withCodeMode(options.settings);
-  const codeModeTrouble = makeWarnOnce((message) => emit({ type: "driver", subtype: "warning", message }));
-  options.stderr = (text) => {
-    const refused = codeModeRefusal(text);
-    if (refused) codeModeTrouble(refused);
-  };
-}
-
 const builtinClaude = builtinClaudePath();
 const claude = chosenClaude({ builtin: builtinClaude });
-if (claude.path && claude.path !== builtinClaude) {
-  options.pathToClaudeCodeExecutable = claude.path;
+const claudePath = claude.path && claude.path !== builtinClaude ? claude.path : "";
+const callbacks = { canUseTool, promptSubmitted, routeSubagent, toolDone, turnStopping };
+const options = claudeOptions({
+  cwd,
+  name,
+  side,
+  nameless,
+  anonymous,
+  codeMode,
+  mcpServers,
+  model: chosenModel,
+  resumeId,
+  sessionId: arg("--session-id"),
+  effortLevel,
+  fastMode,
+  autocompactAsked: arg("--autocompact"),
+  claudePath,
+  ...callbacks,
+  warn: makeWarnOnce((message) => emit({ type: "driver", subtype: "warning", message })),
+});
+if (claudePath) {
   emit({ type: "driver", subtype: "claude_binary", path: claude.path, from: claude.from, version: claude.version });
 } else if (builtinClaude && unmountable(builtinClaude)) {
   emit({ type: "driver", subtype: "warning", message: `this seat runs claude straight off the app bundle at ${builtinClaude} — an update that replaces the bundle will take the seat down with it` });
 }
 
-const extraArgs = {};
-if (process.env.HIVE_REMOTE_CONTROL !== "0" && !anonymous && !codeMode) extraArgs["remote-control"] = name;
-const autocompact = autocompactFromConfig({ autocompact: arg("--autocompact") });
-if (autocompact) extraArgs["autocompact"] = autocompact;
-const givenSessionId = arg("--session-id");
-if (givenSessionId && !resumeId) extraArgs["session-id"] = givenSessionId;
-if (Object.keys(extraArgs).length) options.extraArgs = extraArgs;
 if (logins.lost || readApiLogin(logins.dir)) wearLogin(logins.dir);
 if (logins.lost) {
   persistSession({ account: logins.name });
@@ -598,11 +626,14 @@ function restoreEffort() {
   if (effortRestored || !effortLevel || routedEffort) return;
   effortRestored = true;
   persistSession({ effort: effortLevel });
-  session.applyFlagSettings({ effortLevel })
-    .catch((e) => emit({ type: "driver", subtype: "warning", message: `could not put this seat back on ${effortLevel} effort: ${String(e?.message || e)}` }));
+  const mine = generation;
+  session.applyFlagSettings({ effortLevel }).catch((e) => {
+    if (mine !== generation || sleeping || leaving) return;
+    emit({ type: "driver", subtype: "warning", message: `could not put this seat back on ${effortLevel} effort: ${String(e?.message || e)}` });
+  });
 }
 
-function openSession(withFreshInput = false, pickUpAt = "") {
+function openSession(withFreshInput = false, pickUpAt = "", worn = null) {
   if (withFreshInput) input = channel();
   const fresh = { ...options };
   if (sessionId) fresh.resume = sessionId;
@@ -613,13 +644,41 @@ function openSession(withFreshInput = false, pickUpAt = "") {
   }
   if (!fresh.resume) costs.restart();
   routedEffort = "";
+  effortRestored = false;
   midTurn = false;
+  turnRuns = false;
   agentsHeld = null;
   generation += 1;
   suspect = false;
   backgroundTasks.clear();
-  session = query({ prompt: input, options: fresh });
+  if (worn) session = worn;
+  else session = query({ prompt: input, options: fresh });
   sessionArrived();
+}
+
+async function openOnTheSpare() {
+  if (!spare) return false;
+  const askedAt = Date.now();
+  const configDir = logins.dir || process.env.CLAUDE_CONFIG_DIR || "";
+  const worn = await wearSpare({
+    spare,
+    options,
+    faces: { ...configFaces({ configDir, cwd, hub: hubFor(cwd) }), claude: claude.version || "" },
+    env: { HIVE_SEAT: name, ...(process.env.CLAUDE_ENV_FILE ? { CLAUDE_ENV_FILE: process.env.CLAUDE_ENV_FILE } : {}) },
+    callbacks,
+    input,
+  });
+  if (!worn.session) {
+    nameless = false;
+    ownName = nameOnTheWay({ name });
+    options.systemPrompt.append = preambleFor({ name, side });
+    emit({ type: "driver", subtype: "spare_dropped", reason: worn.reason, ms: Date.now() - askedAt });
+    return false;
+  }
+  persistSession({ nameless: true });
+  openSession(false, "", worn.session);
+  emit({ type: "driver", subtype: "spare_worn", ms: Date.now() - askedAt, waited_ms: askedAt - spare.startedAt });
+  return true;
 }
 
 function touch() {
@@ -649,7 +708,7 @@ function armSleep(inMs = sleepAfter()) {
 }
 
 function seatOccupation() {
-  return { sleeping, leaving, sessionId, busy: gate.busy, queued: gate.queued, questions: pendingQuestions.size, tasks: backgroundTasks.size };
+  return { sleeping, leaving, sessionId, busy: gate.busy || turnRuns, queued: gate.queued, questions: pendingQuestions.size, tasks: backgroundTasks.size };
 }
 
 function trySleep() {
@@ -707,6 +766,11 @@ function noteIdleCompact(message) {
   const was = idleMark;
   idleMark = noteForIdleCompact(idleMark, message, { idle: idleCompactTurn });
   if (message.type === "result" || message.subtype === "compact_boundary") persistSession({ idle_compact: idleMark });
+  if (message.subtype === "compact_boundary") {
+    talk.forgotten();
+    ownName.forgotten();
+    board.forgotten();
+  }
   if (message.type !== "result") return;
   if (idleCompactTurn) idleCompactSettled();
   else if (idleMark.turn_at !== was.turn_at) armIdleCompact();
@@ -723,15 +787,27 @@ function retire(why, idleMs = Date.now() - lastActivity) {
   if (reborn) rebornAsleep().catch((e) => emit({ type: "driver", subtype: "warning", message: `this seat sleeps with the sdk still loaded: it could not be reborn (${String(e?.message || e)})` }));
 }
 
+const liveScript = () => rebornScript(process.argv[1], { home: base, shipped: process.env.HIVE_APP_SHIPPED || "" });
+
+let moving = false;
+
+function moveWhileAsleep() {
+  if (moving || !movesWhileAsleep({ sleeping, leaving, answering: server.answering(), queued: gate.queued, able: canBeReborn(process, process.env, sessionId), script: process.argv[1], live: liveScript() })) return;
+  moving = true;
+  rebornAsleep()
+    .catch((e) => emit({ type: "driver", subtype: "warning", message: `this seat sleeps on an older version of the hive: it could not move to the new one (${String(e?.message || e)})` }))
+    .finally(() => { moving = false; });
+}
+
 async function rebornAsleep() {
   await childrenGone({ pid: process.pid, graceMs: REBIRTH_CHILD_GRACE_MS });
   if (!sleeping || leaving) return;
-  const script = rebornScript(process.argv[1], { home: base, shipped: process.env.HIVE_APP_SHIPPED || "" });
+  const script = liveScript();
   await sessionStore.flush();
   await appendChain;
+  if (!sleeping || leaving || server.answering()) return;
   server.close();
-  const rebornEnv = { ...(options.env || process.env) };
-  delete rebornEnv.ANTHROPIC_API_KEY;
+  const rebornEnv = envWithoutApiLogin(options.env || process.env);
   process.execve(process.execPath, [process.execPath, ...rebornArgs(process.argv.slice(1), sessionId, script)], rebornEnv);
 }
 
@@ -794,7 +870,7 @@ if (bornAsleep) {
   sleptAt = Date.now();
 } else {
   await loadSdk();
-  openSession();
+  if (!(await openOnTheSpare())) openSession();
 }
 
 const expecting = answerHold({
@@ -809,7 +885,7 @@ function wearLogin(dir) {
   if (dir) inherited.CLAUDE_CONFIG_DIR = dir;
   else delete inherited.CLAUDE_CONFIG_DIR;
   const apiLogin = readApiLogin(dir);
-  if (apiLogin) inherited.ANTHROPIC_API_KEY = apiLogin.key;
+  if (apiLogin) Object.assign(inherited, apiLoginEnv(apiLogin));
   options.env = inherited;
   const room = apiLogin ? apiRoom(dir) : null;
   if (room) options.maxBudgetUsd = Math.max(SMALLEST_BUDGET_LEFT_USD, room.leftUsd);
@@ -859,7 +935,6 @@ function reopenOnceTheOldSessionLetsGo() {
   input = fresh;
   generation += 1;
   staleInput.close();
-  effortRestored = false;
   if (sleeping) return;
   untilSessionLetsGo(stale).then(() => {
     if (sleeping || leaving || input !== fresh) return;
@@ -883,8 +958,19 @@ function moveToAccount(wanted, why = "asked") {
   return logins.moveTo(wanted, why);
 }
 
+const refusalIn = (message) => accountRanDry(message) || budgetRanDry(message) || compactRefused || (endedOnApiError(message) ? assistantRefused : null);
+
+async function waitsForTheInternet(message) {
+  if (idleCompactTurn || pendingEdit || gate.held || !endedOnApiError(message) || refusalIn(message)) return false;
+  if (!await internet.takes(message)) return false;
+  suspect = true;
+  midTurn = false;
+  countTheCost(message);
+  return true;
+}
+
 async function theTurnEnded(message) {
-  const spent = accountRanDry(message) || budgetRanDry(message) || compactRefused || (endedOnApiError(message) ? assistantRefused : null);
+  const spent = refusalIn(message);
   compactRefused = null;
   assistantRefused = null;
   if (await logins.turnEnded(spent)) return true;
@@ -943,6 +1029,7 @@ async function startOverForRoom() {
 }
 
 function handleWithRoom(cmd, reply) {
+  if (cmd.type === "tell") return reply(messages.tell(cmd));
   if (cmd.type !== "say") return handleCommand(cmd, reply);
   if (startingOver) return void startingOver.then(() => handleWithRoom(cmd, reply));
   const images = Array.isArray(cmd.images) ? cmd.images.filter((p) => typeof p === "string") : [];
@@ -960,11 +1047,12 @@ function pickUpAt(point) {
   const stale = input;
   openSession(true, point);
   stale.close();
-  effortRestored = false;
   runConsume();
 }
 
 function startAfresh() {
+  ownName.forgotten();
+  board.forgotten();
   sessionId = "";
   resumeId = "";
   delete options.resume;
@@ -975,13 +1063,15 @@ function startAfresh() {
 }
 
 async function goHomeWhenTheDoorOpens() {
-  if (leaving || sleeping) return;
-  await logins.goHome();
+  if (leaving) return;
+  if (await logins.resumeWhenRoomOpens()) return;
+  if (!sleeping) await logins.goHome();
 }
 
 function forceStop(reply) {
   if (!session || sleeping) return reply({ ok: true, outcome: "idle" });
   const working = gate.busy;
+  internet.drop();
   const stale = session;
   const staleInput = input;
   gate.hold();
@@ -1034,16 +1124,19 @@ function handleCommand(cmd, reply) {
     const text = String(cmd.text || "").trim() || "(image)";
     const from = typeof cmd.from === "string" && cmd.from.trim() ? cmd.from.trim() : null;
     if (!from) births.refill();
+    if (!from) talk.heard(cmd.talk);
+    if (!from) phone.heard(cmd.call);
     if (!from && effortCommand(text)) pinEffort("the person typed /effort");
     if (expecting.take(from, { text, images, side: cmd.side })) {
       emit(sayEvent(text, images, cmd.cid, from, true));
       return reply({ ok: true, consumed: true });
     }
     const said = sayEvent(text, images, cmd.cid, from);
-    const dropped = dismissQuestions(text);
+    const dropped = answersAQuestion({ from, aside: cmd.aside, text }) ? dismissQuestions(text) : [];
     const goes = !dropped.length || images.length > 0;
     if (!goes) delete said.uuid;
     emit(said);
+    if (!goes) messages.heard(text);
     const item = goes ? gate.push({ text: from ? peerSayText(from, text, cmd.side) : text, images, cid: cmd.cid || null, uuid: said.uuid }) : null;
     if (item) dispatchSay(item);
     const freed = goes && !from && !cmd.steer ? gate.release() : null;
@@ -1060,8 +1153,8 @@ function handleCommand(cmd, reply) {
     if (!cmd.target) return reply({ ok: false, error: "edit needs the message it replaces" });
     if (anonymous) return reply({ ok: false, error: EDIT_NO_RECORD });
     pendingEdit = { target: String(cmd.target), text, images, cid: cmd.cid || null };
-    if (!gate.busy) {
-      gate.push(pendingEdit);
+    if (internet.drop() || !gate.busy) {
+      if (!gate.busy) gate.push(pendingEdit);
       editNow(reply).then((went) => { if (!went) dispatchSay(gate.turnEnded()); });
       return;
     }
@@ -1093,8 +1186,7 @@ function handleCommand(cmd, reply) {
   if (cmd.type === "saynow") {
     const item = gate.take(cmd.target);
     if (!item) return reply(gate.alreadyLeft(cmd.target) ? { ok: true, already: true } : queueMiss(gate, cmd.target));
-    dispatchSay(item);
-    emit({ type: "driver", subtype: "said_now", cid: item.cid });
+    sayNow(item);
     return reply({ ok: true });
   }
   if (cmd.type === "resume") {
@@ -1116,6 +1208,7 @@ function handleCommand(cmd, reply) {
     }
     if (!session) return reply({ ok: false, error: "the seat was asleep — there was no turn to stop" });
     gate.hold();
+    if (internet.leave()) return reply({ ok: true });
     const started = Date.now();
     session.interrupt()
       .then(() => emit({ type: "driver", subtype: "interrupted", ms: Date.now() - started }))
@@ -1133,7 +1226,7 @@ function handleCommand(cmd, reply) {
     return reply({ ok: true });
   }
   if (cmd.type === "state") {
-    return reply({ ok: true, name, side, agent: "claude", model: currentModel || chosenModel || "", effort: effortLevel, fast: fastMode, session_id: sessionId, seq, questions: [...pendingQuestions.keys()], queued: gate.queued, held: gate.held, queue: gate.items(), working: gate.busy, asleep: sleeping, watched, tasks: backgroundTasks.size, expecting: expecting.waitingOn(), events_write_failed: eventsTrouble.broken, rests: !anonymous, pid: process.pid });
+    return reply({ ok: true, name, side, agent: "claude", model: currentModel || chosenModel || "", effort: effortLevel, fast: fastMode, session_id: sessionId, seq, questions: [...pendingQuestions.keys()], queued: gate.queued, held: gate.held, queue: gate.items(), working: gate.busy || turnRuns, asleep: sleeping, watched, tasks: backgroundTasks.size, expecting: expecting.waitingOn(), events_write_failed: eventsTrouble.broken, rests: !anonymous, pid: process.pid });
   }
   if (cmd.type === "control") {
     const appOps = () => mcpAppOps({ session: () => session, base, seat: name });
@@ -1258,7 +1351,7 @@ function handleCommand(cmd, reply) {
 const readers = {
   models: () => claudeModels(),
   catalog: async () => {
-    const models = normalizeClaudeModels(await claudeModels());
+    const models = normalizeClaudeModels(await claudeModels(), { version: claude.version });
     /* before the first turn the session has not said which model it resolved
        to, and the seat is on the account default — same fallback the pill uses. */
     const row = pickModelRow(models, currentModel);
@@ -1294,7 +1387,12 @@ function handleFreshRequest(cmd, reply) {
   return handleWithRoom(cmd, reply);
 }
 
-const server = createSeatServer({ sockFile, shellEnvFile: shellEnvFileFor(base, name), handleCommand: handleFreshRequest, emit, leave, store: sessionStore, flush: () => sessionStore.flush() });
+function nudgeForBoard(text) {
+  const item = gate.push({ text, images: [], cid: null });
+  if (item) dispatchSay(item);
+}
+
+const server = createSeatServer({ sockFile, shellEnvFile: shellEnvFileFor(base, name), handleCommand: handleFreshRequest, desk: anonymous ? null : (next) => boardDesk({ board, next, nudge: nudgeForBoard }), emit, leave, store: sessionStore, flush: () => sessionStore.flush() });
 
 emit({ type: "driver", subtype: "started", name, cwd, model: chosenModel || null, account: logins.name, base, engine: process.argv[1], resumed: resumeId || null, pid: process.pid, asleep: bornAsleep });
 
@@ -1312,7 +1410,7 @@ async function replayTranscript(id) {
   try { replay = await transcriptTail(file); } catch { return; }
   if (!replay.tail.length) return;
   emit({ type: "driver", subtype: "replayed", count: replay.tail.length, total: replay.total });
-  for (const event of replay.tail) emit(event);
+  for (const event of asConversation(replay.tail)) emit(event);
 }
 
 if (resumeId && freshEventsFile) await replayTranscript(resumeId);
@@ -1340,6 +1438,7 @@ async function runConsume(mine = generation) {
       touch();
       if (!hookFate(message).shown) continue;
       if (message.type === "system" && message.subtype === "init") {
+        turnRuns = !idleCompactTurn;
         sessionId = message.session_id;
         if (message.model) currentModel = message.model;
         persistSession({ session_id: sessionId, cwd, model: chosenModel || null, model_id: message.model || null });
@@ -1355,6 +1454,12 @@ async function runConsume(mine = generation) {
       }
       compactRefused = compactRanDry(message) || compactRefused;
       if (message.type === "assistant" && !message.parent_tool_use_id) assistantRefused = assistantRanDry(message);
+      if (internet.holds(message)) continue;
+      if (gate.busy && endsOnlyATaskNote(message)) continue;
+      if (message.type === "result") turnRuns = false;
+      if (message.type === "result" && await waitsForTheInternet(message)) continue;
+      const late = internet.letGo();
+      if (late) emit(late);
       noteTasks(message);
       emit(idleCompactTurn ? idleTagged(message) : message);
       noteMcpApps(message);
@@ -1381,6 +1486,8 @@ let startedOver = false;
 function startOver() {
   startedOver = true;
   const lost = sessionId || resumeId;
+  ownName.forgotten();
+  board.forgotten();
   resumeId = "";
   sessionId = "";
   delete options.resume;
@@ -1399,8 +1506,7 @@ async function continueAfterRestart() {
   if (plan.act !== "continue") return;
   persistSession({ restart_recoveries: plan.tries });
   emit({ type: "driver", subtype: "restart_continued", reason: plan.reason, tasks: plan.tasks });
-  const item = gate.push({ text: plan.text, images: [], cid: null });
-  if (item) dispatchSay(item);
+  dispatchSay(gate.goesOn({ text: plan.text, images: [], cid: null }));
 }
 
 persistSession({ home: logins.home });
@@ -1413,4 +1519,9 @@ if (!bornAsleep) touch();
 armIdleCompact();
 forgetOldShots(freshEventsFile ? 0 : SHOTS_KEPT);
 await continueAfterRestart().catch((e) => emit({ type: "driver", subtype: "warning", message: `this chat could not pick its cut turn up after the restart: ${String(e?.message || e)}` }));
+setInterval(moveWhileAsleep, NEWER_LOOK_MS * (1 + Math.random())).unref?.();
+if (bornAsleep) {
+  await appendChain;
+  if (sleeping) keepTouchedAt(eventsFile, diaryTouchedAt);
+}
 if (!bornAsleep) await runConsume();

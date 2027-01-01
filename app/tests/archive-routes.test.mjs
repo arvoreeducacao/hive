@@ -9,7 +9,10 @@ function archiveHarness() {
   registerArchiveRoutes((method, path, handler) => routes.push({ method, path, handler }), {
     scanHistory: async (asked) => { calls.push(["scan", asked]); return { sessions: ["one"] }; },
     searchArchive: async (asked) => { calls.push(["search", asked]); return [{ id: "abc", hit: "aquele bug" }]; },
+    closestChats: async (asked) => { calls.push(["meaning", asked]); return { found: [{ key: "local/abc", fit: 1 }] }; },
     previewSession: async (asked) => { calls.push(["preview", asked]); return { preview: asked.id }; },
+    knownChat: async (id) => { calls.push(["one", id]); return id === "abc" ? { id } : null; },
+    chatLeft: async (asked) => { calls.push(["left", asked]); return { asked: [], prs: [], memories: [], by: "", opened: [] }; },
     runSessionSync: async () => ({ ran: true }),
     configureSessionSync: async (asked) => { calls.push(["configure", asked]); return { repo: asked.repo }; },
     bodyOf: async (req) => req.body,
@@ -39,7 +42,10 @@ test("archive routes keep the original method and path pairs, plus the deep sear
   assert.deepEqual(routes.map(({ method, path }) => [method, path]), [
     [null, "/api/archive"],
     [null, "/api/archive/search"],
+    ["POST", "/api/archive/meaning"],
     [null, "/api/archive/preview"],
+    [null, "/api/archive/one"],
+    [null, "/api/archive/left"],
     ["POST", "/api/session-sync/run"],
     ["POST", "/api/session-sync"],
     [null, "/api/session-sync"],
@@ -62,6 +68,22 @@ test("archive preview and write routes pass the original request shapes", async 
     ["configure", { repo: "owner/sessions" }],
     ["bring", { id: "abc" }]
   ]);
+});
+
+test("a chat is found by its id, and what it left is asked by its id and its seat", async () => {
+  const hive = archiveHarness();
+  assert.deepEqual(await hive.call(null, "/api/archive/one", { query: "?id=abc" }), [{ value: { session: { id: "abc" } }, status: 200 }]);
+  assert.deepEqual(await hive.call(null, "/api/archive/one"), [{ value: { session: null }, status: 200 }]);
+  await hive.call(null, "/api/archive/left", { query: "?id=abc&seat=shop" });
+  await hive.call(null, "/api/archive/left", { query: "?id=abc" });
+  assert.deepEqual(hive.calls, [["one", "abc"], ["one", ""], ["left", { id: "abc", seat: "shop" }], ["left", { id: "abc", seat: "" }]]);
+});
+
+test("the search by meaning takes the words, and a preview says which agent the chat belongs to", async () => {
+  const hive = archiveHarness();
+  assert.deepEqual(await hive.call("POST", "/api/archive/meaning", { body: { asked: "that bug" } }), [{ value: { found: [{ key: "local/abc", fit: 1 }] }, status: 200 }]);
+  await hive.call(null, "/api/archive/preview", { query: "?id=session_1&where=local&agent=kimi" });
+  assert.deepEqual(hive.calls, [["meaning", "that bug"], ["preview", { id: "session_1", where: "local", agent: "kimi" }]]);
 });
 
 /* the panel is handed the last snapshot and told a scan is running, which is the

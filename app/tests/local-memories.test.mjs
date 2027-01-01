@@ -31,15 +31,20 @@ test("every memory folder is listed once, a worktree's symlink to the hub folder
   assert.deepEqual(memories.map((one) => [one.id, one.title, one.hook, one.scope]), [["-Users-ana-hub/a.md", "A", "gancho de a", ""], ["-Users-ana-hub/b.md", "B", "gancho de b", ""]]);
 });
 
-test("the status of a memory carries its scope, its index title and its pull request, and a missing one is gone", async () => {
+test("a memory says which ones it points at and which chat wrote it", async () => {
+  const { local, hub } = place();
+  writeFileSync(join(hub, "c.md"), "---\nname: c\ndescription: about c\nmetadata:\n  type: project\n  originSessionId: chat-1\n---\n\nSee [[a]] and [[b.md|the other]].\n");
+  const { memories } = await local.list();
+  const said = Object.fromEntries(memories.map((one) => [one.file, [one.links, one.origin]]));
+  assert.deepEqual(said, { "a.md": [[], ""], "b.md": [[], ""], "c.md": [["a", "b"], "chat-1"] });
+});
+
+test("the status of a memory carries its scope and its index title, and a missing one is gone", async () => {
   const { local } = place();
   assert.deepEqual(await local.statuses(["-Users-ana-hub/a.md", "-Users-ana-hub/nope.md"]), {
-    "-Users-ana-hub/a.md": { gone: false, scope: "", title: "A", proposed: null },
+    "-Users-ana-hub/a.md": { gone: false, scope: "", title: "A" },
     "-Users-ana-hub/nope.md": { gone: true }
   });
-  await local.markProposed(["-Users-ana-hub/a.md"], { number: 9, url: "https://github.com/o/r/pull/9", repo: "o/r" });
-  const after = await local.statuses(["-Users-ana-hub/a.md"]);
-  assert.deepEqual(after["-Users-ana-hub/a.md"].proposed, { number: 9, url: "https://github.com/o/r/pull/9" });
 });
 
 test("changing the scope writes the frontmatter, and undo puts the file back as it was", async () => {
@@ -85,46 +90,8 @@ test("ids and paths outside the memory folders are refused", async () => {
   assert.equal(memoryIdOfPath("/etc/passwd", projects), "");
 });
 
-test("a proposed memory carries its pull request until it is merged, then the personal copy goes and undo can bring it back", async () => {
-  const { local, hub } = place();
-  await local.markProposed(["-Users-ana-hub/a.md"], { number: 9, url: "https://github.com/acme/hub/pull/9", repo: "acme/hub" });
-  const listed = await local.list();
-  assert.equal(listed.memories.find((one) => one.file === "a.md").proposed.number, 9);
-  assert.deepEqual(await local.pendingPrs(), [{ repo: "acme/hub", number: 9 }]);
-  const open = await local.settle(() => "OPEN");
-  assert.deepEqual(open.merged, []);
-  assert.equal(existsSync(join(hub, "a.md")), true);
-  const merged = await local.settle((key) => (key === "acme/hub#9" ? "MERGED" : undefined));
-  assert.deepEqual(merged.merged, [{ number: 9, count: 1 }]);
-  assert.equal(existsSync(join(hub, "a.md")), false);
-  assert.doesNotMatch(readFileSync(join(hub, "MEMORY.md"), "utf8"), /a\.md/);
-  assert.deepEqual(await local.pendingPrs(), []);
-  await local.undo(merged.entry);
-  assert.equal(existsSync(join(hub, "a.md")), true);
-  assert.equal((await local.pendingPrs()).length, 1);
-});
-
-test("a proposal closed without merging gives the memory back to the candidates", async () => {
-  const { local, hub } = place();
-  await local.markProposed(["-Users-ana-hub/b.md"], { number: 5, url: "u", repo: "acme/hub" });
-  await local.settle(() => "CLOSED");
-  assert.equal(existsSync(join(hub, "b.md")), true);
-  assert.equal((await local.list()).memories.find((one) => one.file === "b.md").proposed, null);
-});
-
 test("the project reads as the folder the sessions ran in, or as the slug without the home", () => {
   assert.equal(projectLabel("-Users-ana-Developer-hub", "/Users/ana/Developer/hub", "/Users/ana"), "~/Developer/hub");
   assert.equal(projectLabel("-Users-ana-Developer-hub", "", "/Users/ana"), "~/Developer-hub");
   assert.equal(projectLabel("-workspace-repos-hub", "", "/Users/ana"), "-workspace-repos-hub");
-});
-
-test("a proposal mark says whether its pull request carries other memories, and unmarking forgets it", async () => {
-  const { local } = place();
-  await local.markProposed(["-Users-ana-hub/a.md"], { number: 3, url: "u", repo: "acme/hub" });
-  assert.equal((await local.markOf("-Users-ana-hub/a.md")).shared, false);
-  await local.markProposed(["-Users-ana-hub/b.md"], { number: 3, url: "u", repo: "acme/hub" });
-  assert.equal((await local.markOf("-Users-ana-hub/a.md")).shared, true);
-  await local.unmark("-Users-ana-hub/a.md");
-  assert.equal(await local.markOf("-Users-ana-hub/a.md"), null);
-  assert.equal((await local.markOf("-Users-ana-hub/b.md")).number, 3);
 });

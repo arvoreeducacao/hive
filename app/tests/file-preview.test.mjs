@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { decodePreviewText, delimiterOf, filePreviewKind, highlightLanguageOf, parseDelimited, previewTable, rendersByDefault, withoutFrontMatter } from "../src/app/file-preview.js";
+import { decodePreviewText, delimiterOf, filePreviewKind, highlightLanguageOf, parseDelimited, previewTable, rendersByDefault, showsWhole, withoutFrontMatter } from "../src/app/file-preview.js";
 
 test("the kind comes from the type, and from the name when the type says nothing", () => {
   assert.equal(filePreviewKind("notas.md", "text/plain"), "markdown");
@@ -47,4 +47,13 @@ test("quoted cells keep their commas and line breaks", () => {
 test("front matter is masked before markdown renders", () => {
   assert.equal(withoutFrontMatter("---\ntitle: x\n---\n# Oi"), "# Oi");
   assert.equal(withoutFrontMatter("# Oi\n---\n"), "# Oi\n---\n");
+});
+
+test("a phone screen shows whole beside the chat; a page, long or wide, takes the width and scrolls", () => {
+  assert.equal(showsWhole(1179, 2556), true);
+  assert.equal(showsWhole(1080, 1920), true);
+  assert.equal(showsWhole(1920, 2130), false);
+  assert.equal(showsWhole(1920, 9000), false);
+  assert.equal(showsWhole(1920, 975), false);
+  assert.equal(showsWhole(0, 0), false);
 });

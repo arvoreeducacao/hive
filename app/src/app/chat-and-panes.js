@@ -1,44 +1,69 @@
+import { boardMoved } from "./board-store.js";
+import { standBeside } from "./beside-mark.js";
+import { editPlace, growTo, landEdited } from "./cell-grow.js";
+import { takeAway } from "./cell-leave.js";
+import { cellOn } from "./cell-on.js";
+import { effortSays } from "./effort-words.js";
+import { waitHtml } from "./waiting.js";
+import { whenBack } from "./when-back.js";
 import { settleProviderTransfer, startFresh, switchSeatProvider } from "./provider-transfer.js";
 import { render } from "./arrange.js";
-import { markCopied } from "./avatars.js";
-import { forgetSeat } from "./blocks.js";
-import { attachFilesToSeat, interruptStructured, noteDriverSleep, rememberSent, svCmd, svEarlier, svReset, svTrimTurns, svTypePath } from "./chat-stretches.js";
+import { forgetSeat, soloSeat } from "./blocks.js";
+import { attachFilesToSeat, interruptStructured, noteDriverSleep, rememberSent, svCmd, svEarlier, svReset, svTrimTurns, svTypePath, warmSeat } from "./chat-stretches.js";
 import { svForked } from "./chat-fork.js";
 import { closeAsk, composerDriverNote, composerSaw, noteAsk, paintQueue } from "./composer.js";
 import { dressCatalog, paintFastMark, paintModelFoot, rememberSeatPick } from "./composer-models.js";
 import { rememberedModel, rememberedOptions } from "./model-memory.js";
 import { seatEventSeen } from "./seat-events.js";
 import { paintSaidChips } from "./context-chips.js";
-import { svConvBubbleOf, svConvDispatched, svConvDraftDrop, svConvMentions, svConvNote, svConvPeer, svConvSwitch, svConvRecovered, svConvResay, svConvRetry, svConvRewind, svConvRunOff, svConvSaid, svConvSaidAs, svConvSettle, svConvShow, svConvShowTail, svConvSteer, svConvSteerSaw, svConvStopped, svConvStream, svConvThink, svConvThinking, svConvThumb, svConvTurnEnded, svConvTurnStart, svConvUnsay } from "./conversation-model.js";
+import { svConvAside, svConvBroke, svConvBubbleOf, svConvDispatched, svConvTold, svConvWriting, svConvDraftDrop, svConvMended, svConvMentions, svConvNote, svConvPeer, svConvToPerson, svConvSwitch, svConvTakenBack, svConvRecovered, svConvResay, svConvRetry, svConvRewind, svConvRunOff, svConvSaid, svConvSaidAs, svConvSettle, svConvShow, svConvShowTail, svConvSteer, svConvSteerSaw, svConvStopped, svConvStream, svConvThink, svConvThinking, svConvThumb, svConvTurnEnded, svConvTurnStart, svConvUnsay } from "./conversation-model.js";
+import { connectionNoteOf, personChatOf } from "./bond-words.js";
 import { editFailed } from "./edit-message.js";
-import { $, apiGet, chooseOption, esc, raycastOn, forgetUpload, liveMarkdown, lookFor, markUpload, NATIVE_COMMAND_NAMES, phrase, reachRef, readPage, renderMarkdown, sayPage, st, svgIcon } from "./core.js";
+import { $, apiGet, apiPost, boxesOfRefs, chooseOption, esc, glideToRef, raycastOn, forgetUpload, liveMarkdown, lookFor, markUpload, NATIVE_COMMAND_NAMES, phrase, reachRef, readPage, renderMarkdown, sayPage, st, svgIcon } from "./core.js";
 import { effortBars } from "/assets/behavior-defaults.mjs";
 import { drafts } from "./draft-seat.js";
 import { closeTile, openTile, pull, releaseKeyboard } from "./focus-navigation.js";
-import { accountDisplayName, accountSaid, loginForNewChat, providerAccounts, providerName, providerReady, providerWhyNot, pullAccounts, readyAgents } from "./providers.js";
+import { accountDisplayName, accountRoomSay, accountSaid, apiKeyRoomSay, loginForNewChat, providerAccounts, providerName, providerReady, providerWhyNot, pullAccounts, readyAgents, updateNoticeSay } from "./providers.js";
 import { enrichMarkdown } from "./markdown-rich.js";
 import { memoryTurnEnded, memoryTurnSaw } from "./memory-turn.js";
-import { mcpAuthenticate, mcpSignInsAtInit } from "./mcp-sign-in.js";
+import { readMarks, troubleAsNote } from "./message-changes.js";
+import { mcpAuthenticate, mcpSignInsAtInit, saySignedIn } from "./mcp-sign-in.js";
 import { commandCardView } from "../views.js";
 import { wireMdShots, wireShelfLinks } from "./picture-preview.js";
 import { dropFieldPane, paneShownFor, takeFieldPane } from "./plane.js";
 import { pullThreads } from "./prs.js";
-import { expandMentions, expandPeople, seatLabel, splitPeerHandle } from "./pure-helpers.js";
+import { calmly, expandMentions, expandPeople, phonePicturesIn, seatLabel, splitPeerHandle } from "./pure-helpers.js";
+import { writtenOffline } from "./net-state.js";
 import { chatOfThread, closeFinish, finishOn, goToPr } from "./seat-menu.js";
-import { paintPageChrome, pullShelf, shelfLinkTab, shelfOnScreen, shelfPickedProposal, shelfVersionsOf } from "./shelf.js";
+import { closeShelf, paintPageChrome, pullShelf, shelfLinkTab, shelfOnScreen, shelfPickedProposal } from "./shelf.js";
 import { paintActivity, refreshContext, refreshDriverState, structPool, svActivity, svAppend, svDequeue, svDequeuedEarly, svLine } from "./structured-seats.js";
 import { keepAgentTasks } from "./agent-tasks.js";
 import { noteSubagentEvent, stopRunsOfAnEndedProcess } from "./subagent-runs.js";
 import { ART_WEBVIEW, artClock, artifactIndexAt, shelfPageOf, svSubCall, svSubEcho, svSubLanded, svSubTask, svSubUnpin, svSubsOfAnEndedProcess, svToolCard, svToolResult, tookLabel } from "./subagents-dock.js";
-import { keyFromPage, registerSurface, sidePanelDeviceHost, sidePanelDevicePane, sidePanelWebHost } from "./side-panel.js";
+import { pagesToOpen } from "./beside-new.js";
+import { chatsWithPages, forgetPages, keepPages, lastHeard, noteHeard, pagesKept, sweepPages } from "./kept-pages.js";
+import { keyFromPage, newTabBeside, offerTabBeside, registerSurface, sidePanelDeviceHost, sidePanelDevicePane, sidePanelWebHost } from "./side-panel.js";
 import { dressWebPane, paintWebExtras, tabIconHtml, watchFrame, webChord } from "./web-pane-extras.js";
+import { hushTab, keepTabHush, letTabSound } from "./quiet-tabs.js";
+import { turnRunning, fitToPane, viewportOutlivedTheTurn } from "./web-viewport.js";
+import { handFollows, handIsOut, handKeys, handLeaves, handLetsGo, handOpens, handPresses, handReads, handSays, handShoots, handTo, handTypes, sayChoice, sayClick, sayOpen, sayPoint, sayTyping, sayWait, typingPieces } from "./page-hand.js";
+import { playOnDevice } from "./device-hand.js";
 import { toClipboard } from "./terminal-history.js";
+import { toast } from "./composer-toast.js";
 import { closePrs, closeThreadPanel, exitReview, openThreadOf, prsOnScreen, pullPrs } from "./thread.js";
 import { closeQuestion, dropQuestion, questionCard } from "./question-card.js";
 import { ARTIFACT_LINK, toolSays, trimBody, unwrapHiveCall } from "./tool-face.js";
 import { svMcpApp } from "./mcp-apps.js";
 import { putHidden, putText } from "./dom-writes.js";
+import { readParkWake } from "/assets/park-wake.mjs";
+import { readMissedCall } from "../../../server/phone/calls.mjs";
 import { readWake } from "/assets/pr-wake.mjs";
+import { readSlackNote } from "../../../server/slack/slack-note.mjs";
+import { boxOnPage } from "/assets/page-map.mjs";
+import { runBrowserDialog, runBrowserDownloads, runBrowserDrag, runBrowserForm, runBrowserLanded, runBrowserPdf, runBrowserType } from "./browser-ops.js";
+import { downloadRunning, openDownloads, paintDownloads, startWebDownloads } from "./web-downloads.js";
+import { paintQuestions, questionOn, sayQuestion, startWebQuestions } from "./web-questions.js";
+import { closeWindow, driveWindow, escapeWindow, paintWebWindows, startWebWindows, windowOf, windowTheSeatDrives, windowsOn } from "./web-windows.js";
 
 const PR_LINK = /^https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/pull\/\d+(?:[/?#]\S*)?$/;
 
@@ -74,6 +99,11 @@ function leavesForTheBrowser(ev, apple = applePlatform()) {
 }
 
 const openOutside = (href) => { if (/^https?:/i.test(href || "")) window.open(href, "_blank", "noopener,noreferrer"); };
+
+function openLink(name, href, ev) {
+  if (leavesForTheBrowser(ev)) return openOutside(href);
+  homeOfLink(name, href)?.();
+}
 
 function wireLinks(name, root) {
   if (!root) return;
@@ -198,6 +228,8 @@ st.deviceSaying = "";
 
 st.deviceTape = null;
 
+const RESTART_FRESH_MS = 20000;
+
 const DEVICE_BEAT = 120;
 
 const DEVICE_RETRY = 3000;
@@ -298,6 +330,14 @@ async function startDevice(name) {
   askWhichPhone(name, found.ways);
 }
 
+async function offerPhones(name) {
+  sayOnDevice(name, phrase("looking for a phone to boot"));
+  const found = await phonesToBoot();
+  if (st.deviceChat !== name || deviceOfSeat(name) || st.deviceBooting) return;
+  if (found.error) return sayOnDevice(name, found.error);
+  askWhichPhone(name, found.ways);
+}
+
 const devicePaneOfName = (name) => (typeof sidePanelDeviceHost === "function" && sidePanelDeviceHost(name)?.querySelector(".art.device")) || document.querySelector(`.tile[data-name="${name}"] .art.device`);
 
 function askWhichPhone(name, ways) {
@@ -354,6 +394,7 @@ function openDevice(name) {
   if (st.webChat) closeBrowser();
   if (st.reviewChat) exitReview();
   if (st.threadChat) closeThreadPanel();
+  if (st.diffChat === name) st.diffChat = null;
   if (prsOnScreen()) closePrs();
   if (finishOn()) closeFinish();
   releaseKeyboard();
@@ -554,7 +595,7 @@ function devicePaneOf(el, s) {
       <div class="art-id"><b>${phrase("device")}</b><span></span></div>
       <button class="art-btn shut device-shut" aria-label="${phrase("close the device")}"><svg aria-hidden="true"><use href="#i-close"/></svg></button>
     </div>
-    <form class="device-bar"><button type="button" class="device-print" title="${phrase("send a screenshot of this screen to the chat")}" aria-label="${phrase("send a screenshot of this screen to the chat")}"><svg aria-hidden="true"><use href="#i-camera"/></svg></button><button type="button" class="device-key" data-key="BACK">${phrase("BACK")}</button><button type="button" class="device-key" data-key="HOME">${phrase("HOME")}</button><input type="text" spellcheck="false" autocomplete="off" placeholder="${phrase("type here — Enter sends it to the device")}"></form>
+    <form class="device-bar"><button type="button" class="device-print" title="${phrase("send a screenshot of this screen to the chat")}" aria-label="${phrase("send a screenshot of this screen to the chat")}"><svg aria-hidden="true"><use href="#i-camera"/></svg></button><button type="button" class="device-key" data-key="BACK">${phrase(cellOn() ? "Back" : "BACK")}</button><button type="button" class="device-key" data-key="HOME">${phrase(cellOn() ? "Home button" : "HOME")}</button><input type="text" spellcheck="false" autocomplete="off" placeholder="${phrase(cellOn() ? "Type on the device" : "type here — Enter sends it to the device")}"></form>
     <div class="art-stage"><img class="device-screen" hidden alt="${phrase("the screen of the device this seat is driving")}"><canvas class="device-live" hidden aria-label="${phrase("the screen of the device this seat is driving")}"></canvas><div class="art-gone"></div></div>`;
   pane.addEventListener("click", (ev) => ev.stopPropagation());
   pane.querySelector(".device-shut").addEventListener("click", closeDevice);
@@ -622,17 +663,19 @@ function paintDeviceOfChat(el, s) {
   const on = st.deviceChat === s.name && paneShownFor(s.name);
   const host = on && typeof sidePanelDeviceHost === "function" ? sidePanelDeviceHost(s.name) : null;
   el.classList.toggle("deviced", on && !host);
-  if (on && !host) el.classList.add("arting");
+  if (on && !host) standBeside(el);
   if (on && !host && s.device?.width && s.device?.height) el.style.setProperty("--dev-ar", (s.device.width / s.device.height).toFixed(4));
   if (host) el.querySelector(":scope > .art.device")?.remove();
   const had = (host || el).querySelector(".art.device");
   if (!on) {
     const stale = had || (typeof sidePanelDevicePane === "function" ? sidePanelDevicePane(s.name) : null);
     if (stale) { stale.remove(); stopDeviceFrames(); }
+    if (s.device) playOnDevice({ name: s.name, device: s.device }, { seen: false, running: false });
     return;
   }
   const pane = had || devicePaneOf(host || el, s);
   const d = s.device;
+  playOnDevice({ name: s.name, device: d, pane, home: () => sealOfChat(el) }, { seen: cellOn() && !!d, running: turnRunning(s.name) });
   pane.querySelector(".art-id span").textContent = `${s.name}${d ? ` · ${deviceSaid(d)}` : ""}`;
   const gone = pane.querySelector(".art-gone");
   const img = pane.querySelector(".device-screen");
@@ -640,7 +683,8 @@ function paintDeviceOfChat(el, s) {
     stopDeviceFrames();
     img.hidden = true;
     gone.hidden = false;
-    if (st.deviceSaying !== s.name) gone.textContent = phrase("no device on this seat — press the phone above, or ask the seat for device_open");
+    if (st.deviceSaying !== s.name && cellOn()) offerPhones(s.name);
+    else if (st.deviceSaying !== s.name) gone.textContent = phrase("no device on this seat — press the phone above, or ask the seat for device_open");
     return;
   }
   if (st.deviceGone && st.deviceGone !== deviceKeyOf(d)) st.deviceGone = "";
@@ -746,7 +790,7 @@ function paintCanopyOfChat(el, s) {
 
 function paintCockpitOfChat(el, s) {
   const on = st.cockChat === s.name && st.open === s.name && ART_WEBVIEW;
-  if (on) el.classList.add("arting");
+  if (on) standBeside(el);
   const had = el.querySelector(".art.cockpit");
   if (!on) { had?.remove(); return; }
   const pane = had || cockpitPaneOf(el, s);
@@ -779,9 +823,41 @@ const webOfSeat = new Map();
 
 const webStateOf = (name) => {
   let web = webOfSeat.get(name);
-  if (!web) { web = { tabs: [], active: 0 }; webOfSeat.set(name, web); }
+  if (!web) {
+    const before = pagesKept(name);
+    web = { tabs: (before?.urls || []).map((url) => ({ id: `w${++webSeq}`, url, title: "", kind: "web" })), active: before?.active || 0 };
+    webOfSeat.set(name, web);
+    const driven = web.tabs[before?.driven ?? -1];
+    if (driven) {
+      drivenTab.set(name, driven.id);
+      hushTab(driven);
+    }
+  }
   return web;
 };
+
+const isAnon = (name) => !!st.data.sessions.find((one) => one.name === name)?.anon;
+
+function keepPagesOf(name) {
+  const web = webOfSeat.get(name);
+  if (!web || web.putAway || (soloSeat && soloSeat !== name) || isAnon(name)) return;
+  keepPages(name, web, drivenTab.get(name));
+}
+
+function putPagesAway(name) {
+  const web = webOfSeat.get(name);
+  if (web) web.putAway = true;
+  forgetPages(name);
+}
+
+const takePagesOut = (name) => { webStateOf(name).putAway = false; };
+
+function bringPagesBack() {
+  const alive = new Set(st.data.sessions.filter((one) => !one.anon).map((one) => one.name));
+  const traceless = st.data.sessions.filter((one) => one.anon);
+  if (!soloSeat) sweepPages(alive, new Set([...(st.data.shut || []), ...[...(st.data.archived || []), ...traceless].map((one) => one.name)]));
+  for (const name of chatsWithPages()) if (alive.has(name) && !webOfSeat.has(name)) webStateOf(name);
+}
 
 const webTabNow = (name) => {
   const web = webOfSeat.get(name);
@@ -863,12 +939,19 @@ function landSeatOn(name, raw) {
   const tab = tabTheSeatDrives(name);
   if (!tab) return null;
   const web = webStateOf(name);
+  const frame = frameOfTab(name, tab);
+  if (!personIsInside(name, frame)) hushTab(tab, frame);
   tab.kind = "web";
   tab.slug = "";
   tab.url = url;
   tab.title = "";
   tab.since = Date.now();
+  tab.settled = 0;
+  tab.wrong = "";
+  leaveQuietly(frame);
+  driveWindow(name);
   shutByThePerson.delete(name);
+  takePagesOut(name);
   if (!web.tabs.some((t) => t.url && t.id !== tab.id)) web.active = web.tabs.indexOf(tab);
   return tab;
 }
@@ -891,19 +974,6 @@ function wantShelfIndex(fresh) {
   pullShelf(!!fresh).finally(() => { st.shelfWanted = false; render(); });
 }
 
-function askAboutArtifactTab(name) {
-  const t = webTabNow(name);
-  const box = structPool.get(name)?.host.querySelector(".sv-composer textarea");
-  if (!box || t?.kind !== "artifact") return;
-  const page = shelfPageOf(t.slug);
-  const now = shelfVersionsOf(page, t.tab).find((v) => v.n === t.version);
-  const about = [page?.title || t.slug, now?.label].filter(Boolean).join(" · ");
-  if (!box.value.trim()) box.value = `about "${about}": `;
-  box.focus();
-  box.setSelectionRange(box.value.length, box.value.length);
-  box.dispatchEvent(new Event("input", { bubbles: true }));
-}
-
 const artifactTabOf = (name) => (webOfSeat.get(name)?.tabs || []).find((t) => t.kind === "artifact") || null;
 
 const showingArtifact = (name, slug) => {
@@ -912,8 +982,75 @@ const showingArtifact = (name, slug) => {
   return st.webChat === name && paneShownFor(name) && tab?.kind === "artifact" && (!slug || tab.slug === slug);
 };
 
+const DRIVE_TABS = { documento: "document", plano: "plan", lente: "lens", telas: "screens" };
+
+function moveShelfTabsToTheDrive() {
+  let moved = false;
+  for (const [name, web] of webOfSeat) {
+    for (const tab of web.tabs) {
+      if (tab.kind !== "artifact" || !tab.slug) continue;
+      const onTheDrive = driveAddressOfShelf(tab.slug, tab.tab);
+      if (!onTheDrive) continue;
+      tab.kind = "web";
+      tab.slug = "";
+      tab.url = onTheDrive;
+      tab.title = "";
+      tab.since = Date.now();
+      moved = true;
+    }
+    if (moved) touchWeb(name);
+  }
+  if (moved) render();
+}
+
+function learnTheDrive(url) {
+  st.driveOrigin = typeof url === "string" && /^https?:\/\//.test(url) ? url.replace(/\/+$/, "") : "";
+  const hidden = !!st.driveOrigin;
+  document.documentElement.toggleAttribute("data-drive", hidden);
+  const entry = document.getElementById("btn-shelf");
+  if (entry) entry.hidden = hidden;
+  if (!hidden) return;
+  if (shelfOnScreen()) closeShelf();
+  st.shelf = { repo: "", pages: [], drive: st.driveOrigin };
+  moveShelfTabsToTheDrive();
+  render();
+}
+
+const driveLearned = (async () => {
+  try {
+    const said = await (await fetch("/api/drive/where")).json();
+    learnTheDrive(said?.url);
+  } catch {}
+})();
+
+function driveAddressOfShelf(slug, tab) {
+  if (!st.driveOrigin || !slug) return "";
+  const driveTab = DRIVE_TABS[tab] || "";
+  return `${st.driveOrigin}/drive/a/shelf:${slug}${driveTab ? `?tab=${driveTab}` : ""}`;
+}
+
+function openDriveTab(name, url, quiet) {
+  const web = webStateOf(name);
+  const tab = web.tabs.find((t) => t.kind === "web" && t.url === url) || web.tabs.find((t) => t.kind === "artifact") || addWebTab(name, "web");
+  if (!tab) return null;
+  tab.kind = "web";
+  tab.slug = "";
+  tab.url = url;
+  tab.title = "";
+  tab.since = Date.now();
+  web.active = web.tabs.indexOf(tab);
+  touchWeb(name);
+  if (st.webChat === name && paneShownFor(name)) render();
+  else if (!quiet) openBrowser(name);
+  return tab;
+}
+
+const onTheDriveAlready = (url) => (st.driveOrigin && String(url || "").startsWith(`${st.driveOrigin}/drive/`) ? String(url) : "");
+
 function openArtifactTab(name, index, v, quiet) {
   if (!ART_WEBVIEW || !index || !index.slug) return null;
+  const onTheDrive = onTheDriveAlready(index.url) || driveAddressOfShelf(index.slug, index.tab);
+  if (onTheDrive) return openDriveTab(name, onTheDrive, quiet);
   const web = webStateOf(name);
   const tab = web.tabs.find((t) => t.kind === "artifact") || addWebTab(name, "artifact");
   tab.kind = "artifact";
@@ -940,7 +1077,9 @@ function closeWebTab(name, id) {
   }
   wokeForAShot.delete(name);
   web.tabs.splice(i, 1);
+  if (i < web.active) web.active -= 1;
   web.active = Math.max(0, Math.min(web.active, web.tabs.length - 1));
+  keepPagesOf(name);
   if (!web.tabs.length) return closeBrowser();
   render();
 }
@@ -951,7 +1090,17 @@ function gotoWeb(name, raw) {
   const web = webStateOf(name);
   if (!web.tabs.length) addWebTab(name);
   const tab = web.tabs[web.active];
+  letTabSound(tab, frameOfTab(name, tab));
   const shelved = shelfTabOf(url);
+  const onTheDrive = shelved ? driveAddressOfShelf(shelved.slug, shelved.tab) : "";
+  if (onTheDrive) {
+    tab.kind = "web";
+    tab.slug = "";
+    tab.url = onTheDrive;
+    tab.title = "";
+    render();
+    return;
+  }
   tab.kind = shelved ? "artifact" : "web";
   tab.slug = shelved?.slug || "";
   tab.tab = shelved?.tab || "";
@@ -969,6 +1118,7 @@ function openBrowser(name) {
   if (st.deviceChat) closeDevice();
   if (st.reviewChat) exitReview();
   if (st.threadChat) closeThreadPanel();
+  if (st.diffChat === name) st.diffChat = null;
   if (prsOnScreen()) closePrs();
   if (finishOn()) closeFinish();
   releaseKeyboard();
@@ -990,34 +1140,11 @@ function webPaneOf(el, s) {
   const pane = document.createElement("section");
   pane.className = "art web";
   pane.innerHTML = `
-    <div class="art-head">
-      <svg class="art-face" aria-hidden="true"><use href="#i-browser"/></svg>
-      <div class="art-id"><b>${phrase("browser")}</b><span></span></div>
-      <button class="art-btn first web-out">${phrase("browser")}</button>
-      <button class="art-btn web-link" hidden>${phrase("copy link")}</button>
-      <button class="art-btn web-ask" hidden>${phrase("ask for a change")}</button>
-      <button class="art-btn shut web-shut" title="${phrase("hide the browser — the pages stay open and the seat keeps using them")}" aria-label="${phrase("hide the browser")}"><svg aria-hidden="true"><use href="#i-close"/></svg></button>
-    </div>
-    <div class="web-tabs"></div>
-    <form class="web-url"><button type="button" class="web-step web-back" title="${phrase("back")}" aria-label="${phrase("back")}"><svg aria-hidden="true"><use href="#i-chev"/></svg></button><button type="button" class="web-step web-fwd" title="${phrase("forward")}" aria-label="${phrase("forward")}"><svg aria-hidden="true"><use href="#i-chev"/></svg></button><button type="button" class="web-step web-again" title="${phrase("reload this page")}" aria-label="${phrase("reload this page")}"><svg aria-hidden="true"><use href="#i-reload"/></svg></button><input type="text" spellcheck="false" placeholder="${phrase("address — localhost:3000 or any page")}"><button type="button" class="web-print" title="${phrase("send a screenshot of this screen to the chat")}" aria-label="${phrase("send a screenshot of this screen to the chat")}"><svg aria-hidden="true"><use href="#i-camera"/></svg></button><button type="button" class="web-review" title="${phrase("ask the AI to review this screen")}">${phrase("review")}</button><button type="button" class="web-pick" title="${phrase("point at an element to talk about it right there")}"><svg aria-hidden="true"><use href="#i-target"/></svg><span>${phrase("reference")}</span></button><span class="web-faces" hidden></span></form>
+    <form class="web-url"><button type="button" class="web-step web-back" title="${phrase("back")}" aria-label="${phrase("back")}"><svg aria-hidden="true"><use href="#i-chev"/></svg></button><button type="button" class="web-step web-fwd" title="${phrase("forward")}" aria-label="${phrase("forward")}"><svg aria-hidden="true"><use href="#i-chev"/></svg></button><button type="button" class="web-step web-again" title="${phrase("reload this page")}" aria-label="${phrase("reload this page")}"><svg aria-hidden="true"><use href="#i-reload"/></svg></button><input type="text" spellcheck="false" placeholder="${phrase(cellOn() ? "Address or localhost:3000" : "address — localhost:3000 or any page")}"><button type="button" class="web-print" title="${phrase("send a screenshot of this screen to the chat")}" aria-label="${phrase("send a screenshot of this screen to the chat")}"><svg aria-hidden="true"><use href="#i-camera"/></svg></button><button type="button" class="web-review" title="${phrase("ask the AI to review this screen")}">${phrase("review")}</button><button type="button" class="web-pick" title="${phrase("point at an element to talk about it right there")}"><svg aria-hidden="true"><use href="#i-target"/></svg><span>${phrase("reference")}</span></button><span class="web-faces" hidden></span></form>
     <div class="web-rail sh-tabs" hidden></div>
     <div class="art-stage"></div>`;
   followStageSize(pane.querySelector(".art-stage"));
   pane.addEventListener("click", (ev) => ev.stopPropagation());
-  pane.querySelector(".web-shut").addEventListener("click", closeBrowser);
-  pane.querySelector(".web-out").addEventListener("click", () => {
-    const t = webTabNow(s.name);
-    if (!t) return;
-    if (t.kind === "artifact") return window.hiveOpenShelf({ slug: t.slug, tab: t.tab, version: t.version });
-    if (t.url) window.open(t.url, "_blank");
-  });
-  pane.querySelector(".web-link").addEventListener("click", (ev) => {
-    ev.stopPropagation();
-    const t = webTabNow(s.name);
-    if (t?.kind !== "artifact") return;
-    toClipboard(shelfLinkOf(t.slug, t.tab)).then(() => markCopied(pane.querySelector(".web-link")), () => {});
-  });
-  pane.querySelector(".web-ask").addEventListener("click", (ev) => { ev.stopPropagation(); askAboutArtifactTab(s.name); });
   pane.querySelector(".web-url").addEventListener("submit", (ev) => {
     ev.preventDefault();
     const field = ev.currentTarget.querySelector("input");
@@ -1039,7 +1166,7 @@ function webPaneOf(el, s) {
   pane.querySelector(".web-pick").addEventListener("click", (ev) => { ev.stopPropagation(); toggleWebPick(s.name, pane); });
   el.appendChild(pane);
   dressWebPane(pane, webExtrasOf(s.name));
-  setTimeout(() => pane.querySelector(".web-url input")?.focus(), 0);
+  if (!cellOn() || !webTabNow(s.name)?.url) setTimeout(() => pane.querySelector(".web-url input")?.focus(), 0);
   return pane;
 }
 
@@ -1073,6 +1200,19 @@ function markDriving(name, busy) {
   paintDrivingSoon();
 }
 
+const droveSince = (name, since) => {
+  const said = webDriving.get(name);
+  return !!said && (said.busy > 0 || said.until - DRIVING_LINGER >= since);
+};
+
+function showDrivenPage(name) {
+  const web = webStateOf(name);
+  const at = web.tabs.findIndex((tab) => tab.id === drivenTab.get(name));
+  if (at >= 0) web.active = at;
+  if (browserOnScreen(name)) return render();
+  openBrowser(name);
+}
+
 let personsFocus = null;
 let lastFocus = null;
 
@@ -1081,7 +1221,7 @@ document.addEventListener("focusin", (ev) => {
   if (!ev.target.closest?.("#webyard")) personsFocus = ev.target;
 }, true);
 
-const SEAT_HAND_OPS = new Set(["click", "hover", "type", "key", "step", "choose", "upload"]);
+const SEAT_HAND_OPS = new Set(["click", "hover", "type", "key", "step", "choose", "upload", "aim", "fill", "drag", "form"]);
 const SEAT_HAND_LINGER = 800;
 const seatHands = new Map();
 const handJobs = new Set();
@@ -1100,16 +1240,35 @@ const seatHandsOnThePage = (name) => {
 
 const pageMayHoldFocus = (name) => webYards.get(name)?.classList.contains("onstage") && !seatHandsOnThePage(name);
 
+const personIsInside = (name, frame) => !!frame && document.activeElement === frame && pageMayHoldFocus(name);
+
 const pageThePersonWasIn = (frame) =>
   lastFocus !== frame && lastFocus?.isConnected && lastFocus.matches?.("#webyard .yard.onstage webview:not(.off):not(.behind)") ? lastFocus : null;
 
 const webTouch = new Map();
 
+const webSeen = new Map();
+
 const PAGE_SLEEP_AFTER = 30 * 60 * 1000;
+
+const PAGE_REST_AFTER = 5 * 60 * 1000;
 
 const touchWeb = (name) => webTouch.set(name, Date.now());
 
-const pageDozing = (name, onstage) => !onstage && Date.now() - (webTouch.get(name) || 0) > PAGE_SLEEP_AFTER;
+const seeWeb = (name) => {
+  touchWeb(name);
+  webSeen.set(name, Date.now());
+};
+
+const quietFor = (moments, name) => Date.now() - (moments.get(name) || 0);
+
+const pageDozing = (name, onstage) => {
+  if (onstage) return false;
+  const quiet = quietFor(webTouch, name);
+  if (quiet > PAGE_SLEEP_AFTER) return true;
+  if (quiet <= PAGE_REST_AFTER) return false;
+  return !turnRunning(name) && !drivingNow(name) && !downloadRunning(name) && quietFor(webSeen, name) > PAGE_SLEEP_AFTER;
+};
 
 const yardOf = (name) => {
   let yard = webYards.get(name);
@@ -1133,10 +1292,44 @@ function frameOfSeat(name) {
   return frameOfTab(name, web?.tabs[web.active]);
 }
 
-function frameTheSeatDrives(name) {
+const tabUnderTheTools = (name) => tabOfSeatDriving(name) || webTabNow(name);
+
+function pageUnderTheTools(name) {
   const web = webOfSeat.get(name);
   if (!web) return null;
   return frameOfTab(name, tabOfSeatDriving(name) || web.tabs[web.active]);
+}
+
+function frameTheSeatDrives(name) {
+  return windowTheSeatDrives(name)?.frame || pageUnderTheTools(name);
+}
+
+function tabTheToolsAreOn(name) {
+  const tab = tabUnderTheTools(name);
+  return { tab: tab || null, frame: pageUnderTheTools(name) };
+}
+
+function frameOfContents(wcId) {
+  const asked = windowOf(wcId)?.root ?? wcId;
+  for (const [name, yard] of webYards) {
+    for (const frame of yard.querySelectorAll("webview")) {
+      let mine = 0;
+      try { mine = frame.getWebContentsId(); } catch { mine = 0; }
+      if (asked && mine === asked) return { name, frame };
+    }
+  }
+  return null;
+}
+
+function pageOfContents(wcId) {
+  const held = frameOfContents(wcId);
+  const tab = held && webOfSeat.get(held.name)?.tabs.find((t) => t.id === held.frame.dataset.id);
+  return tab ? { ...held, tab } : null;
+}
+
+function leaveQuietly(frame) {
+  if (!frame) return;
+  try { window.seatBrowser?.leave?.(frame.getWebContentsId()).catch(() => {}); } catch {}
 }
 
 const wakeDrivenTab = (name) => {
@@ -1168,12 +1361,37 @@ async function shotReady(woke) {
   await new Promise((done) => setTimeout(done, document.hasFocus() ? WAKE_SETTLE : WAKE_SETTLE_BLURRED));
 }
 
+const HANDS_REST_MS = 4000;
+const LAYOUT_LOOKS = 10;
+const handsRest = new Map();
+
+function restTheHands(name) {
+  clearTimeout(handsRest.get(name));
+  handsRest.set(name, setTimeout(() => {
+    if (openAnswers.get(name)?.size) return restTheHands(name);
+    handsRest.delete(name);
+    letDrivenTabSleep(name);
+  }, HANDS_REST_MS));
+}
+
+async function standReady(name, frame) {
+  if (frame.window || !wakeDrivenTab(name)) return frame;
+  restTheHands(name);
+  for (let look = 0; look < LAYOUT_LOOKS; look += 1) {
+    if (await frame.executeJavaScript("innerWidth").catch(() => 1)) break;
+    await nextPaint();
+  }
+  return frame;
+}
+
 const FRAME_WAIT = 9000;
 
 function bornWebFrame(yard, name, t) {
+  t.viewport = null;
   const frame = document.createElement("webview");
   frame.dataset.id = t.id;
   frame.setAttribute("partition", "persist:seat-browser");
+  frame.setAttribute("webpreferences", "transparent=no");
   frame.setAttribute("allowpopups", "");
   frame.setAttribute("title", phrase("the page this tab is showing"));
   frame.addEventListener("ipc-message", (ev) => {
@@ -1188,8 +1406,9 @@ function bornWebFrame(yard, name, t) {
     if (ev.channel === "hive-key") pageKey(name, ev.args[0]);
   });
   watchFrame(frame, t, () => render());
+  keepTabHush(frame, t);
   frame.addEventListener("focus", () => {
-    if (pageMayHoldFocus(name) && frameIsUpFront(name, frame)) return;
+    if (pageMayHoldFocus(name) && frameIsUpFront(name, frame)) return letTabSound(t, frame);
     const back = pageThePersonWasIn(frame) || personsFocus;
     if (back?.isConnected) back.focus({ preventScroll: true });
   });
@@ -1212,15 +1431,60 @@ function bornWebFrame(yard, name, t) {
     t.logs.push({ level, text: String(ev.message || "").slice(0, 2000), line: ev.line || 0, source: String(ev.sourceId || "").slice(-80) });
     if (t.logs.length > 500) t.logs.splice(0, t.logs.length - 500);
   });
-  frame.addEventListener("did-start-loading", () => { t.logs = []; });
+  frame.addEventListener("did-start-loading", () => { t.logs = []; t.wrong = ""; });
+  frame.addEventListener("did-stop-loading", () => { t.settled = Date.now(); });
+  frame.addEventListener("did-fail-load", (ev) => {
+    if (ev.isMainFrame && ev.errorCode !== -3) t.wrong = String(ev.errorDescription || ev.errorCode);
+  });
   frame.addEventListener("did-navigate", (ev) => {
     if (t.kind === "artifact" || !ev.url) return;
     t.url = ev.url;
     frame.dataset.here = ev.url;
     render();
   });
+  frame.addEventListener("did-navigate-in-page", (ev) => {
+    if (t.kind === "artifact" || !ev.isMainFrame || !ev.url || ev.url === t.url) return;
+    t.url = ev.url;
+    frame.dataset.here = ev.url;
+    render();
+  });
   yard.appendChild(frame);
   return frame;
+}
+
+const HAND_COMES_IN = 900;
+
+const HAND_LOOKS_FOR = 400;
+
+const sealOfChat = (tile) => tile?.querySelector(".sv-scroll > .tl-working") || tile?.querySelector(".t-head .rc-dot") || null;
+
+function handStage(name) {
+  const yard = webYards.get(name);
+  if (!cellOn() || !yard?.classList.contains("onstage") || !seatActsWhereThePersonLooks(name) || windowTheSeatDrives(name)) return null;
+  const frame = frameTheSeatDrives(name);
+  let zoom = 1;
+  try { zoom = frame?.getZoomFactor?.() || 1; } catch {}
+  return {
+    seat: name, yard, zoom,
+    touch: webTabNow(name)?.viewport?.mobile === true,
+    home: () => sealOfChat(webPaneOfName(name)?.closest(".tile"))
+  };
+}
+
+function handAttends(name) {
+  const stage = handStage(name);
+  handFollows(name, { seen: !!stage, running: turnRunning(name) || drivingNow(name) });
+  if (stage && drivingNow(name) && !handIsOut(name)) handSays(stage, phrase("Using this page"));
+}
+
+async function showOpening(name, url) {
+  const until = Date.now() + HAND_COMES_IN;
+  while (!handStage(name) && Date.now() < until) await new Promise((again) => setTimeout(again, 60));
+  const stage = handStage(name);
+  if (!stage) return;
+  const landed = handOpens(stage, sayOpen(url));
+  await pageOfSeat(name);
+  landed();
 }
 
 let yardsAgain = 0;
@@ -1244,6 +1508,7 @@ function paintYards() {
   for (const [name, yard] of [...webYards]) {
     const web = webOfSeat.get(name);
     if (alive.has(name) && web && web.tabs.some((t) => t.url)) continue;
+    handLeaves(name, true);
     yard.remove();
     webYards.delete(name);
     webOfSeat.delete(name);
@@ -1253,7 +1518,12 @@ function paintYards() {
     const yard = yardOf(name);
     yard.classList.toggle("driving", drivingNow(name) && seatActsWhereThePersonLooks(name));
     const onstage = placeYard(name, yard);
-    if (onstage) touchWeb(name);
+    handAttends(name);
+    if (onstage) {
+      seeWeb(name);
+      takePagesOut(name);
+    }
+    keepPagesOf(name);
     own.asleep = pageDozing(name, onstage);
     if (own.asleep) {
       for (const f of [...yard.querySelectorAll("webview")]) f.remove();
@@ -1263,6 +1533,7 @@ function paintYards() {
     const want = new Set(own.tabs.filter((t) => t.url).map((t) => t.id));
     for (const f of [...yard.querySelectorAll("webview")]) if (!want.has(f.dataset.id)) f.remove();
     const woke = wokeForAShot.get(name);
+    const outlived = viewportOutlivedTheTurn(name, own.tabs, { driving: drivingNow(name), lookAgain: paintYardsSoon });
     for (const t of own.tabs) {
       if (!t.url) continue;
       const frame = yard.querySelector(`webview[data-id="${t.id}"]`) || bornWebFrame(yard, name, t);
@@ -1270,21 +1541,40 @@ function paintYards() {
       const upFront = t.id === now?.id;
       frame.classList.toggle("behind", !upFront && t.id === woke);
       frame.classList.toggle("off", !upFront && t.id !== woke);
+      if (outlived && onstage && upFront) fitToPane(frame, t);
     }
   }
+  paintWebWindows();
+  paintQuestions();
 }
+
+function stageOfPage(name) {
+  const yard = webYards.get(name);
+  const now = webTabNow(name);
+  if (!yard?.classList.contains("onstage") || !now) return null;
+  const [left, top, width, height] = ["left", "top", "width", "height"].map((side) => parseFloat(yard.style[side]) || 0);
+  const pane = webPaneOfName(name)?.getBoundingClientRect();
+  const seen = pane?.width ? Math.min(width, Math.round(pane.right) - left) : width;
+  return { left, top, width: seen, height, tab: now.id, lift: !!document.querySelector(".art.sp.sp-sheet:not([hidden])") };
+}
+
+const paneIsMoving = (stage) => [stage.closest(".art.sp"), stage.closest(".tile")].some((el) => el?.getAnimations?.().some((one) => one.playState === "running" && one.effect?.getComputedTiming?.().endTime < 5000));
 
 function placeYard(name, yard) {
   const showing = st.webChat === name && paneShownFor(name);
   const stage = showing ? webPaneOfName(name)?.querySelector(".art-stage") : null;
   const box = stage?.getBoundingClientRect();
   const onstage = !!box && box.width > 1 && box.height > 1;
+  const arrives = onstage && !yard.classList.contains("onstage");
   yard.classList.toggle("onstage", onstage);
   if (!onstage) return false;
   yard.style.left = `${Math.round(box.left)}px`;
   yard.style.top = `${Math.round(box.top)}px`;
   yard.style.width = `${Math.round(box.width)}px`;
   yard.style.height = `${Math.round(box.height)}px`;
+  const moving = paneIsMoving(stage);
+  if (moving) paintYardsSoon();
+  if (moving && arrives && cellOn() && !calmly()) yard.animate([{ opacity: 0 }, { opacity: 0, offset: .25 }, { opacity: 1 }], { duration: 320, easing: "ease-out" });
   return true;
 }
 
@@ -1303,6 +1593,8 @@ function driveBrowsers() {
   const firstPages = [];
   const learning = !browsersPolled.once;
   browsersPolled.once = true;
+  bringPagesBack();
+  const heard = learning ? lastHeard() : 0;
   for (const s of st.data.sessions) {
     const sync = s.browser;
     if (!sync) continue;
@@ -1310,8 +1602,15 @@ function driveBrowsers() {
     const want = sync.want;
     if (want && browserApplied.get(s.name) !== want.seq) {
       browserApplied.set(s.name, want.seq);
+      noteHeard(want.seq);
+      if (want.seq <= heard && !s.anon) continue;
       const first = !learning && !hasAPage(s.name) && !browserOnScreen(s.name);
       const landed = landSeatOn(s.name, want.url);
+      if (!learning && landed) {
+        markDriving(s.name, 1);
+        showOpening(s.name, landed.url || webAddress(want.url)).catch(() => {}).then(() => markDriving(s.name, -1));
+      }
+      if (first && landed && cellOn()) offerTabBeside(s.name);
       if (first && landed) firstPages.push({ name: s.name, url: landed.url || webAddress(want.url) });
     }
     for (const job of sync.ops || []) {
@@ -1322,7 +1621,7 @@ function driveBrowsers() {
         handJobs.add(job.id);
         markSeatHands(s.name, 1);
       }
-      if (job.op === "shoot") runBrowserShot(s.name, job.id);
+      if (job.op === "shoot") runBrowserShot(s.name, job.id, job);
       else if (job.op === "eval") runBrowserEval(s.name, job.id, job.code);
       else if (job.op === "console") runBrowserConsole(s.name, job.id);
       else if (job.op === "viewport") runBrowserViewport(s.name, job.id, job);
@@ -1340,6 +1639,14 @@ function driveBrowsers() {
       else if (job.op === "step") runBrowserStep(s.name, job.id, job);
       else if (job.op === "upload") runBrowserUpload(s.name, job.id, job);
       else if (job.op === "network") runBrowserNetwork(s.name, job.id, job);
+      else if (job.op === "aim") runBrowserAim(s.name, job.id, job);
+      else if (job.op === "fill") runBrowserFill(s.name, job.id, job);
+      else if (job.op === "drag") runBrowserDrag(s.name, job.id, job);
+      else if (job.op === "form") runBrowserForm(s.name, job.id, job);
+      else if (job.op === "dialog") runBrowserDialog(s.name, job.id, job);
+      else if (job.op === "downloads") runBrowserDownloads(s.name, job.id, job);
+      else if (job.op === "pdf") runBrowserPdf(s.name, job.id);
+      else if (job.op === "landed") runBrowserLanded(s.name, job.id, job);
     }
   }
   return firstPages;
@@ -1348,46 +1655,94 @@ function driveBrowsers() {
 const NO_PAGE = "this seat has no page open — browser_navigate first, the pane does not have to be open";
 
 function noPageOf(name) {
+  const stopped = questionOn(name);
+  if (stopped) return sayQuestion(stopped);
   const shut = shutByThePerson.get(name);
   if (!shut) return NO_PAGE;
   shutByThePerson.delete(name);
   return `the person closed the tab you were driving (${shut.url || "no address"}) — browser_navigate opens it again if you still need it`;
 }
 
-const browserAnswer = (id, name) => (payload) => {
-  if (name) markDriving(name, -1);
-  if (name && handJobs.delete(id)) markSeatHands(name, -1);
-  return fetch("/api/browser/result", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ id, ...payload }) }).catch(() => {});
+const pageNews = new Map();
+
+const tellTheSeat = (name, line) => { pageNews.set(name, [...(pageNews.get(name) || []), line].slice(-6)); };
+
+function withNews(name, said) {
+  const lines = (pageNews.get(name) || []).map((line) => line()).filter(Boolean);
+  pageNews.delete(name);
+  const stopped = questionOn(name);
+  if (stopped && !said.includes(sayQuestion(stopped))) lines.push(sayQuestion(stopped));
+  return lines.length ? `${said}\n\n${lines.join("\n")}` : said;
+}
+
+const openAnswers = new Map();
+
+const browserAnswer = (id, name, { plain = false, calm = false } = {}) => {
+  let said = false;
+  const post = (payload) => {
+    if (said) return Promise.resolve();
+    said = true;
+    if (name) {
+      openAnswers.get(name)?.delete(post);
+      markDriving(name, -1);
+    }
+    const hands = !!name && handJobs.has(id);
+    if (name && handJobs.delete(id)) markSeatHands(name, -1);
+    const line = payload.stopped;
+    const body = line ? (hands ? { value: line } : { error: line }) : plain || typeof payload.value !== "string" ? payload : { ...payload, value: withNews(name, payload.value) };
+    return fetch("/api/browser/result", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ id, ...body }) }).catch(() => {});
+  };
+  if (name && !calm) openAnswers.set(name, (openAnswers.get(name) || new Set()).add(post));
+  return post;
 };
+
+function seatStoppedBy(name, line) {
+  for (const post of [...(openAnswers.get(name) || [])]) post({ stopped: line });
+}
 
 function pageOfSeat(name, wait = FRAME_WAIT) {
   const until = Date.now() + wait;
   return new Promise((done) => {
     const look = () => {
+      if (questionOn(name)) return done(null);
       const frame = frameTheSeatDrives(name);
       if (frame && frame.dataset.here && typeof frame.executeJavaScript === "function") return settle(frame);
       if (Date.now() > until) return done(null);
       setTimeout(look, 120);
     };
     const settle = (frame) => {
+      const ready = () => standReady(name, frame).then(done);
       let loading = true;
       try { loading = frame.isLoading(); } catch { loading = false; }
-      if (!loading) return done(frame);
-      const stop = () => { frame.removeEventListener("did-stop-loading", stop); clearTimeout(giveUp); done(frame); };
-      const giveUp = setTimeout(() => { frame.removeEventListener("did-stop-loading", stop); done(frame); }, Math.max(500, until - Date.now()));
+      if (!loading) return ready();
+      const stop = () => { frame.removeEventListener("did-stop-loading", stop); clearTimeout(giveUp); ready(); };
+      const giveUp = setTimeout(() => { frame.removeEventListener("did-stop-loading", stop); ready(); }, Math.max(500, until - Date.now()));
       frame.addEventListener("did-stop-loading", stop);
     };
     look();
   });
 }
 
-async function runBrowserShot(name, id) {
+async function wideShot(frame, job) {
+  const box = job.ref ? await inThePage(frame, boxOnPage, job.ref) : null;
+  if (box?.error) return box;
+  if (!window.seatBrowser?.picture) return { error: "a picture of the whole page needs the desktop app" };
+  return window.seatBrowser.picture(frame.getWebContentsId(), box ? { box } : { full: true });
+}
+
+async function runBrowserShot(name, id, job = {}) {
   const post = browserAnswer(id, name);
   const frame = await pageOfSeat(name);
   if (!frame) return post({ error: noPageOf(name) });
-  const woke = wakeDrivenTab(name);
+  const woke = !frame.window && wakeDrivenTab(name);
   try {
     await shotReady(woke);
+    if (job.full || job.ref) {
+      const wide = await wideShot(frame, job);
+      if (wide.error) return post({ error: wide.error });
+      post({ image: wide.image, about: wide.cut ? `the page is ${wide.cut} pixels tall, and this is the top of it` : "" });
+      return handShoots(handStage(name), wide.image);
+    }
     let img = await frame.capturePage();
     if (img.isEmpty()) {
       await shotReady(true);
@@ -1395,7 +1750,9 @@ async function runBrowserShot(name, id) {
     }
     if (img.isEmpty()) return post({ error: "the page gave back an empty frame — it may still be painting" });
     shotWidthOf.set(name, img.getSize().width);
-    post({ image: img.toDataURL() });
+    const src = img.toDataURL();
+    post({ image: src });
+    handShoots(handStage(name), src);
   } catch (err) {
     post({ error: String(err && err.message || err) });
   } finally {
@@ -1415,7 +1772,7 @@ async function evalPastThePolicy(frame, code) {
 }
 
 async function runBrowserEval(name, id, code) {
-  const post = browserAnswer(id, name);
+  const post = browserAnswer(id, name, { plain: true });
   const frame = await pageOfSeat(name);
   if (!frame) return post({ error: noPageOf(name) });
   try {
@@ -1439,7 +1796,7 @@ async function runBrowserViewport(name, id, job) {
     if (done && done.error) return post({ error: done.error });
     const web = webStateOf(name);
     const tab = tabOfSeatDriving(name) || web.tabs[web.active];
-    if (tab) tab.viewport = job.reset ? null : { width: job.width, height: job.height, mobile: job.mobile };
+    if (tab && !frame.window) tab.viewport = job.reset ? null : { width: job.width, height: job.height, mobile: job.mobile };
     render();
     post({ value: job.reset ? "reset to the window size" : `${job.width}\u00d7${job.height}${job.mobile ? " (mobile)" : ""}` });
   } catch (err) {
@@ -1487,7 +1844,15 @@ async function runBrowserCookies(name, id) {
 const inThePage = (frame, fn, ...args) =>
   frame.executeJavaScript(`(${fn.toString()})(${args.map((a) => JSON.stringify(a)).join(", ")})`);
 
+async function glideTo(name, frame, ref) {
+  const stage = handStage(name);
+  if (!stage) return;
+  handLetsGo(stage);
+  await inThePage(frame, glideToRef, ref, HAND_LOOKS_FOR).catch(() => false);
+}
+
 async function reachInPage(name, frame, ref) {
+  await glideTo(name, frame, ref);
   const at = await inThePage(frame, reachRef, ref);
   if (!at || at.error) return { error: at?.error || `${ref} could not be reached` };
   if (!window.seatBrowser) return { error: "driving a page needs the desktop app" };
@@ -1499,7 +1864,11 @@ async function runBrowserMap(name, id) {
   const frame = await pageOfSeat(name);
   if (!frame) return post({ error: noPageOf(name) });
   try {
+    const looking = handSays(handStage(name), phrase("Reading the page"));
     post({ value: sayPage(await inThePage(frame, readPage)) });
+    const boxes = handStage(name) ? await inThePage(frame, boxesOfRefs, 40).catch(() => []) : [];
+    await looking;
+    handReads(handStage(name), Array.isArray(boxes) ? boxes : []);
   } catch (err) {
     post({ error: String(err && err.message || err) });
   }
@@ -1526,6 +1895,7 @@ async function runBrowserHover(name, id, job) {
   try {
     const found = await reachOrPoint(name, frame, job);
     if (found.error) return post({ error: found.error });
+    await handTo(handStage(name), found.at, sayPoint(found.at.said));
     const done = await window.seatBrowser.input(found.wcId, { kind: "hover", x: found.at.x, y: found.at.y });
     if (done && done.error) return post({ error: done.error });
     post({ value: `the mouse is over ${found.at.tag}${found.at.said ? ` "${found.at.said}"` : ""} — browser_snapshot again to see what it showed` });
@@ -1541,36 +1911,78 @@ async function runBrowserClick(name, id, job) {
   try {
     const found = await reachOrPoint(name, frame, job);
     if (found.error) return post({ error: found.error });
-    const done = await window.seatBrowser.input(found.wcId, { kind: "click", x: found.at.x, y: found.at.y });
+    await handTo(handStage(name), found.at, sayClick(found.at.said));
+    handPresses(handStage(name));
+    const done = await window.seatBrowser.input(found.wcId, { kind: "click", x: found.at.x, y: found.at.y, button: job.button || "left", double: job.double === true, modifiers: [...(job.modifiers || [])].map(String) });
     if (done && done.error) return post({ error: done.error });
-    post({ value: `clicked ${found.at.tag}${found.at.said ? ` "${found.at.said}"` : ""}` });
+    await new Promise((settle) => setTimeout(settle, CLICK_SETTLE));
+    const how = `${job.double ? "double " : ""}${job.button && job.button !== "left" ? `${job.button} ` : ""}clicked`;
+    const asks = done?.chooser ? ` — it asked for ${done.chooser === "several" ? "files" : "a file"}, and the chooser was kept closed: browser_upload with this same ref hands ${done.chooser === "several" ? "them" : "one"} over` : "";
+    post({ value: `${how} ${found.at.tag}${found.at.said ? ` "${found.at.said}"` : ""}${asks}` });
   } catch (err) {
     post({ error: String(err && err.message || err) });
   }
 }
 
-const FOCUS_SETTLE = 60;
+const CLICK_SETTLE = 120;
 
-async function runBrowserType(name, id, job) {
+async function typeAsAHand(name, wcId, text, saying) {
+  const stage = document.hidden ? null : handStage(name);
+  const pieces = stage && !calmly() ? typingPieces(text) : [{ text, pause: 0 }];
+  const rested = handTypes(stage, saying);
+  try {
+    for (const piece of pieces) {
+      const typed = await window.seatBrowser.input(wcId, { kind: "text", text: piece.text });
+      if (typed && typed.error) return typed;
+      if (piece.pause) await new Promise((next) => setTimeout(next, piece.pause));
+    }
+  } finally {
+    rested();
+  }
+  return null;
+}
+
+async function runBrowserAim(name, id, job) {
   const post = browserAnswer(id, name);
   const frame = await pageOfSeat(name);
   if (!frame) return post({ error: noPageOf(name) });
+  if (!window.seatBrowser?.aim) return post({ error: "filling a page needs the desktop app" });
+  const spots = [];
   try {
-    const found = await reachInPage(name, frame, job.ref);
-    if (found.error) return post({ error: found.error });
-    const clicked = await window.seatBrowser.input(found.wcId, { kind: "click", x: found.at.x, y: found.at.y });
-    if (clicked && clicked.error) return post({ error: clicked.error });
-    await new Promise((settle) => setTimeout(settle, FOCUS_SETTLE));
-    await frame.executeJavaScript('document.execCommand("selectAll")').catch(() => {});
-    const typed = await window.seatBrowser.input(found.wcId, { kind: "text", text: job.text });
-    if (typed && typed.error) return post({ error: typed.error });
-    if (job.submit) {
-      const sent = await window.seatBrowser.input(found.wcId, { kind: "key", key: "Enter" });
-      if (sent && sent.error) return post({ error: sent.error });
+    for (const [at, spot] of job.spots.entries()) {
+      const found = await reachOrPoint(name, frame, spot);
+      if (found.error) return post({ error: `field ${at + 1}: ${found.error}` });
+      const done = await window.seatBrowser.aim(found.wcId, { x: found.at.x, y: found.at.y, mark: `${job.mark}-${at}` });
+      if (done.error) return post({ error: `field ${at + 1}: ${done.error}` });
+      const { host, said, boxes, room, joins } = done;
+      spots.push({ host, said, boxes, room, joins });
     }
-    post({ value: `typed into ${found.at.tag}${found.at.said ? ` "${found.at.said}"` : ""}${job.submit ? " and pressed Enter" : ""}` });
+    post({ value: { page: frame.getURL ? frame.getURL() : frame.dataset.here, spots } });
   } catch (err) {
     post({ error: String(err && err.message || err) });
+  }
+}
+
+async function runBrowserFill(name, id, job) {
+  const post = browserAnswer(id, name);
+  const frame = await pageOfSeat(name);
+  if (!frame) return post({ error: noPageOf(name) });
+  if (!window.seatBrowser?.fill) return post({ error: "filling a page needs the desktop app" });
+  const spots = [];
+  const saying = phrase("Filling it in, out of the chat's sight");
+  try {
+    const taken = await apiPost("/api/browser/fill-values", { ticket: job.ticket });
+    if (!Array.isArray(taken?.values)) return post({ error: "this fill is over" });
+    for (const [at, value] of taken.values.entries()) {
+      handSays(handStage(name), saying);
+      const { at: spot = at, ...typed } = value;
+      const done = await window.seatBrowser.fill({ mark: `${job.mark}-${spot}`, ...typed });
+      if (done.error) return post({ value: { spots, wrong: `field ${at + 1}: ${done.error}` } });
+      spots.push({ host: done.host, kept: done.kept });
+    }
+    post({ value: { spots } });
+  } catch {
+    post({ value: { spots, wrong: "the page stopped answering while it was being filled" } });
   }
 }
 
@@ -1580,8 +1992,12 @@ async function runBrowserKey(name, id, job) {
   if (!frame) return post({ error: noPageOf(name) });
   if (!window.seatBrowser) return post({ error: "driving a page needs the desktop app" });
   try {
+    await handSays(handStage(name), phrase("Pressing {key}", { key: job.key }));
+    handKeys(handStage(name), job.key);
+    seatPressed.set(name, Date.now());
     const done = await window.seatBrowser.input(frame.getWebContentsId(), { kind: "key", key: job.key });
     if (done && done.error) return post({ error: done.error });
+    await new Promise((settle) => setTimeout(settle, CLICK_SETTLE));
     post({ value: `pressed ${job.key}` });
   } catch (err) {
     post({ error: String(err && err.message || err) });
@@ -1593,7 +2009,12 @@ async function runBrowserWait(name, id, job) {
   const frame = await pageOfSeat(name);
   if (!frame) return post({ error: noPageOf(name) });
   const until = Date.now() + job.seconds * 1000;
+  if (!job.text) {
+    await new Promise((over) => setTimeout(over, job.seconds * 1000));
+    return post({ value: `waited ${job.seconds}s` });
+  }
   while (Date.now() < until) {
+    if (!job.gone) handSays(handStage(name), sayWait(job.text));
     try {
       const seen = await inThePage(frame, lookFor, job.text, job.gone === true);
       if (seen?.done) return post({ value: job.gone ? `"${job.text}" is gone` : `"${job.text}" is on the page` });
@@ -1610,6 +2031,12 @@ async function runBrowserChoose(name, id, job) {
   const frame = await pageOfSeat(name);
   if (!frame) return post({ error: noPageOf(name) });
   try {
+    const stage = handStage(name);
+    if (stage) {
+      const at = await glideTo(name, frame, job.ref).then(() => inThePage(frame, reachRef, job.ref)).catch(() => null);
+      if (at?.box) await handTo(stage, at, sayChoice(job.option));
+      handPresses(stage);
+    }
     const done = await inThePage(frame, chooseOption, job.ref, job.option);
     if (done.error) return post({ error: done.error });
     post({ value: `chose "${done.chose}"` });
@@ -1621,21 +2048,23 @@ async function runBrowserChoose(name, id, job) {
 function runBrowserTabs(name, id, job) {
   const post = browserAnswer(id, name);
   const web = webStateOf(name);
-  const pages = web.tabs.filter((t) => t.url);
+  const pages = web.tabs.filter((t) => t.url).flatMap((t) => [t, ...windowsOn(name, t.id)]);
   if (job.act === "list") {
     if (!pages.length) return post({ error: noPageOf(name) });
-    const mine = drivenTab.get(name);
+    const mine = windowTheSeatDrives(name)?.id || drivenTab.get(name);
     const seen = web.tabs[web.active]?.id;
-    const mark = (t) => [t.id === mine ? "← yours" : "", t.id === seen ? "← the person is looking at this one" : ""].filter(Boolean).join("  ");
-    return post({ value: web.tabs.filter((t) => t.url).map((t, i) => `${i + 1}. ${t.title || "(untitled)"} ${t.url}  ${mark(t)}`.trimEnd()).join("\n") });
+    const mark = (t) => [t.root ? "(a window on top of the page above)" : "", t.id === mine ? "← yours" : "", t.id === seen ? "← the person is looking at this one" : ""].filter(Boolean).join("  ");
+    return post({ value: pages.map((t, i) => `${i + 1}. ${t.title || "(untitled)"} ${t.url}  ${mark(t)}`.trimEnd()).join("\n") });
   }
   if (job.act === "open") {
     const tab = addWebTab(name, "web", { focus: false, forTheSeat: true });
     if (!tab) return post({ error: `this seat already has ${WEB_TAB_CAP} pages open — close one with browser_tabs before opening another` });
     tab.url = webAddress(job.url || "");
     tab.title = "";
+    hushTab(tab);
     drivenTab.set(name, tab.id);
     shutByThePerson.delete(name);
+    takePagesOut(name);
     touchWeb(name);
     render();
     return post({ value: tab.url ? `opened a new tab on ${tab.url}` : "opened an empty tab" });
@@ -1644,14 +2073,20 @@ function runBrowserTabs(name, id, job) {
   const tab = pages[at - 1];
   if (!tab) return post({ error: `there is no tab ${job.index} — browser_tabs list shows what is open` });
   if (job.act === "select") {
-    drivenTab.set(name, tab.id);
+    drivenTab.set(name, tab.root ? tab.tab : tab.id);
+    driveWindow(name, tab.root ? tab.id : 0);
     shutByThePerson.delete(name);
+    takePagesOut(name);
     touchWeb(name);
     render();
     return post({ value: `now acting on ${tab.title || tab.url}${seatSeesItsOwnTab(name) ? "" : ", which is not the tab the person is looking at"}` });
   }
   if (job.act === "close") {
-    closeWebTab(name, tab.id);
+    if (tab.root) closeWindow(tab.id);
+    else {
+      leaveQuietly(frameOfTab(name, tab));
+      closeWebTab(name, tab.id);
+    }
     return post({ value: `closed ${tab.title || tab.url}` });
   }
   post({ error: `${job.act} is not something tabs do — list, open, select or close` });
@@ -1669,9 +2104,11 @@ async function runBrowserStep(name, id, job) {
       const giveUp = setTimeout(() => { frame.removeEventListener("did-stop-loading", settle); done(false); }, 15000);
       frame.addEventListener("did-stop-loading", settle);
     });
+    handSays(handStage(name), job.way === "back" ? phrase("Going back") : job.way === "forward" ? phrase("Going forward") : phrase("Loading it again"));
+    leaveQuietly(frame);
     if (job.way === "back") frame.goBack();
     else if (job.way === "forward") frame.goForward();
-    else if (!catchUpArtifact(name)) frame.reload();
+    else if (frame.window || !catchUpArtifact(name)) frame.reload();
     await landed;
     post({ value: `${job.way === "reload" ? "reloaded" : `went ${job.way} to`} ${frame.getURL ? frame.getURL() : frame.dataset.here}` });
   } catch (err) {
@@ -1685,12 +2122,20 @@ async function runBrowserUpload(name, id, job) {
   if (!frame) return post({ error: noPageOf(name) });
   if (!window.seatBrowser) return post({ error: "handing a file to a page needs the desktop app" });
   try {
-    const marked = await inThePage(frame, markUpload, job.ref);
+    const files = [...job.files].map(String);
+    const marked = job.drop ? { field: false } : await inThePage(frame, markUpload, job.ref, files.length > 1);
     if (marked.error) return post({ error: marked.error });
-    const done = await window.seatBrowser.upload(frame.getWebContentsId(), job.files);
+    const found = marked.field ? null : await reachInPage(name, frame, job.ref);
+    if (found?.error) return post({ error: found.error });
+    if (found) await handTo(handStage(name), found.at, phrase("Handing over a file"));
+    else handSays(handStage(name), phrase("Handing over a file"));
+    const at = found ? { x: found.at.x, y: found.at.y, how: job.drop ? "drop" : "click" } : null;
+    const done = await window.seatBrowser.upload(frame.getWebContentsId(), files, at);
     await inThePage(frame, forgetUpload).catch(() => {});
     if (done && done.error) return post({ error: done.error });
-    post({ value: `handed ${job.files.map((f) => f.split("/").pop()).join(", ")} to ${marked.said}` });
+    const named = files.map((f) => f.split("/").pop()).join(", ");
+    const where = found ? `${found.at.tag}${found.at.said ? ` "${found.at.said}"` : ""}` : marked.said;
+    post({ value: done?.how === "drop" ? `dropped ${named} on ${where} — browser_snapshot shows whether the page took ${files.length > 1 ? "them" : "it"}` : `handed ${named} to ${where}` });
   } catch (err) {
     post({ error: String(err && err.message || err) });
   }
@@ -1717,8 +2162,7 @@ async function runBrowserNetwork(name, id, job) {
 
 function runBrowserConsole(name, id) {
   const post = browserAnswer(id, name);
-  const web = webStateOf(name);
-  const tab = web.tabs[web.active];
+  const tab = windowTheSeatDrives(name) || tabUnderTheTools(name);
   if (!tab) return post({ error: NO_PAGE });
   post({ lines: (tab.logs || []).slice(-200) });
 }
@@ -1743,7 +2187,7 @@ function sendPageQuote(name, quote) {
     ? [quote.title || tab.slug, shelved.tab, shelved.version ? `v${shelved.version}` : "", shelved.at ? `#${shelved.at}` : ""].filter(Boolean).join(" · ")
     : String(quote?.url || "");
   e.quotes.add(said, from);
-  e.host.querySelector(".sv-composer textarea")?.focus();
+  e.host.querySelector(".sv-composer textarea")?.focus({ preventScroll: true });
 }
 
 const PINS_HELD = new Map();
@@ -1913,7 +2357,7 @@ function referenceLine(pick) {
 function intoTheBox(e, words, shot) {
   if (words) svTypePath(e, words);
   if (shot) attachFilesToSeat(e, [{ name: "browser.png", data: shot }]);
-  e.host.querySelector(".sv-composer textarea")?.focus();
+  e.host.querySelector(".sv-composer textarea")?.focus({ preventScroll: true });
 }
 
 async function sendPickReference(name, frame, pick) {
@@ -1975,29 +2419,67 @@ function stepWeb(name, way) {
 
 function openPopupTab(wcId, url) {
   if (!/^https?:\/\//i.test(String(url || ""))) return;
-  for (const [name, yard] of webYards) {
-    for (const frame of yard.querySelectorAll("webview")) {
-      let mine = 0;
-      try { mine = frame.getWebContentsId(); } catch { mine = 0; }
-      if (mine !== wcId) continue;
-      const tab = addWebTab(name);
-      if (!tab) return window.seatBrowser?.openExternal(url);
-      tab.url = url;
-      tab.title = "";
-      touchWeb(name);
-      render();
-      return;
-    }
-  }
-  window.seatBrowser?.openExternal(url);
+  const name = frameOfContents(wcId)?.name;
+  const tab = name && addWebTab(name);
+  if (!tab) return window.seatBrowser?.openExternal(url);
+  tab.url = url;
+  tab.title = "";
+  touchWeb(name);
+  render();
 }
+
+function settleAfterDownload(name, tab, said) {
+  const web = webStateOf(name);
+  const frame = frameOfTab(name, tab);
+  let here = "";
+  try { here = said.fresh ? "" : frame?.getURL() || ""; } catch {}
+  if (/^https?:/.test(here)) {
+    tab.url = here;
+    frame.dataset.here = here;
+    return keepPagesOf(name);
+  }
+  if (!said.fresh) return;
+  if (tabOfSeatDriving(name) === tab || web.tabs.length < 2) {
+    tab.url = "";
+    tab.title = "";
+  } else {
+    const at = web.tabs.indexOf(tab);
+    web.tabs.splice(at, 1);
+    if (at < web.active) web.active -= 1;
+    web.active = Math.max(0, Math.min(web.active, web.tabs.length - 1));
+  }
+  keepPagesOf(name);
+}
+
+const pagesDesk = {
+  pageOf: pageOfContents,
+  stageOf: stageOfPage,
+  tabDriven: (name) => tabUnderTheTools(name)?.id || "",
+  handsOn: seatHandsOnThePage,
+  mayFocus: (name) => pageMayHoldFocus(name) && (document.activeElement?.tagName === "WEBVIEW" || document.activeElement === document.body),
+  giveBack: (name) => { if (pageMayHoldFocus(name)) frameOfSeat(name)?.focus(); },
+  tell: tellTheSeat,
+  stopped: seatStoppedBy,
+  settle: settleAfterDownload,
+  repaint: () => render()
+};
+startWebWindows(pagesDesk);
+startWebQuestions(pagesDesk);
+startWebDownloads(pagesDesk);
 
 const webExtrasOf = (name) => ({
   pane: null,
   frameNow: () => frameOfSeat(name),
   tabNow: () => webTabNow(name),
   repaint: () => render(),
-  newTab: () => { if (addWebTab(name)) render(); }
+  newTab: () => { if (cellOn()) newTabBeside(name); else if (addWebTab(name)) render(); },
+  downloads: (pane) => openDownloads(pane),
+  savePdf: async () => {
+    const frame = frameOfSeat(name);
+    if (!frame) return;
+    const done = await window.seatBrowser?.pdf?.(frame.getWebContentsId());
+    if (done?.error) toast({ title: phrase("The page could not be saved") });
+  }
 });
 
 registerSurface({
@@ -2012,12 +2494,12 @@ registerSurface({
     return { label, title: tab.url, face: tab.icon ? `<span class="sp-ti">${tabIconHtml(tab)}</span>` : "", status };
   },
   pages: (s) => {
-    const web = webOfSeat.get(s.name);
+    const web = webOfSeat.get(s.name) || (pagesKept(s.name) ? webStateOf(s.name) : null);
     if (!web?.tabs.length) return [];
     const mine = drivenTab.get(s.name);
     const busy = drivingNow(s.name);
     return web.tabs.map((tab, i) => {
-      const label = tab.title || (tab.url || "").replace(/^https?:\/\//, "") || phrase("new tab");
+      const label = tab.title || (tab.url || "").replace(/^https?:\/\//, "") || phrase(cellOn() ? "New tab" : "new tab");
       const driven = tab.id === mine;
       return {
         page: tab.id,
@@ -2035,10 +2517,11 @@ registerSurface({
     if (at >= 0) web.active = at;
   },
   closePage: (s, id) => closeWebTab(s.name, id),
+  shut: (name) => putPagesAway(name),
   newPage: (s) => { addWebTab(s.name); }
 });
 
-const webPaneOfName = (name) => (sidePanelWebHost(name) || document.querySelector(`.tile[data-name="${CSS.escape(name)}"]`))?.querySelector(".art.web") || null;
+const webPaneOfName = (name) => sidePanelWebHost(name)?.querySelector(".art.web") || null;
 
 function webChordFor(name, event) {
   const pane = webPaneOfName(name);
@@ -2046,8 +2529,12 @@ function webChordFor(name, event) {
   return webChord(event, { ...webExtrasOf(name), pane });
 }
 
+const seatPressed = new Map();
+const SEAT_KEY_ECHO = 400;
+
 function pageKey(name, said) {
-  if (!said) return;
+  if (!said || Date.now() - (seatPressed.get(name) || 0) < SEAT_KEY_ECHO) return;
+  if (said.key === "Escape" && escapeWindow(name)) return;
   const event = { code: String(said.code || ""), key: String(said.key || ""), altKey: !!said.alt, ctrlKey: !!said.ctrl, metaKey: !!said.meta, shiftKey: !!said.shift };
   if (webChordFor(name, event)) return;
   keyFromPage(said, name);
@@ -2064,35 +2551,11 @@ window.addEventListener("keydown", (event) => {
 function paintWebOfChat(el, s) {
   const on = st.webChat === s.name && paneShownFor(s.name) && ART_WEBVIEW;
   const host = on ? sidePanelWebHost(s.name) : null;
-  if (on && !host) el.classList.add("arting");
-  if (host) el.querySelector(":scope > .art.web")?.remove();
-  const had = (host || el).querySelector(".art.web");
-  if (!on) { el.querySelector(".art.web")?.remove(); return; }
+  if (!host) { el.querySelector(".art.web")?.remove(); return; }
   if (!webOfSeat.get(s.name)?.tabs.length) addWebTab(s.name);
-  const pane = had || webPaneOf(host || el, s);
+  const pane = host.querySelector(".art.web") || webPaneOf(host, s);
   const web = webStateOf(s.name);
   const now = web.tabs[web.active];
-  const live = web.tabs.filter((t) => t.url).length;
-  pane.querySelector(".art-id span").textContent = `${s.name} \u00b7 ${live ? tabsSaid(live) : phrase("new tab")}`;
-  pane.querySelector(".web-out").hidden = !now?.url;
-  const tabsBox = pane.querySelector(".web-tabs");
-  const full = webTabsIn(web).length >= WEB_TAB_CAP - 1;
-  const mine = drivenTab.get(s.name);
-  const busy = drivingNow(s.name);
-  const h = web.tabs.map((t, i) => `<button class="web-tab${i === web.active ? " on" : ""}${t.id === mine ? " driven" : ""}${t.id === mine && busy ? " busy" : ""}" data-id="${t.id}"${t.id === mine ? ` title="${phrase("the AI is using this page")}"` : ""}>${t.id === mine ? '<u aria-hidden="true"></u>' : ""}${tabIconHtml(t)}<span>${esc(t.title || t.url || phrase("new tab"))}</span><i data-id="${t.id}">\u00d7</i></button>`).join("")
-    + `<button class="web-plus"${full ? " disabled" : ""} title="${full ? phrase("tab limit — close one first") : phrase("new tab")}">+</button>`;
-  if (tabsBox.dataset.h !== h) {
-    tabsBox.dataset.h = h;
-    tabsBox.innerHTML = h;
-    tabsBox.querySelectorAll(".web-tab").forEach((b) => b.addEventListener("click", (ev) => {
-      ev.stopPropagation();
-      if (ev.target.tagName === "I") return closeWebTab(s.name, ev.target.dataset.id);
-      const at = webStateOf(s.name);
-      at.active = Math.max(0, at.tabs.findIndex((t) => t.id === b.dataset.id));
-      render();
-    }));
-    tabsBox.querySelector(".web-plus")?.addEventListener("click", (ev) => { ev.stopPropagation(); if (addWebTab(s.name)) render(); });
-  }
   paintArtifactChrome(pane, now);
   const input = pane.querySelector(".web-url input");
   const said = now?.url || "";
@@ -2109,13 +2572,14 @@ function paintWebOfChat(el, s) {
   pane.querySelector(".web-fwd").disabled = !frame || !canStep("forward");
   pane.querySelector(".web-again").disabled = !frame;
   paintWebExtras(pane, now);
+  paintDownloads(pane, s.name);
   const stage = pane.querySelector(".art-stage");
   let hint = stage.querySelector(".web-empty");
   if (!now?.url && !hint) {
     hint = document.createElement("div");
     hint.className = "web-empty";
-    hint.textContent = phrase("type an address to start");
     stage.appendChild(hint);
+    if (!pagesToOpen(hint, s.name)) hint.textContent = phrase("type an address to start");
   }
   if (now?.url && hint) hint.remove();
 }
@@ -2123,9 +2587,6 @@ function paintWebOfChat(el, s) {
 function paintArtifactChrome(pane, now) {
   const rail = pane.querySelector(".web-rail");
   const mine = now?.kind === "artifact" ? now : null;
-  pane.querySelector(".web-link").hidden = !mine;
-  pane.querySelector(".web-ask").hidden = !mine;
-  pane.querySelector(".web-out").textContent = mine ? phrase("the shelf") : phrase("browser");
   const page = mine ? shelfPageOf(mine.slug) : null;
   if (!mine || !page) {
     rail.hidden = true;
@@ -2273,7 +2734,7 @@ function frontsPaneOf(el) {
 
 function paintFrontsOfChat(el, s) {
   const busy = ["arting", "threading", "reviewing", "deviced"].some((one) => el.classList.contains(one));
-  const rows = st.open === s.name && !busy ? frontsOfChat(s.name) : [];
+  const rows = st.open === s.name && !busy && !cellOn() ? frontsOfChat(s.name) : [];
   const had = el.querySelector(".fronts");
   el.classList.toggle("fronting", rows.length > 0);
   if (!rows.length) { had?.remove(); return; }
@@ -2333,6 +2794,7 @@ function svStreamDelta(e, ev) {
   const inner = ev.event;
   if (ev.parent_tool_use_id) return;
   if (e.conv && inner?.type === "content_block_start" && inner.content_block?.type === "thinking") svConvThinking(e, "", true);
+  if (e.conv && inner?.type === "content_block_start" && inner.content_block?.type === "tool_use" && inner.content_block.name === "mcp__hive__say") svConvWriting(e, true);
   if (inner?.type !== "content_block_delta") return;
   if (inner.delta?.type === "thinking_delta" && !e.thoughtAt && !ev.replayed) e.thoughtAt = Date.now();
   if (inner.delta?.type === "thinking_delta" && e.conv) svConvThinking(e, inner.delta.thinking);
@@ -2344,7 +2806,9 @@ function svStreamDelta(e, ev) {
   }
 }
 
-function svAssistant(e, ev) {
+function svAssistant(e, written) {
+  if (written.told && e.conv) return void svConvTold(e, written);
+  const ev = e.conv && cellOn() ? troubleAsNote(readMarks(written)) : readMarks(written);
   if (ev.parent_tool_use_id) {
     const card = e.tools.get(ev.parent_tool_use_id);
     for (const b of ev.message?.content || []) {
@@ -2362,6 +2826,8 @@ function svAssistant(e, ev) {
     return;
   }
   const said = (ev.message?.content || []).find((b) => b.type !== "text" || b.text.trim());
+  e.held = "";
+  if (ev.unsays && e.conv) svConvTakenBack(e);
   let settled = null;
   if (e.draft) {
     cancelAnimationFrame(e.draft.frame);
@@ -2371,9 +2837,10 @@ function svAssistant(e, ev) {
     e.draft = null;
   }
   for (const b of ev.message?.content || []) {
+    if (b.type === "aside" && e.conv) svConvAside(e, b.text);
     if (b.type === "text" && b.text.trim()) {
       if (e.conv && settled && b === said) { settled.seq = Number(ev.seq) || 0; continue; }
-      if (e.conv) svConvSaid(e, b.text).seq = Number(ev.seq) || 0;
+      if (e.conv) svConvSaid(e, b.text, !!ev.edits && b === said).seq = Number(ev.seq) || 0;
       else {
         const div = document.createElement("div");
         div.className = "sv-msg md";
@@ -2404,6 +2871,7 @@ function svAssistant(e, ev) {
     }
     if (b.type === "tool_use") {
       keepAgentTasks(e, b, ev.seq);
+      if (e.conv) svConvToPerson(e, b);
       const card = svToolCard(e, b, !ev.replayed);
       if (ev.replayed) {
         if (card.kind) { card.running = false; svConvShow(e); }
@@ -2454,7 +2922,7 @@ function svUserText(e, text, synthetic) {
   }
   if (SYNTHETIC_TAGS.test(clean)) {
     const bare = clean.replace(/<\/?[a-z-]+>/g, "").trim();
-    if (bare) svLine(e, "sv-meta", bare);
+    if (bare) svLine(e, /^Compacted\b/.test(bare) ? "sv-meta sv-compacted" : "sv-meta", bare);
     return;
   }
   svLine(e, "sv-user", clean);
@@ -2476,6 +2944,8 @@ function paintMentions(el) {
 function svPeerFrom(e, from, consumed) {
   /* the banner says who wrote in the words the person keeps this chat under, not in the name the
      machine handed it — the same name the rail, the pane and the mention menu all say. */
+  const person = personChatOf(from);
+  if (person) return svConvPeer(e, person.name, consumed, from, person);
   const seat = st.data.sessions.find((one) => one.name === from);
   return svConvPeer(e, seat ? seatLabel(seat) : from, consumed, from);
 }
@@ -2488,20 +2958,32 @@ function svUser(e, ev) {
     return;
   }
   if (ev.subtype === "say") {
-    const text = (Array.isArray(ev.message?.content) ? ev.message.content : [])
+    const typed = (Array.isArray(ev.message?.content) ? ev.message.content : [])
       .filter((b) => b.type === "text").map((b) => b.text).join("\n").trim();
-    if (!ev.from) rememberSent(e, text, ev.seq);
+    const { text, images } = ev.from || ev.images?.length ? { text: typed, images: ev.images || [] } : phonePicturesIn(typed);
+    const wake = ev.from ? null : readWake(text);
+    const park = ev.from ? null : readParkWake(text) || readMissedCall(text);
+    const slack = ev.from || wake || park ? null : readSlackNote(text);
+    if (!ev.from && !wake && !park && !slack) rememberSent(e, text, ev.seq);
     if (ev.cid && e.said?.has(ev.cid)) return void (e.saidSeqs ||= new Map()).set(ev.cid, Number(ev.seq) || 0);
     if (ev.from) svPeerFrom(e, ev.from, ev.consumed);
-    const wake = ev.from ? null : readWake(text);
-    const bubble = svLine(e, ev.from ? "sv-user peer" : "sv-user", (wake ? text : splitPeerHandle(text).body) || "(image)");
+    const aboutConnection = ev.from ? connectionNoteOf(ev.from, text) : "";
+    const bubble = svLine(e, ev.from ? "sv-user peer" : "sv-user", slack ? slack.text : (wake ? text : splitPeerHandle(text).body) || "(image)");
     if (wake) bubble.wake = wake;
+    if (park) bubble.park = park;
+    if (slack) bubble.slack = slack;
+    if (aboutConnection) bubble.aboutConnection = aboutConnection;
     paintMentions(bubble);
     if (ev.cid) bubble.dataset.cid = ev.cid;
     if (ev.uuid && !ev.from) bubble.dataset.uuid = ev.uuid;
     if (!ev.from && Number(ev.seq)) bubble.seq = Number(ev.seq);
-    for (const path of ev.images || []) svUserThumb(e, bubble, path);
+    if (!ev.replayed && !ev.from && !wake && !park && writtenOffline(e, ev.ts)) bubble.net = "waits";
+    for (const path of images) svUserThumb(e, bubble, path);
     if (ev.edited) svLine(e, "sv-meta sv-edited", phrase("you edited this message · what came after it left the conversation"));
+    if (ev.edited) {
+      landEdited(e, e.editedAt);
+      e.editedAt = null;
+    }
     svTrimTurns(e);
     return;
   }
@@ -2533,6 +3015,8 @@ function svSetTurnOpen(e, open, activity) {
   if (activity !== undefined) svActivity(e, activity);
   if (changed && e.conv) svConvShowTail(e);
 }
+
+const TAKES_THE_TURN_ON = new Set(["account_took_over", "login_reread", "every_account_spent"]);
 
 function svEvent(e, ev) {
   if (svAlreadyPainted(e, ev)) return;
@@ -2579,12 +3063,12 @@ function svEvent(e, ev) {
     }
     if (ev.subtype === "status") {
       if (live && ev.status === "compacting") {
-        svActivity(e, phrase("compacting the conversation…"));
+        svActivity(e, phrase("summarizing the conversation…"));
       }
       if (ev.compact_result && ev.compact_result !== "success") {
-        svLine(e, "sv-meta warn", `${phrase("compact failed")}${ev.compact_error ? ` — ${ev.compact_error}` : ""}`);
+        svLine(e, "sv-meta warn", `${phrase("The summary failed")}${ev.compact_error ? `: ${ev.compact_error}` : ""}`);
         if (live) refreshContext(e);
-        if (live) settleCompactCards(e, `${phrase("compact failed")}${ev.compact_error ? ` — ${ev.compact_error}` : ""}`);
+        if (live) settleCompactCards(e, `${phrase("The summary failed")}${ev.compact_error ? `: ${ev.compact_error}` : ""}`);
       }
       return;
     }
@@ -2593,13 +3077,13 @@ function svEvent(e, ev) {
       const kfmt = (t) => t == null ? "?" : `${(t / 1000).toFixed(t >= 99500 ? 0 : 1)}k`;
       const secs = m.duration_ms ? ` · ${Math.max(1, Math.round(m.duration_ms / 1000))}s` : "";
       if (m.trigger === "images") {
-        svLine(e, "sv-meta sv-compacted", phrase("context compacted on its own · {size} MB of images were slowing every answer down", { size: (Number(m.media_bytes || 0) / 1048576).toFixed(1) }));
+        svLine(e, "sv-meta sv-compacted", phrase("The conversation was summarized · {size} MB of images were slowing the answers", { size: (Number(m.media_bytes || 0) / 1048576).toFixed(1) }));
         if (live) refreshContext(e);
         if (live) settleCompactCards(e);
         return;
       }
-      const how = m.trigger === "auto" ? phrase("on its own") : m.trigger === "idle" ? phrase("while idle, before the cache expired") : phrase("you asked");
-      svLine(e, "sv-meta sv-compacted", phrase("context compacted ({how}) · {pre} → {post} tokens{secs}", { how, pre: kfmt(m.pre_tokens), post: kfmt(m.post_tokens), secs }));
+      const how = m.trigger === "auto" ? phrase("because it was full") : m.trigger === "idle" ? phrase("while the chat was idle") : phrase("as you asked");
+      svLine(e, "sv-meta sv-compacted", phrase("The conversation was summarized {how} · {pre} → {post} tokens{secs}", { how, pre: kfmt(m.pre_tokens), post: kfmt(m.post_tokens), secs }));
       if (live) refreshContext(e);
       if (live) settleCompactCards(e);
       return;
@@ -2649,7 +3133,9 @@ function svEvent(e, ev) {
     return svUser(e, ev);
   }
   if (ev.type === "result") {
+    if (e.conv) svConvWriting(e, false);
     if (e.conv) svConvTurnEnded(e, ev.is_error === true);
+    if (e.conv && ev.is_error === true && !ev.quiet) svConvBroke(e, ev.result);
     if (live) {
       e.turnOpen = false;
       e.turnFailed = ev.is_error === true;
@@ -2665,6 +3151,7 @@ function svEvent(e, ev) {
   }
   if (ev.type === "driver") {
     noteDriverSleep(e, ev);
+    if (e.conv && TAKES_THE_TURN_ON.has(ev.subtype)) svConvMended(e);
     if (composerDriverNote(e, ev, live)) return;
     if (ev.subtype === "started" || ev.subtype === "slept") {
       svSubsOfAnEndedProcess(e);
@@ -2676,10 +3163,11 @@ function svEvent(e, ev) {
       svReset(e);
       e.turnOpen = false;
       svActivity(e, "");
-      svLine(e, "sv-meta", phrase("this chat was reopened — what follows is its new driver"));
+      svLine(e, "sv-meta", phrase("This chat was opened again"));
       void refreshDriverState(e);
       return;
     }
+    if (ev.subtype === "board") return void (live && boardMoved(e, ev.rev, () => svCmd(e, { type: "board" })));
     if (ev.subtype === "shell") return void svShellBlock(e, ev);
     if (ev.subtype === "mcp_app") return void svMcpApp(e, ev);
     if (ev.subtype === "turn_started") {
@@ -2706,18 +3194,18 @@ function svEvent(e, ev) {
       e.catalog = null;
       e.catalogPull = null;
       if (!live || !settleProviderTransfer(e, { fresh: false, agent: ev.agent, model: ev.model || "" })) paintPills(e);
-      return void svLine(e, "sv-meta", phrase("continued with {agent} · {model}", { agent: providerName(ev.agent), model: ev.model }));
+      return void svLine(e, "sv-meta", phrase("The chat goes on with {agent} · {model}", { agent: providerName(ev.agent), model: modelNameOf(e, ev.model) }));
     }
     if (ev.subtype === "started_fresh" && ev.auto) {
       if (live) refreshContext(e);
-      return void svLine(e, "sv-meta sv-started-over", phrase("New session: the context did not fit. It took {n} messages of the history and your whole message", { n: ev.carried ?? 0 }));
+      return void svLine(e, "sv-meta sv-started-over", phrase("The chat was full and started over. It took {n} messages and your whole message along", { n: ev.carried ?? 0 }));
     }
     if (ev.subtype === "started_fresh") {
       e.turnOpen = false;
       if (live && !settleProviderTransfer(e, { fresh: true })) refreshContext(e);
-      return void svLine(e, "sv-meta", ev.history
-        ? phrase("started fresh — your next message carries an extract of the old conversation, and the whole of it is in {file}", { file: ev.history })
-        : phrase("started fresh"));
+      return void svLine(e, "sv-meta sv-started-over", ev.history
+        ? phrase("The chat starts over. Your next message takes an extract of the old conversation, which is whole in {file}", { file: ev.history })
+        : phrase("The chat starts over"));
     }
     if (ev.subtype === "model_changed") {
       settlePick(e, "model");
@@ -2750,48 +3238,48 @@ function svEvent(e, ev) {
       return;
     }
     if (ev.subtype === "account_took_over") {
-      const gone = ev.from || "default";
-      const here = ev.account || "default";
+      const gone = loginSays(e, ev.from);
+      const here = loginSays(e, ev.account);
       return void svLine(e, "sv-meta", ev.until
-        ? phrase("{gone} had no room left until {when} — {here} picked the turn up from here", { gone, here, when: artClock(ev.until) })
-        : phrase("{gone} had no room left — {here} picked the turn up from here", { gone, here }));
+        ? phrase("{gone} is out of room until {when}. The chat goes on with {here}", { gone, here, when: whenBack(ev.until) })
+        : phrase("{gone} is out of room. The chat goes on with {here}", { gone, here }));
     }
     if (ev.subtype === "login_reread") {
-      return void svLine(e, "sv-meta", phrase("{gone} answered with an expired login — this chat reopened it and is trying once more", { gone: ev.account || "default" }));
+      return void svLine(e, "sv-meta", phrase("The login of {gone} had expired. The chat is trying once more", { gone: loginSays(e, ev.account) }));
     }
     if (ev.subtype === "every_account_spent") {
-      if (ev.why === "login") return void svLine(e, "sv-meta warn", phrase("the login on {gone} expired — sign in again in Settings, then send the message again", { gone: ev.account || "default" }));
+      if (ev.why === "login") return void svLine(e, "sv-meta warn", phrase("The login of {gone} expired. Sign in again in Settings and send the message again", { gone: loginSays(e, ev.account) }));
       e.limitedUntil = Date.parse(ev.until || "") || Number(ev.until) || Date.now();
-      return void svLine(e, "sv-meta", ev.until
-        ? phrase("every login on this machine is out of room — {gone} comes back {when}", { gone: ev.back || ev.account || "default", when: artClock(ev.until) })
-        : phrase("every login on this machine is out of room"));
+      return void svLine(e, "sv-meta sv-limit", ev.until
+        ? phrase("No account has room left. {gone} comes back at {when}", { gone: loginSays(e, ev.back || ev.account), when: whenBack(ev.until) })
+        : phrase("No account has room left"));
     }
     if (ev.subtype === "resume_planned") {
-      return void svLine(e, "sv-meta", phrase("it picks the turn up again by itself at {when}", { when: artClock(ev.at) }));
+      return void svLine(e, "sv-meta sv-limit", phrase("The chat goes on by itself at {when}", { when: whenBack(ev.at) }));
     }
     if (ev.subtype === "restart_continued") {
-      return void svLine(e, "sv-meta sv-restarted", ev.reason === "waiting"
-        ? phrase("The Hive restarted and the background work stopped — the chat was told and carries on")
-        : phrase("The Hive restarted in the middle of this turn — it started again by itself"));
+      return void svLine(e, `sv-meta sv-restarted${Date.now() - e.at < RESTART_FRESH_MS ? " fresh" : ""}`, ev.reason === "waiting"
+        ? phrase("The Hive restarted and the background work stopped. The chat knows and goes on")
+        : phrase("The Hive restarted and picked the answer back up"));
     }
     if (ev.subtype === "restart_gave_up") {
-      return void svLine(e, "sv-meta warn", phrase("The Hive restarted in the middle of this turn {n} times in a row — the chat waits for your next message", { n: ev.tries || 3 }));
+      return void svLine(e, "sv-meta warn", phrase("The Hive restarted {n} times in the middle of the answer. The chat waits for your next message", { n: ev.tries || 3 }));
     }
     if (ev.subtype === "resume_cancelled") {
-      return void svLine(e, "sv-meta", phrase("it will not pick the turn up by itself — send it again when the limit is back"));
+      return void svLine(e, "sv-meta sv-limit", phrase("The chat will not go on by itself. Send the message again when the limit is back"));
     }
     if (ev.subtype === "resumed_after_limit") {
       e.limitedUntil = 0;
-      return void svLine(e, "sv-meta", phrase("{here} has room again — the refused turn runs again", { here: ev.account || "default" }));
+      return void svLine(e, "sv-meta", phrase("{here} has room again. The chat went on", { here: loginSays(e, ev.account) }));
     }
     if (ev.subtype === "account_came_home") {
-      return void svLine(e, "sv-meta", phrase("{here} has room again, so this chat is back on it", { here: ev.account || "default" }));
+      return void svLine(e, "sv-meta", phrase("{here} has room again. The chat went back to it", { here: loginSays(e, ev.account) }));
     }
     if (ev.subtype === "interrupted") return void svConvStopped(e);
     if (ev.subtype === "stop_task_failed") {
       if (!live) return;
       e.bgStopping = 0;
-      return void svLine(e, "sv-meta warn", phrase("the background work could not be stopped — {why}", { why: ev.error || "?" }));
+      return void svLine(e, "sv-meta warn", phrase("The background work did not stop: {why}", { why: ev.error || "?" }));
     }
     /* the driver says the moment a queued message enters the turn. before this event the chip
        only left on the next init, and the take back button was dead for the whole gap. */
@@ -2830,6 +3318,7 @@ function svEvent(e, ev) {
       return;
     }
     if (ev.subtype === "rewound") {
+      e.editedAt = live ? editPlace(e) : null;
       if (e.conv) svConvRewind(e, ev.target);
       return;
     }
@@ -2842,7 +3331,7 @@ function svEvent(e, ev) {
       if (live && e.conv) editFailed(e, svConvBubbleOf(e, ev.target), ev.error);
       return;
     }
-    if (ev.subtype === "replayed") return void svLine(e, "sv-meta", phrase("replayed the last {n} of {total} messages — the model remembers all of it", { n: ev.count, total: ev.total }));
+    if (ev.subtype === "replayed") return void svLine(e, "sv-meta", phrase("These are the last {n} of {total} messages. The AI remembers all of them", { n: ev.count, total: ev.total }));
     if (ev.subtype === "windowed") return void svEarlier(e, ev);
     if (ev.subtype === "warning" || ev.subtype === "error") return void svLine(e, "sv-meta warn", ev.message || ev.error || ev.subtype);
     return;
@@ -2856,10 +3345,10 @@ const shellWentWrong = (ev) => !!ev.error || !!ev.timedOut || !!ev.signal || (ev
 function shellState(ev) {
   if (ev.running) return phrase("running…");
   if (ev.error) return ev.error;
-  if (ev.timedOut) return phrase("stopped after {took} — it was taking too long", { took: shellTook(ev.ms || 0) });
-  if (ev.signal) return `${ev.signal} · ${shellTook(ev.ms || 0)}`;
+  if (ev.timedOut) return phrase("stopped after {took}: it was taking too long", { took: shellTook(ev.ms || 0) });
+  if (ev.signal) return phrase("stopped after {took}", { took: shellTook(ev.ms || 0) });
   if (ev.code === 0) return shellTook(ev.ms || 0);
-  return phrase("exit {code} · {took}", { code: ev.code, took: shellTook(ev.ms || 0) });
+  return phrase("failed with code {code} · {took}", { code: ev.code, took: shellTook(ev.ms || 0) });
 }
 
 function paintShellBlock(el, ev) {
@@ -2878,7 +3367,7 @@ function paintShellBlock(el, ev) {
   const note = el.querySelector(".sh-note");
   note.textContent = [
     ev.truncated ? phrase("the middle of the output was cut") : "",
-    ev.quiet ? phrase("ran outside the chat's history — gone on the next reload") : ev.unrecorded ? phrase("not kept in the chat's history — reopen this chat so the next one is") : ""
+    ev.quiet ? phrase("the chat does not see this command, and it leaves when the page reloads") : ev.unrecorded ? phrase("the chat did not keep this command. Reopen the chat so it keeps the next one") : ""
   ].filter(Boolean).join(" · ");
   note.hidden = !note.textContent;
 }
@@ -2887,7 +3376,7 @@ function svShellBlock(e, ev) {
   e.shells ||= new Map();
   const held = ev.cid ? e.shells.get(ev.cid) : null;
   if (held?.isConnected) {
-    paintShellBlock(held, ev);
+    growTo(e, held, () => paintShellBlock(held, ev));
     return held;
   }
   const el = document.createElement("div");
@@ -3041,6 +3530,8 @@ const OLD_DRIVER = /unknown (control op|command control)/;
 
 const STILL_COMING_UP = /not listening|not connected to the driver/i;
 
+const ASLEEP = /^this chat is asleep/;
+
 const CATALOG_RETRY_STEP = 1500;
 
 const CATALOG_RETRY_CAP = 12000;
@@ -3149,6 +3640,8 @@ function accountRow(name, e) {
   return accountsOf(e).find((a) => (a.name === "default" ? "" : a.name) === name) || null;
 }
 
+const loginSays = (e, name) => accountDisplayName(accountRow(name === "default" ? "" : name || "", e) || { name: name || "default" });
+
 function paintAccountPill(e) {
   const pill = e.host.querySelector(".sv-pill-account");
   if (!pill) return;
@@ -3163,7 +3656,7 @@ function paintAccountPill(e) {
   pill.innerHTML = `<svg class="mark" viewBox="0 0 16 16" aria-hidden="true"><use href="#i-user"/></svg><span class="txt"></span><span class="chev">▾</span>`;
   pill.querySelector(".txt").textContent = name;
   pill.title = reach.can
-    ? [name, phrase("the {agent} login this chat runs on", { agent: providerName(seatAgent(e)) }), held?.email || ""].filter(Boolean).join(" · ")
+    ? cellOn() ? [name, held?.email || ""].filter(Boolean).join(" — ") : [name, phrase("the {agent} login this chat runs on", { agent: providerName(seatAgent(e)) }), held?.email || ""].filter(Boolean).join(" · ")
     : reach.why;
 }
 
@@ -3189,7 +3682,7 @@ function paintPills(e) {
   effort.classList.toggle("off", silent);
   effort.disabled = silent;
   effort.innerHTML = `<span class="txt"></span><span class="dim"></span><svg class="chev" aria-hidden="true"><use href="#i-chev"/></svg>`;
-  const levelSaid = silent ? phrase("thinking") : level ? titleCase(level) : phrase("default");
+  const levelSaid = silent ? phrase("thinking") : level ? effortSays(level) : phrase("default");
   const bars = st.effortStyle === "bars" && !silent && level && levels.length ? effortBars(levels, level) : null;
   if (st.effortStyle === "bars" && level && !row && !e.catalogPull && !e.catalogError && !e.draft) refreshCatalog(e);
   if (bars) effort.querySelector(".txt").replaceWith(effortBarsEl(bars, levelSaid));
@@ -3202,10 +3695,10 @@ function paintPills(e) {
     : !level
       ? phrase("how hard this model thinks — this chat is on the model's own default")
       : onDefault
-        ? phrase("how hard this model thinks · {level}, the model's own default", { level })
+        ? phrase("how hard this model thinks · {level}, the model's own default", { level: levelSaid })
         : e.effortFrom === "settings"
-          ? phrase("how hard this model thinks · {level}, inherited from your settings", { level })
-          : phrase("how hard this model thinks · now on {level}", { level });
+          ? phrase("how hard this model thinks · {level}, inherited from your settings", { level: levelSaid })
+          : phrase("how hard this model thinks · now on {level}", { level: levelSaid });
   if (e.draft && !draftCarriesEffort(e.agent, e.draftKind)) {
     effort.classList.add("off");
     effort.disabled = true;
@@ -3235,7 +3728,7 @@ function repaintColumnsPicker(e) {
 
 function closeSeatPicker(e) {
   if (e?.menu) e.menu = null;
-  for (const stray of document.querySelectorAll(".sv-menu")) stray.remove();
+  for (const stray of document.querySelectorAll(".sv-menu")) takeAway(stray);
   for (const lit of document.querySelectorAll(".sv-pill.open")) lit.classList.remove("open");
 }
 
@@ -3306,15 +3799,16 @@ function draftTakesAgent(e, agent) {
 }
 
 document.addEventListener("mousedown", (ev) => {
-  if (!document.querySelector(".sv-menu")) return;
+  if (!document.querySelector(".sv-menu:not(.leaving)")) return;
   if (!clickLeavesPicker(ev.target)) return;
+  if (document.querySelector(".sv-menu:not(.leaving) .auth-paste")) return;
   closeEveryPicker();
 }, true);
 
 function closeEveryPicker() {
   for (const e of structPool.values()) if (e.menu) closeSeatPicker(e);
   for (const d of drafts.values()) if (d.e.menu) closeSeatPicker(d.e);
-  for (const stray of document.querySelectorAll(".sv-menu")) stray.remove();
+  for (const stray of document.querySelectorAll(".sv-menu")) takeAway(stray);
   for (const lit of document.querySelectorAll(".sv-pill.open")) lit.classList.remove("open");
 }
 
@@ -3339,13 +3833,19 @@ function pickerFit(seat, bar) {
   return { tall, over: Math.max(0, tall - above) };
 }
 
-function pickerRow({ label, hint, key, on, locked }) {
+function pickerRow({ label, hint, key, on, locked, tag }) {
   const row = document.createElement("button");
   row.type = "button";
   row.className = "sv-row" + (on ? " on" : "") + (locked ? " locked" : "");
   row.innerHTML = `<span class="tick"></span><span class="nm"><b></b><i></i></span>`;
   row.querySelector(".tick").innerHTML = on ? svgIcon("i-check") : "";
   row.querySelector(".nm b").textContent = label;
+  if (tag) {
+    const said = document.createElement("span");
+    said.className = "tag";
+    said.textContent = tag;
+    row.querySelector(".nm b").after(said);
+  }
   const note = row.querySelector(".nm i");
   note.textContent = hint || "";
   if (hint) row.title = hint;
@@ -3385,7 +3885,13 @@ function openSeatPicker(e, kind) {
   const input = el.querySelector("input");
   const list = el.querySelector(".list");
   const rail = el.querySelector(".rail");
-  input.placeholder = kind === "model" ? phrase("search models…")
+  const logins = cellOn() && kind === "account";
+  if (logins) {
+    el.classList.add("cp-logins");
+    el.querySelector(".panel").insertAdjacentHTML("afterbegin", `<div class="mh">${esc(e.draft ? phrase("Account of the new chat") : phrase("Account of this chat"))}</div>`);
+    input.setAttribute("aria-label", phrase("which login should it use?"));
+  }
+  input.placeholder = kind === "model" ? (cellOn() ? phrase("Search models…") : phrase("search models…"))
     : kind === "account" ? phrase("which login should it use?")
     : phrase("how hard should it think?");
   for (const stray of document.querySelectorAll(".sv-menu")) stray.remove();
@@ -3408,6 +3914,7 @@ function openSeatPicker(e, kind) {
   let rows = [];
   const search = el.querySelector(".q");
   let mine = seatAgent(e);
+  const olderOpen = new Set(catalogRow(e)?.legacy ? [mine] : []);
   let viewing = mine;
   const foreignCatalogs = new Map();
   const canTransfer = !e.draft && !e.mirror;
@@ -3467,6 +3974,12 @@ function openSeatPicker(e, kind) {
     search.hidden = !columns;
   };
 
+  const wait = (headline, body) => {
+    if (!cellOn()) return say(headline, body);
+    list.innerHTML = waitHtml("few", headline);
+    search.hidden = !columns;
+  };
+
   const paint = () => {
     const heldLevel = column?.contains(document.activeElement) ? document.activeElement.dataset.level ?? null : null;
     const highlighted = columns ? rows[cursor]?.dataset.pick : undefined;
@@ -3486,11 +3999,12 @@ function openSeatPicker(e, kind) {
     const q = input.value.trim().toLowerCase();
     list.style.minHeight = "";
     list.textContent = "";
+    el.querySelector(".sv-update")?.remove();
     rows = [];
     search.hidden = false;
     if (kind === "model" && viewing !== mine && canTransfer) {
       const foreign = foreignCatalogs.get(viewing);
-      if (!foreign || foreign.loading) return say(phrase("loading models…"));
+      if (!foreign || foreign.loading) return wait(phrase("loading models…"));
       if (foreign.error) return say(phrase("could not load this provider's models"), foreign.error);
       if (!raycast) return paintModels(q, foreign.models, viewing);
       const head = document.createElement("div");
@@ -3511,9 +4025,13 @@ function openSeatPicker(e, kind) {
                  phrase("a chat is opened on one agent and stays on it. Open a new chat to work with {agent}.", { agent: viewing }));
     }
     if (kind === "account") return paintLogins();
+    if (cellOn() && ASLEEP.test(e.catalogError || "")) {
+      warmSeat(e)?.then((said) => { if (said?.ok) refreshCatalog(e, true); });
+      return wait(phrase("Waking this chat"));
+    }
     if (e.catalogError) return say(phrase("no picker in this chat"), e.catalogError);
     if (!e.catalog) {
-      return say(phrase("asking this chat what it can run…"),
+      return wait(phrase("asking this chat what it can run…"),
                  e.turnOpen ? phrase("it is mid-turn, so it may take a moment to answer") : "");
     }
     if (kind === "effort") paintEfforts();
@@ -3543,14 +4061,14 @@ function openSeatPicker(e, kind) {
     const levels = row?.efforts || [];
     if (!column || !levels.length || (e.draft && !draftCarriesEffort(e.agent, e.draftKind))) return hideEffortColumn();
     column.hidden = false;
-    column.querySelector(".fxh").textContent = pillLabel(row?.label) || prettyModelId(e.model).name || phrase("Thinking");
+    column.querySelector(".fxh").textContent = cellOn() ? phrase("Effort") : pillLabel(row?.label) || prettyModelId(e.model).name || phrase("Thinking");
     const fxl = column.querySelector(".fxl");
     fxl.textContent = "";
     effortRows = [];
     const now = e.effort || row?.defaultEffort || "";
     const choices = [...(now ? [] : [{ value: "", label: phrase("Default"), own: true }]), ...levels];
     for (const lv of choices) {
-      const item = pickerRow({ label: lv.own ? lv.label : titleCase(lv.label || lv.value), hint: !lv.own && lv.value === row?.defaultEffort ? phrase("Default") : "", on: lv.value === now });
+      const item = pickerRow({ label: lv.own ? lv.label : effortSays(lv.value, lv.label), hint: !lv.own && lv.value === row?.defaultEffort ? phrase("Default") : "", on: lv.value === now });
       item.classList.add("effort");
       item.dataset.level = lv.value;
       item.setAttribute("role", "option");
@@ -3559,7 +4077,7 @@ function openSeatPicker(e, kind) {
       item.addEventListener("click", () => {
         if (!lv.own) return pickEffort(lv.value);
         closeSeatPicker(e);
-        e.host.querySelector(".sv-composer textarea")?.focus();
+        e.host.querySelector(".sv-composer textarea")?.focus({ preventScroll: true });
       });
       fxl.appendChild(item);
       effortRows.push(item);
@@ -3618,7 +4136,7 @@ function openSeatPicker(e, kind) {
     if (kev.key === "Escape" && !kev.metaKey && !kev.ctrlKey && !kev.altKey && !kev.shiftKey) {
       kev.preventDefault();
       closeSeatPicker(e);
-      e.host.querySelector(".sv-composer textarea")?.focus();
+      e.host.querySelector(".sv-composer textarea")?.focus({ preventScroll: true });
       return true;
     }
     if (modelRowKey(kev)) return true;
@@ -3644,7 +4162,7 @@ function openSeatPicker(e, kind) {
     const at = effortRows.indexOf(document.activeElement);
     if (["Enter", " ", "Tab"].includes(kev.key) || kev.metaKey || kev.ctrlKey || kev.altKey) return false;
     kev.preventDefault();
-    if (kev.key === "Escape") { closeSeatPicker(e); e.host.querySelector(".sv-composer textarea")?.focus(); }
+    if (kev.key === "Escape") { closeSeatPicker(e); e.host.querySelector(".sv-composer textarea")?.focus({ preventScroll: true }); }
     else if (kev.key === "ArrowLeft") input.focus();
     else if (kev.key === "ArrowDown" || kev.key === "ArrowUp") effortRows[(Math.max(0, at) + (kev.key === "ArrowDown" ? 1 : -1) + effortRows.length) % effortRows.length]?.focus();
     else if (kev.key === "Home") effortRows[0]?.focus();
@@ -3656,14 +4174,16 @@ function openSeatPicker(e, kind) {
     const reach = accountReach(e);
     if (!reach.can) return say(phrase("no login to pick here"), reach.why);
     const held = accountsOf(e);
-    if (!held.length) return say(phrase("asking this machine which logins it holds…"));
+    if (!held.length) return wait(phrase("asking this machine which logins it holds…"));
     for (const a of held) {
       const value = a.name === "default" ? "" : a.name;
+      const room = logins ? (a.paused ? phrase("paused") : a.apiKey ? apiKeyRoomSay(a) : accountRoomSay(a)) : "";
       const item = pickerRow({
+        key: room,
         label: accountDisplayName(a),
         hint: [
-          a.name === "default" ? "CLI" : "",
-          a.paused ? phrase("paused") : "",
+          a.name === "default" && !logins ? "CLI" : "",
+          a.paused && !logins ? phrase("paused") : "",
           a.loggedIn ? [a.email, a.tier].filter(Boolean).join(" · ") : accountSaid(a),
         ].filter(Boolean).join(" · "),
         on: value === accountShown(e),
@@ -3673,6 +4193,9 @@ function openSeatPicker(e, kind) {
       list.appendChild(item);
       rows.push(item);
     }
+    if (!logins) return;
+    if (cursor < 0) cursor = rows.findIndex((one) => one.classList.contains("on"));
+    rows[cursor]?.classList.add("cursor");
   };
 
   const paintEfforts = (inline = false) => {
@@ -3702,7 +4225,7 @@ function openSeatPicker(e, kind) {
         lv.value === now && e.effortFrom === "settings" ? phrase("from your settings") : "",
       ].filter(Boolean);
       const item = pickerRow({
-        label: lv.label || lv.value,
+        label: effortSays(lv.value, lv.label),
         hint: marks.join(" · "),
         on: lv.value === now,
       });
@@ -3714,10 +4237,13 @@ function openSeatPicker(e, kind) {
   };
 
   const paintModels = (q, catalog = e.catalog || [], agent = mine) => {
-    const all = catalog.filter((m) => {
-      if (!q) return true;
-      return `${m.label} ${m.value} ${m.description} ${m.group}`.toLowerCase().includes(q);
-    });
+    const runnable = catalog.filter((m) => !m.needsVersion);
+    const updates = agent === mine ? e.catalogUpdates || [] : catalog.filter((m) => m.needsVersion);
+    const matches = (m) => !q || `${m.label} ${m.value} ${m.description} ${m.group}`.toLowerCase().includes(q);
+    const folding = !q && runnable.some((m) => m.legacy);
+    const unfolded = !folding || olderOpen.has(agent);
+    const ordered = folding ? [...runnable.filter((m) => !m.legacy), ...runnable.filter((m) => m.legacy)] : runnable;
+    const all = ordered.filter((m) => matches(m) && (unfolded || !m.legacy));
     const here = catalogRow(e);
     if (raycast && !columns && agent === mine && !q && !catalog.some((m) => m.group)) {
       const head = document.createElement("div");
@@ -3743,6 +4269,7 @@ function openSeatPicker(e, kind) {
         shortcut += 1;
         const item = pickerRow({
           label: m.label || m.value,
+          tag: (m.badges || []).includes("new") ? phrase("new") : "",
           hint: m.description || (m.group ? m.value : ""),
           key: columns ? (shortcut <= 9 && !q ? `${applePlatform() ? "⌘" : "Ctrl+"}${shortcut}` : "") : shortcut <= 3 && !q ? `⌃${shortcut}` : "",
           on: agent === mine && !!here && m.value === here.value,
@@ -3751,7 +4278,7 @@ function openSeatPicker(e, kind) {
         item.addEventListener("click", () => {
           if (agent === mine) return pickModel(m.value);
           switchSeatProvider(e, agent, m.value);
-          if (columns) e.host.querySelector(".sv-composer textarea")?.focus();
+          if (columns) e.host.querySelector(".sv-composer textarea")?.focus({ preventScroll: true });
         });
         list.appendChild(item);
         rows.push(item);
@@ -3760,6 +4287,26 @@ function openSeatPicker(e, kind) {
     if (!rows.length) {
       list.innerHTML = `<div class="empty"><b></b></div>`;
       list.querySelector("b").textContent = phrase("no model here matches that");
+    }
+    if (folding) {
+      const toggle = pickerRow({ label: unfolded ? phrase("Show less") : phrase("Show more"), hint: phrase("older models") });
+      toggle.classList.add("older");
+      toggle.dataset.pick = `older:${agent}`;
+      toggle.setAttribute("aria-expanded", String(unfolded));
+      toggle.addEventListener("click", () => {
+        if (unfolded) olderOpen.delete(agent);
+        else olderOpen.add(agent);
+        paint();
+      });
+      list.appendChild(toggle);
+      rows.push(toggle);
+    }
+    const notice = updateNoticeSay(updates.filter(matches), agent);
+    if (notice) {
+      const note = document.createElement("p");
+      note.className = "sv-update";
+      note.textContent = notice;
+      list.after(note);
     }
   };
 
@@ -3803,7 +4350,7 @@ function openSeatPicker(e, kind) {
          and its model_changed says so. Undoing the pick here is what made a
          second change look impossible — the first one kept snapping back. */
       if (r?.silent) {
-        svLine(e, "sv-meta", phrase("this chat is mid-turn — the change lands as soon as it comes up for air"));
+        svLine(e, "sv-meta", phrase("The change starts to count when this answer ends"));
         return;
       }
       Object.assign(e, pick.base || Object.fromEntries(PICK_FIELDS[field].map((key) => [key, before[key]])));
@@ -3811,7 +4358,7 @@ function openSeatPicker(e, kind) {
       pick.base = null;
       paintPills(e);
       e.menu?.repaint?.();
-      svLine(e, "sv-meta warn", r?.error || phrase("the session did not take it"));
+      svLine(e, "sv-meta warn", r?.error || phrase("The chat did not take the change"));
     });
   };
 
@@ -3822,10 +4369,10 @@ function openSeatPicker(e, kind) {
     rememberSeatPick(e, "effort" in patch && "model" in patch ? {} : "effort" in patch ? { effort: patch.effort } : {});
     paintPills(e);
     closeSeatPicker(e);
-    e.host.querySelector(".sv-composer textarea")?.focus();
+    e.host.querySelector(".sv-composer textarea")?.focus({ preventScroll: true });
   };
 
-  const toTheText = () => e.host.querySelector(".sv-composer textarea")?.focus();
+  const toTheText = () => e.host.querySelector(".sv-composer textarea")?.focus({ preventScroll: true });
   const nextAfterModel = () => focusEfforts() || void input.focus();
 
   const pickModel = (value) => {
@@ -3860,7 +4407,7 @@ function openSeatPicker(e, kind) {
     if (value === e.account) return void closeSeatPicker(e);
     const before = snapshot();
     e.account = value;
-    apply("account", `account → ${value || "default"}`, before,
+    apply("account", phrase("The chat uses {account} now", { account: loginSays(e, value) }), before,
           () => svCmd(e, { type: "control", op: "setAccount", account: value }));
   };
 
@@ -3891,7 +4438,7 @@ function openSeatPicker(e, kind) {
   input.addEventListener("input", () => { cursor = -1; paint(); });
   input.addEventListener("keydown", (kev) => {
     kev.stopPropagation();
-    if (kev.key === "Escape") { kev.preventDefault(); closeSeatPicker(e); e.host.querySelector(".sv-composer textarea")?.focus(); return; }
+    if (kev.key === "Escape") { kev.preventDefault(); closeSeatPicker(e); e.host.querySelector(".sv-composer textarea")?.focus({ preventScroll: true }); return; }
     const bare = !kev.metaKey && !kev.ctrlKey && !kev.altKey && !kev.shiftKey;
     if (columns && bare && kev.key === "ArrowRight" && input.selectionStart === input.value.length && input.selectionEnd === input.value.length) {
       const highlighted = rows[cursor];
@@ -3944,7 +4491,7 @@ function openSeatPicker(e, kind) {
 
 if (typeof window !== "undefined") {
   window.addEventListener("keydown", (kev) => {
-    const menu = document.activeElement?.closest?.(".sv-menu.cp-pick");
+    const menu = document.activeElement?.closest?.(".sv-menu:is(.cp-pick, .cp-card)");
     if (typeof menu?.answerKey === "function" && menu.answerKey(kev) === true) kev.stopImmediatePropagation();
   }, true);
 }
@@ -3953,12 +4500,20 @@ const PILL_COMMANDS = new Set(["account"]);
 
 const NATIVE_COMMANDS = new RegExp(`^/(${NATIVE_COMMAND_NAMES.filter((one) => !PILL_COMMANDS.has(one)).join("|")})(?:\\s+(.+))?$`);
 
+const CARD_SAYS = { "/context": "Context of this chat", "/mcp": "Connections of this chat", "/agents": "Helpers of this chat", "/config": "Settings of this chat" };
+
+const cardTitle = (said) => (cellOn() && CARD_SAYS[said] ? phrase(CARD_SAYS[said]) : said);
+
+const compactSays = () => (cellOn() ? phrase("Compact now") : phrase("compact now"));
+
+const optionSays = (value) => (!cellOn() || !["true", "false"].includes(value) ? value : value === "true" ? phrase("On") : phrase("Off"));
+
 function cmdCardModel(card) {
   const s = structuredClone(card.s);
   return {
     ...s,
     dismiss: phrase("dismiss"),
-    config: s.config && { ...s.config, rows: s.config.rows.map((row) => ({ ...row, opts: row.opts && row.opts.map((value) => ({ key: value, value, sel: card.picked.get(row.name) === value })) })) }
+    config: s.config && { ...s.config, rows: s.config.rows.map((row) => ({ ...row, opts: row.opts && row.opts.map((value) => ({ key: value, value, label: optionSays(value), sel: card.picked.get(row.name) === value })) })) }
   };
 }
 
@@ -3984,17 +4539,18 @@ function setConfig(card, key, value) {
 async function compactFromCard(card) {
   const go = (label, busy) => paintCmdCard(card, { context: { ...card.s.context, go: { label, busy } } });
   go(phrase("compacting…"), true);
+  if (card.floats) card.view.el.closest(".sv-menu")?.focus({ preventScroll: true });
   const waiting = card.e.compactCards ||= new Set();
   waiting.add(card);
   const r = await svCmd(card.e, { type: "control", op: "compact", focus: "" });
   if (r?.ok) {
-    if (waiting.has(card)) go(r.data?.queued ? phrase("queued — runs when this turn ends") : phrase("compact asked"), true);
+    if (waiting.has(card)) go(r.data?.queued ? phrase("queued — runs when this turn ends") : phrase("The conversation is being summarized"), true);
     return;
   }
   waiting.delete(card);
-  go(phrase("compact now"), false);
+  go(compactSays(), false);
   const msg = r?.error || phrase("failed");
-  svLine(card.e, "sv-meta warn", OLD_DRIVER.test(msg) ? phrase("this seat's driver is older than the native commands — close the seat and reopen it with the same name; resume keeps the conversation") : msg);
+  svLine(card.e, "sv-meta warn", OLD_DRIVER.test(msg) ? phrase("This chat is on an older version of the Hive. Close it and open it again: the conversation stays") : msg);
 }
 
 function settleCompactCards(e, failed) {
@@ -4006,21 +4562,57 @@ function settleCompactCards(e, failed) {
 async function settleCompactCard(e, card, failed) {
   if (!card.view.el.isConnected || card.s.state !== "context") return;
   const before = card.s.context.pct;
-  if (failed) return void paintCmdCard(card, { context: { ...card.s.context, warn: failed, done: "", go: { label: phrase("compact now"), busy: false } } });
+  if (failed) return void paintCmdCard(card, { context: { ...card.s.context, warn: failed, done: "", go: { label: compactSays(), busy: false } } });
   const r = await svCmd(e, { type: "control", op: "context" });
   if (!card.view.el.isConnected) return;
-  if (!r?.ok) return void paintCmdCard(card, { context: { ...card.s.context, warn: r?.error || phrase("the session did not answer"), go: { label: phrase("compact now"), busy: false } } });
+  if (!r?.ok) return void paintCmdCard(card, { context: { ...card.s.context, warn: r?.error || phrase("the session did not answer"), go: { label: compactSays(), busy: false } } });
   const after = contextOf(r.data || {});
   paintCmdCard(card, { context: { ...after, done: phrase("compacted · {before}% → {after}%", { before, after: after.pct }) } });
 }
 
+function openCardMenu(e, asked, label, card) {
+  const composer = e.host.querySelector(".sv-composer");
+  if (!composer) return false;
+  closeSeatPicker(e);
+  for (const stray of document.querySelectorAll(".sv-menu")) stray.remove();
+  const el = document.createElement("div");
+  el.className = "sv-menu cp-card";
+  el.tabIndex = -1;
+  el.setAttribute("role", "dialog");
+  el.setAttribute("aria-label", label);
+  el.appendChild(card);
+  el.answerKey = (kev) => {
+    if (kev.key !== "Escape" || kev.metaKey || kev.ctrlKey || kev.altKey || kev.shiftKey) return false;
+    kev.preventDefault();
+    leaveCardMenu(e);
+    return true;
+  };
+  composer.appendChild(el);
+  e.menu = { kind: asked, asked, el };
+  const seat = e.host.getBoundingClientRect();
+  const bar = composer.getBoundingClientRect();
+  if (seat.height && bar.height) {
+    const { tall, over } = pickerFit(seat, bar);
+    el.style.maxHeight = `${tall}px`;
+    if (over) el.style.bottom = `${composer.clientHeight + PICKER_LIFT - over}px`;
+  }
+  el.focus({ preventScroll: true });
+  return true;
+}
+
+function leaveCardMenu(e) {
+  closeSeatPicker(e);
+  e.host.querySelector(".sv-composer textarea")?.focus({ preventScroll: true });
+}
+
 function svCmdCard(e, title) {
-  const card = { e, picked: new Map(), turns: new Map(), s: { title, asking: phrase("asking the session…"), state: "asking", warn: "", mcp: [], agents: [], config: null, context: null } };
+  const card = { e, picked: new Map(), turns: new Map(), s: { title: cardTitle(title), asking: phrase("asking the session…"), state: "asking", warn: "", mcp: [], agents: [], config: null, context: null } };
   card.view = commandCardView(cmdCardModel(card), {
-    dismiss: () => card.view.close(),
-    authenticate: (name, row) => mcpAuthenticate(e, name, row, (cls, text) => {
-      svLine(e, cls, text);
-      card.view.close();
+    dismiss: () => (card.floats ? leaveCardMenu(e) : card.view.close()),
+    authenticate: (name, row) => mcpAuthenticate(e, name, row, (said) => {
+      saySignedIn(e, said);
+      if (!card.floats) card.view.close();
+      else if (card.view.el.isConnected) closeSeatPicker(e);
     }),
     reconnect: (name) => reconnectMcp(card, name),
     configSet: (key, value) => setConfig(card, key, value),
@@ -4028,6 +4620,8 @@ function svCmdCard(e, title) {
     compact: () => compactFromCard(card)
   });
   const el = card.view.el;
+  card.floats = cellOn() && openCardMenu(e, title.slice(1), card.s.title, el);
+  if (card.floats) return card;
   const grow = new ResizeObserver(() => {
     if (e.atBottom && el.isConnected) e.scroll.scrollTop = e.scroll.scrollHeight;
   });
@@ -4045,7 +4639,7 @@ function svCmdCard(e, title) {
 const mcpRowsOf = (servers) => (servers || []).map((s, at) => ({
   key: String(at),
   name: s.name,
-  dot: (s.status === "failed" && raycastOn() ? "var(--red)" : MCP_DOT[s.status]) || "var(--txt-3)",
+  dot: (s.status === "failed" && cellOn() ? "var(--k-bad)" : s.status === "failed" && raycastOn() ? "var(--red)" : MCP_DOT[s.status]) || "var(--txt-3)",
   status: phrase(MCP_STATUS_WORDS[s.status] || s.status) + (s.tools?.length ? ` · ${s.tools.length} tools` : ""),
   error: s.error || "",
   auth: s.status === "needs-auth" ? phrase("authenticate") : "",
@@ -4090,7 +4684,37 @@ function contextColors(u) {
   return { parts: used.map((c) => ({ c, tone: c.color || "var(--blue)" })), free: "" };
 }
 
+const CONTEXT_PARTS = {
+  "System prompt": "System instructions", "System tools": "System tools", "MCP tools": "Connection tools", "MCP server instructions": "Connection instructions",
+  "Custom agents": "Helpers", "Memory files": "Memories", Skills: "Skills", Messages: "Messages"
+};
+
+const partSays = (name) => phrase(CONTEXT_PARTS[name] || name);
+
+const CONTEXT_FADES = [100, 72, 52, 36, 26, 20];
+
+const inThousands = (n) => Math.round((n || 0) / 1000).toLocaleString();
+
+function contextInWords(u) {
+  const used = (u.categories || []).filter((c) => !/free/i.test(c.name) && (!c.kind || c.kind === "used") && c.tokens >= 1000).sort((a, b) => b.tokens - a.tokens);
+  const rows = used.map((c, at) => ({ key: String(at), c, tone: `color-mix(in srgb, var(--k-ink) ${CONTEXT_FADES[Math.min(at, CONTEXT_FADES.length - 1)]}%, transparent)` }));
+  const max = Math.max(1, u.maxTokens || 0);
+  const pct = Math.round(u.percentage ?? 0);
+  return {
+    segments: rows.map(({ key, c, tone }) => ({ key, width: `${(c.tokens / max) * 100}%`, tone })),
+    legend: rows.map(({ key, c, tone }) => ({ key, tone, text: partSays(c.name), much: `${inThousands(c.tokens)}k` })),
+    free: "",
+    full: phrase("{n}% full", { n: pct }),
+    meta: phrase("{used}k of {max}k tokens", { used: inThousands(u.totalTokens), max: inThousands(u.maxTokens) }),
+    pct,
+    done: "",
+    warn: "",
+    go: { label: compactSays(), busy: false }
+  };
+}
+
 function contextOf(u) {
+  if (cellOn()) return contextInWords(u);
   const { parts, free } = raycastOn() ? contextTones(u) : contextColors(u);
   return {
     segments: parts.map(({ c, tone }, at) => ({ key: String(at), width: `${(c.tokens / Math.max(1, u.maxTokens)) * 100}%`, tone, title: `${c.name}: ${c.tokens.toLocaleString()} tokens` })),
@@ -4100,20 +4724,20 @@ function contextOf(u) {
     pct: Math.round(u.percentage ?? 0),
     done: "",
     warn: "",
-    go: { label: phrase("compact now"), busy: false }
+    go: { label: compactSays(), busy: false }
   };
 }
 
 async function runNativeCommand(e, cmd, arg) {
   if (CLAUDE_ONLY_COMMANDS.has(cmd) && seatAgent(e) !== "claude") {
-    svLine(e, "sv-meta warn", phrase("/{cmd} is Claude Code's own — {agent} has nothing behind it here", { cmd, agent: seatAgent(e) }));
+    svLine(e, "sv-meta warn", phrase("/{cmd} only works in chats with Claude. This one runs {agent}", { cmd, agent: seatAgent(e) }));
     return;
   }
   if (cmd === "model" && arg) {
     const row = modelNamed((await refreshCatalog(e)) || e.catalog, arg);
     if (!row) {
       const said = arg.length > 40 ? `${arg.slice(0, 40)}…` : arg;
-      svLine(e, "sv-meta warn", phrase("no model here goes by \"{name}\" — the picker has the ones that do", { name: said }));
+      svLine(e, "sv-meta warn", phrase("No model goes by the name {name}. The model button shows all of them", { name: said }));
       return;
     }
     const r = await svCmd(e, { type: "control", op: "setModel", model: row.value });
@@ -4140,19 +4764,20 @@ async function runNativeCommand(e, cmd, arg) {
   if (cmd === "compact") {
     const r = await svCmd(e, { type: "control", op: "compact", focus: arg || "" });
     if (r?.ok) {
-      svLine(e, "sv-meta", r.data?.queued ? phrase("compact queued — it runs when this turn ends") : phrase("compact asked"));
+      svLine(e, "sv-meta", r.data?.queued ? phrase("The summary starts when this answer ends") : phrase("The conversation is being summarized"));
       return;
     }
     const msg = r?.error || phrase("failed");
-    svLine(e, "sv-meta warn", OLD_DRIVER.test(msg) ? phrase("this seat's driver is older than the native commands — close the seat and reopen it with the same name; resume keeps the conversation") : msg);
+    svLine(e, "sv-meta warn", OLD_DRIVER.test(msg) ? phrase("This chat is on an older version of the Hive. Close it and open it again: the conversation stays") : msg);
     return;
   }
   /* typing the command lands in the same picker the pill opens */
   if (cmd === "model" || cmd === "effort" || cmd === "account") return void openSeatPicker(e, cmd);
+  if (cellOn() && e.menu?.asked === cmd && e.menu.el.isConnected) return void leaveCardMenu(e);
   const card = svCmdCard(e, "/" + cmd);
   const fail = (msg) => {
     const text = /unknown command control/.test(msg || "")
-      ? phrase("this seat's driver is older than the native commands — close the seat and reopen it with the same name; resume keeps the conversation")
+      ? phrase("This chat is on an older version of the Hive. Close it and open it again: the conversation stays")
       : msg || phrase("the session did not answer");
     paintCmdCard(card, { state: "warn", warn: text });
   };
@@ -4187,6 +4812,7 @@ async function runNativeCommand(e, cmd, arg) {
       state: "config",
       config: {
         rows: CONFIG_KEYS.map((def) => ({ key: def.key, name: def.key, about: phrase(def.about), opts: def.opts })),
+        value: phrase("value"),
         freeHint: phrase("anything else: key=value — the session confirms in the transcript"),
         apply: phrase("apply"),
         note: phrase("each change answers in the transcript · model, effort and mcp have their own cards · theme and the other terminal looks live in the TUI only")
@@ -4220,4 +4846,4 @@ function svUserThumb(e, bubble, path) {
   return svConvThumb(e, bubble, path);
 }
 
-export { REVIEW_ASK, browsersPolled, showBrowser, referenceLine, askOnTheElement, frameIsUpFront, frameKey, seatActsWhereThePersonLooks, frameOfTab, frameTheSeatDrives, letDrivenTabSleep, noPageOf, seatSeesItsOwnTab, shotReady, shutByThePerson, tabOfSeatDriving, wakeDrivenTab, wokeForAShot, paintPagePins, paintPageFaces, standOnThePage, tabOfFrame, threadLine, threadsOnThePage, watchPagePins, AGENT_NAMES, CATALOG_RETRY_CAP, CLAUDE_ONLY_COMMANDS, CATALOG_RETRY_STEP, CATALOG_TRIES, DEVICE_BEAT, DEVICE_RETRY, DRIVING_LINGER, FRAME_BEAT, FRAME_WAIT, HARNESS_NOTES, MCP_DOT, MODEL_WORDS, NATIVE_COMMANDS, NO_PAGE, OLD_DRIVER, PAGE_BEAT, PAGE_SLEEP_AFTER, PHONE_NAMES, PR_LINK, QUESTION_CLOSERS, SHELF_TAB, SKILL_BODY, STILL_COMING_UP, SYNTHETIC_TAGS, THREAD_LINK, VIDEO_STEP, VIDEO_WAIT, WEB_TAB_CAP, accountReach, accountRow, addWebTab, applePlatform, artifactTabOf, askAboutArtifactTab, askDeviceFrame, askWhichPhone, bootDevice, bornWebFrame, borrowEffortFromSettings, browserAnswer, browserApplied, browserShot, canWatchVideo, canopy, catalogRow, catchUpArtifact, clickLeavesPicker, closeBrowser, closeCockpit, closeDevice, closeEveryPicker, closeSeatPicker, closeWebTab, cockpitPaneOf, cockpitUrlOf, codecOfSps, deviceAct, deviceApplied, deviceCall, deviceCanvasOf, deviceClock, deviceFrameLanded, deviceFrameUrlOf, deviceKeyOf, deviceOfSeat, devicePaneOf, deviceSaid, deviceScreenOf, deviceVideoLanded, draftCarriesEffort, driveBrowsers, drivenTab, drivingNow, drivingPaint, frameOfSeat, frameUrlOf, giveUpVideo, goToThread, gotoWeb, h264Pictures, h264Units, homeOfLink, inThePage, joinBytes, landSeatOn, leavesForTheBrowser, markArtRows, markDriving, markOf, mcpAuthenticate, modelNamed, nalTypeOf, normalizeLooseModels, openArtifactTab, openArtifactUrl, openBrowser, openCockpit, openDevice, openKeptPage, openOutside, openPopupTab, openPrLink, openSeatPicker, openThreadLink, openWebPage, pageDozing, pageOfSeat, pagesMark, pagesOfChat, paintAccountPill, paintArtifactChrome, paintCanopyOfChat, paintCockpitOfChat, paintDeviceChipOfChat, paintDeviceOfChat, paintDrivingSoon, paintFrontsOfChat, paintMentions, paintPills, paintWebChipOfChat, paintWebOfChat, paintYards, pathOfPreview, phonesToBoot, pickerFit, pickerRow, pillLabel, placeYard, pointOnDevice, prKeyOf, pullPages, questionCard, reachInPage, refreshCanopy, refreshCatalog, registerPr, registerThread, runBrowserChoose, runBrowserClick, runBrowserConsole, runBrowserHover, runBrowserCookies, runBrowserEval, runBrowserKey, runBrowserMap, runBrowserNetwork, runBrowserProfile, runBrowserSetCookie, runBrowserShot, runBrowserStep, runBrowserTabs, runBrowserType, runBrowserUpload, runBrowserViewport, runBrowserWait, runNativeCommand, sayOnDevice, seatAgent, sendDevicePrint, sendPageQuote, sendPickReference, sendScreenPrint, sendScreenReview, setWebPick, shelfLinkOf, shelfTabAddress, shelfTabOf, shelvePreviews, showingArtifact, someoneReadingAPage, startDevice, startDeviceVideo, stepWeb, stopDeviceFrames, stopDeviceVideo, stopFrameLoop, structuredCtrlC, svAlreadyPainted, svAssistant, svCmdCard, svShellBlock, svDraftPaint, svEvent, svFoldedNote, svPeerFrom, svQuestionCard, svStreamDelta, svSynthetic, svUser, svUserText, svUserThumb, tabsSaid, tabTheSeatDrives, tapDevice, threadKeyOf, titleCase, toggleWebPick, touchWeb, waitForRegistered, wantShelfIndex, videoNeverCame, watchDevice, weaveHandles, webAddress, webDriving, webOfSeat, webPaneOf, webPick, webSeq, webStateOf, webTabNow, webTabsIn, webTouch, webYards, wireLinks, withoutVariant, yardOf };
+export { REVIEW_ASK, browsersPolled, droveSince, showBrowser, showDrivenPage, driveAddressOfShelf, driveLearned, learnTheDrive, moveShelfTabsToTheDrive, referenceLine, askOnTheElement, frameIsUpFront, frameKey, seatActsWhereThePersonLooks, frameOfTab, frameTheSeatDrives, letDrivenTabSleep, noPageOf, seatSeesItsOwnTab, shotReady, shutByThePerson, tabOfSeatDriving, wakeDrivenTab, wokeForAShot, paintPagePins, paintPageFaces, standOnThePage, tabOfFrame, threadLine, threadsOnThePage, watchPagePins, AGENT_NAMES, CATALOG_RETRY_CAP, CLAUDE_ONLY_COMMANDS, CATALOG_RETRY_STEP, CATALOG_TRIES, DEVICE_BEAT, DEVICE_RETRY, DRIVING_LINGER, FRAME_BEAT, FRAME_WAIT, HARNESS_NOTES, MCP_DOT, MODEL_WORDS, NATIVE_COMMANDS, NO_PAGE, OLD_DRIVER, PAGE_BEAT, PAGE_REST_AFTER, PAGE_SLEEP_AFTER, PHONE_NAMES, PR_LINK, QUESTION_CLOSERS, SHELF_TAB, SKILL_BODY, STILL_COMING_UP, SYNTHETIC_TAGS, THREAD_LINK, VIDEO_STEP, VIDEO_WAIT, WEB_TAB_CAP, accountReach, accountRow, addWebTab, applePlatform, artifactTabOf, askDeviceFrame, askWhichPhone, bootDevice, bornWebFrame, borrowEffortFromSettings, browserAnswer, browserApplied, browserShot, canWatchVideo, canopy, catalogRow, catchUpArtifact, clickLeavesPicker, closeBrowser, closeCockpit, closeDevice, closeEveryPicker, closeSeatPicker, closeWebTab, cockpitPaneOf, cockpitUrlOf, codecOfSps, deviceAct, deviceApplied, deviceCall, deviceCanvasOf, deviceClock, deviceFrameLanded, deviceFrameUrlOf, deviceKeyOf, deviceOfSeat, devicePaneOf, deviceSaid, deviceScreenOf, deviceVideoLanded, draftCarriesEffort, driveBrowsers, drivenTab, drivingNow, drivingPaint, frameOfSeat, frameUrlOf, giveUpVideo, goToThread, gotoWeb, h264Pictures, h264Units, homeOfLink, openLink, inThePage, joinBytes, landSeatOn, leavesForTheBrowser, markArtRows, markDriving, markOf, mcpAuthenticate, modelNamed, nalTypeOf, normalizeLooseModels, openArtifactTab, openArtifactUrl, openBrowser, openCockpit, openDevice, openKeptPage, openOutside, openPopupTab, openPrLink, openSeatPicker, openThreadLink, openWebPage, pageDozing, pageOfSeat, pagesMark, pagesOfChat, paintAccountPill, paintArtifactChrome, paintCanopyOfChat, paintCockpitOfChat, paintDeviceChipOfChat, paintDeviceOfChat, paintDrivingSoon, paintFrontsOfChat, paintMentions, paintPills, paintWebChipOfChat, paintWebOfChat, paintYards, pathOfPreview, phonesToBoot, pickerFit, pickerRow, pillLabel, placeYard, prettyModelId, pointOnDevice, prKeyOf, pullPages, questionCard, handStage, pageOfContents, reachInPage, settleAfterDownload, stageOfPage, tabTheToolsAreOn, tellTheSeat, typeAsAHand, refreshCanopy, refreshCatalog, registerPr, registerThread, runBrowserChoose, runBrowserClick, runBrowserConsole, runBrowserHover, runBrowserCookies, runBrowserEval, runBrowserKey, runBrowserMap, runBrowserNetwork, runBrowserProfile, runBrowserSetCookie, runBrowserShot, runBrowserStep, runBrowserTabs, runBrowserType, runBrowserAim, runBrowserFill, runBrowserUpload, runBrowserViewport, runBrowserWait, runNativeCommand, sayOnDevice, seatAgent, sendDevicePrint, sendPageQuote, sendPickReference, sendScreenPrint, sendScreenReview, setWebPick, shelfLinkOf, shelfTabAddress, shelfTabOf, shelvePreviews, showingArtifact, someoneReadingAPage, startDevice, startDeviceVideo, stepWeb, stopDeviceFrames, stopDeviceVideo, stopFrameLoop, structuredCtrlC, svAlreadyPainted, svAssistant, svCmdCard, svShellBlock, svDraftPaint, svEvent, svFoldedNote, svPeerFrom, svQuestionCard, svStreamDelta, svSynthetic, svUser, svUserText, svUserThumb, tabsSaid, tabTheSeatDrives, tapDevice, threadKeyOf, titleCase, toggleWebPick, touchWeb, waitForRegistered, wantShelfIndex, videoNeverCame, watchDevice, weaveHandles, webAddress, webDriving, webOfSeat, webPaneOf, webPick, webSeq, webStateOf, webTabNow, webTabsIn, webSeen, webTouch, webYards, wireLinks, withoutVariant, yardOf };

@@ -87,7 +87,7 @@ function QuestionCard(props) {
     if (answered && m.refocus && card.contains(document.activeElement)) toComposer();
   }, { defer: true }));
   return (
-    <div ref={card} class="sv-q" classList={{ later: m.later, answered: m.answered, summed: m.summed, dropped: !!m.note }} data-id={m.id} inert={m.answered} on:keydown={keys}>
+    <div ref={card} class="sv-q" classList={{ later: m.later, answered: m.answered, summed: m.summed, dropped: !!m.note }} data-id={m.id} inert={m.answered && !m.bubble} on:keydown={keys}>
       <For each={m.steps}>
         {(step, at) => <QuestionStep step={step} at={at()} shown={at() === m.at} raycast={m.raycast} placeholder={m.placeholder} marks={m.marks} actions={actions} enter={() => walk(() => actions.enter(at()))} />}
       </For>
@@ -108,8 +108,8 @@ function QuestionCard(props) {
         </button>
       </Show>
       <Show when={m.summed}>
-        <div class="qsum">
-          <For each={m.summary}>{(row) => <div class="qsum-row"><span class="qsum-q">{row.question}</span><span class="qsum-to" aria-hidden="true">→</span><span class="qsum-a">{row.answer}</span></div>}</For>
+        <div class="qsum" data-clock={m.clock || undefined}>
+          <For each={m.summary}>{(row) => <div class="qsum-row"><span class="qsum-q" classList={{ md: !!row.quote }}><Show when={row.quote} fallback={row.question}><Raw html={row.quote} /></Show></span><span class="qsum-to" aria-hidden="true">→</span><span class="qsum-a">{row.answer}</span></div>}</For>
         </div>
       </Show>
       <Show when={m.note}><div class="qdesc">{m.note}</div></Show>

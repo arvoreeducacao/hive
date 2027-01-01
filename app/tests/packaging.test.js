@@ -223,3 +223,26 @@ test("the stamp lands in the one place the server reads, the package ships, and 
     if (before) fs.writeFileSync(stamped, before); else fs.rmSync(stamped, { force: true });
   }
 });
+
+const REPO = path.join(HERE, "..");
+const COUNTED_PATHS = /--\s*\\\n([^)]*)\)/;
+
+const bare = (one) => one.trim().replace(/^- /, "").replace(/^"|"$/g, "").replace(/\/\*\*$/, "");
+
+const unixText = (file) => fs.readFileSync(file, "utf8").replace(/\r\n/g, "\n");
+
+function countedPaths() {
+  const found = COUNTED_PATHS.exec(unixText(path.join(REPO, "infra", "scripts", "release-number.sh")));
+  return found ? found[1].split(/[\s\\]+/).map(bare).filter(Boolean).sort() : [];
+}
+
+test("everything a release is made of is counted in its number", () => {
+  const { SHELL_FILES, SHELL_TREES } = require("../main/ota.js");
+  const counted = countedPaths();
+  assert.ok(counted.length, "release-number.sh no longer lists the paths it counts");
+  const made = ["app", "server", ...SHELL_FILES, ...SHELL_TREES, ...["tools.json", "fetch-tools.mjs", "carry-tools.mjs", "pack-js.sh", "sign-pack.mjs", "publish-release.sh"].map((name) => `infra/scripts/${name}`)];
+  for (const one of made) {
+    assert.ok(fs.existsSync(path.join(REPO, one)), `${one} is gone, and this list still names it`);
+    assert.ok(counted.some((path) => one === path || one.startsWith(`${path}/`)), `${one} goes into a release, and release-number.sh does not count it: two releases would carry the same number`);
+  }
+});

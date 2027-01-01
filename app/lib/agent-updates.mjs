@@ -27,10 +27,16 @@ function windowsDirOf(dir, env) {
   return filled.startsWith("\\") ? "" : filled;
 }
 
-export function installPlanOf({ id, windows = false, home = "", env = {} }) {
-  const spec = AGENT_INSTALLS[id];
-  if (!spec) return { action: null, command: "", dirs: [] };
-  const command = spec.npm ? `npm install -g --allow-scripts=${spec.npm} ${spec.npm}@latest` : (windows ? spec.windows : spec.unix) || "";
+const CARRIED_NODE = /[\\/]tools[\\/](?:[0-9a-f]{12}[\\/])?node[\\/]?$/;
+
+export const needsOwnPrefix = ({ prefix, writable }) => !prefix || CARRIED_NODE.test(prefix) || !writable;
+
+export function installPlanOf({ id, windows = false, home = "", env = {}, ownPrefix = false }) {
+  const known = AGENT_INSTALLS[id];
+  if (!known) return { action: null, command: "", dirs: [] };
+  const own = !!known.npm && ownPrefix && !windows && !!home;
+  const spec = own ? { ...known, dirs: ["/.local/bin"] } : known;
+  const command = spec.npm ? `npm install -g ${own ? '--prefix "$HOME/.local" ' : ""}--allow-scripts=${spec.npm} ${spec.npm}@latest` : (windows ? spec.windows : spec.unix) || "";
   const dirs = windows
     ? spec.windowsDirs.map((dir) => windowsDirOf(dir, env)).filter(Boolean)
     : home ? spec.dirs.map((dir) => `${home.replace(/[\\/]+$/, "")}${dir}`) : [];

@@ -189,7 +189,7 @@ test("a hidden mug does not strand the picker or leave a sheet floating", () => 
 
 test("the settings paint the same picker the mug opens", () => {
   assert.match(page, /<div class="facepick" id="cfg-face" data-no-t><\/div>/);
-  st.team = { me: "me", devs: [{ dev: "art", avatar: "ball/dark/blue" }, { dev: "me", avatar: "" }], sharing: false, players: [], version: 0 };
+  st.team = { me: "me", devs: [{ dev: "ari", avatar: "ball/dark/blue" }, { dev: "me", avatar: "" }], sharing: false, players: [], version: 0 };
   st.myFace = { shape: "wide", face: "dark", colour: "blue" };
   st.cfgFaceOpen = true;
   paintSettingsFace();

@@ -1,17 +1,17 @@
 import { test } from "node:test";
 import assert from "node:assert";
-import { hubAutocompactOf, hubRouterOf, linePlanOf, mcpsOf, readManifest, reposOf, skillDescriptionOf, skillsOf, workspaceOf } from "../lib/hub-workspace.mjs";
+import { hubAutocompactOf, hubDriveOf, hubRouterOf, linePlanOf, mcpsOf, readManifest, reposOf, skillDescriptionOf, skillsOf, workspaceOf } from "../lib/hub-workspace.mjs";
 
 const manifest = {
   repos: ["acme/api", "acme/acme", "acme/offboarding"],
   skills: { delivery: "*", "backend-nestjs": ["api"], "mobile-app": [{ repo: "acme", path: "apps/mobile/**" }] },
-  mcps: { linear: "*", "acme-mysql": ["acme", "api"], "criar-postgresql": ["acme"] },
+  mcps: { linear: "*", "acme-mysql": ["acme", "api"], "shop-postgresql": ["acme"] },
 };
 
 const onDisk = [
   { name: "api", branch: "main", loose: 2, ahead: 0, top: true },
   { name: "acme", branch: "main", loose: 0, ahead: 0, top: true },
-  { name: "dev-workspaces", branch: "main", loose: 0, ahead: 1, top: true },
+  { name: "hive", branch: "main", loose: 0, ahead: 1, top: true },
   { name: "alguma-worktree", branch: "wip", loose: 1, ahead: 0, top: false },
 ];
 
@@ -47,7 +47,7 @@ test("a repository written without its org, a scope pointing nowhere and a stray
 });
 
 test("repos marry what the manifest declares with what is on disk, by basename", () => {
-  const repos = reposOf(manifest, onDisk, { "api": "nestjs", acme: "elixir", "dev-workspaces": "unknown" });
+  const repos = reposOf(manifest, onDisk, { "api": "nestjs", acme: "elixir", "hive": "unknown" });
   const byName = Object.fromEntries(repos.map((r) => [r.name, r]));
 
   assert.equal(byName["api"].declared, true);
@@ -60,9 +60,9 @@ test("repos marry what the manifest declares with what is on disk, by basename",
   assert.equal(byName["offboarding"].declared, true);
   assert.equal(byName["offboarding"].cloned, false);
 
-  assert.equal(byName["dev-workspaces"].declared, false);
-  assert.equal(byName["dev-workspaces"].cloned, true);
-  assert.equal(byName["dev-workspaces"].tech, "");
+  assert.equal(byName["hive"].declared, false);
+  assert.equal(byName["hive"].cloned, true);
+  assert.equal(byName["hive"].tech, "");
 });
 
 test("a repo inside .worktrees never counts as an undeclared repo", () => {
@@ -90,13 +90,13 @@ test("skills are the union of the manifest and the folders, each saying which si
 test("mcps are the union of the manifest, the .mcp.json and the gateway, and say how each one reaches the seat", () => {
   const mcps = mcpsOf(manifest, wired, ["acme-mysql", "sentry"]);
   const byName = Object.fromEntries(mcps.map((m) => [m.name, m]));
-  assert.deepEqual(Object.keys(byName).sort(), ["acme-mysql", "criar-postgresql", "linear", "sentry"]);
+  assert.deepEqual(Object.keys(byName).sort(), ["acme-mysql", "linear", "sentry", "shop-postgresql"]);
   assert.equal(byName.linear.remote, true);
   assert.equal(byName.linear.gateway, false);
   assert.equal(byName["acme-mysql"].gateway, true);
   assert.equal(byName["acme-mysql"].remote, false);
   assert.equal(byName["acme-mysql"].scoped, true);
-  assert.equal(byName["criar-postgresql"].wired, false);
+  assert.equal(byName["shop-postgresql"].wired, false);
   assert.equal(byName.sentry.declared, false);
   assert.equal(byName.sentry.wired, true);
 });
@@ -188,7 +188,7 @@ const claude = `# hub
 
 ## Repositories
 
-- **./dev-workspaces**
+- **./hive**
 ${MANAGED_BEGIN}
 - **./alpha** — nestjs (skills: backend-nestjs)
 - **./gamma**
@@ -201,7 +201,7 @@ test("the line goes at the end of the hive block and the rest of the file stays 
   const added = withRepoLine(claude, "beta", "", "");
   assert.equal(added.state, "added");
   assert.match(added.text, /- \*\*\.\/gamma\*\*\n- \*\*\.\/beta\*\*\n<!-- <<< hive -->/);
-  assert.match(added.text, /- \*\*\.\/dev-workspaces\*\*\n<!-- >>> hive -->/);
+  assert.match(added.text, /- \*\*\.\/hive\*\*\n<!-- >>> hive -->/);
   assert.match(added.text, /## Rest\n$/);
 });
 
@@ -209,7 +209,7 @@ test("a bare line inside the block gains its stack once known, and a line the pe
   assert.equal(withRepoLine(claude, "gamma", "react").state, "updated");
   assert.match(withRepoLine(claude, "gamma", "react").text, /- \*\*\.\/gamma\*\* — react/);
   assert.equal(withRepoLine(claude, "alpha", "react").state, "present");
-  assert.equal(withRepoLine(claude, "dev-workspaces", "node").state, "present");
+  assert.equal(withRepoLine(claude, "hive", "node").state, "present");
   assert.equal(withRepoLine(claude, "gamma", "unknown").state, "present");
 });
 
@@ -417,6 +417,22 @@ test("the description of a skill comes from its front matter, then from the firs
   assert.equal(skillDescriptionOf("# thermos\n\n<!-- nota -->\nGuarda o café quente.\n\nMais texto.\n"), "Guarda o café quente.");
   assert.equal(skillDescriptionOf("---\nname: x\n---\n"), "");
   assert.equal(skillDescriptionOf(null), "");
+});
+
+test("the hub's hive.json can name the company Drive for every hive on it, and a wrong one is listed", () => {
+  const team = { repos: ["northwind/api"], drive: { url: "https://drive.northwind.example.com/", folder: "folder_team01", help: "Ask in the team channel." } };
+  assert.deepEqual(readManifest(JSON.stringify(team)).issues, []);
+  assert.deepEqual(hubDriveOf(JSON.stringify(team)), { url: "https://drive.northwind.example.com", folder: "folder_team01", help: "Ask in the team channel." });
+  assert.equal(hubDriveOf(JSON.stringify({ repos: ["northwind/api"] })), null);
+  assert.equal(hubDriveOf(null), null);
+  assert.equal(hubDriveOf("{not json"), null);
+  const wrong = { repos: ["northwind/api"], drive: { url: "http://drive.northwind.example.com", folder: "../x" } };
+  assert.deepEqual(readManifest(JSON.stringify(wrong)).issues, [{ path: "/drive", message: "drive.url should be the https address of the company Drive" }]);
+  assert.equal(hubDriveOf(JSON.stringify(wrong)), null);
+  const badFolder = { repos: ["northwind/api"], drive: { url: "https://drive.northwind.example.com", folder: "../x" } };
+  assert.deepEqual(readManifest(JSON.stringify(badFolder)).issues, [{ path: "/drive", message: "drive.folder should be the id of a Drive folder" }]);
+  assert.equal(hubDriveOf(JSON.stringify(badFolder)), null, "a wrong folder never sends the team's pages to someone's own files");
+  assert.deepEqual(readManifest(JSON.stringify({ repos: ["northwind/api"], drive: 7 })).issues.map((one) => one.path), ["/drive"]);
 });
 
 test("the hub can carry the team's compaction ceiling, checked like the person's", () => {

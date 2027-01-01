@@ -1,11 +1,12 @@
 import { execFile } from "node:child_process";
-import { existsSync, readFileSync, statSync } from "node:fs";
+import { existsSync, readFileSync, statSync, utimesSync } from "node:fs";
 import { basename, join, sep } from "node:path";
 import { liveServerRoot, shippedServerRoot } from "./engine/peer-module.mjs";
 
 export const SLEEP_AFTER_MS = 30 * 60 * 1000;
 export const SLEEP_UNWATCHED_MS = 15 * 60 * 1000;
 export const REBIRTH_CHILD_GRACE_MS = 10000;
+export const NEWER_LOOK_MS = 60 * 1000;
 export const RESTING_AGENTS = ["claude", "codex", "kimi", "kiro", "cursor", "gemini", "antigravity", "opencode"];
 
 export function agentRests(agent = "claude") {
@@ -37,6 +38,19 @@ export function canBeReborn({ execve, platform } = {}, env = {}, sessionId = "")
   if (env.HIVE_SLEEP_REBIRTH === "0") return false;
   if (typeof execve !== "function" || platform === "win32") return false;
   return !!sessionId;
+}
+
+export function movesWhileAsleep({ sleeping = false, leaving = false, answering = 0, queued = 0, able = false, script = "", live = "" } = {}) {
+  return sleeping && !leaving && !answering && !queued && able && !!live && live !== script;
+}
+
+export function touchedAt(file) {
+  try { return statSync(file).mtime; } catch { return null; }
+}
+
+export function keepTouchedAt(file, at) {
+  if (!at) return;
+  try { utimesSync(file, at, at); } catch {}
 }
 
 export async function childrenGone({ pid, graceMs, list = childrenOf, wait = (ms) => new Promise((r) => setTimeout(r, ms)), now = Date.now, everyMs = 250 }) {

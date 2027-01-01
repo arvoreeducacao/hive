@@ -4,8 +4,8 @@ import { existsSync, mkdtempSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { linkFile, readLink, relayOf, slackKeys, writeLink } from "../lib/slack-hive.mjs";
-import { createSlackBridge } from "../lib/slack-bridge.mjs";
+import { linkFile, readLink, relayOf, slackKeys, writeLink } from "../../server/slack/slack-hive.mjs";
+import { createSlackBridge } from "../../server/slack/slack-bridge.mjs";
 import { createSlackLinker } from "../lib/slack-link.mjs";
 
 const home = () => mkdtempSync(join(tmpdir(), "hive-slack-link-"));

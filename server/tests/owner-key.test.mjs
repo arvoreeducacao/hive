@@ -10,7 +10,7 @@ const REPO = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const read = (path) => readFileSync(join(REPO, path), "utf8");
 
 const KEY = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAEYdXE1P1NDRGIoyY90PC7LfyEw2oogwEOFuRhlvshX jonas@mac";
-const OTHER = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOmrOyxPKYeSlgfZgC+cfHFJBnI0uwKccE3dUEoiGxdi rafael@mac";
+const OTHER = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOmrOyxPKYeSlgfZgC+cfHFJBnI0uwKccE3dUEoiGxdi renan@mac";
 
 test("a key handed over by the environment is read the same way the file is", () => {
   const [one] = fromAllowedSigners(`jonas ${KEY}`, { owners: ["jonas"] });
@@ -19,7 +19,7 @@ test("a key handed over by the environment is read the same way the file is", ()
 });
 
 test("the owner key joins the keys already written down, it does not replace them", () => {
-  const written = `rafael ${OTHER}`;
+  const written = `renan ${OTHER}`;
   const both = fromAllowedSigners([written, `jonas ${KEY}`].join("\n"), { owners: ["jonas"] });
   assert.equal(both.length, 2);
   assert.deepEqual(both.map((one) => one.publicSsh).sort(), [KEY, OTHER].sort());

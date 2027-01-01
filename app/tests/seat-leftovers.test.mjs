@@ -22,3 +22,11 @@ test("the list the dialog appends is made of blocks, not paragraphs nested in th
   assert.match(html, /data-wt="\/w\/\.worktrees\/a"/);
   assert.equal(worktreesThatStayed({ ok: true }), "");
 });
+
+test("a worktree git could not read is never called clean, and commits with no branch say so", () => {
+  const said = (tree) => leftoversHtml({ processes: [], worktrees: [{ path: "/w/a", branch: "side", ...tree }] });
+  assert.match(said({ held: "unread" }), /something git could not read/);
+  assert.match(said({ held: "ahead", ahead: 2 }), /2 commits nobody pushed/);
+  assert.match(said({ held: "ahead", ahead: 2, branch: "" }), /2 commits no branch holds/);
+  assert.doesNotMatch(said({ held: "unread" }), /is clean/);
+});

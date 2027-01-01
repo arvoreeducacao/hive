@@ -1,0 +1,18 @@
+<style>
+.ask{position:absolute;right:40px;top:42px;padding:9px 13px;border-radius:14px 14px 4px 14px;background:var(--paper);color:var(--pen);font-size:11.5px;font-weight:500;line-height:1.3;box-shadow:0 16px 34px rgba(0,0,0,.3);animation:ask 6s infinite both var(--spring)}
+.card{position:absolute;left:40px;right:40px;top:98px;display:grid;grid-template-columns:34px minmax(0,1fr) 22px;align-items:center;gap:0 12px;padding:14px 16px;border-radius:16px;background:#232425;color:#fff;box-shadow:0 16px 34px rgba(0,0,0,.36)}
+.tree{display:grid;place-items:center;width:34px;height:34px;border-radius:10px;background:rgba(255,255,255,.09)}
+.tree svg{width:17px;height:17px}
+.card b{display:block;font-size:13px;font-weight:600;line-height:1.35;white-space:nowrap}
+.state{position:relative;display:block;height:16px;font-size:11px;line-height:16px;color:#B9BABC;white-space:nowrap}
+.state span{position:absolute;inset:0;animation:goes 6s infinite both}
+.state span+span{color:#fff;animation-name:comes}
+.done{display:grid;place-items:center;width:22px;height:22px;border-radius:50%;background:var(--ok);color:#10261A;animation:done 6s infinite both var(--spring)}
+.done svg{width:12px;height:12px}
+@keyframes ask{0%,18%{opacity:0;transform:translateY(10px) scale(.94)}28%,93%{opacity:1;transform:none}98%,100%{opacity:0;transform:none}}
+@keyframes goes{0%,44%{opacity:1;transform:none}50%,96%{opacity:0;transform:translateY(-5px)}100%{opacity:1;transform:none}}
+@keyframes comes{0%,46%{opacity:0;transform:translateY(5px)}52%,94%{opacity:1;transform:none}99%,100%{opacity:0;transform:none}}
+@keyframes done{0%,48%{opacity:0;transform:scale(.4)}56%,94%{opacity:1;transform:none}99%,100%{opacity:0;transform:scale(.4)}}
+</style>
+<div class="ask">{{ask}}</div>
+<div class="card"><div class="tree"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="6" y1="3" x2="6" y2="15"/><circle cx="18" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M18 9a9 9 0 0 1-9 9"/></svg></div><div><b>{{branch}}</b><div class="state"><span>{{here}}</span><span>{{there}}</span></div></div><div class="done"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg></div></div>

@@ -1,12 +1,13 @@
 import { weaveImageMarks } from "./protocol.mjs";
 import { peerEntry } from "./peer-module.mjs";
-import { gatewayEntries } from "../gateway/mcp-gateway.mjs";
+import { gatewayEntries, GATEWAY_TOKEN_ENV, PEER_SERVER } from "../gateway/mcp-gateway.mjs";
+import { peerServerFor } from "./mcp-routing.mjs";
 
 const PEER_MCP = peerEntry();
 
 export const CLIENT_INFO = { name: "hive", title: "Hive", version: "1" };
 export const SLASH_COMMANDS = ["model", "effort", "compact", "mcp", "context"];
-export const GATEWAY_TOKEN_ENV = "HIVE_MCP_GATEWAY_TOKEN";
+export { GATEWAY_TOKEN_ENV };
 export const YOLO_MODE = "yolo";
 
 const ENV_MARK = /\$\{([A-Za-z_][A-Za-z0-9_]*)(?::-(.*?))?\}/g;
@@ -27,13 +28,28 @@ const headerList = (headers, env) => Object.entries(headers || {}).flatMap(([nam
   return [{ name, value }];
 });
 
-export function mcpServersFor({ seat = "", base = "", gateway = null, remote = [], env = process.env } = {}) {
+export function mcpServersFor({ seat = "", side = "", base = "", gateway = null, remote = [], env = process.env } = {}) {
   const servers = [];
   if (seat) {
-    servers.push({ name: "hive", command: process.execPath, args: [PEER_MCP], env: [{ name: "HIVE_SEAT", value: seat }, { name: "HIVE_STATE_DIR", value: base }] });
+    const hive = peerServerFor({ seat, side, home: base, entry: PEER_MCP, gateway, env });
+    if (hive.type === "http") {
+      servers.push({
+        type: "http",
+        name: PEER_SERVER,
+        url: hive.url,
+        headers: Object.entries(hive.headers).map(([name, value]) => ({ name, value })),
+      });
+    } else {
+      servers.push({
+        name: PEER_SERVER,
+        command: hive.command,
+        args: hive.args,
+        env: Object.entries(hive.env).map(([name, value]) => ({ name, value })),
+      });
+    }
   }
   if (gateway?.port) {
-    const token = env[GATEWAY_TOKEN_ENV] || "";
+    const token = gateway?.token !== undefined ? gateway.token : env[GATEWAY_TOKEN_ENV] || "";
     for (const entry of gatewayEntries(gateway)) servers.push({
       type: "http",
       ...entry,

@@ -1,4 +1,5 @@
 import { apiPost, phrase } from "./core.js";
+import { lift, putDown } from "./cell-lift.js";
 import { svAppend } from "./structured-seats.js";
 import { ESCAPE_MESSAGE, HEIGHT_MESSAGE, MEASURE, dressPage, liveTheme, makePageFrame, previewStage, themeFor } from "./page-dress.js";
 
@@ -105,8 +106,8 @@ function closeViewer() {
   openViewer = null;
   for (const one of viewer.quieted) one.inert = false;
   forgetFrames(viewer.node);
-  viewer.node.remove();
   if (viewer.back?.isConnected) viewer.back.focus();
+  putDown(viewer.node, viewer.from, () => viewer.node.remove());
 }
 
 function openFullPage(row) {
@@ -126,8 +127,9 @@ function openFullPage(row) {
   node.querySelector(".sv-page-viewer-stage").appendChild(frame);
   const quieted = [...document.body.children].filter((one) => !one.inert);
   for (const one of quieted) one.inert = true;
-  openViewer = { node, frame, quieted, back: row.querySelector(".sv-page-grow") };
+  openViewer = { node, frame, quieted, back: row.querySelector(".sv-page-grow"), from: row };
   document.body.appendChild(node);
+  lift(node, row);
   close.focus();
 }
 

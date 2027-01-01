@@ -6,6 +6,8 @@ import { renderMarkdown } from "../assets/markdown.mjs";
 const st = await state();
 const rich = await app("markdown-rich");
 const { blockText } = await app("terminal-history");
+const { onOpenMedia } = await app("media-open");
+const { editors } = await app("files-editor");
 
 const drawn = (said) => {
   const el = document.createElement("div");
@@ -196,6 +198,41 @@ test("a path the seat's workspace has becomes a file chip on its line, and one i
     assert.equal(asked.filter((one) => one.includes("q=src%2Fapp.ts")).length, 1, "the same path is asked once");
   } finally {
     globalThis.fetch = before;
+  }
+});
+
+test("a click on a file with something to see opens it beside the chat, and code still opens in the editor", async () => {
+  st.data = { hub: "/Users/ana/hub", sessions: [{ name: "api", where: "local", cwd: "/Users/ana/hub", title: "API", state: "idle" }] };
+  const before = globalThis.fetch;
+  globalThis.fetch = async (url) => {
+    const asked = new URL(String(url), "http://x");
+    if (asked.pathname === "/api/media/facts") return { ok: asked.searchParams.get("path") === "/tmp/out/report.html", status: 200, json: async () => ({ size: 10 }) };
+    return { ok: true, status: 200, json: async () => ({ files: ["docs/plan.md", "web/app.ts"].filter((one) => one === asked.searchParams.get("q")) }) };
+  };
+  const opened = [];
+  onOpenMedia((el, item) => { opened.push([item.kind, item.path, item.seat]); return true; });
+  const el = drawn("[video](/Users/ana/hub/videos/week.mp4) [report](/tmp/out/report.pdf) [sheet](data/numbers.xlsx) `docs/plan.md` `docs/plan.md:12` `/tmp/out/report.html` `/tmp/out/gone.html` [code](web/app.ts)");
+  try {
+    rich.enrichMarkdown(el, { seat: { name: "api", where: "local" } });
+    assert.ok(await settle(() => el.querySelectorAll(".md-chip[data-kind=file]").length === 4), el.innerHTML);
+    for (const link of el.querySelectorAll("a.md-file")) link.click();
+    for (const chip of el.querySelectorAll(".md-chip[data-kind=file]")) if (!chip.dataset.line && !chip.dataset.path.endsWith(".ts")) chip.click();
+    assert.deepEqual(opened, [
+      ["video", "/Users/ana/hub/videos/week.mp4", "api"],
+      ["pdf", "/tmp/out/report.pdf", "api"],
+      ["file", "data/numbers.xlsx", "api"],
+      ["markdown", "docs/plan.md", "api"],
+      ["html", "/tmp/out/report.html", "api"]
+    ].map(([kind, ...rest]) => [kind === "file" ? "unsupported" : kind, ...rest]));
+    assert.ok(el.querySelector("code.md-pathish[data-path='/tmp/out/gone.html']"), "a file that is not there stays code");
+    const was = editors.size;
+    el.querySelector(".md-chip[data-path='web/app.ts']").click();
+    assert.equal(opened.length, 5, "code is not a thing to look at");
+    assert.equal(editors.size, was + 1);
+  } finally {
+    onOpenMedia(null);
+    globalThis.fetch = before;
+    el.remove();
   }
 });
 

@@ -7,6 +7,7 @@ import { paintKeys } from "./leader-key.js";
 import { calmly, paintCalm, paintPrefs, visualWorn, whenMotionChanges } from "./pure-helpers.js";
 import { LAYOUTS, LAYOUT_NAMES } from "./seat-layout.js";
 import { paintThemes } from "./themes.js";
+import { cellOn } from "./cell-on.js";
 import { paintAppearancePanel } from "./appearance-panel.js";
 import { paintBrandAvatar } from "./welcome.js";
 import { svConvShow } from "./conversation-model.js";
@@ -30,7 +31,7 @@ const BRAND_KEY = "hive.brandFace";
 
 const BRAND_DEFAULT = "auto";
 
-const BRAND_NAMES = { always: "always", auto: "not when the rail wears it", never: "never" };
+const BRAND_NAMES = { always: "always", auto: "not when the little you is on", never: "never" };
 
 const GAZE_KEY = "hive.gaze";
 
@@ -41,6 +42,8 @@ const GAZE_NAMES = { off: "no, let it be", window: "inside this window", screen:
 const TOOL_CALLS_DEFAULT = "all";
 
 const TOOL_CALLS_NAMES = { all: "Show all", failed: "Hide successful", none: "Hide all", zen: "Zen" };
+
+const MESSAGES_NAMES = { all: "Every message", zen: "Only the answers" };
 
 st.toolCalls = TOOL_CALLS_DEFAULT;
 
@@ -162,7 +165,9 @@ function paintScreenReaderTitle(on) {
 
 const LOOK_DEFAULT = "classic";
 
-const LOOK_NAMES = { classic: "Classic", dimension: "Dimension" };
+const LOOK_KEY = "hive.look";
+
+const LOOK_NAMES = { classic: "Classic", dimension: "Dimension", cell: "Conversation" };
 
 const VISUAL_NAMES = { lean: "Lean", full: "Full" };
 
@@ -198,10 +203,17 @@ const windowButtonsMovable = () => IS_MAC && !!window.hiveWindow?.placeButtons;
 function setLook(choice, quiet) {
   st.look = LOOK_NAMES[choice] ? choice : LOOK_DEFAULT;
   document.body.classList.toggle("look-dimension", st.look === "dimension");
+  document.body.classList.toggle("look-cell", st.look === "cell");
+  try { localStorage.setItem(LOOK_KEY, st.look); } catch {}
+  document.dispatchEvent(new CustomEvent("hive:look", { detail: st.look }));
   placeWindowButtons();
   paintChoices();
   if (quiet) return;
   saveConfig({ look: st.look }).catch(() => {});
+}
+
+function bootLook() {
+  if (st.look !== LOOK_DEFAULT) setLook(st.look, true);
 }
 
 function adoptLook(r) {
@@ -266,13 +278,15 @@ function setLanguage(id, quiet) {
   try { localStorage.setItem(LANG_KEY, st.language); } catch {}
   document.documentElement.lang = st.language;
   repaintEverything();
+  document.dispatchEvent(new CustomEvent("hive:language", { detail: st.language }));
   if (quiet) return;
   saveConfig({ language: st.language }).catch(() => {});
 }
 
 function adoptLanguage(r) {
   const wanted = r.config.language || DEFAULT_LANGUAGE;
-  if (wanted !== st.language) setLanguage(wanted, true);
+  if (wanted === st.language) return;
+  setLanguage(wanted, true);
 }
 
 function bootPet() {
@@ -328,6 +342,7 @@ function paintChoices() {
   $("f-layout").value = said.layoutWorn;
   choiceSolids.tools.show({ options: said.tools });
   $("f-tools").value = said.toolsWorn;
+  paintToolWords(said.toolsSaid);
   choiceSolids.clock.show({ options: said.clock });
   $("f-clock").value = said.clockWorn;
   choiceSolids.readers.show({ options: said.readers });
@@ -336,6 +351,12 @@ function paintChoices() {
   const size = $("f-size");
   if (size && size !== document.activeElement) size.value = said.size;
   paintComposerPrefs();
+}
+
+function paintToolWords({ title, says }) {
+  const row = $("f-tools").closest(".set-row");
+  row.querySelector(".set-title").textContent = title;
+  row.querySelector(".set-says").textContent = says;
 }
 
 let choiceSolids = null;
@@ -358,8 +379,11 @@ function choicesViewModel() {
     gazeWorn: st.gazeMode,
     gazeOff: st.petChoice === PET_OFF,
     layoutWorn: st.seatLayout,
-    tools: named(TOOL_CALLS_NAMES),
-    toolsWorn: st.toolCalls,
+    tools: named(cellOn() ? MESSAGES_NAMES : TOOL_CALLS_NAMES),
+    toolsWorn: cellOn() && !MESSAGES_NAMES[st.toolCalls] ? TOOL_CALLS_DEFAULT : st.toolCalls,
+    toolsSaid: cellOn()
+      ? { title: phrase("messages of the agent"), says: phrase("Every message it writes while it works, or only the answer that closes each turn. The steps are always in the Work tab.") }
+      : { title: phrase("tool calls in the chat"), says: phrase("Hide successful keeps the ones that failed, and Hide all keeps only the ones with pictures. Zen shows just your messages and the final answers. Questions and plans always show.") },
     clock: TIME_FORMATS.map((id) => ({ key: id, value: id, label: phrase(TIME_FORMAT_NAMES[id]) })),
     clockWorn: st.timeFormat,
     readers: named(SCREEN_READER_NAMES),
@@ -384,4 +408,4 @@ solidMounts.push((hive) => {
   $("t-sr-title")?.addEventListener("click", () => setScreenReaderWindowTitle(!st.screenReaderWindowTitle));
 });
 
-export { TIME_FORMAT_NAMES, adoptTimeFormat, setTimeFormat, TOOL_CALLS_DEFAULT, TOOL_CALLS_NAMES, adoptToolCalls, setToolCalls, BRAND_DEFAULT, BRAND_KEY, BRAND_NAMES, GAZE_DEFAULT, GAZE_KEY, GAZE_NAMES, LANG_KEY, LOOK_DEFAULT, LOOK_NAMES, VISUAL_NAMES, PET_KEY, PET_NAMES, PET_OFF, PET_ON, PET_SWITCH, adoptBrandFace, adoptLook, adoptGaze, adoptLanguage, adoptPet, bootBrandFace, bootGaze, bootLanguage, bootPet, brandFace, brandWanted, choiceSolids, choicesViewModel, farAt, gazeReach, paintChoices, placeWindowButtons, raycastButtonsSpot, windowButtonsMovable, repaintEverything, setBrandFace, setGaze, setLook, setLanguage, setPet, watchFarCursor, windowButtonsSpot, SCREEN_READER_NAMES, adoptScreenReader, setScreenReaderAnnouncements, setScreenReaderWindowTitle };
+export { TIME_FORMAT_NAMES, adoptTimeFormat, setTimeFormat, TOOL_CALLS_DEFAULT, TOOL_CALLS_NAMES, adoptToolCalls, setToolCalls, BRAND_DEFAULT, BRAND_KEY, BRAND_NAMES, GAZE_DEFAULT, GAZE_KEY, GAZE_NAMES, LANG_KEY, LOOK_DEFAULT, LOOK_NAMES, VISUAL_NAMES, PET_KEY, PET_NAMES, PET_OFF, PET_ON, PET_SWITCH, adoptBrandFace, adoptLook, bootLook, adoptGaze, adoptLanguage, adoptPet, bootBrandFace, bootGaze, bootLanguage, bootPet, brandFace, brandWanted, choiceSolids, choicesViewModel, farAt, gazeReach, paintChoices, placeWindowButtons, raycastButtonsSpot, windowButtonsMovable, repaintEverything, setBrandFace, setGaze, setLook, setLanguage, setPet, watchFarCursor, windowButtonsSpot, SCREEN_READER_NAMES, adoptScreenReader, setScreenReaderAnnouncements, setScreenReaderWindowTitle };

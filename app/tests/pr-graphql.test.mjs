@@ -63,20 +63,20 @@ test("a read keeps the shape gh pr view gave, so the panel and the watch read it
     reviewDecision: null,
     headRef: null,
     labels: { nodes: [{ name: "perf", color: "ededed" }] },
-    reviewRequests: { nodes: [{ requestedReviewer: { __typename: "User", login: "vitor" } }, { requestedReviewer: { __typename: "Team", name: "Core", slug: "core" } }, { requestedReviewer: null }] },
+    reviewRequests: { nodes: [{ requestedReviewer: { __typename: "User", login: "vini" } }, { requestedReviewer: { __typename: "Team", name: "Core", slug: "core" } }, { requestedReviewer: null }] },
     commits: { nodes: [{ commit: { statusCheckRollup: { contexts: { nodes: [
       { __typename: "CheckRun", name: "tests", status: "IN_PROGRESS", conclusion: null, startedAt: "2026-12-01T19:01:40Z", completedAt: null, detailsUrl: "https://github.com/o/r/actions/runs/1/job/2", checkSuite: { workflowRun: { workflow: { name: "ci" } } } },
-      { __typename: "StatusContext", context: "Kody", state: "SUCCESS", targetUrl: "https://kody", createdAt: "2026-12-01T19:00:00Z" },
+      { __typename: "StatusContext", context: "Reviewer", state: "SUCCESS", targetUrl: "https://reviewer", createdAt: "2026-12-01T19:00:00Z" },
       null
     ] } } } }] }
   }));
   assert.equal(raw.reviewDecision, "");
   assert.equal(raw.headRefExists, false);
   assert.deepEqual(raw.labels, [{ name: "perf", color: "ededed" }]);
-  assert.deepEqual(raw.reviewRequests, [{ __typename: "User", login: "vitor" }, { __typename: "Team", name: "Core", slug: "core" }]);
+  assert.deepEqual(raw.reviewRequests, [{ __typename: "User", login: "vini" }, { __typename: "Team", name: "Core", slug: "core" }]);
   assert.deepEqual(raw.statusCheckRollup, [
     { __typename: "CheckRun", name: "tests", workflowName: "ci", status: "IN_PROGRESS", conclusion: "", startedAt: "2026-12-01T19:01:40Z", completedAt: "", detailsUrl: "https://github.com/o/r/actions/runs/1/job/2" },
-    { __typename: "StatusContext", context: "Kody", state: "SUCCESS", targetUrl: "https://kody", startedAt: "2026-12-01T19:00:00Z" }
+    { __typename: "StatusContext", context: "Reviewer", state: "SUCCESS", targetUrl: "https://reviewer", startedAt: "2026-12-01T19:00:00Z" }
   ]);
   assert.equal("comments" in raw, false, "a panel read carries no conversation");
   assert.deepEqual(rawOfPr(prNode({ comments: { nodes: [{ body: "hi" }] }, reviews: { nodes: [] } })).comments, [{ body: "hi" }]);

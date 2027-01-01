@@ -5,9 +5,8 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/arvoreeducacao/hive/releases/latest">Download</a> ·
+  <a href="https://github.com/arvoreeducacao-oss/hive/releases/latest">Download</a> ·
   <a href="docs/run-your-own.md">Run your own server</a> ·
-  <a href="docs/meetings.md">Meetings</a> ·
   <a href="docs/releasing.md">Releasing</a> ·
   <a href="SECURITY.md">Security</a> ·
   <a href="CONTRIBUTING.md">Contributing</a> ·
@@ -15,8 +14,8 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/arvoreeducacao/hive/actions/workflows/ci.yml"><img src="https://github.com/arvoreeducacao/hive/actions/workflows/ci.yml/badge.svg" alt="ci"></a>
-  <a href="https://github.com/arvoreeducacao/hive/releases/latest"><img src="https://img.shields.io/github/v/release/arvoreeducacao/hive?label=release" alt="latest release"></a>
+  <a href="https://github.com/arvoreeducacao-oss/hive/actions/workflows/ci.yml"><img src="https://github.com/arvoreeducacao-oss/hive/actions/workflows/ci.yml/badge.svg" alt="ci"></a>
+  <a href="https://github.com/arvoreeducacao-oss/hive/releases/latest"><img src="https://img.shields.io/github/v/release/arvoreeducacao-oss/hive?label=release" alt="latest release"></a>
   <img src="https://img.shields.io/badge/status-alpha-orange" alt="status: alpha">
 </p>
 
@@ -112,41 +111,40 @@ the work stopping.
 > - The team that builds it uses it every day, on Linux and macOS. Windows has
 >   had the least use.
 >
-> Bugs and rough edges go in [issues](https://github.com/arvoreeducacao/hive/issues).
+> Bugs and rough edges go in [issues](https://github.com/arvoreeducacao-oss/hive/issues).
 
-**Download the app** from the [latest release](https://github.com/arvoreeducacao/hive/releases/latest):
+**Download the app** from the [latest release](https://github.com/arvoreeducacao-oss/hive/releases/latest):
 
 | System | File |
 |---|---|
-| macOS (Apple silicon) | [`Hive-arm64.dmg`](https://github.com/arvoreeducacao/hive/releases/latest/download/Hive-arm64.dmg) |
-| Linux (x86_64) | [`Hive-x86_64.AppImage`](https://github.com/arvoreeducacao/hive/releases/latest/download/Hive-x86_64.AppImage) or [`Hive-x86_64.rpm`](https://github.com/arvoreeducacao/hive/releases/latest/download/Hive-x86_64.rpm) |
-| Windows (x64) | [`Hive-x64.exe`](https://github.com/arvoreeducacao/hive/releases/latest/download/Hive-x64.exe) |
+| macOS (Apple silicon) | [`Hive-arm64.dmg`](https://github.com/arvoreeducacao-oss/hive/releases/latest/download/Hive-arm64.dmg) |
+| Linux (x86_64) | [`Hive-x86_64.AppImage`](https://github.com/arvoreeducacao-oss/hive/releases/latest/download/Hive-x86_64.AppImage) or [`Hive-x86_64.rpm`](https://github.com/arvoreeducacao-oss/hive/releases/latest/download/Hive-x86_64.rpm) |
+| Windows (x64) | [`Hive-x64.exe`](https://github.com/arvoreeducacao-oss/hive/releases/latest/download/Hive-x64.exe) |
 
-The builds are not signed yet. On macOS, allow the app once in **System
-Settings → Privacy & Security**. On Windows, SmartScreen warns once. The app
-offers each new release on its own.
+The macOS app is signed and notarized. On Windows, SmartScreen warns once. The
+app offers each new release on its own.
 
-**What the machine needs**
+The phone needs no app: open `https://<your server>/phone/` and type the code the
+desktop app shows under **who gets in**.
 
-| Tool | Why |
-|---|---|
-| git | the seats work on repositories |
-| tmux | every local seat lives in a tmux window (not needed on Windows) |
-| the GitHub CLI, `gh`, signed in (`gh auth login`) | the pull request panel, reviews and merges |
-| at least one agent CLI, signed in | the seats themselves: the [Claude Code CLI](https://docs.anthropic.com/en/docs/claude-code) by default, or Codex, Kimi, Kiro, Cursor, Gemini, Antigravity or OpenCode |
+**What the machine needs.** Nothing to install first. The app carries Node.js,
+git, the GitHub CLI and, on macOS and Linux, tmux, and uses each one only when
+the computer does not have its own. On Windows the seats run in PowerShell, with
+no tmux and no WSL.
 
-**The first run** walks you through four steps, about five minutes:
+**The first run is a conversation.** It asks one thing at a time, and skips what
+the computer already has:
 
-1. **hello**: your name, and your **hub**: the folder that holds your
-   repositories, side by side. A seat opens on one of them. No folder yet? Type
-   a new path and the app makes one with a starter `AGENTS.md`. What goes in a
-   hub: [docs/your-hub.md](docs/your-hub.md).
-2. **your machine**: it checks the tools above and, for anything missing, gives
-   the install command for your system. Each agent CLI it finds gets a
-   **sign in** button: the login opens in your browser and comes back on its own.
-3. **your key**: it makes the Ed25519 key that identifies this machine.
-4. **first flight**: opens your first chat, which introduces itself and asks you
-   a question. Answer it, and you are in.
+1. **Your name.**
+2. **The agent.** Sign in to Claude, or pick Codex, Cursor, Gemini, Kimi, Kiro,
+   Antigravity or OpenCode. The [Claude Code CLI](https://docs.anthropic.com/en/docs/claude-code)
+   is installed when it is missing, and the sign-in opens in your browser.
+3. **GitHub.** The pull request panel, the reviews and git itself use that same
+   sign-in. You can leave it for later.
+4. **The project.** The folder your chats open in: one of your repositories, or a
+   folder that holds many of them, your **hub**. What goes in a hub:
+   [docs/your-hub.md](docs/your-hub.md).
+5. **The first message.** What you write opens your first chat.
 
 Everything the app keeps sits in `~/.hive`. Your agent's own login stays where
 that agent keeps it; the hive never asks for it.
@@ -154,7 +152,8 @@ that agent keeps it; the hive never asks for it.
 <details>
 <summary><strong>Build it from source</strong></summary>
 
-You need Node.js 22 or newer, with npm, on top of the tools above.
+A checkout carries none of the tools the app does: you need Node.js 22 or newer
+with npm, git, the GitHub CLI and, on macOS and Linux, tmux.
 
 ```
 cd app
@@ -250,9 +249,13 @@ clients only dial out.
 
 The phone never reads a conversation off the server in the clear. Each chat has
 a key of its own, made on the machine that runs it. Every line, picture and
-answer travels sealed with that key, in a numbered log the server keeps but
-cannot open. The key reaches your phone wrapped for its own public key, so a new
-device sees the whole chat and a revoked one sees nothing new.
+answer travels sealed with that key, in a numbered log the server keeps. A chat
+that runs on your computer gives its key only to the devices you allowed on that
+computer, so the server stores it and cannot open it. A chat that runs in the
+cloud runs on the server, which can read it. A new device sees the whole chat
+once you allow it, and a revoked one sees nothing new.
+[What the server sees](docs/what-the-server-sees.md)
+has the exact list, with the limits.
 
 Identity is an Ed25519 key in `ssh-keygen` format. There is no bearer token
 anywhere: every request carries its own signature, bound to the fingerprint of
@@ -291,19 +294,10 @@ revives on the same agent and takes the hive's autocompact ceiling (see
 | `server/` | the server: sessions, identity, roster, peers, invites |
 | `server/sync/` | the sealed log the phone reads: keys, broker, client, runner |
 | `server/phone/` | the phone page, served by the server at `/phone/` |
+| `server/remote-app/` | the door for the T3 Code app: its protocol, translated to the sealed log |
 | `infra/docker/` | the image, the boot script, the compose file |
-| `docs/` | running your own, meetings, releasing |
-| `site/` | the documentation site |
+| `docs/` | your hub, running your own, hosting for a team, releasing |
 | `raycast/` | a Raycast extension that opens and answers chats without switching to the app |
-
-</details>
-
-<details>
-<summary><strong>Meetings and Aveia</strong></summary>
-
-The hive records Meet calls from their captions, on your machine. Sending them
-to Aveia, a separate meetings service, is optional and needs an Aveia you host
-yourself: [docs/meetings.md](docs/meetings.md).
 
 </details>
 
@@ -314,7 +308,7 @@ What runs on top of the hive without being part of it: folders anyone copies
 into a hub or a machine and turns on in the app. The contract is in
 [`app/extensions/README.md`](app/extensions/README.md). The ones anyone can
 install, Linear first, live in
-[arvoreeducacao/hive-extensions](https://github.com/arvoreeducacao/hive-extensions).
+[arvoreeducacao-oss/hive-extensions](https://github.com/arvoreeducacao-oss/hive-extensions).
 
 </details>
 
@@ -336,9 +330,8 @@ leave the wall without the work stopping.
 
 ## Built by
 
-Hive grew inside a private repository for months before it was opened, and the
-history of this one starts at the day it was copied out. Work still lands in
-both. These are the people who built it, in either place:
+Hive grew inside a private repository for months before it was opened, and most
+of its history stayed there. These are the people who built it, in either place:
 
 <table>
   <tr>

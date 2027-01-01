@@ -10,10 +10,12 @@ import { agents, autocompactTokens, newTurnContext } from "./agents.mjs";
 import { stateDir, sideOf, seatSockPath } from "./paths.mjs";
 import { peerEntry } from "./peer-module.mjs";
 import { accountFailover } from "./failover.mjs";
+import { internetWait } from "./internet.mjs";
 import { accountDirFromEnv, providerEnv, providerEnvName, providerRanDry } from "./providers.mjs";
 import { aBirthCarriesAMission, aFullPaneMustNeverWedgeTheSeat, arg, forgetWhatTheNameHeld, missionShots, tailOfFile, makeSessionStore, makeWarnOnce, makeEventsTrouble, createSeatServer, makeDirsTrail, toolDirs } from "./seat-core.mjs";
 import { shellEnvFileFor } from "./shell-env.mjs";
-import { DEFAULT_PORT, ensureGateway, gatewayPaths, hubFor } from "../gateway/mcp-gateway.mjs";
+import { DEFAULT_PORT, GATEWAY_TOKEN_ENV, ensureGateway, hubFor } from "../gateway/mcp-gateway.mjs";
+import { gatewayLinkFor, mcpPeerEvent, peerServerFor } from "./mcp-routing.mjs";
 import { remoteMcpServers } from "./codex-app-server.mjs";
 
 const PEER_MCP = peerEntry();
@@ -109,13 +111,9 @@ const expecting = answerHold({
 });
 let preambleSaid = !!loadedMeta.preamble_said;
 
-function hubServers(hub) {
-  try { return Object.keys(JSON.parse(readFileSync(gatewayPaths(hub).servers, "utf8")).servers || {}); } catch { return []; }
-}
-
 const gateway = await ensureGateway({ hub: hubFor(cwd) }).catch((e) => ({ ok: false, reason: String(e?.message || e) }));
 emit({ type: "driver", subtype: "mcp_gateway", ok: !!gateway.ok, started: !!gateway.started, replaced: gateway.replaced || null, port: gateway.port || null, reason: gateway.reason || null });
-const gatewayLink = gateway.ok ? { port: gateway.port, servers: hubServers(hubFor(cwd)), hub: gateway.hub } : null;
+const gatewayLink = gatewayLinkFor(gateway, cwd);
 
 function hubRemoteServers(hub) {
   try { return remoteMcpServers(readFileSync(join(hub, ".mcp.json"), "utf8"), gateway.port || DEFAULT_PORT); } catch { return []; }
@@ -124,11 +122,23 @@ function hubRemoteServers(hub) {
 function envForTurns(accountDir) {
   const inherited = { ...process.env };
   delete inherited[providerEnvName(agentName)];
-  return { ...inherited, ...providerEnv(agentName, accountDir), ...(agent.turnEnv ? agent.turnEnv({ seat: name, base, peerMcp: PEER_MCP, gateway: gatewayLink, remote: hubRemoteServers(hubFor(cwd)) }) : {}) };
+  const baseEnv = { ...inherited, ...providerEnv(agentName, accountDir), ...(gateway?.token ? { [GATEWAY_TOKEN_ENV]: gateway.token } : {}) };
+  return { ...baseEnv, ...(agent.turnEnv ? agent.turnEnv({ seat: name, side, base, peerMcp: PEER_MCP, gateway: gatewayLink, remote: hubRemoteServers(hubFor(cwd)), env: baseEnv }) : {}) };
 }
 
 let turnEnv = envForTurns(accountDirFromEnv(agentName, process.env));
+if (agent.turnEnv || agent.turnHome || agentName === "codex") {
+  emit(mcpPeerEvent(peerServerFor({ seat: name, side, home: base, entry: PEER_MCP, gateway: gatewayLink, env: turnEnv }), gateway));
+}
 let lastTurn = null;
+const internet = internetWait({
+  emit: (event) => emit(event),
+  resume: (text) => runTurn({ text, images: [], cid: null }),
+  close: () => {
+    emit({ type: "result", subtype: "interrupted", is_error: false, num_turns: 0, session_id: sessionId });
+    emit({ type: "driver", subtype: "interrupted", ms: 0 });
+  },
+});
 const logins = accountFailover({
   base,
   provider: agentName,
@@ -139,12 +149,12 @@ const logins = accountFailover({
   apply: ({ dir }) => { turnEnv = envForTurns(dir); },
   redo: () => { if (!lastTurn) return false; queue.unshift(lastTurn); pump(); return true; },
   keep: () => (lastTurn ? { text: lastTurn.text, images: lastTurn.images || [] } : null),
-  busy: () => !!current || queue.length > 0,
+  busy: () => !!current || queue.length > 0 || internet.waiting,
 });
 const plannedResume = sessionStore.meta.resume_after_limit;
 if (plannedResume?.said?.text && logins.restoreResume(plannedResume)) lastTurn = { text: plannedResume.said.text, images: plannedResume.said.images || [], providerContext: true };
 persistSession({ home: logins.home });
-const goingHome = setInterval(() => { logins.goHome().catch(() => {}); }, 60000);
+const goingHome = setInterval(() => { logins.lookForRoom().catch(() => {}); }, 60000);
 goingHome.unref?.();
 
 if (autocompactAt) {
@@ -159,7 +169,7 @@ function withPreamble(text) {
 }
 
 function pump() {
-  if (current || !queue.length || held) return queueMoved();
+  if (current || internet.waiting || !queue.length || held) return queueMoved();
   const turn = queue.shift();
   queueMoved();
   runTurn(turn);
@@ -176,7 +186,7 @@ const homeTrouble = makeWarnOnce((message) => emit({ type: "driver", subtype: "w
 function envForThisTurn() {
   if (!agent.turnHome) return turnEnv;
   try {
-    return { ...turnEnv, HOME: agent.turnHome({ seat: name, base, peerMcp: PEER_MCP, gateway: gatewayLink, remote: hubRemoteServers(hubFor(cwd)) }) };
+    return { ...turnEnv, HOME: agent.turnHome({ seat: name, side, base, peerMcp: PEER_MCP, gateway: gatewayLink, remote: hubRemoteServers(hubFor(cwd)), env: turnEnv }) };
   } catch (e) {
     homeTrouble(`the hive's tools could not be handed to ${agent.label} this turn: ${String(e?.message || e)}`);
     return turnEnv;
@@ -191,11 +201,11 @@ function runTurn(turn) {
     gone.left(turn.cid);
     emit({ type: "driver", subtype: "dispatched", cid: turn.cid });
   }
-  const args = agent.turnArgs({ text: withPreamble(inlineImageMarks(turn.text, turn.images)), images: turn.images, model, effort, sessionId, seat: name, base });
+  const env = envForThisTurn();
+  const args = agent.turnArgs({ text: withPreamble(inlineImageMarks(turn.text, turn.images)), images: turn.images, model, effort, sessionId, seat: name, side, base, gateway: gatewayLink, env });
   lastTurn = turn;
   const troubles = [];
   emit(initEvent());
-  const env = envForThisTurn();
   ctx.home = env.HOME || "";
   const child = spawn(agent.binary, args, { cwd, env, stdio: ["ignore", "pipe", "pipe"] });
   current = { child, startedAt: Date.now(), interrupted: false, killTimer: null };
@@ -230,31 +240,36 @@ function runTurn(turn) {
     const interrupted = current?.interrupted;
     current = null;
     for (const out of agent.finishTurn?.(ctx, !!interrupted) || []) emit(out);
-    let spent = null;
-    if (code !== 0 && !interrupted) {
-      const said = errTail.trim().split("\n").pop() || `${agent.binary} exited with code ${code}`;
-      emit({ type: "driver", subtype: "warning", message: said.slice(0, 400) });
-      spent = providerRanDry(agentName, [errTail.trim(), ...troubles].join("\n"));
-    }
-    logins.turnEnded(spent).then((moved) => {
-      if (moved) return;
-      emit({
-        type: "result",
-        subtype: interrupted ? "interrupted" : code === 0 ? "success" : "error",
-        is_error: !interrupted && code !== 0,
-        num_turns: 1,
-        total_cost_usd: ctx.cost,
-        usage: ctx.usage,
-        session_id: sessionId,
-      });
-      pump();
+    const failed = code !== 0 && !interrupted;
+    const said = failed ? errTail.trim().split("\n").pop() || `${agent.binary} exited with code ${code}` : "";
+    const spent = failed ? providerRanDry(agentName, [errTail.trim(), ...troubles].join("\n")) : null;
+    const closing = () => closeTurn({ ctx, code, interrupted, said, spent });
+    if (!failed || spent || !internet.weighs([{ type: "result", is_error: true, result: [errTail.trim(), ...troubles].join("\n") || said }], closing)) closing();
+  });
+}
+
+function closeTurn({ ctx, code, interrupted, said, spent }) {
+  if (said) emit({ type: "driver", subtype: "warning", message: said.slice(0, 400) });
+  logins.turnEnded(spent).then((moved) => {
+    if (moved) return;
+    emit({
+      type: "result",
+      subtype: interrupted ? "interrupted" : code === 0 ? "success" : "error",
+      is_error: !interrupted && code !== 0,
+      num_turns: 1,
+      total_cost_usd: ctx.cost,
+      usage: ctx.usage,
+      session_id: sessionId,
     });
+    pump();
   });
 }
 
 function interrupt(reply) {
   if (!current) {
-    emit({ type: "driver", subtype: "interrupted", ms: 0 });
+    if (!internet.leave()) emit({ type: "driver", subtype: "interrupted", ms: 0 });
+    else if (queue.length) held = true;
+    queueMoved();
     return reply({ ok: true });
   }
   held = true;
@@ -402,7 +417,10 @@ function handleCommand(cmd, reply) {
     return reply({ ok: true, started, queued: queue.length });
   }
   if (cmd.type === "forceStop") {
-    if (!current) return reply({ ok: true, outcome: "idle" });
+    if (!current) {
+      const left = internet.leave();
+      return reply({ ok: true, outcome: left ? "killed" : "idle" });
+    }
     held = true;
     queueMoved();
     current.interrupted = true;

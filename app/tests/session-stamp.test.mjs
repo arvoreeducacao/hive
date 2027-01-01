@@ -29,7 +29,7 @@ function stamper() {
     quoted: (t) => `'${t}'`,
     shr: async () => ({ ok: false, out: "" }),
     onPod: { bash: (s) => ["kubectl", [s]] },
-    localTranscriptOf: (id) => (files.has(id) ? join(dir, `${id}.jsonl`) : ""),
+    openTranscriptOf: async (id) => (files.has(id) ? join(dir, `${id}.jsonl`) : ""),
     tailOfFile: (path) => read(path, "utf8"),
     appendFile: async (path, text) => {
       appended.push(text);

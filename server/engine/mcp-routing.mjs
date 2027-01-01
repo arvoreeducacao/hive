@@ -1,7 +1,8 @@
 import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { gatewayPaths, PEER_SERVER } from "../gateway/mcp-gateway.mjs";
+import { gatewayPaths, GATEWAY_TOKEN_ENV, hubFor, PEER_SERVER, peerUrl } from "../gateway/mcp-gateway.mjs";
+import { sideOf } from "./paths.mjs";
 
 export const DIRENV_SUFFIX = "-direnv";
 
@@ -52,18 +53,41 @@ export function routedThroughGateway({ config, cwd, served, port, token }) {
   return { routed, kept };
 }
 
-export function peerServerFor({ seat, side, home, entry, execPath = process.execPath, gateway = null }) {
-  if (gateway?.ok && gateway.peer && gateway.token) {
+export function peerServerFor({ seat, side, home, entry, execPath = process.execPath, gateway = null, env = null } = {}) {
+  const seatSide = side || sideOf(home);
+  const token = gateway?.token !== undefined ? gateway.token : env?.[GATEWAY_TOKEN_ENV] || "";
+  if (gateway?.ok && gateway.peer && gateway.port && token) {
     return {
       type: "http",
-      url: `http://127.0.0.1:${gateway.port}/mcp/${PEER_SERVER}`,
-      headers: { Authorization: `Bearer ${gateway.token}`, "X-Hive-Seat": seat, "X-Hive-Side": side, "X-Hive-State-Dir": home },
+      url: peerUrl(gateway.port),
+      headers: { Authorization: `Bearer ${token}`, "X-Hive-Seat": seat, "X-Hive-Side": seatSide, "X-Hive-State-Dir": home },
     };
   }
   return {
     type: "stdio",
     command: execPath,
     args: [entry],
-    env: { HIVE_SEAT: seat, HIVE_SIDE: side, HIVE_STATE_DIR: home },
+    env: { HIVE_SEAT: seat, HIVE_SIDE: seatSide, HIVE_STATE_DIR: home },
+  };
+}
+
+export function gatewayLinkFor(gateway, cwd) {
+  if (!gateway?.ok) return null;
+  return {
+    ok: true,
+    port: gateway.port,
+    ...(gateway.token !== undefined ? { token: gateway.token } : {}),
+    servers: hubServers(hubFor(cwd)),
+    hub: gateway.hub,
+    peer: !!gateway.peer,
+  };
+}
+
+export function mcpPeerEvent(hive, gateway) {
+  return {
+    type: "driver",
+    subtype: "mcp_peer",
+    via: hive?.type === "http" ? "gateway" : "stdio",
+    port: gateway?.port || null,
   };
 }

@@ -10,7 +10,7 @@ const asksOfCards = new WeakMap();
 
 function newAsk(ev) {
   const questions = Array.isArray(ev.questions) ? ev.questions : [];
-  return { id: ev.id, questions, at: 0, chosen: questions.map(() => []), typed: questions.map(() => ""), files: questions.map(() => []), folded: false, sending: false, submitted: false, error: "", saved: null, start: null, waiting: false };
+  return { id: ev.id, questions, at: 0, chosen: questions.map(() => []), typed: questions.map(() => ""), boxes: questions.map(() => null), files: questions.map(() => []), folded: false, sending: false, submitted: false, error: "", saved: null, start: null, waiting: false };
 }
 
 function typingNow(e) {
@@ -72,6 +72,15 @@ function answerWithAttachments(answer, records) {
   return said ? `${said}\n\n${lines}` : lines;
 }
 
+const picturesSaid = (paths) => (paths || []).map((path, i) => ({ kind: "image", name: `Image #${i + 1}`, path }));
+
+function answerToSend(e, ask, at) {
+  const written = String(ask.typed[at] || "").trim();
+  const said = written && ask.boxes[at] && e.box?.spoken ? e.box.spoken(ask.boxes[at]) : null;
+  const answer = said ? [said.text] : answerOf(ask, at);
+  return answerWithAttachments(ask.questions[at].multiSelect ? answer : answer[0], [...picturesSaid(said?.images), ...readyFiles(ask, at)]);
+}
+
 const askComplete = (ask) => ask.questions.every((_, at) => answerOf(ask, at).length > 0);
 
 const hasReview = (ask) => ask.questions.length > 1;
@@ -108,7 +117,9 @@ function giveBox(e, ask) {
 function readTyped(e) {
   const ask = e.ask;
   if (!ask?.saved || !e.box || reviewing(ask)) return;
-  ask.typed[ask.at] = e.box.textarea.value;
+  const box = e.box.snapshot();
+  ask.typed[ask.at] = box.text;
+  ask.boxes[ask.at] = box;
 }
 
 function showQuestion(e, at) {
@@ -117,7 +128,7 @@ function showQuestion(e, at) {
   ask.at = Math.max(0, Math.min(lastStep(ask), at));
   if (ask.saved && e.box) {
     e.holding = true;
-    e.box.restore({ text: reviewing(ask) ? "" : ask.typed[ask.at] || "" });
+    e.box.restore((!reviewing(ask) && ask.boxes[ask.at]) || { text: "" });
     e.holding = false;
   }
   ask.error = "";
@@ -159,12 +170,16 @@ function submitAsk(e) {
     return paintComposer(e);
   }
   const answers = {};
-  ask.questions.forEach((q, at) => { answers[q.question] = answerWithAttachments(q.multiSelect ? answerOf(ask, at) : answerOf(ask, at)[0], readyFiles(ask, at)); });
+  ask.questions.forEach((q, at) => { answers[q.question] = answerToSend(e, ask, at); });
   ask.sending = true;
   ask.error = "";
   paintComposer(e);
   Promise.resolve(e.box?.answer(ask.id, answers)).then((r) => {
-    if (e.ask !== ask) return;
+    if (e.ask !== ask) {
+      ask.sending = false;
+      if (!r?.ok) returnAsk(e, ask);
+      return;
+    }
     if (r?.ok) {
       ask.submitted = true;
       if (r.card) answerQuestion(r.card);
@@ -185,8 +200,9 @@ function pickOption(e, i) {
   readTyped(e);
   const typed = String(ask.typed[ask.at] || "").trim();
   if (typed) {
-    if (ask.saved) ask.saved = { ...ask.saved, text: ask.saved.text?.trim() ? `${ask.saved.text.replace(/\s+$/, "")}\n\n${typed}` : typed };
+    if (ask.saved) ask.saved = e.box.join(ask.saved, ask.boxes[ask.at]);
     ask.typed[ask.at] = "";
+    ask.boxes[ask.at] = null;
     e.holding = true;
     e.box?.restore({ text: "" });
     e.holding = false;
@@ -208,8 +224,9 @@ function foldAsk(e) {
   paintComposer(e);
 }
 
-function returnAskFiles(e, ask) {
-  if (ask.submitted || !e.box?.merge) return;
+function returnAsk(e, ask) {
+  if (ask.submitted || ask.sending || !e.box?.merge) return;
+  if (!ask.answered) ask.boxes.forEach((box, at) => { if (String(ask.typed[at] || "").trim()) e.box.merge(box); });
   const left = (ask.files || []).flat().filter((rec) => rec.state === "ready" && rec.path);
   if (!left.length) return;
   const images = left.filter((rec) => rec.kind === "image");
@@ -224,7 +241,7 @@ function dropAsk(e) {
   clearTimeout(ask.settle);
   e.ask = null;
   giveBox(e, ask);
-  returnAskFiles(e, ask);
+  returnAsk(e, ask);
   paintComposer(e);
 }
 
@@ -297,8 +314,15 @@ function askBanner(e) {
   return askSection(e, "", q.header || phrase("Question"), q.question || "", body);
 }
 
+function keepDecisions(e, ev, rows) {
+  e.decided = [...(e.decided || []).filter((one) => one.id !== ev.id), ...rows.map((row) => ({ id: ev.id, at: Date.parse(ev.ts || "") || Date.now(), ...row }))];
+}
+
 function closeAsk(e, ev, card) {
-  if (e.ask?.id === ev.id) dropAsk(e);
+  if (e.ask?.id === ev.id) {
+    e.ask.answered = ev.subtype === "question_answered";
+    dropAsk(e);
+  }
   if (!card) return;
   const questions = asksOfCards.get(card) || [];
   const answers = ev.answers || null;
@@ -308,7 +332,9 @@ function closeAsk(e, ev, card) {
     if (Array.isArray(got)) return got.join(", ");
     return got ? String(got) : phrase("answered");
   };
-  sumQuestion(card, questions.map((q) => ({ question: q.question || q.header || "", answer: said(q) })));
+  const rows = questions.map((q) => ({ question: q.question || q.header || "", answer: said(q) }));
+  if (ev.subtype === "question_answered") keepDecisions(e, ev, rows);
+  sumQuestion(card, rows, Date.parse(ev.ts || "") || Date.now());
 }
 
 function answerDigit(ev) {
@@ -348,7 +374,7 @@ onComposerMode({
   before(e, mode) {
     if (e.holding || !e.ask) return;
     if (mode === "question" && !e.ask.saved) {
-      e.ask.start = { text: e.ask.typed[e.ask.at] || "" };
+      e.ask.start = e.ask.boxes[e.ask.at] || { text: "" };
       takeBox(e, e.ask);
     }
     if (e.ask.saved && mode !== "question") giveBox(e, e.ask);

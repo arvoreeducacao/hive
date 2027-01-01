@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { mkdtemp, readFile, rm, stat } from "node:fs/promises";
 import { connect } from "node:net";
 import { tmpdir } from "node:os";
@@ -8,9 +9,11 @@ import { join } from "node:path";
 import { createSeatServer } from "../engine/seat-core.mjs";
 import { makeSecretKeeper, parseShellEnv, prepareShellEnv, pullSecrets, readShellEnv, shellEnvFileFor, shellEnvScript } from "../engine/shell-env.mjs";
 
-const OPENAI = "sk-proj-Zx81kQm2Lp0vTr7wNs4Yb6Hc9Jd3Fg5Ae1Uo";
-const GITHUB = "ghp_8fKs2LmQ9wX4vR7tY1zB3nC6pD0hJ5gA2eUi";
-const OPAQUE = "q7Rk2mZ9xLw4Tp8Vn3Bc6Yd1Hf5Gs0Ja";
+const madeUp = (seed, size) => createHash("sha256").update(seed).digest("base64url").replace(/[-_]/g, "x").slice(0, size);
+
+const OPENAI = `sk-proj-${madeUp("openai", 36)}`;
+const GITHUB = `ghp_${madeUp("github", 36)}`;
+const OPAQUE = madeUp("opaque", 32);
 
 async function scratch(t) {
   const dir = await mkdtemp(join(tmpdir(), "hive-shell-env-"));
@@ -66,7 +69,7 @@ test("the same secret twice is one variable, a different one under a taken name 
   const first = pullSecrets(`OPENAI_API_KEY=${OPENAI}`);
   const again = pullSecrets(`de novo ${OPENAI}`, first.held);
   assert.equal(again.text, "de novo $OPENAI_API_KEY");
-  const other = "sk-proj-Mm3Nn4Bb5Vv6Cc7Xx8Zz9Ll0Kk1Jj2Hh3Gg";
+  const other = `sk-proj-${madeUp("another openai", 36)}`;
   const second = pullSecrets(`OPENAI_API_KEY=${other}`, again.held);
   assert.equal(second.text, "OPENAI_API_KEY=$OPENAI_API_KEY_2");
   assert.equal(second.held.get("OPENAI_API_KEY"), OPENAI);
@@ -74,7 +77,8 @@ test("the same secret twice is one variable, a different one under a taken name 
 });
 
 test("a whole private key leaves, not just its first line", () => {
-  const pem = "-----BEGIN OPENSSH PRIVATE KEY-----\nb3BlbnNzaC1rZXktdjEAAAAABG5vbmU=\nAAAAC3NzaC1lZDI1NTE5AAAAIL\n-----END OPENSSH PRIVATE KEY-----";
+  const edge = (word) => `-----${word} OPENSSH PRIVATE KEY-----`;
+  const pem = [edge("BEGIN"), madeUp("first line", 40), `${madeUp("last line", 39)}=`, edge("END")].join("\n");
   const { text, held } = pullSecrets(`a chave do deploy:\n${pem}\nvaleu`);
   assert.equal(text, "a chave do deploy:\n$PRIVATE_KEY\nvaleu");
   assert.equal(parseShellEnv(shellEnvScript(held)).get("PRIVATE_KEY"), pem);

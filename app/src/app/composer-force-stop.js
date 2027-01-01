@@ -5,7 +5,7 @@ import { composerIcon } from "./composer-icons.js";
 import { onComposerDriver, onComposerMode, paintComposer } from "./composer-modes.js";
 import { refreshDriverState, structPool, svLine } from "./structured-seats.js";
 
-const FORCE_STOP_FAILED = "Could not force stop the agent";
+const FORCE_STOP_FAILED = "The chat did not stop";
 
 function stopClock(ms) {
   const span = Math.max(1000, Number(ms) || 0);
@@ -29,9 +29,9 @@ function stopBanner(e) {
   }
   const busy = !!e.forceStopping;
   return `<section class="cp-ban cp-stop cp-stop-stuck" role="alert"><div class="cp-brow"><span class="cp-bi">${composerIcon("triangleAlert")}</span>`
-    + `<span class="cp-bc"><span class="cp-bstrong">${esc(phrase("Agent not responding to Stop"))}</span>${clock}</span>`
-    + `<span class="cp-ba"><button type="button" class="cp-bbtn cp-force" data-act="force-stop"${busy ? " disabled" : ""}>${esc(busy ? phrase("Force stopping...") : phrase("Force stop"))}</button></span></div>`
-    + `<p class="cp-stop-why">${esc(phrase("It may be short on memory. Force stop kills its processes."))}</p></section>`;
+    + `<span class="cp-bc"><span class="cp-bstrong">${esc(phrase("The chat is slow to stop"))}</span>${clock}</span>`
+    + `<span class="cp-ba"><button type="button" class="cp-bbtn cp-force" data-act="force-stop"${busy ? " disabled" : ""}>${esc(busy ? phrase("Stopping…") : phrase("Stop now"))}</button></span></div>`
+    + `<p class="cp-stop-why">${esc(phrase("If you stop it now, what it was running ends too"))}</p></section>`;
 }
 
 function tickStopClocks(e) {
@@ -66,7 +66,7 @@ onComposerMode({ paint: (e) => tickStopClocks(e) });
 onComposerDriver({
   note(e, ev, live) {
     if (ev.subtype !== "force_stopped") return false;
-    svLine(e, "sv-meta sv-stopped", phrase("Force stopped by user"));
+    svLine(e, "sv-meta sv-stopped", phrase("You stopped the chat"));
     if (live) {
       e.forceStopping = false;
       paintComposer(e);

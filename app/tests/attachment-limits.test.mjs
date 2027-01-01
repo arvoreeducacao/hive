@@ -52,5 +52,5 @@ test("images stop at 80 MiB together, counting what the box already holds", () =
 });
 
 test("what the machine runs stays out of the composer too", () => {
-  assert.match(admitAttachments([file("setup.exe")]).refused[0], /runs/);
+  assert.match(admitAttachments([file("setup.exe")]).refused[0], /is a program/);
 });

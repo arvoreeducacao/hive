@@ -121,7 +121,7 @@ test("every seat without native cards answers ask and answer on its socket", () 
     const body = readFileSync(join(HERE, "engine", `${agent}-driver.mjs`), "utf8");
     assert.match(body, /cmd\.type === "ask"\) return toolQuestions\.ask\(cmd, reply\)/, agent);
     assert.match(body, /cmd\.type === "answer"\) return (?:nativeQuestions\.has\(cmd\.id\) \? nativeQuestions\.answer\(cmd, reply\) : )?toolQuestions\.answer\(cmd, reply\)/, agent);
-    assert.match(body, /const dropped = from \? \[\] : toolQuestions\.dismiss\(text\)/, agent);
+    assert.match(body, /const dropped = answersAQuestion\(\{ from, aside: cmd\.aside, text \}\) \? toolQuestions\.dismiss\(text\) : \[\]/, agent);
     assert.match(body, /questions: (?:toolQuestions\.ids\(\)|questionIds\(\))/, agent);
     assert.doesNotMatch(body, /have no question cards to answer/, agent);
   }

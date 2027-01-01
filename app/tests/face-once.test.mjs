@@ -15,7 +15,7 @@ function fresh() {
   st.data = { pod: { up: false, name: "" }, sessions: [], archived: [], spawning: [] };
   st.blocks = [];
   st.block = 0;
-  st.team = { me: "coutinhomm", devs: [] };
+  st.team = { me: "milomm", devs: [] };
   st.configPath = "~/.hive/config.jsonc";
   st.configRead = false;
   st.configHas = {};

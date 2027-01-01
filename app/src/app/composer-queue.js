@@ -1,7 +1,12 @@
+import { cellOn } from "./cell-on.js";
+import { wireLinks } from "./chat-and-panes.js";
 import { IS_MAC, esc, phrase } from "./core.js";
 import { composerIcon } from "./composer-icons.js";
 import { refuseTooLong } from "./composer-length.js";
 import { canSteer, onComposerMode, paintComposer } from "./composer-modes.js";
+import { wordsWithPills } from "./link-pills.js";
+import { minisHtml, wireMedia } from "./media-card.js";
+import { mediaName, splitMedia } from "./media-face.js";
 import { foldPastes, pasteLines } from "./pasted-text.js";
 import { splitPeerHandle } from "./pure-helpers.js";
 
@@ -35,8 +40,9 @@ function fillQueueRow(e, item, at, total) {
     : routeState === "queued"
       ? `<span class="cp-q-route queued" title="${esc(routeTip || phrase("Kept in queue for the next turn"))}"><span>${esc(phrase("Next turn"))}</span></span>`
       : "";
-  const thumbs = images.map((path) => `<span class="cp-q-thumb"><img alt="${esc(path.split("/").pop())}" src="/api/image?path=${encodeURIComponent(path)}&where=${e.where}&name=${encodeURIComponent(e.name)}"></span>`).join("");
-  const text = queuePreview(splitPeerHandle(item.dataset.text || "").body, images.length);
+  const files = cellOn() ? splitMedia(splitPeerHandle(item.dataset.text || "").body) : { paths: [], text: splitPeerHandle(item.dataset.text || "").body };
+  const thumbs = cellOn() ? minisHtml([...files.paths, ...images], e) : images.map((path) => `<span class="cp-q-thumb"><img alt="${esc(path.split("/").pop())}" src="/api/image?path=${encodeURIComponent(path)}&where=${e.where}&name=${encodeURIComponent(e.name)}"></span>`).join("");
+  const text = queuePreview(files.text, images.length);
   const nowTip = !e.turnOpen ? phrase("Start a turn with this message") : canSteer(e) ? phrase("Send into the current turn") : phrase("Skip compaction and send this message");
   const firstKeys = at === 0 ? ` (${keysOf("⌘⇧↵", "Ctrl+Shift+Enter")})` : "";
   const lastKeys = at === total - 1 ? ` (${keysOf("⌥↑", "Alt+↑")})` : "";
@@ -48,17 +54,36 @@ function fillQueueRow(e, item, at, total) {
       + `<button type="button" class="cp-q-btn cp-q-icon" data-act="q-drop" aria-label="${esc(phrase("Remove queued message"))}" title="${esc(phrase("Remove from queue"))}">${composerIcon("x")}</button>`;
   item.setAttribute("aria-label", phrase("Queued message {n} of {total}, not sent", { n: at + 1, total }));
   const bubbleClass = `cp-q-bubble${editing ? " editing" : ""}${routeState === "checking" ? " checking" : ""}`;
-  item.innerHTML = `<div class="${bubbleClass}">${thumbs ? `<span class="cp-q-thumbs">${thumbs}</span>` : ""}<p class="cp-q-text"></p></div><div class="cp-q-acts">${acts}</div>`;
+  const grip = editing || total < 2 || blocked ? "" : `<button type="button" class="cp-q-grip" data-act="q-move" aria-label="${esc(phrase("Move queued message"))}" title="${esc(phrase("Drag to change the order"))}">${composerIcon("grip")}</button>`;
+  item.innerHTML = `${grip}<div class="${bubbleClass}">${thumbs ? `<span class="cp-q-thumbs">${thumbs}</span>` : ""}<p class="cp-q-text"></p></div><div class="cp-q-acts">${acts}</div>`;
   const said = item.querySelector(".cp-q-text");
-  said.textContent = text || quotes.map((one) => `“${one.said}”`).join(" ");
+  said.textContent = text || quotes.map((one) => `“${one.said}”`).join(" ") || files.paths.map(mediaName).join(", ");
+  if (text && cellOn()) {
+    said.innerHTML = wordsWithPills(text);
+    wireLinks(e.name, said);
+  }
   said.classList.toggle("cp-q-quoted", !text && !!quotes.length);
   if (!said.textContent) said.remove();
+  wireMedia(e, item);
 }
 
 function wireQueue(e, tray) {
   if (tray.dataset.wired) return;
   tray.dataset.wired = "1";
-  tray.addEventListener("pointerdown", (ev) => { if (ev.target.closest(".cp-q-btn, .cp-q-more")) ev.preventDefault(); });
+  tray.addEventListener("pointerdown", (ev) => {
+    if (ev.target.closest(".cp-q-btn, .cp-q-more, .cp-q-grip")) ev.preventDefault();
+    const grip = ev.button === 0 && ev.target.closest(".cp-q-grip");
+    if (grip) dragQueued(e, grip.closest(".sv-qitem"), ev);
+  });
+  tray.addEventListener("keydown", (ev) => {
+    const step = { ArrowUp: -1, ArrowDown: 1 }[ev.key];
+    const item = step && ev.target.closest?.(".cp-q-grip")?.closest(".sv-qitem");
+    if (!item) return;
+    ev.preventDefault();
+    ev.stopPropagation();
+    const at = userRows(e).indexOf(item) + step;
+    moveQueued(e, item, at).then((moved) => moved && userRows(e)[at]?.querySelector(".cp-q-grip")?.focus());
+  });
   tray.addEventListener("click", (ev) => {
     if (ev.target.closest(".cp-q-more")) {
       e.queueAll = !e.queueAll;
@@ -82,7 +107,9 @@ function paintQueue(e) {
   const held = (e.queuedEls || []).filter((el) => el.parentElement === tray);
   if (e.editing && !held.includes(e.editing.item)) editLeft(e);
   const rows = held.filter((el) => !el.dataset.system);
+  const gripped = rows.indexOf(document.activeElement?.closest?.(".cp-q-grip") && document.activeElement.closest(".sv-qitem"));
   rows.forEach((item, at) => fillQueueRow(e, item, at, rows.length));
+  if (gripped >= 0) rows[gripped].querySelector(".cp-q-grip")?.focus();
   if ([...tray.children].filter((el) => held.includes(el)).some((el, at) => el !== held[at])) for (const item of held) tray.append(item);
   const folds = held.length > QUEUE_VISIBLE_ROWS;
   held.forEach((item, at) => { item.hidden = folds && !e.queueAll && at >= QUEUE_VISIBLE_ROWS - 1 && item !== e.editing?.item; });
@@ -99,6 +126,68 @@ function paintQueue(e) {
     more.innerHTML = `<span>${esc(e.queueAll ? phrase("Show fewer") : phrase("Show all {n} queued", { n: held.length }))}</span>${composerIcon("chevronDown", e.queueAll ? "up" : "")}`;
   }
   tray.classList.toggle("on", held.length > 0);
+}
+
+const heldSaid = (item) => ({ text: item.dataset.text || "", images: JSON.parse(item.dataset.images || "[]"), quotes: JSON.parse(item.dataset.quotes || "[]") });
+
+async function moveQueued(e, item, to) {
+  const rows = userRows(e);
+  const from = rows.indexOf(item);
+  if (from < 0 || to < 0 || to >= rows.length || from === to || !e.box || e.editing || e.moving) return false;
+  e.moving = true;
+  try {
+    const { refused, lost } = await walkQueued(rows.map(heldSaid), from, to, (at, said) => e.box.resay(rows[at], said, { route: false }));
+    if (lost) e.box.merge({ text: lost.text, images: lost.images.map((path, at) => [at + 1, path]) });
+    if (refused) e.box.warn(refused.error || phrase("The chat did not take the message"));
+    return !refused;
+  } finally {
+    e.moving = false;
+    paintQueue(e);
+  }
+}
+
+async function walkQueued(held, from, to, write) {
+  const way = Math.sign(to - from);
+  for (let at = from; ; at += way) {
+    const answer = await write(at, at === to ? held[from] : held[at + way]);
+    if (answer?.ok && at === to) return {};
+    if (answer?.ok) continue;
+    const refused = answer || {};
+    if (at === from) return { refused };
+    const back = await write(at - way, held[from]);
+    return back?.ok ? { refused } : { refused, lost: held[from] };
+  }
+}
+
+function dragQueued(e, item, down) {
+  const rows = userRows(e).filter((one) => !one.hidden);
+  const from = rows.indexOf(item);
+  if (from < 0 || rows.length < 2 || e.moving) return;
+  const boxes = rows.map((one) => one.getBoundingClientRect());
+  const step = boxes[1].top - boxes[0].top;
+  let to = from;
+  item.classList.add("moving");
+  const move = (ev) => {
+    const by = Math.max(boxes[0].top - boxes[from].top, Math.min(boxes.at(-1).top - boxes[from].top, ev.clientY - down.clientY));
+    to = Math.max(0, Math.min(rows.length - 1, from + Math.round(by / step)));
+    item.style.transform = `translateY(${by}px)`;
+    rows.forEach((one, at) => {
+      if (one === item) return;
+      const shift = at > from && at <= to ? -step : at < from && at >= to ? step : 0;
+      one.style.transform = shift ? `translateY(${shift}px)` : "";
+    });
+  };
+  const stop = () => {
+    window.removeEventListener("pointermove", move);
+    window.removeEventListener("pointerup", stop);
+    window.removeEventListener("pointercancel", stop);
+    item.classList.remove("moving");
+    for (const one of rows) one.style.transform = "";
+    if (to !== from) moveQueued(e, item, to);
+  };
+  window.addEventListener("pointermove", move);
+  window.addEventListener("pointerup", stop);
+  window.addEventListener("pointercancel", stop);
 }
 
 function beginEdit(e, item) {
@@ -163,7 +252,7 @@ function updateEdit(e) {
     if (!r?.ok) {
       paintComposer(e);
       if (r?.gone) return editLeft(e);
-      return void e.box.warn(r?.error || phrase("the driver refused it"));
+      return void e.box.warn(r?.error || phrase("The chat did not take the message"));
     }
     cancelEdit(e, true);
   });
@@ -195,4 +284,4 @@ onComposerMode({
   repaint: paintQueue
 });
 
-export { QUEUE_VISIBLE_ROWS, beginEdit, cancelEdit, editLatest, editingBanner, paintQueue, queuePreview, sendFirstQueued, updateEdit, userRows };
+export { QUEUE_VISIBLE_ROWS, beginEdit, cancelEdit, editLatest, editingBanner, moveQueued, paintQueue, queuePreview, sendFirstQueued, updateEdit, userRows, walkQueued };

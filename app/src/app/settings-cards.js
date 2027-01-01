@@ -1,4 +1,6 @@
+import { cellOn } from "./cell-on.js";
 import { $, BLOCK_SIZE_DEFAULT, phrase, st, svgIcon } from "./core.js";
+import { paneHome, shownHere } from "./settings-cell.js";
 
 const fontDefault = (field) => () => st.fontDefaults?.[field] ?? null;
 
@@ -10,7 +12,7 @@ const SETTING_DEFAULTS = {
   "f-term": fontDefault("terminalSize"),
   "f-chat-line": fontDefault("chatLineHeight"),
   "f-chat-gap": fontDefault("chatSpacing"),
-  "f-visual": "lean",
+  "f-visual": () => (cellOn() ? "full" : "lean"),
   "f-pet": "off",
   "f-brand": "auto",
   "f-gaze": "screen",
@@ -30,9 +32,12 @@ const SETTING_DEFAULTS = {
   "t-continue-restart": true,
   "t-rex": false,
   "t-limits-foot": false,
+  "t-menu-bar-icon": false,
+  "t-side-dock": false,
+  "t-side-dock-captures": false,
   "t-agent-updates": true,
   "f-quiet-days": ["2", ""],
-  "f-diary-days": ["30", ""],
+  "f-cleanup-days": ["7", ""],
   "btn-dim": true,
   "btn-share": true,
   "btn-phone": false,
@@ -176,9 +181,11 @@ function searchSettings(raw) {
   const words = foldText(searchFor).split(/\s+/).filter(Boolean);
   body.classList.toggle("searching", words.length > 0);
   let total = 0;
+  const tabHits = new Map();
   for (const pane of body.querySelectorAll(".pref-pane")) {
     const name = pane.dataset.pane;
-    const tab = nav.querySelector(`button[data-pane="${CSS.escape(name)}"]`);
+    const home = paneHome(name);
+    const tab = nav.querySelector(`button[data-pane="${CSS.escape(home)}"]`);
     const paneTitle = foldText(`${tab?.textContent || ""} ${pane.querySelector(":scope > h2")?.textContent || ""}`);
     const paneHit = words.length > 0 && hitsAll(paneTitle, words);
     let paneRows = 0;
@@ -186,19 +193,20 @@ function searchSettings(raw) {
       const groupHit = paneHit || (words.length > 0 && hitsAll(foldText(group.querySelector(".set-head")?.textContent), words));
       let groupRows = 0;
       for (const row of group.querySelectorAll(".set-row")) {
-        const hit = !words.length || groupHit || hitsAll(rowText(row), words);
+        const hit = !words.length || (shownHere(row) && (groupHit || hitsAll(rowText(row), words)));
         row.classList.toggle("miss", !hit);
         if (hit && !row.hidden) groupRows += 1;
       }
       group.classList.toggle("miss", words.length > 0 && !groupRows);
       paneRows += groupRows;
     }
-    pane.dataset.searchTitle = (tab?.textContent || pane.querySelector(":scope > h2")?.textContent || "").trim();
+    pane.dataset.searchTitle = ((home === name && tab?.textContent) || pane.querySelector(":scope > h2")?.textContent || tab?.textContent || "").trim();
     const miss = words.length > 0 && !paneRows;
     pane.classList.toggle("miss", miss);
-    tab?.classList.toggle("miss", miss);
+    if (tab) tabHits.set(tab, tabHits.get(tab) || !miss);
     if (words.length) total += paneRows;
   }
+  for (const [tab, hit] of tabHits) tab.classList.toggle("miss", !hit);
   const none = $("pref-none");
   if (none) none.hidden = !words.length || total > 0;
   if (words.length) body.scrollTop = 0;

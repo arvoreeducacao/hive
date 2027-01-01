@@ -128,16 +128,28 @@ test("antigravity: the seat's mcp servers go in a home of its own, mirrored from
     gateway: { port: 4671, hub: true },
     remote: [
       { name: "figma", url: "https://f/mcp", headers: { Authorization: "Bearer ${FIGMA}" } },
-      { name: "team-drive", url: "https://p/mcp", headers: { "CF-Access-Client-Id": "${CF_ID:-}", "X-Fallback": "${CF_FB:-ok}" } },
+      { name: "desk-drive", url: "https://p/mcp", headers: { "CF-Access-Client-Id": "${CF_ID:-}", "X-Fallback": "${CF_FB:-ok}" } },
     ],
     env: { HIVE_MCP_GATEWAY_TOKEN: "t", FIGMA: "k" },
   });
-  assert.deepEqual(config.mcpServers.hive, { command: process.execPath, args: ["/hive/peer.mjs"], env: { HIVE_SEAT: "one", HIVE_STATE_DIR: "/s" } });
-  const gateway = Object.entries(config.mcpServers).find(([name]) => name !== "hive" && name !== "figma" && name !== "team-drive")[1];
+  assert.deepEqual(config.mcpServers.hive, { command: process.execPath, args: ["/hive/peer.mjs"], env: { HIVE_SEAT: "one", HIVE_SIDE: "local", HIVE_STATE_DIR: "/s" } });
+  const viaGw = mcpConfig({
+    seat: "one",
+    side: "cloud",
+    base: "/workspace/hive",
+    peerMcp: "/hive/peer.mjs",
+    gateway: { ok: true, peer: true, port: 4671, hub: true },
+    env: { HIVE_MCP_GATEWAY_TOKEN: "t" },
+  });
+  assert.deepEqual(viaGw.mcpServers.hive, {
+    serverUrl: "http://127.0.0.1:4671/mcp/hive",
+    headers: { Authorization: "Bearer t", "X-Hive-Seat": "one", "X-Hive-Side": "cloud", "X-Hive-State-Dir": "/workspace/hive" },
+  });
+  const gateway = Object.entries(config.mcpServers).find(([name]) => name !== "hive" && name !== "figma" && name !== "desk-drive")[1];
   assert.match(gateway.serverUrl, /^http:\/\/127\.0\.0\.1:4671\//);
   assert.deepEqual(gateway.headers, { Authorization: "Bearer t" });
   assert.deepEqual(config.mcpServers.figma, { serverUrl: "https://f/mcp", headers: { Authorization: "Bearer k" } });
-  assert.deepEqual(config.mcpServers["team-drive"], { serverUrl: "https://p/mcp", headers: { "X-Fallback": "ok" } });
+  assert.deepEqual(config.mcpServers["desk-drive"], { serverUrl: "https://p/mcp", headers: { "X-Fallback": "ok" } });
   const root = mkdtempSync(join(tmpdir(), "agy-seat-"));
   try {
     const home = join(root, "person");

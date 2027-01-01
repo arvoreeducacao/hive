@@ -1,11 +1,18 @@
-import { closeWelcome, openWelcome } from "./avatars.js";
+import { configSeen, saveConfig } from "./brand-face.js";
+import { cellOn } from "./cell-on.js";
 import { askForNotices, ensureAudio } from "./chimes-and-notices.js";
-import { $, apiGet, esc, every, phrase, raycastOn, solidMounts, st, stopBeat } from "./core.js";
-import { goTo } from "./focus-navigation.js";
+import { $, apiGet, apiPost, esc, every, phrase, raycastOn, shelfHidden, solidMounts, st, stopBeat } from "./core.js";
+import { driveLearned } from "./chat-and-panes.js";
+import { closeWelcome, openWelcome } from "./entrance.js";
 import { keyHint } from "./leader-key.js";
+import { newsCloses, newsHoldsOpen, newsOpens, paintNews } from "./news-card.js";
+import { takeInviteLink } from "./people-place.js";
+import { setLanguage, setLook } from "./preferences.js";
 import { openPortaria, paintPortaria, portariaOnScreen } from "./pod.js";
+import { sentence } from "./sentence.js";
 import { openShelf, openShelfPage, paintShelf, pullShelf, shelfVersionsOf } from "./shelf.js";
-import { wAllEssential, wb, welcomeOn } from "./welcome.js";
+import { wAllEssential, welcomeOn } from "./welcome.js";
+import { DEFAULT_LANGUAGE } from "/assets/i18n.mjs";
 
 const TOUR = [
   {
@@ -24,12 +31,28 @@ const TOUR = [
   { el: "#btn-help", title: "That is the hive", text: "{settings} shows every shortcut and lets you rebind them — it is where your face and the little you live too — and it reopens this setup. Now go answer your first chat." }
 ];
 
+const TOUR_CELL = [
+  { el: "#rail", or: "#cell-rail [data-go=chats]", title: "Your chats", text: "The circle says how each chat is. An orange dot means it waits for you." },
+  { el: "#rail .rail-new", or: "#cell-rail [data-go=chats]", title: "New chat", text: "{new} opens one. Write what you need, and the chat gets a name by itself." },
+  { el: "#rail .rail-ico", or: "#cell-rail [data-go=chats]", title: "Search", text: "{palette} finds a chat, a page or a command." },
+  { el: "#cell-rail [data-go=prs]", title: "Pull requests", text: "What the chats sent for review. You read it and merge it here." },
+  { el: "#cell-rail [data-go=history]", title: "History", text: "Every chat stays here, also the closed ones. Open one to read it or to go on." },
+  { el: "#cell-rail [data-go=help]", title: "Settings", text: "The look, the keys and your accounts. This tour is there too." }
+];
+
+const tourStops = () => (cellOn() ? TOUR_CELL : TOUR);
+
+function tourTarget(step) {
+  const el = document.querySelector(step.el);
+  return step.or && !el?.getBoundingClientRect().width ? document.querySelector(step.or) : el;
+}
+
 st.tourAt = -1;
 
 const tourSaid = new Map();
 
 function sayHelpful(helpful) {
-  const step = TOUR[st.tourAt];
+  const step = tourStops()[st.tourAt];
   if (!step || tourSaid.has(st.tourAt)) return;
   tourSaid.set(st.tourAt, helpful);
   paintTour();
@@ -51,14 +74,12 @@ function endTour() {
   st.tourAt = -1;
   $("coach").hidden = true;
   localStorage.setItem("hive.toured", "1");
-  const flight = st.data.sessions.find((x) => x.name === "first-flight");
-  if (flight) goTo(flight.name);
 }
 
 function paintTour() {
-  const step = TOUR[st.tourAt];
+  const step = tourStops()[st.tourAt];
   if (!step) return endTour();
-  const el = document.querySelector(step.el);
+  const el = tourTarget(step);
   const r = el ? el.getBoundingClientRect() : { left: 20, top: 20, width: 0, height: 0 };
   const pad = 6;
   const hole = $("coach-hole");
@@ -68,7 +89,10 @@ function paintTour() {
   tourSolid.show(tourViewModel());
   const h = pop.offsetHeight || 180;
   let left, top;
-  if (r.height > 300) {
+  if (cellOn() && r.left < 100 && r.width < 100) {
+    left = r.left + r.width + 18;
+    top = Math.max(12, Math.min(window.innerHeight - h - 16, r.top - 8));
+  } else if (r.height > 300) {
     left = Math.min(window.innerWidth - 352, r.left + r.width + 14);
     top = Math.max(12, r.top + 14);
   } else {
@@ -83,19 +107,21 @@ function paintTour() {
 let tourSolid = null;
 
 function tourViewModel() {
-  const step = TOUR[st.tourAt];
+  const step = tourStops()[st.tourAt];
+  const last = st.tourAt === tourStops().length - 1;
+  const said = cellOn() ? (text) => sentence(phrase(text)) : phrase;
   const answered = tourSaid.get(st.tourAt);
   return {
-    count: `${st.tourAt + 1} / ${TOUR.length}`,
+    count: cellOn() ? phrase("{n} of {m}", { n: st.tourAt + 1, m: tourStops().length }) : `${st.tourAt + 1} / ${TOUR.length}`,
     title: phrase(step.title),
-    text: phrase(step.text, { limit: st.LIMIT, settings: keyHint("help"), prev: keyHint("prevBlock"), next: keyHint("nextBlock"), seat: keyHint("seat"), new: keyHint("new"), calls: keyHint("calls"), sound: keyHint("sound"), answered: keyHint("answered"), release: keyHint("release"), prs: keyHint("prs") }),
-    thanks: answered ? (answered === "yes" ? phrase("glad it helped") : phrase("noted — this one gets rewritten")) : "",
-    asking: phrase("was this helpful?"),
+    text: phrase(step.text, { limit: st.LIMIT, settings: keyHint("help"), prev: keyHint("prevBlock"), next: keyHint("nextBlock"), seat: keyHint("seat"), new: keyHint("new"), calls: keyHint("calls"), sound: keyHint("sound"), answered: keyHint("answered"), palette: keyHint("palette"), release: keyHint("release"), prs: keyHint("prs") }),
+    thanks: answered ? (answered === "yes" ? said("glad it helped") : cellOn() ? phrase("Thank you. This one gets written again.") : phrase("noted — this one gets rewritten")) : "",
+    asking: said("was this helpful?"),
     yes: phrase("yes, it helped"),
     no: phrase("no, it did not help"),
-    back: st.tourAt ? phrase("back") : "",
-    skip: phrase("skip the tour"),
-    next: st.tourAt === TOUR.length - 1 ? phrase("done") : phrase("next")
+    back: st.tourAt ? said("back") : "",
+    skip: cellOn() && last ? "" : said("skip the tour"),
+    next: cellOn() ? (last ? phrase("Got it") : phrase("Next")) : last ? phrase("done") : phrase("next")
   };
 }
 
@@ -122,23 +148,52 @@ function tourKeys(e) {
   if (e.key === "ArrowLeft") { e.preventDefault(); st.tourAt = Math.max(0, st.tourAt - 1); return paintTour(); }
 }
 
+const CONFIG_PATIENCE = 3000;
+
+const languageHere = () => (/^pt\b/i.test(navigator.language || "") ? "pt-BR" : DEFAULT_LANGUAGE);
+
+async function dressFirstTime() {
+  await Promise.race([configSeen, new Promise((go) => setTimeout(go, CONFIG_PATIENCE))]);
+  const { has = {} } = await apiGet("/api/config");
+  const wanted = {};
+  if (!has.look) wanted.look = "cell";
+  if (!has.language) wanted.language = languageHere();
+  if (wanted.look) setLook(wanted.look, true);
+  if (wanted.language) setLanguage(wanted.language, true);
+  if (Object.keys(wanted).length) await saveConfig(wanted).catch(() => {});
+}
+
+const GREETED = "hive.greeted";
+
+const arrived = () => document.body.classList.remove("arriving");
+
+function alreadyGreeted() {
+  try { localStorage.setItem(GREETED, "1"); } catch {}
+  arrived();
+}
+
 async function bootWelcome() {
+  const late = setTimeout(arrived, CONFIG_PATIENCE * 2);
   try {
-    const r = await fetch("/api/onboarding");
-    const s = await r.json();
-    if (s.finished) return;
-    if (wAllEssential(s)) {
-      await fetch("/api/onboarding/action", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ action: "finish" }) });
-      return;
+    const { finished, fresh } = await apiGet("/api/entrance");
+    if (finished) return alreadyGreeted();
+    if (fresh) await dressFirstTime().catch(() => {});
+    else if (wAllEssential(await apiGet("/api/onboarding"))) {
+      alreadyGreeted();
+      return void (await apiPost("/api/onboarding/action", { action: "finish" }));
     }
-    wb.s = s; wb.dev = s.dev || ""; wb.hub = s.hub || "";
-    openWelcome("hello");
-  } catch {}
+    openWelcome();
+  } catch {} finally {
+    clearTimeout(late);
+    arrived();
+  }
 }
 
 window.hiveOpenShelf = async (asked) => {
   const slug = String(asked?.slug || "");
   if (!slug) return;
+  await driveLearned;
+  if (shelfHidden()) return window.hiveOpenPage?.(asked);
   st.shelfAt = String(asked?.at || "");
   openShelf();
   await pullShelf(true);
@@ -159,6 +214,7 @@ window.hiveOpenShelf = async (asked) => {
 window.hiveOpenJoin = (asked) => {
   const link = String(asked?.link || "");
   if (!link) return;
+  if (cellOn()) return takeInviteLink(link, String(asked?.at || ""));
   st.portariaLink = link;
   st.portariaSaid = phrase("an invite came in from {where} — go in when you know who sent it", { where: String(asked?.at || "") });
   if (portariaOnScreen()) paintPortaria(); else openPortaria();
@@ -170,6 +226,10 @@ document.addEventListener("click", () => { ensureAudio(); askForNotices(); }, { 
 st.updating = false;
 
 st.updateState = {};
+
+st.updateWork = null;
+
+const tellUpdate = () => document.dispatchEvent(new CustomEvent("hive:update"));
 
 st.showAllNotes = false;
 
@@ -204,6 +264,7 @@ function paintRunning(mine) {
   const row = el.closest(".set-row");
   if (row) row.hidden = !label;
   el.textContent = label;
+  el.classList.toggle("nightly", /^hive-nightly-/.test(running.tag || ""));
   const where = releasesUrl();
   if (running.tag && where) el.href = `${where}/tag/${encodeURIComponent(running.tag)}`;
   else el.removeAttribute("href");
@@ -225,8 +286,9 @@ function paintUpdate(d) {
   const offer = behind ? `${phrase("Update Hive")} · ${phrase("{what} since your build — click to read them", { what: changesSaid(behind) })}` : "";
   $("upd-said").textContent = offer;
   b.title = st.held ? st.held.why : offer;
-  if (!behind && !st.held) closeRelnotes();
+  if (!behind && !st.held && !newsHoldsOpen()) closeRelnotes();
   else if (!$("relnotes").hidden) paintRelnotes();
+  tellUpdate();
 }
 
 function paintRelnotes() {
@@ -241,15 +303,32 @@ function paintRelnotes() {
   $("rp-why").hidden = !said.why;
   if (said.why) $("rp-why").innerHTML = `<b>${esc(said.why.lead)}</b><span>${esc(said.why.said)}</span>`;
   $("rp-go").textContent = said.go;
+  $("rp-go").disabled = said.busy;
+  $("rp-later").hidden = said.busy;
+  paintNews(said);
 }
 
 let relnotesSolid = null;
 
+function howCell(d) {
+  if (d.via === "pack") return phrase("Your chats keep running.");
+  if (d.via === "release") return phrase("The Hive closes and opens again by itself.");
+  return d.packaged ? phrase("Your machine rebuilds the app, which takes a few minutes.") : phrase("The checkout pulls and installs.");
+}
+
+function workSaid() {
+  const { step, share } = st.updateWork || {};
+  if (step === "downloading") return phrase("Downloading, {n}%", { n: share });
+  return step === "restarting" ? phrase("Opening again…") : phrase("Getting ready…");
+}
+
 function relnotesViewModel() {
   const d = st.updateState;
+  const busy = st.updating && cellOn();
   const all = notesIn(d);
   const shown = st.showAllNotes ? all : all.slice(0, 3);
   const rest = all.length - shown.length;
+  const said = (text) => (cellOn() ? sentence(phrase(text)) : phrase(text));
   const how = d.via === "pack"
     ? phrase("Just the javascript — the app stays where it is and your seats keep running.")
     : d.via === "release"
@@ -258,7 +337,8 @@ function relnotesViewModel() {
   return {
     ver: versionOf(d.tag, d.number),
     count: changesSaid(d.behind || all.length),
-    sub: d.quiet ? `${how} ${phrase("{what} stayed out of this list.", { what: housekeepingSaid(d.quiet) })}` : how,
+    busy,
+    sub: cellOn() ? howCell(d) : d.quiet ? `${how} ${phrase("{what} stayed out of this list.", { what: housekeepingSaid(d.quiet) })}` : how,
     notes: shown.map((note, at) => ({
       key: `${at}:${note.text}`, kind: note.kind || "", tag: phrase(NOTE_TAG[note.kind] || "·"),
       text: note.text, delay: `${40 + at * 45}ms`
@@ -266,7 +346,8 @@ function relnotesViewModel() {
     more: rest > 0 ? phrase("+{n} more", { n: rest }) : "",
     size: megabytes(d.assetSize),
     why: st.held ? { lead: st.held.lead, said: st.held.why } : null,
-    go: st.held ? phrase("try again")
+    go: busy ? workSaid()
+      : st.held ? said("try again")
       : d.via === "pack" ? phrase("Update")
       : d.via === "release" || !d.packaged ? phrase("Update and restart")
       : phrase("Rebuild and restart")
@@ -278,23 +359,70 @@ solidMounts.push((hive) => {
   if (list) relnotesSolid = hive.mountRelnotes(list);
 });
 
-function openRelnotes() {
+function openRelnotes(asked) {
   st.showAllNotes = false;
-  paintRelnotes();
+  newsOpens(asked);
   $("relnotes").hidden = false;
+  paintRelnotes();
   $("btn-update").setAttribute("aria-expanded", "true");
+  tellUpdate();
 }
 
 function closeRelnotes() {
+  if ($("relnotes").hidden) return;
   $("relnotes").hidden = true;
+  newsCloses();
   $("btn-update").setAttribute("aria-expanded", "false");
+  tellUpdate();
 }
 
-async function pullUpdate() {
-  try { paintUpdate(await apiGet("/api/update")); } catch {}
+async function pullUpdate(force = false) {
+  try { paintUpdate(await apiGet(force ? "/api/update?force=1" : "/api/update")); } catch {}
+}
+
+const CHANNELS = ["stable", "nightly"];
+
+st.channel = "stable";
+
+function paintChannel() {
+  document.body.classList.toggle("on-nightly", st.channel === "nightly");
+}
+
+function adoptChannel(r) {
+  st.channel = r.config?.channel === "nightly" ? "nightly" : "stable";
+  paintChannel();
+}
+
+async function setChannel(channel) {
+  if (!CHANNELS.includes(channel) || channel === st.channel) return;
+  st.channel = channel;
+  paintChannel();
+  try {
+    await fetch("/api/config", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ config: { channel } }) });
+  } catch {}
+  await pullUpdate(true);
+}
+
+function channelPaletteRows() {
+  return CHANNELS.map((id) => ({
+    id: `channel:${id}`,
+    icon: "i-clock",
+    name: phrase(id === "nightly" ? "Hive Nightly" : "Hive Stable"),
+    on: id === st.channel,
+    ctx: phrase(id === "nightly" ? "updates from the nightly branch: what is being built comes first, rough edges included" : "the updates everyone is on"),
+    search: "channel canal nightly stable estavel estável beta update atualização versão",
+    go: () => setChannel(id)
+  }));
 }
 
 function stopPhase() { stopBeat("phases"); }
+
+function showWork(work) {
+  st.updateWork = work;
+  if (!cellOn()) return;
+  if (!$("relnotes").hidden) paintRelnotes();
+  tellUpdate();
+}
 
 function startPhase() {
   stopPhase();
@@ -305,6 +433,7 @@ function startPhase() {
       $("upd-step").textContent = p.step;
       const share = p.total > 0 ? Math.min(100, Math.round((p.done / p.total) * 100)) : 100;
       $("upd-fill").style.width = `${p.step === "downloading" ? share : 100}%`;
+      showWork({ step: p.step, share });
     } catch {}
   });
 }
@@ -317,6 +446,7 @@ function clearHeld() {
 
 function holdUpdate(lead, why) {
   st.updating = false;
+  st.updateWork = null;
   stopPhase();
   st.held = { lead, why, tag: st.updateState.tag || "" };
   const b = $("btn-update");
@@ -332,10 +462,11 @@ async function applyUpdate() {
   if (st.updating) return;
   st.updating = true;
   clearHeld();
-  closeRelnotes();
+  if (!cellOn()) closeRelnotes();
   $("btn-update").classList.add("busy");
   $("upd-step").textContent = phrase("starting");
   $("upd-fill").style.width = "0%";
+  showWork({ step: "", share: 0 });
   startPhase();
   try {
     const r = await fetch("/api/update/apply", { method: "POST" });
@@ -360,12 +491,14 @@ $("rp-later").addEventListener("click", closeRelnotes);
 
 $("rp-go").addEventListener("click", applyUpdate);
 
-$("relnotes").addEventListener("click", (e) => e.stopPropagation());
-
-document.addEventListener("click", () => { if (!$("relnotes").hidden) closeRelnotes(); });
+document.addEventListener("click", (e) => {
+  const card = $("relnotes");
+  if (card.hidden || e.composedPath().includes(card) || e.target.closest?.('[data-go="update"]')) return;
+  closeRelnotes();
+});
 
 window.addEventListener("keydown", (e) => {
   if (e.key === "Escape" && !$("relnotes").hidden) { e.preventDefault(); e.stopPropagation(); closeRelnotes(); }
 }, true);
 
-export { NOTE_TAG, TOUR, applyUpdate, bootWelcome, clearHeld, closeRelnotes, endTour, holdUpdate, megabytes, notesIn, openRelnotes, paintRelnotes, paintRunning, paintTour, paintUpdate, pullUpdate, releasesUrl, relnotesSolid, relnotesViewModel, sayHelpful, startPhase, startTour, stopPhase, tourKeys, tourSaid, tourSolid, tourViewModel, versionOf };
+export { CHANNELS, NOTE_TAG, TOUR, adoptChannel, applyUpdate, channelPaletteRows, setChannel, bootWelcome, clearHeld, closeRelnotes, endTour, holdUpdate, megabytes, notesIn, openRelnotes, paintRelnotes, paintRunning, paintTour, paintUpdate, pullUpdate, releasesUrl, relnotesSolid, relnotesViewModel, sayHelpful, startPhase, startTour, stopPhase, tourKeys, tourSaid, tourSolid, tourViewModel, versionOf };

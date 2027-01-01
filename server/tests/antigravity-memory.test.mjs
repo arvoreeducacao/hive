@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { buildAntigravityMemoryPrompt, encodeProjectSlug, hasClaudeMemoriesPlugin, truncateByLimits } from "../engine/antigravity-memory.mjs";
+import { buildAntigravityMemoryPrompt, buildCodexMemoryPrompt, encodeProjectSlug, hasClaudeMemoriesPlugin, truncateByLimits } from "../engine/antigravity-memory.mjs";
 import { createMemoryWriteTracker, memoryPathOf, readMemoryFrontmatter } from "../engine/memory-writes.mjs";
 
 function claudeSlug(dir) {
@@ -170,6 +170,127 @@ test("memory writes tracker: detects the very first memory in a previously nonex
     const result = tracker.observe({ type: "user", message: { content: [{ type: "tool_result", tool_use_id: "w1", content: "{}", is_error: false }] } });
     assert.equal(result.tool_use_result?.type, "create");
     assert.equal(result.tool_use_result?.memory?.name, "first");
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("antigravity memory: points at the team memory folder the Hive writes, and only when it has an index", () => {
+  const { root, home, projectsRoot } = makeTempHome();
+  try {
+    const repo = join(home, "Projects", "team");
+    mkdirSync(join(repo, ".git"), { recursive: true });
+    const teamMemoryDir = join(root, "state", "team-memory");
+    const before = buildAntigravityMemoryPrompt(repo, { home, projectsRoot, teamMemoryDir });
+    assert.doesNotMatch(before, /team memory is in/);
+    assert.doesNotMatch(before, /\.claude\/team-memory/);
+    mkdirSync(teamMemoryDir, { recursive: true });
+    writeFileSync(join(teamMemoryDir, "MEMORY.md"), "## Infra\n- [Deploy](deploy.md) — preview\n");
+    const after = buildAntigravityMemoryPrompt(repo, { home, projectsRoot, teamMemoryDir });
+    assert.ok(after.includes(`The team memory is in \`${teamMemoryDir}\``));
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("codex memory: loads personal and team memory indices even when the claude-memories plugin is present", () => {
+  const { root, home, projectsRoot } = makeTempHome();
+  try {
+    const repo = join(home, "Projects", "hub");
+    mkdirSync(join(repo, ".git"), { recursive: true });
+    const wsPlugin = join(repo, ".agents", "plugins", "claude-memories");
+    mkdirSync(wsPlugin, { recursive: true });
+    writeFileSync(join(wsPlugin, "plugin.json"), '{"name":"claude-memories"}');
+
+    const memDir = join(projectsRoot, claudeSlug(repo), "memory");
+    mkdirSync(memDir, { recursive: true });
+    writeFileSync(join(memDir, "MEMORY.md"), "- [Local note](local.md) — personal fact\n");
+
+    const legacyTeamDir = join(repo, ".claude", "team-memory");
+    mkdirSync(legacyTeamDir, { recursive: true });
+    writeFileSync(join(legacyTeamDir, "MEMORY.md"), "## Legacy\n- [Hub rule](hub-rule.md) — from git\n");
+
+    const hiveTeamDir = join(root, "state", "team-memory");
+    const withFallback = buildCodexMemoryPrompt(repo, { home, projectsRoot, teamMemoryDir: hiveTeamDir });
+    assert.match(withFallback, /- \[Local note\]\(local\.md\) — personal fact/);
+    assert.match(withFallback, /# Team Memories/);
+    assert.match(withFallback, /- \[Hub rule\]\(hub-rule\.md\) — from git/);
+    assert.match(withFallback, /Never write there by hand/);
+
+    mkdirSync(hiveTeamDir, { recursive: true });
+    writeFileSync(join(hiveTeamDir, "MEMORY.md"), "## Server\n- [Live rule](live-rule.md) — from server\n");
+    const withServerTeam = buildCodexMemoryPrompt(repo, { home, projectsRoot, teamMemoryDir: hiveTeamDir });
+    assert.match(withServerTeam, /- \[Live rule\]\(live-rule\.md\) — from server/);
+    assert.doesNotMatch(withServerTeam, /- \[Hub rule\]\(hub-rule\.md\) — from git/);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("memory writes tracker: tracks codex fileChange edits and shell memory creations", () => {
+  const { root, home, projectsRoot } = makeTempHome();
+  try {
+    const repo = join(home, "Work", "hub");
+    mkdirSync(repo, { recursive: true });
+    const slug = claudeSlug(repo);
+    const memDir = join(projectsRoot, slug, "memory");
+    mkdirSync(memDir, { recursive: true });
+    const existing = join(memDir, "existing.md");
+    writeFileSync(existing, "---\nname: existing\n---\n\nOld.\n");
+
+    const tracker = createMemoryWriteTracker({ cwd: repo, home, projectsRoot });
+    tracker.startTurn();
+
+    const patchFile = join(memDir, "codex-patch.md");
+    tracker.observe({
+      type: "assistant",
+      message: { content: [{ type: "tool_use", id: "fc1", name: "edit", input: { file_path: `add ${patchFile}, update ${join(memDir, "MEMORY.md")}` } }] },
+    });
+    writeFileSync(patchFile, "---\nname: codex-patch\ndescription: \"from apply_patch\"\nmetadata:\n  scope: team\n---\n\nBody.\n");
+    writeFileSync(join(memDir, "MEMORY.md"), "- [Codex patch](codex-patch.md) — from apply_patch\n");
+    const patched = tracker.observe({
+      type: "user",
+      message: { content: [{ type: "tool_result", tool_use_id: "fc1", content: "diff", is_error: false }] },
+    });
+    assert.equal(patched.tool_use_result?.type, "create");
+    assert.deepEqual(patched.tool_use_result?.memories, [
+      { id: `${slug}/codex-patch.md`, file: "codex-patch.md", name: "codex-patch", description: "from apply_patch", scope: "team" },
+    ]);
+
+    const shellFile = join(memDir, "codex-shell.md");
+    tracker.observe({
+      type: "assistant",
+      message: { content: [{ type: "tool_use", id: "sh1", name: "shell", input: { command: `cat <<'EOF' > "${shellFile}"` } }] },
+    });
+    writeFileSync(shellFile, "---\nname: codex-shell\ndescription: \"from shell\"\nmetadata:\n  scope: personal\n---\n\nBody.\n");
+    const shelled = tracker.observe({
+      type: "user",
+      message: { content: [{ type: "tool_result", tool_use_id: "sh1", content: "", is_error: false }] },
+    });
+    assert.equal(shelled.tool_use_result?.type, "create");
+    assert.deepEqual(shelled.tool_use_result?.memories, [
+      { id: `${slug}/codex-shell.md`, file: "codex-shell.md", name: "codex-shell", description: "from shell", scope: "personal" },
+    ]);
+
+    tracker.observe({
+      type: "assistant",
+      message: { content: [{ type: "tool_use", id: "sh2", name: "shell", input: { command: `echo update >> "${existing}"` } }] },
+    });
+    const editedExisting = tracker.observe({
+      type: "user",
+      message: { content: [{ type: "tool_result", tool_use_id: "sh2", content: "", is_error: false }] },
+    });
+    assert.equal(editedExisting.tool_use_result, undefined);
+
+    tracker.observe({
+      type: "assistant",
+      message: { content: [{ type: "tool_use", id: "sh3", name: "shell", input: { command: "git status" } }] },
+    });
+    const unrelated = tracker.observe({
+      type: "user",
+      message: { content: [{ type: "tool_result", tool_use_id: "sh3", content: "", is_error: false }] },
+    });
+    assert.equal(unrelated.tool_use_result, undefined);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

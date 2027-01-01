@@ -54,7 +54,7 @@ test("the preview of another agent's conversation comes off the events file, her
   assert.match(preview, /return previewOwnSession\(String\(id\), where\)/);
   const own = cut(server, "async function previewOwnSession(", "async function previewSession(");
   assert.match(own, /HIVE_SEAT_OF_SESSION, \[id\]/);
-  assert.match(own, /hiveEventMessages\(tailOfFile\(events, PREVIEW_TAIL_BYTES\)\)/);
+  assert.match(own, /talkInTail\(events, hiveEventMessages\)/);
   const route = cut(server, "const HIVE_SEAT_OF_SESSION = `", "async function previewOwnSession(");
   assert.match(route, /"\$HIVE_STATE_DIR"\/sessions\/\*\.json/);
   assert.ok(route.includes(String.raw`grep -qF "\\"$1\\""`), "the id is matched as a whole quoted word, not as a substring of some other id");

@@ -5,6 +5,7 @@ import { app } from "./dom.mjs";
 const { paintPills, openSeatPicker, closeSeatPicker } = await app("chat-and-panes");
 const { spawnPayloadOf } = await app("draft-seat");
 const levels = ["low", "medium", "high", "xhigh", "max", "ultra"];
+const said = ["Low", "Medium", "High", "Extra high", "Maximum", "Ultra"];
 
 function draft() {
   const host = document.createElement("div");
@@ -24,7 +25,7 @@ test("a new Astra chat exposes all thinking levels and sends the selected level"
     assert.equal(d.e.host.querySelector(".sv-pill-effort").disabled, false);
     openSeatPicker(d.e, "effort");
     const rows = [...d.e.menu.el.querySelectorAll(".sv-row")];
-    assert.deepEqual(rows.map((row) => row.querySelector("b").textContent), levels);
+    assert.deepEqual(rows.map((row) => row.querySelector("b").textContent), said);
     rows.at(-1).click();
     assert.equal(d.e.effort, "ultra");
     assert.equal(d.e.host.querySelector(".sv-pill-effort .txt").textContent, "Ultra");

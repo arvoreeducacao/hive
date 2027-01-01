@@ -13,14 +13,19 @@ The Hive is a desktop app that runs many AI coding chats side by side. Each chat
 
 ## What the machine needs
 
-The app does not carry everything. Check these before the first run:
+Nothing to install first. The app carries Node.js, git, the GitHub CLI (`gh`) and, on macOS and Linux, tmux. Each one is used only when the computer does not have it:
 
-- **Node.js** on the machine. The app starts its server with the `node` it finds. It looks on the PATH of your login shell, then in the mise, asdf, nvm and Volta install folders. On Windows it reads no shell profile: it looks on the PATH that Windows keeps for the machine and the user, then in `NVM_SYMLINK`, `Program Files\nodejs`, and the version folders of fnm, mise, Volta, Scoop and nvm-windows. The folder of the `node` it found joins the PATH of the server and of every chat, so `node` and `npm` work in the chats too. The release builds are made and tested with Node 22. The path it found is saved in `node.json` in the app's own folder (see "The app's own folder").
-- **git** and the **GitHub CLI** (`gh`), signed in with `gh auth login`. The app uses `gh` for updates, the PR panel, reviews and merges.
-- **tmux** on macOS and Linux. Every local seat lives in a tmux window. Windows needs no tmux. On a Mac with Rex, local seats can live in Rex instead, turned on in Settings > Experimental (see the "seats" topic).
-- **Git for Windows** on Windows. Every shell script the app runs on Windows goes through its `bash.exe`. Set `HIVE_BASH` to a `bash.exe` path to choose another one.
-- **At least one agent CLI**, signed in. The welcome suggests `npm install -g @anthropic-ai/claude-code` for Claude. Any of the other agents is enough (see the "providers" topic).
-- `kubectl` and `aws` only when your server is hosted on a Kubernetes cluster.
+- **The person's own programs win.** The app looks for `git`, `gh` and `tmux` on the PATH of your login shell. What it finds is used as it is, and the app never changes or updates it. What is missing comes from the app, at the end of the PATH of the server and of every chat.
+- **Node.js** is also looked for in the mise, asdf, nvm and Volta install folders. On Windows the app reads no shell profile: it looks on the PATH that Windows keeps for the machine and the user, then in `NVM_SYMLINK`, `Program Files\nodejs`, and the version folders of fnm, mise, Volta, Scoop and nvm-windows. A Node older than 22 stays the one your chats use, and the server runs on the one the app carries. The path in use is saved in `node.json` in the app's own folder (see "The app's own folder").
+- **git on a new Mac.** macOS ships a `/usr/bin/git` that only asks to install Apple's developer tools. When those tools are not there, the app puts its own git before it.
+- **Git for Windows.** Every shell script the app runs on Windows goes through a `bash.exe`. The app carries Git for Windows with it. Set `HIVE_BASH` to a `bash.exe` path to choose another one.
+- **They stay current.** Each full release takes the newest version of each program that has been out for at least five days, checks its checksum and runs it before it ships. The programs update together with the app.
+- **Where they are.** On macOS inside the app, in `Contents/Resources/tools`. On Linux and Windows the ones in use are copied to `~/.hive/tools/<version>`, because a chat can outlive the app that opened it. `NOTICE.txt` in the app's `tools` folder names each program, its version and its source.
+- What `npm install -g` installs with the app's Node goes to `~/.local` (`%APPDATA%\npm` on Windows), never inside the app.
+- **At least one agent CLI**, signed in. Settings can install it (see the "providers" topic).
+- `kubectl` and `aws` only when your server is hosted on a Kubernetes cluster. The app does not carry them.
+
+A checkout carries nothing: run from source, the app needs Node, git, `gh` and tmux on the machine.
 
 The app reads the PATH (and a `GH_TOKEN` or `GITHUB_TOKEN`) from your login shell once, when it starts. If you install a CLI while the app is open, quit the app and open it again.
 
@@ -44,7 +49,7 @@ There is no `.deb` build. On Linux, closing the last window quits the app.
 ## Install on Windows
 
 - Download `Hive-x64.exe` and run it. It is a one-click installer for your user only, and it opens Hive when it finishes.
-- Install Git for Windows, the GitHub CLI (`winget install --id GitHub.cli -e`) and an agent CLI. If you install one of them while Hive is open, close Hive and open it again.
+- git, its bash, the GitHub CLI and Node come with it. If you install your own while Hive is open, close Hive and open it again.
 - Seats run in PowerShell (`pwsh` when it is installed, else Windows PowerShell) in native terminals. There is no tmux and no WSL.
 - The app server answers on a named pipe (`\\.\pipe\hive-<hash>`) instead of a socket file.
 
@@ -60,24 +65,27 @@ An app run this way updates by `git pull --ff-only origin main` in the checkout,
 
 ## First run: the boot screen
 
-When the app opens, the boot screen shows three steps: "looking for node", "starting server" and "connecting to the pod". It then loads the main window.
+When the app opens, one screen shows its mark and "Opening the Hive", with what it is doing under it: "Looking for the programs it needs", "Starting on this computer", then "Almost there". It then loads the main window. It speaks the language you chose in Settings, or the system's one before you choose.
 
-- "could not find node": install Node.js, or make it visible on your login shell PATH, then open the app again. On Windows, the official installer from nodejs.org is the surest way. The error box lists the PATH it used.
-- "the server did not start" or "The server did not answer": the error box shows the last lines the server printed. The server has 12 seconds to answer.
+When something fails, the same screen says "The Hive did not open" and why. "Try again" starts over. "See the error" opens the last lines the server printed, with a "Copy" button.
+
+- "A program it needs is missing on this computer.": Node.js was not found, and only an app built without its programs says this. Download the app again from the Releases page, or install Node.js and open it again. The error lists the PATH it used.
+- "It stopped halfway, before opening." or "It took too long to answer.": the server did not start. It has 12 seconds to answer.
 - If the server is killed from outside (a signal, or a clean exit), the app starts it again, up to 3 times in a row. A `pkill -f "node server.mjs"` run in a seat also kills the Hive's own server. Stop a dev server by its port instead.
 - If another Hive already answers on the same socket, the second one leaves.
 
-## The welcome (setup) flow
+## The welcome: a first conversation
 
-On the first run the app opens the welcome. It has up to seven steps. The top shows them as numbered dots; the bottom right button moves on (Enter also works).
+On the first run the app opens a conversation that asks one thing at a time. The left side shows where you are: your name, the agent, GitHub, the project and, only when one is wanted, the server. What this computer already has is not asked: a signed-in Claude or GitHub is recognized and skipped. On a computer that never had a Hive, the app also picks the conversation look and the system's language.
 
-1. **hello**: type "your name in the hive" (2 to 30 characters: lowercase letters, digits and hyphens, starting with a letter) and "where your workspace lives on this machine" (a folder that must exist; see the "hub" topic). You can also pick your face here. Button: "Continue".
-2. **your machine**: checks tmux, gh and claude, the GitHub login and the Claude login (and kubectl, aws and the cluster only when your server is on a cluster). Each red line has a "copy" button with the install command. The screen checks again every few seconds; "Check again" forces it. "continue anyway — the next steps will wait" skips ahead. The step passes with Claude signed in, or with any other agent CLI installed.
-3. **your key**: "Create my key" runs the setup script. It makes an ed25519 key at `~/.hive/key-<name>` and writes `~/.hive/config` with `HIVE_DEV`, `HIVE_HUB` and `HIVE_REPO`. When git, gh or (on macOS and Linux) tmux is missing, it stops and shows the install command.
-4. **your server**, 5. **key on it**, 6. **claude on it**: only when a server is wanted (`HIVE_SERVER_URL`, `HIVE_SERVER_SSH` or `HIVE_WANTS_SERVER=1` in `~/.hive/config`). Otherwise these steps are hidden and "Seats run on this machine." is shown. See the "team-and-cloud" topic.
-7. **first flight**: "Open the first chat" opens a local chat named `first-flight` with a fixed mission. It introduces itself, writes its status file and asks you a question. It always runs on Claude. The model choice is the account default, Haiku, Sonnet or Opus. "skip — take me to the hive" ends the welcome without it. "Show me around" starts the tour.
+1. **Your name.** "Hi! What is your name?" takes the name as you write it. The Hive makes the short name it uses on this machine from it (2 to 30 lowercase letters, digits and hyphens).
+2. **The agent.** "Sign in to Claude" installs Claude when it is missing, opens the browser and waits for the sign-in. If the page shows a code, paste it in the field; the desktop app also takes it from the clipboard when you come back to the window. "Use another agent" lists Codex, Cursor, Gemini, Kimi, Kiro, Antigravity and OpenCode, and shows the sign-in of the one you pick in a small terminal. "Go on without an agent" shows up only when a sign-in fails.
+3. **GitHub.** "Sign in to GitHub" shows a one-time code, copies it and opens the GitHub page that asks for it. git then uses that same sign-in to download and push, and takes your name and e-mail from it when git has none. "Not now" skips it.
+4. **The project.** The folder where chats open (see the "hub" topic). The Hive offers the folder it already knows, or the project of your team: the most recently used repository with a `hive.json` at its root. "Download" puts it in `~/Hive/<project>`, or uses the copy that is already in your home folder or one level below it. "Choose another one" lists your 100 most recent repositories and takes a pasted GitHub address. "Use a folder of mine" picks a folder of this computer. The Hive then runs the setup script: it makes an ed25519 key at `~/.hive/key-<name>` and writes `~/.hive/config` with `HIVE_DEV`, `HIVE_HUB` and `HIVE_REPO`.
+5. **The server**: only when one is wanted (`HIVE_SERVER_URL`, `HIVE_SERVER_SSH` or `HIVE_WANTS_SERVER=1` in `~/.hive/config`). It says what is missing: a program or a sign-in the cluster needs, a server that does not answer, a server that does not know this computer, or Claude on the server without an account. "Go on without the server" leaves it for later. See the "team-and-cloud" topic.
+6. **The first message.** "What shall we do first?" is a message field with the model beside it. What you write opens your first chat, in the project's folder. "Get to know the Hive" starts the tour instead, and "Go to the Hive" goes straight in.
 
-Finishing writes `~/.hive/onboarded`, and the welcome does not open again. "skip for now" (top right) closes the welcome without that file, so it opens again on the next start. If every essential step is already done at start, the app marks the welcome finished by itself. To open it again: "shortcuts and settings" (⌘, on macOS, Ctrl+, elsewhere), then "setup and tour" at the bottom.
+Reaching the last step writes `~/.hive/onboarded`, and the welcome does not open again. "Skip for now" (at the bottom) closes it without that file, so it opens again on the next start. If every essential step is already done at start, the app marks the welcome finished by itself. To open it again: "shortcuts and settings" (⌘, on macOS, Ctrl+, elsewhere), then "setup and tour" at the bottom.
 
 ## Local only or with a server
 
@@ -105,6 +113,7 @@ The state folder is `~/.hive` (`%USERPROFILE%\.hive` on Windows). Set `HIVE_HOME
 | `transfers/<chat>/` | the record of each change of provider |
 | `js/` | JavaScript updates that were taken, and `current.json` (the one in use) |
 | `updates/` | downloads of full releases, before they replace the app |
+| `tools/` | on Linux and Windows, the programs the app lent to this computer (see "What the machine needs") |
 | `doctor-ignored.json` | the doctor checks you chose to ignore |
 | `traces/` | `traces.ndjson`, rotated at 10 MB, 5 files kept |
 | `stt/` | the speech-to-text model, after you turn dictation on |
@@ -114,7 +123,7 @@ Other folders (`shelf/`, `artifacts/`, `extensions/`, `secrets/`, `phone/`, `she
 ## The two config files
 
 - `~/.hive/config` is plain `KEY=value` lines; only lines that start with `HIVE_` count. The setup script writes `HIVE_DEV`, `HIVE_HUB` and `HIVE_REPO`, and keeps the other lines. An environment variable with the same name wins over the file.
-- `~/.hive/config.jsonc` is JSON with comments. The settings screens write it and keep your comments. `HIVE_CONFIG` moves it. A value of the wrong shape is ignored, and the default is used. Keys that matter here: `providers` (see the "providers" topic), `autocompact` (`auto`, or `100k` to `1000k`), `contextUsage` (`true` tells Claude chats how full they are), `language` (`en` or `pt-BR`), `terminal` (`ghostty` or `xterm`). The other keys are in the "interface" topic.
+- `~/.hive/config.jsonc` is JSON with comments. The settings screens write it and keep your comments. `HIVE_CONFIG` moves it. A value of the wrong shape is ignored, and the default is used. Keys that matter here: `channel` (`stable` or `nightly`), `providers` (see the "providers" topic), `autocompact` (`auto`, or `100k` to `1000k`), `contextUsage` (`true` tells Claude chats how full they are), `language` (`en` or `pt-BR`), `terminal` (`ghostty` or `xterm`). The other keys are in the "interface" topic.
 - On macOS the **Hive** menu in the menu bar has "Config file" (opens `config.jsonc`) and "Data folder" (opens the app's own folder).
 
 ## The app's own folder
@@ -138,7 +147,7 @@ On a Linux AppImage the app copies its bundled Claude binary to `~/.cache/hive/c
 | `HIVE_SOCK` | `<HIVE_HOME>/hive.sock` | the app server's socket |
 | `HIVE_SANDBOX` | off | sandbox mode (see "Start clean or try in a sandbox") |
 | `HIVE_REPO` | none | a checkout of the Hive, used to update from git |
-| `HIVE_RELEASE_REPO` | the repository named in the build | the GitHub `owner/repo` the updater reads releases from |
+| `HIVE_RELEASE_REPO` | the repository named in the build | the GitHub `owner/repo` the updater reads releases from; when that repository is archived or gone, the one named in the build |
 | `HIVE_CLAUDE` | none | `bundled` makes chats always use the Claude binary that ships with the Hive |
 | `HIVE_BASH` | Git for Windows' bash | Windows only: the `bash.exe` for scripts |
 
@@ -154,12 +163,19 @@ The app checks for updates; it never applies one by itself. A check asks GitHub 
 
 The app picks the pack when the newest release that carries a pack for this shell is at least as new as the newest that carries the full build. After an update, the app shows once what landed since the release you saw last.
 
+## Update channels: stable and nightly
+
+- **stable** (the default): full releases, tagged `hive-<date>-<sha>`, named "Hive <number>".
+- **nightly**: prereleases tagged `hive-nightly-<date>-<sha>` and named "Hive Nightly <number>", built from the `nightly` branch. The description in the app: "updates from the nightly branch: what is being built comes first, rough edges included". Only macOS gets nightly full builds. On Linux and Windows the nightly channel carries only JavaScript packs.
+- To switch, open the command palette (⌘K on macOS, Ctrl+Shift+K elsewhere) and pick "Hive Nightly" or "Hive Stable". Or set `"channel": "nightly"` in `~/.hive/config.jsonc`. Switching checks again at once. On a switch, the app offers the newest build of the other channel, even when its number is lower.
+- Full releases come out on weekdays at 11:00 UTC, and when a change to the shell is merged. JavaScript packs come out on every merge that touches the app or the server.
+
 ## Seeing and forcing an update
 
 - The running version is at the bottom of the "everything else" menu (the ⋯ button), as `#<number>`. It links to that release on GitHub.
 - When an update is ready, the top bar shows "update ready" with the number of changes. Click it to read the notes, then click "Update" or "Update and restart", or "not now". While it works, the button shows the step: downloading, checking the signature, unpacking, restarting.
 - If an update stops, the button stays yellow and the notes say why. "try again" retries.
-- The window asks every 15 seconds; the server keeps an answer for 5 minutes. To force a fresh check, restart the app, or on macOS and Linux run `curl -s --unix-socket ~/.hive/hive.sock 'http://app/api/update?force=1'`.
+- The window asks every 15 seconds; the server keeps an answer for 5 minutes. To force a fresh check, switch the channel, restart the app, or on macOS and Linux run `curl -s --unix-socket ~/.hive/hive.sock 'http://app/api/update?force=1'`.
 - Agent CLIs (claude, codex and the others) update apart from the app; see the "providers" topic.
 
 ## The doctor
@@ -255,7 +271,10 @@ The exit code is 1 when any check fails, else 0.
 - `app/doctor/doctor-core.mjs`
 - `app/routes/updates.mjs`
 - `app/routes/onboarding.mjs`
-- `app/src/app/welcome.js`
+- `app/lib/entrance.mjs`
+- `app/boot.html`
+- `app/src/app/entrance.js`
+- `app/src/app/entrance-talk.js`
 - `app/src/app/avatars.js`
 - `app/src/app/tour.js`
 - `app/package.json`

@@ -6,6 +6,8 @@ import { openInMachineEditor } from "./seat-changes.js";
 import { tableAsHtml } from "./table-html.js";
 import { boxText, htmlToClipboard, toClipboard } from "./terminal-history.js";
 import { canDragFilesOf } from "./file-drag.js";
+import { factsSrc, hasPages, mediaItem } from "./media-face.js";
+import { openMedia } from "./media-open.js";
 
 const PLAIN = new Set(["", "text", "txt", "plaintext", "plain", "output", "log", "mermaid", "math"]);
 
@@ -14,6 +16,9 @@ const LIVE_HIGHLIGHT_CAP = 6000;
 const KATEX_CSS = "/assets/dist/lazy/katex/katex.min.css";
 
 const COPIED_FOR = 1200;
+
+const SHOWN_BESIDE = new Set(["video", "audio", "image", "pdf", "html", "markdown", "table", "archive"]);
+const LINE_SUFFIX = /:(\d+)(?::\d+)?$/;
 
 const RUN_LANGS = new Set(["sh", "bash", "zsh"]);
 
@@ -241,6 +246,13 @@ function inWorkspace(seat, rel) {
   return asked;
 }
 
+function besideItem(seat, raw) {
+  const item = mediaItem(String(raw || "").trim(), { seat: seat.name, where: seat.where });
+  return !LINE_SUFFIX.test(item.path) && (SHOWN_BESIDE.has(item.kind) || hasPages(item.name)) ? item : null;
+}
+
+const onDisk = (item) => fetch(factsSrc(item)).then((answer) => answer.ok, () => false);
+
 const fileGlyph = '<svg aria-hidden="true"><use href="#i-file"/></svg>';
 const chatGlyph = '<svg aria-hidden="true"><use href="#i-hash"/></svg>';
 
@@ -251,6 +263,7 @@ function fileChipOf(el, seat, landing) {
   chip.className = "ctx-chip md-chip";
   chip.dataset.kind = "file";
   chip.dataset.path = landing.rel;
+  chip.dataset.file = String(el.dataset.path || landing.rel).trim().replace(LINE_SUFFIX, "");
   chip.dataset.seat = seat.name;
   chip.dataset.where = seat.where || "local";
   if (landing.line) chip.dataset.line = String(landing.line);
@@ -282,10 +295,12 @@ function paintFile(el, seat) {
   el.dataset.seat = seat.name;
   el.dataset.where = seat.where || "local";
   const landing = landingOf(el.dataset.path, seat);
-  if (!landing) return;
-  const there = inWorkspace(seat, landing.rel);
+  const there = landing ? inWorkspace(seat, landing.rel) : false;
   if (there === true) return becomeFileChip(el, seat, landing);
-  if (there && typeof there.then === "function") there.then((yes) => { if (yes) becomeFileChip(el, seat, landing); });
+  const item = el.tagName === "CODE" ? besideItem(seat, el.dataset.path) : null;
+  Promise.resolve(there).then(async (yes) => {
+    if (yes || (item && await onDisk(item))) becomeFileChip(el, seat, landing || { rel: item.path, line: 0 });
+  });
 }
 
 function paintSeat(el) {
@@ -473,11 +488,17 @@ function repoOf(seat, rel) {
   return cwd.startsWith(`${root}/`) ? { repo: cwd.slice(root.length + 1), path: rel } : null;
 }
 
-function openChatFile(chip, ev) {
-  const seat = { name: chip.dataset.seat, where: chip.dataset.where || "local" };
-  const rel = chip.dataset.path;
-  const line = Number(chip.dataset.line) || 0;
-  if (!seat.name || !rel) return;
+function openChatFile(file, ev) {
+  const seat = { name: file.dataset.seat, where: file.dataset.where || "local" };
+  if (!seat.name) return;
+  const chip = file.classList.contains("md-chip");
+  const item = Number(file.dataset.line) || leavesForEditor(ev) ? null : besideItem(seat, file.dataset.file || file.dataset.path);
+  if (item && openMedia(file, item)) return;
+  const landing = chip ? { rel: file.dataset.path, line: Number(file.dataset.line) || 0 } : landingOf(file.dataset.path, seat);
+  if (landing?.rel) openCode(seat, landing, ev);
+}
+
+function openCode(seat, { rel, line }, ev) {
   if (leavesForEditor(ev)) return void openInMachineEditor(seat.name, rel, line || 1);
   const at = repoOf(seat, rel);
   if (!at) return void openInMachineEditor(seat.name, rel, line || 1);
@@ -502,11 +523,7 @@ function onClick(ev) {
   const file = target.closest?.(".md-chip[data-kind=file], a.md-file");
   if (file) {
     ev.preventDefault();
-    if (file.classList.contains("md-chip")) return openChatFile(file, ev);
-    const seat = { name: file.dataset.seat, where: file.dataset.where || "local" };
-    const landing = seat.name ? landingOf(file.dataset.path, seat) : null;
-    if (landing) openChatFile({ dataset: { seat: seat.name, where: seat.where, path: landing.rel, line: String(landing.line || "") } }, ev);
-    return;
+    return openChatFile(file, ev);
   }
   const chat = target.closest?.(".md-chip[data-kind=chat], a.md-seat");
   if (chat) {

@@ -7,7 +7,7 @@ import { homedir } from "node:os";
 import { fileURLToPath } from "node:url";
 import * as readings from "./doctor-readings.mjs";
 import { askTheDoor } from "../lib/cloud-door.mjs";
-import { createBrokerClient } from "../../server/client.mjs";
+import { createBrokerClient, runBodyOf } from "../../server/client.mjs";
 import { loadIdentity } from "../lib/hive-identity.mjs";
 import { avdHomeOf, avdNamesIn, sdkRootOf, toolsOf } from "../lib/device.mjs";
 import { gitBashOf } from "./fix-shell.mjs";
@@ -19,7 +19,7 @@ export const NS = CONFIGURED_NAMESPACE;
 export const DEPS = process.platform === "win32" ? ["gh"] : ["tmux", "gh"];
 export const CLUSTER_DEPS = ["kubectl", "aws"];
 export const depsWanted = (ctx) => (ctx?.pod ? [...DEPS, ...CLUSTER_DEPS] : DEPS);
-export const TIMEOUTS = { local: 3000, cluster: 9000, node: 4000, probe: 12000, podCheck: 13000, door: 10000, warmup: 15000, fix: 180000 };
+export const TIMEOUTS = { local: 3000, cluster: 9000, node: 4000, probe: 12000, podCheck: 13000, door: 10000, warmup: 15000, fix: 180000, lookAgain: 4000 };
 
 const asSeconds = (ms) => `${Math.max(1, Math.round(ms / 1000))}s`;
 
@@ -40,7 +40,7 @@ export async function overThePort(ctx, script, timeoutMs) {
   try { identity = loadIdentity(ctx.home ? join(ctx.home, ".hive") : undefined); } catch { identity = null; }
   if (!identity) return { ok: false, out: "", err: "this machine has no key of its own to sign with" };
   const client = createBrokerClient({ url: ctx.serverUrl, identity, audience: ctx.serverKey });
-  const said = await client.post("/api/run", { script, timeoutMs });
+  const said = await client.post("/api/run", runBodyOf(script, timeoutMs));
   if (!said.ok) return { ok: false, out: "", err: said.error || "the server would not answer" };
   const body = said.body || {};
   return { ok: !!body.ok, out: Buffer.from(String(body.out || ""), "base64").toString("utf8"), err: String(body.err || "") };
@@ -146,7 +146,7 @@ if [ -f ${readings.HIVE_DIR}/allowed_signers ]; then
 else
   echo absent
 fi
-printf '\\n==credential\\n'; node -e 'try{const o=JSON.parse(require("fs").readFileSync(process.env.HOME+"/.claude/.credentials.json","utf8")).claudeAiOauth||{};console.log(JSON.stringify({token:!!o.accessToken,expires:o.expiresAt||0,refresh:!!o.refreshToken,plan:o.subscriptionType||""}))}catch(e){console.log("{}")}' 2>/dev/null || echo "{}"
+printf '\\n==credential\\n'; node -e 'try{const o=JSON.parse(require("fs").readFileSync(process.env.HOME+"/.claude/.credentials.json","utf8")).claudeAiOauth||{};console.log(JSON.stringify({token:!!o.accessToken,expires:o.expiresAt||0,refresh:!!o.refreshToken,plan:o.subscriptionType||""}))}catch(e){console.log(JSON.stringify({absent:e.code==="ENOENT"}))}' 2>/dev/null || echo "{}"
 printf '\\n==flags\\n'; ${flags} 2>/dev/null
 printf '\\n==boot\\n'; tail -20 ${readings.BOOT_LOG} 2>/dev/null
 printf '\\n==cloudsessions\\n'; ${cloudSessions} 2>/dev/null
@@ -224,6 +224,7 @@ export async function buildContext(options = {}) {
     hasConfig,
     configText,
     hubExists: hub ? await exists(hub) : false,
+    cloudChats: hub || env.HIVE_FLEET_FILE ? await cloudChatsIn(env.HIVE_FLEET_FILE || join(hub, ".hive/fleet.json")) : null,
     repoHasSetup: await exists(join(repo, REPO_MARK)),
     bundledSetup: (await exists(bundledSetupIn(HERE))) ? bundledSetupIn(HERE) : "",
     key,
@@ -242,6 +243,14 @@ async function androidOf(ctx) {
   if (!tools) return { sdk: "", adb: false, emulator: false, avds: [] };
   const [adb, emulator] = await Promise.all([exists(tools.adb), exists(tools.emulator)]);
   return { sdk: tools.root, adb, emulator, avds: avdNamesIn(ctx.avdHome || "") };
+}
+
+async function cloudChatsIn(file) {
+  try {
+    return JSON.parse(await readFile(file, "utf8")).seats.filter((seat) => seat?.where === "cloud").length;
+  } catch {
+    return null;
+  }
 }
 
 export async function runChecks(ctx, options = {}) {
@@ -302,12 +311,20 @@ export async function runChecks(ctx, options = {}) {
   };
 
   const processes = options.processes || processTable;
-  const strayProcesses = async () => {
-    if (platform === "win32") return { measured: false, rows: [] };
+  const straysNow = async () => {
     const session = ctx.tmuxSession || seatWindowSession(ctx.home || "");
     const { rows, windows } = await processes({ platform, session, timeout: T.local });
-    if (!Array.isArray(windows)) return { measured: false, rows: [] };
-    return { measured: true, rows: strays(rows, windows, { hive: ctx.stateDir }) };
+    return Array.isArray(windows) ? strays(rows, windows, { hive: ctx.stateDir }) : null;
+  };
+  const strayProcesses = async () => {
+    if (platform === "win32") return { measured: false, rows: [] };
+    const first = await straysNow();
+    if (!first) return { measured: false, rows: [] };
+    if (!first.length) return { measured: true, rows: [] };
+    await new Promise((done) => setTimeout(done, T.lookAgain));
+    const second = await straysNow();
+    if (!second) return { measured: false, rows: [] };
+    return { measured: true, rows: second.filter((row) => first.some((one) => one.pid === row.pid && one.seat === row.seat)) };
   };
 
   const checks = [
@@ -323,7 +340,7 @@ export async function runChecks(ctx, options = {}) {
       return readings.checkDeps(wanted.filter((_, i) => !found[i]), ctx, wanted);
     } },
     { id: "android", title: "android emulator", timeout: T.local, run: async () => readings.checkAndroid(await androidOf(ctx), ctx) },
-    { id: "leftovers", title: "processes of chats that are gone", timeout: Math.max(T.local, WINDOWS_WAIT) + 500, run: async () => readings.checkLeftovers(await strayProcesses(), ctx) },
+    { id: "leftovers", title: "processes of chats that are gone", timeout: Math.max(T.local, WINDOWS_WAIT) + T.lookAgain + 500, run: async () => readings.checkLeftovers(await strayProcesses(), ctx) },
     { id: "clock", title: "clock in sync with the server", timeout: T.podCheck, run: async () => readings.checkClock(await probeParts(), ctx) },
     { id: "pod", title: "server up", timeout: clusterWait + 1000, run: async () => {
       const [cluster, seen] = await Promise.all([clusterState(), probeParts()]);
@@ -344,7 +361,8 @@ export async function runChecks(ctx, options = {}) {
     { id: "disk", title: "space on /workspace", timeout: T.podCheck, run: async () => readings.checkDisk(await section("disk"), ctx) }
   ];
 
-  return readings.collapseRootCause(await Promise.all(checks.map((check) => withTimeout(check.run(), check.timeout, timedOut(check)))));
+  const read = await Promise.all(checks.map((check) => withTimeout(check.run(), check.timeout, timedOut(check))));
+  return readings.restIdleServer(readings.collapseRootCause(read), ctx);
 }
 
 export const WINDOWS_WAIT = 8000;

@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { chosenClaudeAsync, claudeVersionOfAsync } from "../engine/claude-binary.mjs";
-import { seatClaudeOptions } from "../provider-catalog.mjs";
+import { seatClaudeChoice, seatClaudeOptions } from "../provider-catalog.mjs";
 
 const HERE = join(dirname(fileURLToPath(import.meta.url)), "..");
 const choosing = (chosen) => async () => chosen;
@@ -42,9 +42,14 @@ test("the async version check reads the number, and a claude that fails answers 
 
 test("the model list opens its session on the claude the seat would run", () => {
   const source = readFileSync(join(HERE, "provider-catalog.mjs"), "utf8");
-  const weighed = source.indexOf("await seatClaudeOptions()");
+  const weighed = source.indexOf("await seatClaudeChoice()");
   const session = source.indexOf("query({ prompt:");
   assert.ok(weighed > 0, "the catalog never asks which claude the seat runs");
   assert.ok(session > weighed, "the catalog opens its session before the binary is settled");
   assert.ok(source.slice(session, source.indexOf("\n", session)).includes("...seatClaude"), "the catalog session ignores the claude the seat runs");
+});
+
+test("the model list learns the version of the claude the seat would run", async () => {
+  const chosen = { path: "/home/u/.local/bin/claude", from: "machine", version: "2.1.330" };
+  assert.deepEqual(await seatClaudeChoice({ builtin: "/sdk/claude", choose: choosing(chosen) }), { options: { pathToClaudeCodeExecutable: chosen.path }, version: "2.1.330" });
 });

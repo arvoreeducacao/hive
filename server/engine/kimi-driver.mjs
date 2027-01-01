@@ -3,9 +3,10 @@ import { spawnProgram } from "./spawnable.mjs";
 import { appendFile, mkdir, readFile, rm } from "node:fs/promises";
 import { existsSync, readFileSync } from "node:fs";
 import { extname, join } from "node:path";
-import { eventLine, lastSeq, compactLine, sayEvent, sayGate, queueMiss, resayCommand, seatTitle, staleInterrupt, peerSayText, seatPreamble, answerHold, birthBudget, queueKeeper, FORCE_STOPPED } from "./protocol.mjs";
+import { eventLine, lastSeq, compactLine, sayEvent, sayGate, queueMiss, resayCommand, seatTitle, staleInterrupt, peerSayText, seatPreamble, answerHold, birthBudget, queueKeeper, FORCE_STOPPED, answersAQuestion } from "./protocol.mjs";
 import { stateDir, sideOf, seatSockPath } from "./paths.mjs";
 import { accountFailover } from "./failover.mjs";
+import { internetWait } from "./internet.mjs";
 import { accountDirFromEnv, providerEnv, providerEnvName, providerRanDry } from "./providers.mjs";
 import { aBirthCarriesAMission, aFullPaneMustNeverWedgeTheSeat, arg, forgetWhatTheNameHeld, missionShots, tailOfFile, makeSessionStore, makeWarnOnce, makeEventsTrouble, createSeatServer, makeDirsTrail, toolDirs } from "./seat-core.mjs";
 import { shellEnvFileFor } from "./shell-env.mjs";
@@ -13,7 +14,8 @@ import { createRpcClient } from "./rpc-stdio.mjs";
 import { createChildRest } from "./child-rest.mjs";
 import { makeToolQuestions } from "./tool-questions.mjs";
 import { autocompactTokens } from "./agents.mjs";
-import { DEFAULT_PORT, ensureGateway, gatewayPaths, hubFor } from "../gateway/mcp-gateway.mjs";
+import { DEFAULT_PORT, GATEWAY_TOKEN_ENV, PEER_SERVER, ensureGateway, hubFor } from "../gateway/mcp-gateway.mjs";
+import { gatewayLinkFor, mcpPeerEvent } from "./mcp-routing.mjs";
 import { remoteMcpServers } from "./codex-app-server.mjs";
 import {
   SLASH_COMMANDS, acpArgs, initializeParams, mcpServersFor, newSessionParams, loadSessionParams, setModeParams, setModelParams, setEffortParams, currentEffort, promptParams,
@@ -127,6 +129,10 @@ function initEvent(extra = {}) {
 }
 
 const gate = sayGate({ kept: loadedMeta.queue, onChange: queueKeeper(persistSession, (event) => emit(event)) });
+const internet = internetWait({
+  emit: (event) => emit(event),
+  resume: (text) => dispatchSay({ text, images: [], cid: null }),
+});
 const toolQuestions = makeToolQuestions({ emit });
 const expecting = answerHold({
   deliver: ({ from, text, images, side }) => {
@@ -189,11 +195,11 @@ async function theServerWentMute() {
   const gone = "kimi stopped answering";
   noteTrouble("kimi took the message and answered nothing for three minutes — closing this turn so the seat stops reading as busy; say it again to try once more");
   const wedged = turning;
-  if (!wedged) return endTurn(finishTurn(ctx, "", sessionId, gone));
+  if (!wedged) return turnFailed(finishTurn(ctx, "", sessionId, gone));
   try { client?.notify("session/cancel", { sessionId }); } catch {}
   await Promise.race([wedged.catch(() => {}), sleep(LET_GO_OF_THE_TURN_MS)]);
   if (leaving || turning !== wedged) return;
-  if (!client?.alive) return endTurn(finishTurn(ctx, "", sessionId, gone));
+  if (!client?.alive) return turnFailed(finishTurn(ctx, "", sessionId, gone));
   noteTrouble("kimi did not let the turn go when asked — closing the connection, so the next message opens it again on the same conversation");
   client.close();
 }
@@ -210,6 +216,7 @@ const subagents = subagentWatcher({
 function endTurn(events) {
   if (!turnLive) return;
   turnLive = false;
+  internet.drop();
   rest.touch();
   turning = null;
   subagents.turnEnded();
@@ -222,6 +229,13 @@ function endTurn(events) {
   const ended = (events || []).find((e) => e.type === "result");
   const spent = ended?.is_error ? providerRanDry(AGENT, ended.result) : null;
   logins.turnEnded(spent).then((moved) => { if (!moved) dispatchSay(gate.turnEnded()); });
+}
+
+function turnFailed(events) {
+  if (!turnLive) return;
+  const ended = events.find((e) => e.type === "result");
+  if (interruptAskedAt || providerRanDry(AGENT, ended?.result) || !internet.weighs(events, endTurn)) return endTurn(events);
+  turning = null;
 }
 
 function onNotification(method, params, msg) {
@@ -249,7 +263,7 @@ function onExit(code, signal, said) {
   toolQuestions.dismiss(`the agent went away (${said}) before this was answered`);
   if (leaving || !wasOpen) return;
   noteTrouble(`kimi acp went away (${said}) — the next message reopens the conversation`);
-  if (gate.busy) endTurn(finishTurn(ctx, "", sessionId, said));
+  if (gate.busy) turnFailed(finishTurn(ctx, "", sessionId, said));
 }
 
 function onStderr(line) {
@@ -257,20 +271,18 @@ function onStderr(line) {
   if (trouble) noteTrouble(trouble);
 }
 
-function hubServers(hub) {
-  try { return Object.keys(JSON.parse(readFileSync(gatewayPaths(hub).servers, "utf8")).servers || {}); } catch { return []; }
-}
-
 const gateway = await ensureGateway({ hub: hubFor(cwd) }).catch((e) => ({ ok: false, reason: String(e?.message || e) }));
 emit({ type: "driver", subtype: "mcp_gateway", ok: !!gateway.ok, started: !!gateway.started, replaced: gateway.replaced || null, port: gateway.port || null, reason: gateway.reason || null });
-const gatewayLink = gateway.ok ? { port: gateway.port, servers: hubServers(hubFor(cwd)), hub: gateway.hub } : null;
+const gatewayLink = gatewayLinkFor(gateway, cwd);
 
 function hubRemoteServers(hub) {
   try { return remoteMcpServers(readFileSync(join(hub, ".mcp.json"), "utf8"), gateway.port || DEFAULT_PORT); } catch { return []; }
 }
 
 const remoteLink = hubRemoteServers(hubFor(cwd));
-const mcpServers = mcpServersFor({ seat: name, base, gateway: gatewayLink, remote: remoteLink });
+const serverEnv = gateway?.token ? { ...childEnv, [GATEWAY_TOKEN_ENV]: gateway.token } : childEnv;
+const mcpServers = mcpServersFor({ seat: name, side, base, gateway: gatewayLink, remote: remoteLink, env: serverEnv });
+emit(mcpPeerEvent(mcpServers.find((s) => s.name === PEER_SERVER), gateway));
 
 function takeConfig(result) {
   if (!Array.isArray(result?.configOptions)) return;
@@ -371,6 +383,7 @@ function withPreamble(text) {
 
 function dispatchSay(item) {
   if (!item) return;
+  internet.drop();
   rest.wake();
   rest.touch();
   if (!item.providerContext) item = { ...item, text: transferText(item.text, sessionStore), providerContext: true };
@@ -396,8 +409,8 @@ function dispatchSay(item) {
     .catch((e) => {
       if (turning !== mine) return;
       heardFromServer();
-      emit({ type: "driver", subtype: "error", error: `kimi: ${String(e?.message || e)}` });
-      endTurn(finishTurn(ctx, "", sessionId, String(e?.message || e)));
+      const said = String(e?.message || e);
+      turnFailed([{ type: "driver", subtype: "error", error: `kimi: ${said}` }, ...finishTurn(ctx, "", sessionId, said)]);
     });
   turning = mine;
 }
@@ -472,7 +485,7 @@ function handleCommand(cmd, reply) {
       return reply({ ok: true, consumed: true });
     }
     emit(sayEvent(text, images, cmd.cid, from));
-    const dropped = from ? [] : toolQuestions.dismiss(text);
+    const dropped = answersAQuestion({ from, aside: cmd.aside, text }) ? toolQuestions.dismiss(text) : [];
     const goes = !dropped.length || images.length > 0;
     const item = goes ? gate.push({ text: from ? peerSayText(from, text, cmd.side) : text, images, cid: cmd.cid || null }) : null;
     if (item) dispatchSay(item);
@@ -628,7 +641,7 @@ emit(initEvent({ replayed: true }));
 rest.start();
 persistSession({ asleep: bornAsleep });
 if (!bornAsleep) openAcp().catch((e) => emit({ type: "driver", subtype: "error", error: `kimi: ${String(e?.message || e)}` }));
-const goingHome = setInterval(() => { logins.goHome().catch(() => {}); }, 60000);
+const goingHome = setInterval(() => { logins.lookForRoom().catch(() => {}); }, 60000);
 goingHome.unref?.();
 
 if (!arg("--resume-id") && !sessionStore.meta.turns_started && promptFile && existsSync(promptFile)) {

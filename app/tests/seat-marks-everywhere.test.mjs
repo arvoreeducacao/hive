@@ -41,7 +41,7 @@ function lay() {
   st.calmOn = false;
   st.data = { sessions: ["a", "b", "c", "d"].map((name) => seat(name)), spawning: [], archived: [], pod: { up: false, name: "" }, marks: {} };
   st.prs = [];
-  st.team = { me: "jonas", devs: [] };
+  st.team = { me: "juno", devs: [] };
   st.data.spawning = [];
   st.blocks = [{ id: "b0", label: "", manual: true, keys: ["a", "b"] }, { id: "b1", label: "", manual: true, keys: ["c", "d"] }];
   st.block = 0;

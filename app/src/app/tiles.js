@@ -11,6 +11,10 @@ import { ago, ask } from "./pod.js";
 import { run } from "./themes.js";
 import { appendLeftovers, leftoversOf, worktreesThatStayed, worktreesToDrop } from "./seat-leftovers.js";
 import { confirmBefore } from "./confirmations.js";
+import { holdsTheWindow } from "./cell-hold.js";
+import { cellOn } from "./cell-on.js";
+import { dropOpening } from "./cell-opening.js";
+import { rememberedWall } from "./wall-memory.js";
 
 st.dragSeat = null;
 
@@ -56,7 +60,7 @@ function seatDrag(el, name) {
   const head = el.querySelector(".t-head");
   const holdByTheHead = () => { head.draggable = !st.planeOn; };
   holdByTheHead();
-  head.addEventListener("pointerdown", (ev) => { head.draggable = !st.planeOn && !ev.target.closest(".t-name"); });
+  head.addEventListener("pointerdown", (ev) => { head.draggable = !st.planeOn && !holdsTheWindow(ev.target) && (cellOn() || !ev.target.closest(".t-name")); });
   head.addEventListener("pointerup", holdByTheHead);
   head.addEventListener("pointerleave", holdByTheHead);
   head.addEventListener("click", (ev) => { if (st.dragSeat) ev.stopPropagation(); });
@@ -130,6 +134,7 @@ async function closeSeat(s, at) {
     );
   settle();
   if (!ok) return;
+  dropOpening(s.name);
   hideClosingSeats([s.name]);
   const dropWorktrees = worktreesToDrop(await pending, asks ? undefined : document.createElement("div"));
   unfolded.delete(s.name);
@@ -163,16 +168,19 @@ const WALL_ARCHIVED = 2;
 function emptyWallModel() {
   const linear = (st.extensions || []).some((one) => one.name === "linear" && one.on);
   const parked = [...(st.data.archived || [])].sort((a, b) => (b.archivedAt || 0) - (a.archivedAt || 0)).slice(0, WALL_ARCHIVED);
+  const cell = cellOn();
+  if (cell && !st.seatsKnown) return { rows: [], shape: rememberedWall(), head: phrase("Loading your chats") };
+  const none = !st.data.sessions.length;
   return {
     mark: hiveMark(),
-    head: st.data.sessions.length ? phrase("Nothing in this block") : phrase("No seat open"),
-    lead: phrase("Open a chat and it sits here. {n} fit in a block; the rest of the team stays on the rail.", { n: st.LIMIT }),
-    server: st.data.pod.up ? phrase("server {name} up", { name: st.data.pod.name }) : phrase("server asleep"),
+    head: none ? (cell ? phrase("No chat open") : phrase("No seat open")) : phrase("Nothing in this block"),
+    lead: cell ? (none ? "" : phrase("Pick a chat on the side, or open one here.")) : phrase("Open a chat and it sits here. {n} fit in a block; the rest of the team stays on the rail.", { n: st.LIMIT }),
+    server: cell ? "" : st.data.pod.up ? phrase("server {name} up", { name: st.data.pod.name }) : phrase("server asleep"),
     rows: [
-      { key: "new", act: "new", icon: "i-bolt", name: phrase("New chat"), say: phrase("pick the agent and the model, the first message opens it"), keys: keyParts(keyLabel(st.keys.new)) },
-      { key: "term", act: "term", icon: "i-term", name: phrase("New terminal"), say: phrase("a shell in the seat"), keys: keyParts(keyHint("term")) },
+      { key: "new", act: "new", icon: "i-bolt", name: phrase("New chat"), say: cell ? "" : phrase("pick the agent and the model, the first message opens it"), keys: keyParts(keyLabel(st.keys.new)) },
+      { key: "term", act: "term", icon: "i-term", name: phrase("New terminal"), say: cell ? "" : phrase("a shell in the seat"), keys: keyParts(keyHint("term")) },
       ...(linear ? [{ key: "linear", act: "linear", icon: "i-list", name: phrase("From a Linear issue"), say: phrase("PED-661 and the mission"), keys: [] }] : []),
-      { key: "find", act: "find", icon: "i-mag", name: phrase("Search everything"), say: phrase("seats, PRs, files"), keys: keyParts(keyLabel(st.keys.palette)) }
+      { key: "find", act: "find", icon: "i-mag", name: phrase("Search everything"), say: cell ? "" : phrase("seats, PRs, files"), keys: keyParts(keyLabel(st.keys.palette)) }
     ],
     parkedHead: parked.length ? phrase("Recently archived") : "",
     parkedKeys: keyParts(keyHint("history")),

@@ -1,3 +1,5 @@
+import { attachedName, withoutAttached } from "./attached-words.mjs";
+
 const TITLE_CEILING = 60;
 const SEED_LENGTH = 50;
 const MAX_CONTEXT = 8000;
@@ -203,8 +205,8 @@ export function titleSeed(text) {
 
 export function titleFallback(text) {
   const lines = String(text || "").split("\n").map((line) => line.trim()).filter(Boolean);
-  const said = lines.map((line) => line.replace(LINK, " ").replace(/\s+/g, " ").trim()).find(Boolean);
-  return said || lines[0] || "";
+  const said = lines.map((line) => withoutAttached(line).replace(LINK, " ").replace(/\s+/g, " ").trim()).find(Boolean);
+  return said || attachedName(lines[0]) || lines[0] || "";
 }
 
 export function githubLinksIn(text) {

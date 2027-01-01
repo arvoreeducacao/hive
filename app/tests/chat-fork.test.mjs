@@ -35,13 +35,11 @@ const shown = (e) => (svConvFlushAll(), e.scroll);
 const shut = (e) => { e.convView.dispose(); structPool.delete(e.name); };
 const settle = async () => { for (let hop = 0; hop < 6; hop++) await new Promise((done) => setTimeout(done, 5)); };
 
-const BACKGROUND = /^\/api\/(tasks|secrets\/pending)(\?|$)/;
-
 function stubFetch(answers) {
   const calls = [];
   const was = globalThis.fetch;
   globalThis.fetch = async (url, options = {}) => {
-    if (!BACKGROUND.test(String(url))) calls.push({ url: String(url), body: options.body ? JSON.parse(options.body) : null });
+    if (String(url).startsWith("/api/chat/")) calls.push({ url: String(url), body: options.body ? JSON.parse(options.body) : null });
     const answer = answers[String(url)] ?? { ok: true };
     return { json: async () => answer };
   };

@@ -12,7 +12,7 @@ function sandbox() {
   const home = mkdtempSync(join(tmpdir(), "hive-shelf-comments."));
   shelve({
     home, slug: "catalogacao-de-livros", tab: "documento", html: "<title>Catalogação de livros</title>",
-    title: "Catalogação de livros", kind: "documento", owner: "guilherme", label: "draft", at: 1_700_000_000_000
+    title: "Catalogação de livros", kind: "documento", owner: "gael", label: "draft", at: 1_700_000_000_000
   });
   return { home, gone: () => rmSync(home, { recursive: true, force: true }) };
 }
@@ -84,8 +84,8 @@ test("settling a comment marks who closed it and when; reopening clears that", (
   const { home, gone } = sandbox();
   try {
     const { comment } = said(home);
-    const closed = settleComment(home, "catalogacao-de-livros", { id: comment.id, done: true, who: "guilherme", at: 5 }).comment;
-    assert.deepEqual({ done: closed.done, doneBy: closed.doneBy, doneAt: closed.doneAt }, { done: true, doneBy: "guilherme", doneAt: 5 });
+    const closed = settleComment(home, "catalogacao-de-livros", { id: comment.id, done: true, who: "gael", at: 5 }).comment;
+    assert.deepEqual({ done: closed.done, doneBy: closed.doneBy, doneAt: closed.doneAt }, { done: true, doneBy: "gael", doneAt: 5 });
     const back = settleComment(home, "catalogacao-de-livros", { id: comment.id, done: false }).comment;
     assert.equal(back.done, false);
     assert.equal("doneBy" in back, false);

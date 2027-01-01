@@ -22,16 +22,39 @@ test("kimi acp: the client announces no fs and no terminal, so kimi runs its own
   assert.deepEqual(SLASH_COMMANDS, ["model", "effort", "compact", "mcp", "context"]);
 });
 
-test("kimi acp: the hive peer rides as stdio, the hub's gateway as one http server named hub, and remotes with their headers", () => {
-  const servers = mcpServersFor({ seat: "orca", base: "/Users/dev/.hive", gateway: { port: 4671, servers: ["acme-mysql"] }, remote: [{ name: "figma", url: "https://mcp.figma.com/mcp", headers: { "X-Key": "${K}" } }], env: { HIVE_MCP_GATEWAY_TOKEN: "tok", K: "k1" } });
-  assert.equal(servers[0].name, "hive");
-  assert.equal(servers[0].command, process.execPath);
-  assert.equal(servers[0].args[0], peerEntry());
-  assert.deepEqual(servers[0].env, [{ name: "HIVE_SEAT", value: "orca" }, { name: "HIVE_STATE_DIR", value: "/Users/dev/.hive" }]);
-  assert.deepEqual(servers[1], { type: "http", name: "hub", url: "http://127.0.0.1:4671/mcp/hub", headers: [{ name: "Authorization", value: "Bearer tok" }] }, "the gateway rides as one server, hub, whatever it hosts");
-  assert.deepEqual(servers[2], { type: "http", name: "figma", url: "https://mcp.figma.com/mcp", headers: [{ name: "X-Key", value: "k1" }] });
+test("kimi acp: hive uses the gateway when up and serving peer, falling back to stdio otherwise", () => {
+  const viaGw = mcpServersFor({
+    seat: "orca",
+    side: "cloud",
+    base: "/workspace/hive",
+    gateway: { ok: true, peer: true, port: 4671, token: "tok", servers: ["acme-mysql"], hub: true },
+    remote: [{ name: "figma", url: "https://mcp.figma.com/mcp", headers: { "X-Key": "${K}" } }],
+    env: { K: "k1" },
+  });
+  assert.deepEqual(viaGw[0], {
+    type: "http",
+    name: "hive",
+    url: "http://127.0.0.1:4671/mcp/hive",
+    headers: [
+      { name: "Authorization", value: "Bearer tok" },
+      { name: "X-Hive-Seat", value: "orca" },
+      { name: "X-Hive-Side", value: "cloud" },
+      { name: "X-Hive-State-Dir", value: "/workspace/hive" },
+    ],
+  });
+  assert.deepEqual(viaGw[1], { type: "http", name: "hub", url: "http://127.0.0.1:4671/mcp/hub", headers: [{ name: "Authorization", value: "Bearer tok" }] }, "the gateway rides as one server, hub, whatever it hosts");
+  assert.deepEqual(viaGw[2], { type: "http", name: "figma", url: "https://mcp.figma.com/mcp", headers: [{ name: "X-Key", value: "k1" }] });
+
+  const noPeer = mcpServersFor({ seat: "orca", base: "/Users/jonas/.hive", gateway: { ok: true, peer: false, port: 4671, servers: ["acme-mysql"] }, env: { HIVE_MCP_GATEWAY_TOKEN: "tok" } });
+  assert.equal(noPeer[0].name, "hive");
+  assert.equal(noPeer[0].command, process.execPath);
+  assert.equal(noPeer[0].args[0], peerEntry());
+  assert.deepEqual(noPeer[0].env, [{ name: "HIVE_SEAT", value: "orca" }, { name: "HIVE_SIDE", value: "local" }, { name: "HIVE_STATE_DIR", value: "/Users/jonas/.hive" }]);
+
+  const down = mcpServersFor({ seat: "orca", base: "/Users/jonas/.hive", gateway: null, env: {} });
+  assert.equal(down[0].command, process.execPath);
   assert.deepEqual(mcpServersFor({}), []);
-  assert.deepEqual(newSessionParams({ cwd: "/w", mcpServers: servers }).mcpServers.length, 3);
+  assert.deepEqual(newSessionParams({ cwd: "/w", mcpServers: viaGw }).mcpServers.length, 3);
   assert.deepEqual(loadSessionParams(S, { cwd: "/w" }), { sessionId: S, cwd: "/w", mcpServers: [] });
 });
 

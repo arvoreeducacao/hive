@@ -1,0 +1,31 @@
+<style>
+.app{position:relative;display:grid;grid-template-columns:92px 1fr;gap:6px;width:324px;height:172px;padding:6px;border-radius:16px;background:#232425;box-shadow:0 14px 34px rgba(0,0,0,.36)}
+.chat{padding:12px 8px}
+.chat i{display:block;height:6px;margin:0 0 8px;border-radius:4px;background:#4a4c4e}
+.chat i.me{width:62%;height:18px;margin-left:auto;border-radius:8px 8px 3px 8px;background:#3a3c3e}
+.page{position:relative;overflow:hidden;border-radius:11px;background:var(--paper);color:var(--pen)}
+.bar{display:flex;align-items:center;gap:5px;height:22px;padding:0 9px;background:#DEDAD2}
+.bar i{width:6px;height:6px;border-radius:50%;background:#b3ada2}
+.bar u{flex:1;height:11px;margin-left:4px;border-radius:6px;background:#f1eee8}
+.shop{display:flex;align-items:center;justify-content:space-between;padding:12px 12px 10px;font-size:11.5px;font-weight:700;white-space:nowrap}
+.enter{padding:3px 10px;border-radius:8px;background:var(--pen);color:#fff;font-size:9.5px;font-weight:600;animation:press 6s infinite both}
+.goods{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;padding:0 12px}
+.goods i{height:74px;border-radius:8px;background:linear-gradient(160deg,var(--sun),var(--clay))}
+.goods i:nth-child(2){background:linear-gradient(160deg,#bcd6c4,#5DBB80)}
+.goods i:nth-child(3){background:linear-gradient(160deg,#cfdde3,var(--mist))}
+.dim{position:absolute;inset:22px 0 0;background:rgba(20,18,15,.5);animation:dim 6s infinite both}
+.win{position:absolute;left:36px;top:34px;width:140px;border-radius:10px;background:#fff;box-shadow:0 12px 26px rgba(0,0,0,.34);overflow:hidden;animation:win 6s infinite both var(--spring)}
+.head{display:flex;align-items:center;justify-content:space-between;height:20px;padding:0 8px;background:#EFECE6;font-size:8.5px;color:#5b554b}
+.head svg{width:8px;height:8px}
+.win b{display:block;padding:9px 11px 6px;font-size:10.5px;font-weight:700;white-space:nowrap}
+.who{display:flex;align-items:center;gap:7px;margin:0 11px 8px;padding:5px 7px;border-radius:7px;background:#F4F2EE;font-size:9.5px}
+.who i{width:14px;height:14px;border-radius:50%;background:var(--clay)}
+.next{width:fit-content;margin:0 11px 10px auto;padding:4px 10px;border-radius:7px;background:#B0401F;color:#fff;font-size:9.5px;font-weight:600;white-space:nowrap}
+.ptr{position:absolute;left:270px;top:52px;width:18px;filter:drop-shadow(0 2px 3px rgba(0,0,0,.5));animation:ptr 6s infinite both var(--out)}
+@keyframes ptr{0%{transform:translate(20px,90px);opacity:0}14%,34%{transform:none;opacity:1}52%,90%{transform:translate(-12px,93px);opacity:1}100%{transform:translate(-10px,110px);opacity:0}}
+@keyframes press{0%,17%,24%,100%{transform:none}20%{transform:scale(.9)}}
+@keyframes dim{0%,22%{opacity:0}30%,92%{opacity:1}98%,100%{opacity:0}}
+@keyframes win{0%,24%{opacity:0;transform:translateY(14px) scale(.92)}34%,92%{opacity:1;transform:none}98%,100%{opacity:0;transform:scale(.97)}}
+</style>
+<div class="app"><div class="chat"><i class="me"></i><i></i><i style="width:84%"></i><i style="width:58%"></i><i class="me" style="width:46%"></i><i style="width:90%"></i><i style="width:66%"></i></div><div class="page"><div class="bar"><i></i><i></i><u></u></div><div class="shop"><span>{{shop}}</span><span class="enter">{{enter}}</span></div><div class="goods"><i></i><i></i><i></i></div><div class="dim"></div><div class="win"><div class="head"><span>accounts.example</span><svg viewBox="0 0 10 10"><path d="M1.5 1.5l7 7M8.5 1.5l-7 7" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg></div><b>{{choose}}</b><div class="who"><i></i>Ana</div><div class="next">{{next}}</div></div></div></div>
+<svg class="ptr" viewBox="0 0 24 24"><path d="M5 2.5 19.5 12l-6.6 1.3L9.4 19.6z" fill="#fff" stroke="#111" stroke-width="1.6" stroke-linejoin="round"/></svg>

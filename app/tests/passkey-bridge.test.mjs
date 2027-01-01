@@ -124,7 +124,7 @@ test("the bridged credential lets the page polyfill toJSON over it, as GitHub do
   class AuthenticatorAssertionResponse {}
   class AuthenticatorAttestationResponse {}
   const container = { get: async () => null, create: async () => null };
-  const sandbox = { navigator: { credentials: container }, PublicKeyCredential, AuthenticatorAssertionResponse, AuthenticatorAttestationResponse, DOMException: Error, btoa, atob, Uint8Array, ArrayBuffer, JSON, Object, Array, Promise, String };
+  const sandbox = { navigator: { credentials: container }, PublicKeyCredential, AuthenticatorAssertionResponse, AuthenticatorAttestationResponse, DOMException: Error, crypto: globalThis.crypto, btoa, atob, Uint8Array, ArrayBuffer, JSON, Object, Array, Promise, String };
   const bytes = Buffer.from("x").toString("base64url");
   const answer = { credential: { id: bytes, rawId: bytes, type: "public-key", authenticatorAttachment: "platform", clientExtensionResults: {}, response: { clientDataJSON: bytes, authenticatorData: bytes, signature: bytes, userHandle: bytes } } };
   vm.runInNewContext(`${source}; bridgePasskeys(ask)`, { ...sandbox, ask: async () => answer });

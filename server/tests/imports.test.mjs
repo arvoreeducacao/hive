@@ -9,7 +9,7 @@ const REPO = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
 
 function walk(dir, held = []) {
   for (const one of readdirSync(dir)) {
-    if (one === "node_modules" || one === ".git" || one.startsWith(".")) continue;
+    if (one === "node_modules" || one === "dist" || one.startsWith(".")) continue;
     const full = join(dir, one);
     if (statSync(full).isDirectory()) walk(full, held);
     else if (/\.mjs$/.test(one)) held.push(full);

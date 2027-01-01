@@ -1,5 +1,6 @@
 import { STT_MODELS, engineAssetFor, installEngine, installModel, modelOnDisk, removeModel, sttModel } from "../lib/stt-download.mjs";
 import { STT_SAMPLE_RATE } from "../lib/stt-engine.mjs";
+import { unpackVoice } from "../../server/phone/voice.mjs";
 
 export const SOUND_CEILING = 30 << 20;
 
@@ -74,6 +75,7 @@ export function registerSttRoutes(on, context) {
 
   const where = { env, ...(userHome ? { home: userHome } : {}) };
   let told = Promise.resolve();
+  let beatWaiting = null;
 
   const unsupported = () => {
     if (onThePod()) return "a chat in the fleet has no microphone of its own — turn dictation on in a chat on your machine";
@@ -101,6 +103,8 @@ export function registerSttRoutes(on, context) {
     if (language || sttModel(said.model).detectsLanguage) return language;
     return said.spoken;
   };
+
+  const setUp = (live) => live.engine === "ready" && live.model !== "none" && live.model !== "partial";
 
   const catalog = (said) => STT_MODELS.map((one) => ({
     id: one.id,
@@ -171,7 +175,15 @@ export function registerSttRoutes(on, context) {
   on("POST", "/api/stt/listening", async (req, res, url, json) => {
     const body = await bodyOf(req).catch(() => ({}));
     if (typeof body?.listening !== "boolean") return json({ error: "say listening: true or false" }, 400);
-    told = told.then(() => listening(body.listening)).catch((wrong) => log(`stt: the listening hooks failed — ${wrong?.message || wrong}`));
+    if (body.listening && beatWaiting) return json({ ok: true });
+    const mine = body.listening ? {} : null;
+    beatWaiting = mine;
+    told = told
+      .then(() => {
+        if (beatWaiting === mine) beatWaiting = null;
+        return listening(body.listening);
+      })
+      .catch((wrong) => log(`stt: the listening hooks failed — ${wrong?.message || wrong}`));
     return json({ ok: true });
   });
 
@@ -179,7 +191,7 @@ export function registerSttRoutes(on, context) {
     const said = await settings();
     if (!said.on) return json({ error: "dictation is off" }, 503);
     const live = engine.status();
-    if (live.engine !== "ready" || live.model === "none" || live.model === "partial") {
+    if (!setUp(live)) {
       return json({ error: "dictation is not ready on this machine yet" }, 409);
     }
     const { oversized, pcm } = await soundBody(req);
@@ -194,4 +206,19 @@ export function registerSttRoutes(on, context) {
       return json({ error: wrong.message, code: wrong.code || "run" }, code);
     }
   });
+
+  return {
+    async forThePhone({ voice = "" } = {}) {
+      const said = await settings();
+      if (!said.on) return { error: "dictation is off on the computer: turn it on in the preferences there, under Dictation" };
+      if (unsupported()) return { error: "dictation does not run on that computer" };
+      if (!setUp(engine.status())) return { error: "dictation is not set up on the computer yet: finish it in the preferences there, under Dictation" };
+      if (!voice) {
+        engine.load().catch((wrong) => log(`stt: the model did not warm up (${wrong.message})`));
+        return { ready: true };
+      }
+      const { text } = await engine.transcribe(unpackVoice(Buffer.from(String(voice), "base64")), { language: String(languageFor(said, "") || "") });
+      return { text };
+    }
+  };
 }

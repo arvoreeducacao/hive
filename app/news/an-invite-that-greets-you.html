@@ -1,0 +1,24 @@
+<style>
+.pair{position:absolute;left:0;right:0;top:44px;height:56px}
+.face{position:absolute;left:50%;top:0;width:56px;height:56px;margin-left:-28px;border-radius:50%;display:grid;place-items:center;color:#F4F8FA;font-size:21px;font-weight:600;box-shadow:0 0 0 3px #232425}
+.a{background:#5B4A78;animation:a 6s infinite both var(--spring)}
+.b{background:#2F5F4B;animation:b 6s infinite both var(--spring)}
+.dots{position:absolute;left:50%;top:27px;width:42px;height:3px;margin-left:-21px;background:radial-gradient(circle,rgba(255,255,255,.55) 1.2px,transparent 1.7px) 0 50%/9px 3px repeat-x;animation:dots 6s infinite both}
+.card{position:absolute;inset:16px 34px;border-radius:20px;background:#232425;box-shadow:0 16px 36px rgba(0,0,0,.4);animation:card 6s infinite both var(--out)}
+.said{position:absolute;left:0;right:0;top:116px;color:#fff;font-size:15px;font-weight:600;text-align:center;letter-spacing:-.01em}
+.one{animation:one 6s infinite both}
+.two{animation:two 6s infinite both}
+.go{position:absolute;left:50%;top:149px;transform:translateX(-50%);padding:5px 16px;border-radius:14px;background:#fff;color:#1D1A16;font-size:11.5px;font-weight:600;white-space:nowrap;animation:go 6s infinite both}
+@keyframes card{0%{opacity:0;transform:translateY(12px)}7%,95%{opacity:1;transform:none}100%{opacity:0;transform:none}}
+@keyframes a{0%,4%{opacity:0;transform:translateX(-52px) scale(.8)}14%,48%{opacity:1;transform:translateX(-52px)}60%,95%{opacity:1;transform:translateX(-22px)}100%{opacity:0;transform:translateX(-22px)}}
+@keyframes b{0%,4%{opacity:0;transform:translateX(52px) scale(.8)}14%,48%{opacity:1;transform:translateX(52px)}60%,95%{opacity:1;transform:translateX(22px)}100%{opacity:0;transform:translateX(22px)}}
+@keyframes dots{0%,10%{opacity:0;background-position:0 50%}18%,34%{opacity:1;background-position:0 50%}47%{opacity:1;background-position:-27px 50%}50%,100%{opacity:0;background-position:-27px 50%}}
+@keyframes one{0%,8%{opacity:0}16%,46%{opacity:1}52%,100%{opacity:0}}
+@keyframes two{0%,54%{opacity:0}62%,95%{opacity:1}100%{opacity:0}}
+@keyframes go{0%,12%{opacity:0}20%,30%{opacity:1;transform:translateX(-50%)}33%{opacity:1;transform:translateX(-50%) scale(.92)}36%,46%{opacity:1;transform:translateX(-50%)}52%,100%{opacity:0;transform:translateX(-50%)}}
+</style>
+<div class="card"></div>
+<div class="pair"><div class="dots"></div><div class="face a">R</div><div class="face b">B</div></div>
+<div class="said one">{{title}}</div>
+<div class="said two">{{met}}</div>
+<div class="go">{{go}}</div>

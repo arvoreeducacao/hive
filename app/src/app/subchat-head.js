@@ -1,6 +1,6 @@
 import { blockNumber, subchatOf } from "./blocks.js";
 import { esc, phrase, st } from "./core.js";
-import { closeTile, goTo, openTile } from "./focus-navigation.js";
+import { backToWall, closeTile, goTo, openTile } from "./focus-navigation.js";
 import { seatSection } from "./seat-marks.js";
 
 const clean = (text) => String(text || "").replace(/\s+/g, " ").trim();
@@ -38,7 +38,7 @@ function headClick(ev) {
   const back = ev.target.closest("[data-sub-back]");
   if (!go && !open && !back) return;
   ev.stopPropagation();
-  if (back) return closeTile();
+  if (back) return backToWall();
   if (open) return openTile(open.dataset.subOpen);
   closeTile();
   goTo(go.dataset.subGo);

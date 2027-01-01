@@ -1,53 +1,15 @@
-export const MEMORY_INDEX = "MEMORY.md";
+import { INDEX_LINE, MEMORY_INDEX, MEMORY_TYPES, indexEntries, indexLineFor, joinMemory, oneLine, readFields, splitMemory } from "../../server/memory-files.mjs";
 
-export const MEMORY_TYPES = ["user", "feedback", "project", "reference"];
+export { MEMORY_INDEX, MEMORY_TYPES, indexEntries, indexLineFor, joinMemory, oneLine, readFields, splitMemory };
 
 export const SCOPES = ["team", "personal"];
 
-const FENCE = "---";
 const TOP_FIELD = /^([A-Za-z_][\w-]*):\s?(.*)$/;
 const NESTED_FIELD = /^(\s+)([A-Za-z_][\w-]*):\s?(.*)$/;
 const BLOCK_SCALAR = /^[>|][-+]?$/;
-const INDEX_LINE = /^\s*[-*]\s+\[([^\]]*)\]\(<?(?:\.\/)?([^()\s<>]+?\.md)>?\)\s*(?:[—–-]\s*(.*))?$/;
 const MEMORY_FILE = /^[^./\\][^/\\]*\.md$/;
 
 export const isMemoryFile = (name) => MEMORY_FILE.test(String(name || "")) && name !== MEMORY_INDEX;
-
-export function splitMemory(raw) {
-  const lines = String(raw ?? "").replace(/\r\n/g, "\n").split("\n");
-  if (lines[0] !== FENCE) return null;
-  const closing = lines.indexOf(FENCE, 1);
-  if (closing === -1) return null;
-  return { frontmatter: lines.slice(1, closing), body: lines.slice(closing + 1).join("\n") };
-}
-
-export const joinMemory = ({ frontmatter, body }) => [FENCE, ...frontmatter, FENCE, body].join("\n");
-
-function unquote(value) {
-  const trimmed = String(value).trim();
-  if (trimmed.length >= 2 && trimmed.startsWith('"') && trimmed.endsWith('"')) {
-    try { return JSON.parse(trimmed); } catch { return trimmed.slice(1, -1); }
-  }
-  if (trimmed.length >= 2 && trimmed.startsWith("'") && trimmed.endsWith("'")) return trimmed.slice(1, -1).replaceAll("''", "'");
-  return trimmed;
-}
-
-export function readFields(frontmatter) {
-  const fields = new Map();
-  let parent = null;
-  for (const line of frontmatter) {
-    const nested = NESTED_FIELD.exec(line);
-    if (nested) {
-      if (parent) fields.set(`${parent}.${nested[2]}`, unquote(nested[3]));
-      continue;
-    }
-    const top = TOP_FIELD.exec(line);
-    if (!top) continue;
-    parent = top[2].trim() === "" ? top[1] : null;
-    fields.set(top[1], unquote(top[2]));
-  }
-  return fields;
-}
 
 function setTopField(lines, key, rendered) {
   const at = lines.findIndex((line) => TOP_FIELD.exec(line)?.[1] === key);
@@ -86,14 +48,12 @@ export function setField(frontmatter, path, rendered) {
   return dot === -1 ? setTopField(lines, path, rendered) : setNestedField(lines, path.slice(0, dot), path.slice(dot + 1), rendered);
 }
 
-export const oneLine = (text) => String(text ?? "").replace(/\s*\n\s*/g, " ").trim();
-
 export const normalBody = (body) => `\n${String(body ?? "").replace(/\r\n/g, "\n").replace(/^\n+/, "").trimEnd()}\n`;
 
 export function readMemory(file, raw) {
   const fallback = String(file).replace(/\.md$/, "");
   const parts = splitMemory(raw);
-  if (!parts) return { file, name: fallback, description: "", type: "", scope: "", body: String(raw ?? ""), broken: true };
+  if (!parts) return { file, name: fallback, description: "", type: "", scope: "", origin: "", body: String(raw ?? ""), broken: true };
   const fields = readFields(parts.frontmatter);
   const scope = fields.get("metadata.scope") ?? fields.get("scope") ?? "";
   return {
@@ -102,6 +62,7 @@ export function readMemory(file, raw) {
     description: fields.get("description") ?? "",
     type: fields.get("metadata.type") ?? fields.get("type") ?? "",
     scope: SCOPES.includes(scope) ? scope : "",
+    origin: fields.get("metadata.originSessionId") ?? "",
     body: parts.body.replace(/^\n+/, ""),
     broken: false
   };
@@ -122,27 +83,12 @@ export function withText(raw, { description, body }) {
   return joinMemory({ frontmatter, body: body === undefined ? parts.body : normalBody(body) });
 }
 
-export function indexEntries(index) {
-  const out = [];
-  for (const line of String(index ?? "").split("\n")) {
-    const found = INDEX_LINE.exec(line);
-    if (found) out.push({ line, title: found[1].trim(), file: found[2], hook: (found[3] || "").trim() });
-  }
-  return out;
-}
-
 export const indexEntryOf = (index, file) => indexEntries(index).find((one) => one.file === file) || null;
 
 export function withoutIndexLine(index, file) {
   const text = String(index ?? "");
   const kept = text.split("\n").filter((line) => INDEX_LINE.exec(line)?.[2] !== file);
   return kept.join("\n");
-}
-
-export function indexLineFor({ file, title, hook }) {
-  const name = oneLine(title).replace(/[[\]]/g, "") || String(file).replace(/\.md$/, "");
-  const tail = oneLine(hook);
-  return tail ? `- [${name}](${file}) — ${tail}` : `- [${name}](${file})`;
 }
 
 export function withIndexLines(index, lines) {

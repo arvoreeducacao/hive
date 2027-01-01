@@ -44,7 +44,9 @@ function KeysGrid(props) {
   return (
     <>
       <div class="keys-bar">
-        <span class="say">{props.model.summary}</span>
+        <Show when={props.model.cell} fallback={<span class="say">{props.model.summary}</span>}>
+          <div class="set-text"><span class="set-title">{props.model.name}</span><p class="set-says">{props.model.summary}</p></div>
+        </Show>
         <button class="ghost" type="button" data-w="keys-toggle" aria-expanded={String(props.model.open)}>{props.model.toggle}</button>
       </div>
       <Show when={props.model.open}>
@@ -62,7 +64,7 @@ function KeysGrid(props) {
               <For each={group.rows}>{(row) => (
                 <div class="keys-row" classList={{ named: !!row.name }} data-action={row.fixed ? undefined : row.action}>
                   <Show when={row.name} fallback={<span class="desc">{row.desc}</span>}>
-                    <span class="desc"><span class="keys-name">{row.name}</span><span class="keys-says">{row.desc}</span></span>
+                    <span class="desc" title={props.model.cell ? row.desc : undefined}><span class="keys-name">{row.name}</span><span class="keys-says">{row.desc}</span><Show when={row.note}><span class="keys-note" role="status">{row.note}</span></Show></span>
                   </Show>
                   <Show when={!row.fixed} fallback={<b class="combo">{row.combo}</b>}>
                     <span class="keys-cell">
@@ -83,8 +85,34 @@ function KeysGrid(props) {
   );
 }
 
+function LeaderSwitch(props) {
+  return (
+    <div class="set-row">
+      <div class="set-text"><label class="set-title" for={props.id}>{props.name}</label><p class="set-says">{props.says}</p></div>
+      <div class="set-ctl">
+        {props.children}
+        <button type="button" class="flip" classList={{ on: props.on }} role="switch" aria-checked={String(!!props.on)} id={props.id}></button>
+      </div>
+    </div>
+  );
+}
+
+function LeaderSwitches(props) {
+  return (
+    <>
+      <LeaderSwitch id="t-leader" name={props.model.name} says={props.model.says} on={props.model.on}>
+        <Show when={props.model.label}><b data-slot="leader" title={props.model.change}>{props.model.label}</b></Show>
+      </LeaderSwitch>
+      <Show when={props.model.on}>
+        <LeaderSwitch id="t-direct" name={props.model.directName} says={props.model.directSays} on={props.model.directOn} />
+      </Show>
+    </>
+  );
+}
+
 function KeysLeader(props) {
   return (
+    <Show when={!props.model.cell} fallback={<LeaderSwitches model={props.model} />}>
     <Show when={props.model.on} fallback={
       <div>
         <span class="say">{props.model.off}</span>
@@ -99,6 +127,7 @@ function KeysLeader(props) {
         <span class="say">{props.model.direct}</span>
         <button class="ghost" id="t-direct">{props.model.flip}</button>
       </div>
+    </Show>
     </Show>
   );
 }

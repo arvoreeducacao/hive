@@ -1,14 +1,21 @@
+import { cellOn } from "./cell-on.js";
+import { joinLine, saidEl, takeOff } from "./cell-flight.js";
+import { knowHeights } from "./cell-scroll.js";
+import { keepRoom } from "./cell-slide.js";
+import { waitHtml } from "./waiting.js";
 import { watchProviderTransfer } from "./provider-transfer.js";
 import { forgetAgentTasks } from "./agent-tasks.js";
 import { render } from "./arrange.js";
 import { activeItems } from "./blocks.js";
 import { whichAction } from "./brand-face.js";
-import { NATIVE_COMMANDS, openSeatPicker, paintMentions, refreshCatalog, runNativeCommand, structuredCtrlC, svEvent, svShellBlock, svUserThumb, weaveHandles } from "./chat-and-panes.js";
+import { NATIVE_COMMANDS, openLink, openSeatPicker, paintMentions, refreshCatalog, runNativeCommand, structuredCtrlC, svEvent, svShellBlock, svUserThumb, weaveHandles } from "./chat-and-panes.js";
+import { mountMinimap } from "./chat-minimap.js";
 import { paintEditPencil } from "./edit-message.js";
 import { paintForkButton } from "./chat-fork.js";
 import { paintReplyButton, takesMessage } from "./chat-reply.js";
 import { FOLLOW_SLACK, svConvBubbleOfCid, svConvCutKey, svConvElements, svConvHasBar, svConvLetGo, svConvMount, svConvPrepend, svConvResay, svConvRestore, svConvScrolled, svConvSeed, svConvSending, svConvShow, svConvShowNow, svConvFlush, svConvShowSubs, svConvShown, svConvShownAt, svConvSteer, svConvStick, svConvTimelineOn, svConvTurnStarts, svConvTurnsBehind, svConvUnsay, svConvUnsteer } from "./conversation-model.js";
 import { inkChips } from "./context-chips.js";
+import { foldLinks, linkInk, linksOut, pasteLinks, wireLinkPills } from "./link-pills.js";
 import { COMPOSER_MIN, IS_MAC, SV_ASK, SV_ASK_SLIM, batch, commandCounts, commandSpot, commandsIn, isImageName, isNativeCommand, phrase, st, withCommand, withoutCommand, composerShaped } from "./core.js";
 import { releaseKeyboard } from "./focus-navigation.js";
 import { receiving, tiles } from "./leader-key.js";
@@ -17,18 +24,21 @@ import { askSettles } from "./composer-ask.js";
 import { editBox, editingKeys } from "./composer-editing.js";
 import { composerKeys } from "./composer-keys.js";
 import { clearTooLong, followTooLong, refuseTooLong } from "./composer-length.js";
+import { writeFromTheFloor } from "./field-floor.js";
 import { paintPromptLinkButton } from "./prompt-links.js";
 import { canSteer, composerCommands, composerLive, composerPickTaken, composerSendTaken, dispatchMode, followUp, paintComposer, requestStop, sendIntent, stopGuarding } from "./composer-modes.js";
 import { paintQueue } from "./composer-queue.js";
 import { extractTurnContext } from "./steer-context.js";
 import { openQuoteNote } from "./quote-note.js";
+import { makeRoom, placeOver } from "./cell-quote.js";
 import { clipMarkup, wireClip } from "./composer-bar.js";
-import { blockedSend, fileMarkInk, takeAttachments, wireAttachments } from "./composer-attachments.js";
+import { FILE_MARK_RE, blockedSend, fileMark, fileMarkInk, filesAsMarks, outboundFileMarks, takeAttachments, wireAttachments } from "./composer-attachments.js";
 import { composerClipboardAdapter, pasteFragment, wireChipClipboard } from "./chip-clipboard.js";
 import { notePick, outboundPrPicks, prPickSpans, searchPullRequests } from "./pr-mentions.js";
 import { pasteRoute, pastedTextFile } from "./paste-as-file.js";
 import { IMAGE_MARK_RE, imageTray, inlineImageList, outboundImageMarks } from "./pinned-images.js";
 import { foldPastes, insertMark, isLongPaste, outboundPastes, pasteAt, pasteMark, pastePeek, pasteSpots, pasteStore } from "./pasted-text.js";
+import { waitsForNet } from "./net-state.js";
 import { seatHandle, shellLineOf, shellModeOf, splitPeerHandle } from "./pure-helpers.js";
 import { commandTray } from "./said-command.js";
 import { DIFF_COMMENT, diffCommentLabel } from "./diff-comment.js";
@@ -40,7 +50,9 @@ import { suggestMarkup, suggestMenu } from "./suggest-menu.js";
 import { sayToTeamSeat } from "./team.js";
 import { HiveSocket, RETRY_AFTER, boxText, dropTerminal } from "./terminal-history.js";
 
-function quoteTray(tray, onChange) {
+const talkSaid = () => (cellOn() ? { talk: "conversation" } : {});
+
+function quoteTray(tray, onChange, settle = (change) => change()) {
   const held = [];
   const paint = () => {
     tray.classList.toggle("on", !!tray.querySelector(".att, .sv-paste-peek:not([hidden])"));
@@ -55,7 +67,7 @@ function quoteTray(tray, onChange) {
       held.push(one);
       const chip = document.createElement("div");
       chip.className = "att quote";
-      chip.innerHTML = `<span class="qi"><svg aria-hidden="true"><use href="#i-quote"/></svg></span><span class="qt"></span><button type="button" class="ax" title="${phrase("drop this quote")}">×</button>`;
+      chip.innerHTML = `<span class="qi"><svg aria-hidden="true"><use href="#${cellOn() ? "i-reply" : "i-quote"}"/></svg></span><span class="qt"></span><button type="button" class="ax" title="${phrase("drop this quote")}">×</button>`;
       chip.querySelector(".qt").textContent = one.kind === DIFF_COMMENT ? diffCommentLabel(said) : said;
       if (one.comment) {
         const note = document.createElement("span");
@@ -67,11 +79,16 @@ function quoteTray(tray, onChange) {
       chip.querySelector(".ax").addEventListener("click", () => {
         const at = held.indexOf(one);
         if (at >= 0) held.splice(at, 1);
-        chip.remove();
+        settle(() => {
+          chip.remove();
+          paint();
+        });
+      });
+      settle(() => {
+        tray.appendChild(chip);
         paint();
       });
-      tray.appendChild(chip);
-      paint();
+      return chip;
     },
     clear() {
       held.length = 0;
@@ -92,6 +109,21 @@ const withoutQuotes = (quotes, said) => {
   if (!front || !said.startsWith(front)) return said;
   return said.slice(front.length).replace(/^\n\n/, "");
 };
+
+function joinBoxes(held, more) {
+  const last = (list) => Math.max(0, ...(list || []).map(([n]) => Number(n)));
+  const pictures = last(held.images);
+  const papers = last(held.files);
+  const said = more.text.trim()
+    .replace(IMAGE_MARK_RE, (mark, n) => ((more.images || []).some(([at]) => Number(at) === Number(n)) ? `[Image #${pictures + Number(n)}]` : mark))
+    .replace(FILE_MARK_RE, (mark, n) => ((more.files || []).some(([at]) => Number(at) === Number(n)) ? fileMark(papers + Number(n)) : mark));
+  return {
+    text: held.text?.trim() ? `${held.text.replace(/\s+$/, "")}\n\n${said}` : said,
+    images: [...(held.images || []), ...(more.images || []).map(([n, path]) => [pictures + Number(n), path])],
+    files: [...(held.files || []), ...(more.files || []).map(([n, rec]) => [papers + Number(n), rec])],
+    quotes: [...(held.quotes || []), ...(more.quotes || [])]
+  };
+}
 
 function paintComposerReady(host, ready) {
   host.querySelector(".sv-composer").classList.toggle("ready", ready);
@@ -164,7 +196,7 @@ async function attachFilesToSeat(e, files, marked) {
   done();
   /* the chips come off whether the upload landed or not, so a refusal here left the person looking
      at a box that quietly refused their picture. say it where the picture would have gone. */
-  if (!r?.ok) return void svLine(e, "sv-meta warn", r?.error || phrase("the image did not reach this chat"));
+  if (!r?.ok) return void svLine(e, "sv-meta warn", r?.error || phrase("The image did not reach this chat"));
   for (const path of r.paths) {
     if (isImageName(path)) svAttachImage(e, path);
     else if (e.files) e.files.addReady({ path });
@@ -203,11 +235,14 @@ function noteDriverSleep(e, ev) {
   else if (ev.subtype === "started") e.asleep = ev.asleep === true;
 }
 
-function warmWhileTyping(e, text, now = Date.now()) {
-  if (!e.asleep || e.ws?.readyState !== 1 || !text.trim() || now - (e.warmedAt || 0) < WARM_EVERY_MS) return false;
+function warmSeat(e, now = Date.now()) {
+  if (!e.asleep || e.ws?.readyState !== 1 || now - (e.warmedAt || 0) < WARM_EVERY_MS) return null;
   e.warmedAt = now;
-  void svCmd(e, { type: "warm" });
-  return true;
+  return svCmd(e, { type: "warm" });
+}
+
+function warmWhileTyping(e, text, now = Date.now()) {
+  return !!text.trim() && !!warmSeat(e, now);
 }
 
 function runShellInChat(e, { command, quiet }) {
@@ -241,7 +276,7 @@ function runShellBox(button) {
   const line = shellLineOf(shellBoxLine(button));
   const e = seatOfBox(button);
   if (!line || !e) return;
-  if (e.mirror) return void svLine(e, "sv-meta warn", phrase("a command runs only on the machine that owns the chat"));
+  if (e.mirror) return void svLine(e, "sv-meta warn", phrase("A command only runs on the computer where the chat is"));
   rememberSent(e, `${line.quiet ? "!!" : "!"}${line.command}`);
   runShellInChat(e, line);
   markRan(button);
@@ -297,6 +332,12 @@ const SV_TURNS = 5;
 
 const SV_UNBATCHED_SETTLE_MS = 1500;
 
+const SV_WAIT_LEAVES_MS = 400;
+
+const SV_FILL_MOST_MS = 1500;
+
+const SV_FILLED_PAST = 80;
+
 const UP_KEYS = new Set(["PageUp", "Home", "ArrowUp"]);
 
 const SV_EARLIER_NEAR = 40;
@@ -334,17 +375,34 @@ function svEarlierBar(e, ev) {
   svConvPrepend(e, { key: `${e.tag}:earlier`, kind: "node", el: bar });
 }
 
-function svCutTop(e, key) {
-  const el = svConvElements(e).get(key);
-  if (!el?.getBoundingClientRect) return null;
-  return el.getBoundingClientRect().top - e.scroll.getBoundingClientRect().top;
+const CELL_KEEPS_SCREENS = 3;
+
+const leastLeft = (e) => (document.body.classList.contains("look-cell") ? e.scroll.clientHeight * CELL_KEEPS_SCREENS : e.scroll.clientHeight + SV_EARLIER_NEAR * 2);
+
+function svCutThatFills(e) {
+  const { blocks } = e.conv;
+  const most = svConvCutKey(blocks, SV_KEEP_TURNS, SV_KEEP_BLOCKS);
+  if (!most) return null;
+  const els = svConvElements(e);
+  const least = leastLeft(e);
+  if (e.scroll.scrollHeight < least) return null;
+  const from = svConvShownAt(e.conv);
+  const last = blocks.findIndex((one) => one.key === most);
+  const starts = svConvTurnStarts(blocks).slice(1).filter((start) => start > from);
+  const end = e.scroll.getBoundingClientRect().top + e.scroll.scrollHeight - e.scroll.scrollTop;
+  let left = 0;
+  for (let at = blocks.length - 1; at >= (starts[0] ?? blocks.length); at -= 1) {
+    const box = els.get(blocks[at].key)?.getBoundingClientRect?.();
+    if (box?.height) left = end - box.top;
+    if (at <= last && left >= least && starts.includes(at)) return blocks[at].key;
+  }
+  return null;
 }
 
 function svTrimTurns(e) {
   if (!e.convView) return false;
-  const key = e.atBottom ? svConvCutKey(e.conv.blocks, SV_KEEP_TURNS, SV_KEEP_BLOCKS) : null;
-  const top = key && key !== e.conv.shownFrom ? svCutTop(e, key) : null;
-  const moved = top !== null && top <= 0;
+  const key = e.atBottom ? svCutThatFills(e) : null;
+  const moved = !!key;
   if (moved) e.conv.shownFrom = key;
   if (!e.earlier && !moved) return false;
   if (!e.earlier) svEarlierBar(e, null);
@@ -372,6 +430,7 @@ function svUnfoldTurns(e) {
   svConvShowNow(e);
   e.settling = true;
   e.scroll.scrollTop = y + (e.scroll.scrollHeight - tall);
+  return true;
 }
 
 function svEarlierSeq(events) {
@@ -381,7 +440,9 @@ function svEarlierSeq(events) {
 
 function svSpliceEarlier(blocks, older) {
   const at = blocks[0]?.kind === "node" && String(blocks[0].key).endsWith(":earlier") ? 1 : 0;
-  blocks.splice(at, 0, ...older);
+  const here = new Set(blocks.map((one) => one.told).filter(Boolean));
+  for (const one of older) if (one.kind === "stopped") one.past = true;
+  blocks.splice(at, 0, ...older.filter((one) => !here.has(one.told)));
   return blocks;
 }
 
@@ -422,6 +483,18 @@ async function svLoadEarlier(e) {
   svConvShowNow(e);
   e.settling = true;
   e.scroll.scrollTop = y + (e.scroll.scrollHeight - tall);
+  return true;
+}
+
+const REACH_PAGES = 12;
+
+async function svReachEarlier(e) {
+  for (let page = 0; page < REACH_PAGES && e.earlier && !e.earlier.loading; page += 1) {
+    const tall = e.scroll.scrollHeight;
+    if (!(await svLoadEarlier(e)) || e.scroll.scrollHeight - tall >= e.scroll.clientHeight / 2) return;
+    await new Promise((done) => requestAnimationFrame(done));
+    if (e.scroll.scrollTop > e.scroll.clientHeight) return;
+  }
 }
 
 const SV_WHOLE_TURNS = 1000000;
@@ -470,16 +543,29 @@ function svRevealBlock(e, key) {
   return true;
 }
 
+function svSetLiveAside(e, page) {
+  const live = { ...e };
+  Object.assign(e, {
+    host: e.host.cloneNode(false), box: null, menu: null, bgDialog: null,
+    conv: Object.assign(svConvSeed(), { seq: -page * 1000000 }), convView: null, lastSeq: 0, atBottom: false,
+    draft: null, run: null, memTurn: null, thoughtAt: 0, sent: [], queuedEls: [], pendingTools: new Map(),
+    ask: null, asked: new Map(), decided: [], picks: null,
+    subs: new Map(), subRuns: new Map(), bgTasks: null, bgStarts: null
+  });
+  return () => {
+    const { conv, decided, subRuns, subRunsRev, agentTasks, saidSeqs } = e;
+    for (const key of Object.keys(e)) if (!(key in live)) delete e[key];
+    Object.assign(e, live, {
+      decided: [...decided, ...(live.decided || [])],
+      subRuns: new Map([...subRuns, ...(live.subRuns || [])]),
+      subRunsRev, agentTasks, saidSeqs
+    });
+    return conv.blocks;
+  };
+}
+
 function svEarlierBlocks(e, events, page) {
-  const kept = { conv: e.conv, lastSeq: e.lastSeq, atBottom: e.atBottom, draft: e.draft, run: e.run, sent: e.sent, firstSeq: e.firstSeq, convView: e.convView };
-  e.conv = svConvSeed();
-  e.convView = null;
-  e.conv.seq = -page * 1000000;
-  e.lastSeq = 0;
-  e.atBottom = false;
-  e.draft = null;
-  e.run = null;
-  e.sent = [];
+  const bringLiveBack = svSetLiveAside(e, page);
   try {
     batch(() => {
       let at = 0;
@@ -490,16 +576,7 @@ function svEarlierBlocks(e, events, page) {
       }
     });
   } finally {
-    const older = e.conv.blocks;
-    e.conv = kept.conv;
-    e.lastSeq = kept.lastSeq;
-    e.atBottom = kept.atBottom;
-    e.draft = kept.draft;
-    e.run = kept.run;
-    e.sent = kept.sent;
-    e.firstSeq = kept.firstSeq;
-    e.convView = kept.convView;
-    return older;
+    return bringLiveBack();
   }
 }
 
@@ -527,11 +604,39 @@ function svLinkBatch(e, batch) {
   }
 }
 
+const svWaitLeaves = (e) => setTimeout(() => {
+  e.host.querySelector(".sv-wait")?.remove();
+  e.host.classList.remove("filled");
+}, SV_WAIT_LEAVES_MS);
+
+const svStillShort = (e) => e.scroll.clientHeight > 0 && e.scroll.scrollHeight <= e.scroll.clientHeight + SV_FILLED_PAST;
+
+async function svComeIn(e) {
+  const until = performance.now() + SV_FILL_MOST_MS;
+  e.host.classList.add("filling");
+  svConvFlush(e);
+  while (e.earlier && svStillShort(e) && performance.now() < until) {
+    const { firstSeq } = e;
+    const { shownFrom } = e.conv;
+    if (e.earlier.loading) await new Promise((done) => setTimeout(done, 30));
+    else {
+      await svLoadEarlier(e);
+      if (e.firstSeq === firstSeq && e.conv.shownFrom === shownFrom) break;
+    }
+  }
+  svConvFlush(e);
+  e.atBottom = true;
+  svConvStick(e);
+  e.host.classList.replace("filling", "filled");
+  svWaitLeaves(e);
+}
+
 function connectStructured(e) {
   const ws = new HiveSocket(`/events?name=${encodeURIComponent(e.name)}&where=${e.where}&from=${e.lastSeq}&window=${e.window || "turns"}&turns=${SV_TURNS}`);
   e.ws = ws;
   e.since = Date.now();
   let settled = false;
+  let arrived = false;
   const settle = () => {
     if (settled || e.ws !== ws) return;
     settled = true;
@@ -544,8 +649,13 @@ function connectStructured(e) {
     let obj;
     try { obj = JSON.parse(mev.data); } catch { return; }
     if (!Array.isArray(obj)) return svLinkFrame(e, obj);
+    const comesIn = !arrived && cellOn() && !e.scroll.childElementCount;
     svLinkBatch(e, obj);
     settle();
+    if (arrived) return;
+    arrived = true;
+    if (comesIn) void svComeIn(e);
+    else svWaitLeaves(e);
   };
   ws.onclose = () => { if (e.ws === ws) e.ws = null; };
   ws.onerror = () => {};
@@ -592,6 +702,7 @@ function getStructured(s) {
   host.className = s.mirror ? "sv sv-mirror" : "sv";
   host.innerHTML = `
     <div class="sv-scroll"></div>
+    ${cellOn() ? `<div class="sv-wait">${waitHtml("talk", phrase("Loading the chat"))}</div>` : ""}
     <div class="sv-jump-anchor"><button type="button" class="sv-jump" hidden title="${phrase("back to the end of the chat — new messages pin again")}">${phrase("↓ latest")}</button></div>
     <div class="sv-queue"></div>
     ${suggestMarkup()}
@@ -626,10 +737,12 @@ function getStructured(s) {
         model: "", effort: "", account: undefined, menu: null, quotes: null, talkOff: null };
   e.talkOff = wireTalkButton(host.querySelector(".sv-talk"), () => host.querySelector(".sv-composer textarea"));
   wireClip(host);
+  e.minimap = mountMinimap(e);
   const jump = host.querySelector(".sv-jump");
   const paintJump = () => { jump.hidden = e.atBottom; };
   scroll.addEventListener("scroll", () => {
     const y = scroll.scrollTop;
+    e.scrolledAt = performance.now();
     const bottom = y + scroll.clientHeight >= scroll.scrollHeight - 48;
     const wasBottom = e.atBottom;
     if (e.settling) e.settling = false;
@@ -639,7 +752,10 @@ function getStructured(s) {
     e.lastScrollY = y;
     paintJump();
     if (e.atBottom && !wasBottom) svTrimTurns(e);
-    if (y < SV_EARLIER_NEAR && e.earlier && !e.earlier.loading) svLoadEarlier(e);
+    if (y < SV_EARLIER_NEAR && e.earlier && !e.earlier.loading && !e.reaching) {
+      e.reaching = true;
+      svReachEarlier(e).finally(() => { e.reaching = false; });
+    }
   });
   jump.addEventListener("click", () => {
     e.atBottom = true;
@@ -667,6 +783,9 @@ function getStructured(s) {
   room.observe(host);
   for (const el of host.children) if (el !== scroll) room.observe(el);
   room.observe(host.querySelector(".sv-activity"));
+  new MutationObserver((moves) => {
+    for (const { addedNodes } of moves) for (const el of addedNodes) if (el.nodeType === 1 && !el.classList.contains("cp-gone")) room.observe(el);
+  }).observe(host, { childList: true });
   const gutter = new ResizeObserver(() => svGutter(e));
   gutter.observe(scroll);
   /* the suggest popover's hidden toggle fires the resize above right away, but at that same
@@ -677,7 +796,7 @@ function getStructured(s) {
   host.querySelector(".sv-composer").addEventListener("transitionend", (ev) => {
     if (ev.target === ev.currentTarget) svReserve(e);
   });
-  new ResizeObserver(() => svConvStick(e)).observe(host);
+  new ResizeObserver(() => { svConvStick(e); knowHeights(e); }).observe(host);
   const textarea = host.querySelector("textarea");
   const ink = host.querySelector(".sv-ink");
   /* the box paints nothing itself: when a command is in the text, the textarea goes transparent and
@@ -689,7 +808,7 @@ function getStructured(s) {
     const shellMode = shellModeOf(said);
     composer.classList.toggle("shell", !!shellMode);
     composer.classList.toggle("quiet", shellMode === "quiet");
-    composer.dataset.shellMode = shellMode === "quiet" ? phrase("!! for shell mode · not kept in the chat") : shellMode ? phrase("! for shell mode") : "";
+    composer.dataset.shellMode = shellMode === "quiet" ? phrase("Runs outside the conversation") : shellMode ? phrase("Runs as a command") : "";
     const name = e.command?.name() || "";
     const spot = name ? commandSpot(said, name) : null;
     const pasted = pasteSpots(said).filter((one) => e.pastes?.get(one.n) !== undefined).map((one) => ({ ...one, cls: `ink-chip ink-paste${e.peek?.open() === one.n ? " open" : ""}` }));
@@ -710,12 +829,14 @@ function getStructured(s) {
   wireAttachments(e, { host, textarea, target: () => ({ name: e.name, where: e.where }), busy: () => "" });
   const clipboard = composerClipboardAdapter(e, { where: () => e.where, seat: () => e.name });
   wireChipClipboard(textarea, clipboard);
+  wireLinkPills(textarea, ink, (url, ev) => openLink(e.name, url, ev));
   e.pastes = pasteStore(() => e.name);
   e.peek = pastePeek(host.querySelector(".sv-composer"), textarea, e.pastes, () => paintInk());
   /* a paste too long to read in the box becomes one mark in it; the words go out whole on enter. */
-  const foldIntoBox = (text) => foldPastes(text, (words) => pasteMark(e.pastes.add(words), words));
+  const foldIntoBox = (text) => foldLinks(foldPastes(text, (words) => pasteMark(e.pastes.add(words), words)));
   const pasteWords = (words, plain, redirected) => {
     const route = pasteRoute(words, { plain, folds: isLongPaste, asFile: !e.mirror });
+    if (route === "native" && pasteLinks(textarea, words)) return true;
     if (route === "native" && !redirected) return false;
     if (route === "file") {
       takeAttachments(e, [pastedTextFile(words, `${textarea.value} ${e.files.names().join(" ")}`)]);
@@ -746,14 +867,15 @@ function getStructured(s) {
     paintComposerReady(host, !!textarea.value.trim() || !!e.tray.count() || !!e.files.count() || !!e.quotes?.count() || !!e.command?.count());
     paintComposer(e);
   };
-  const boxNow = () => ({ text: textarea.value, images: [...e.tray.marks], quotes: e.quotes.pinned(), files: e.files.marks() });
+  const boxNow = () => ({ text: linksOut(textarea.value), images: [...e.tray.marks], quotes: e.quotes.pinned(), files: e.files.marks() });
   const heldDraft = () => e.ask?.saved || e.editing?.saved || null;
   const keepBox = (now = false) => {
     if (e.restoring) return;
     const kept = heldDraft() || boxNow();
     (now ? keepDraftNow : keepDraft)(e.name, kept.text, { images: kept.images, quotes: kept.quotes, files: kept.files || [] });
   };
-  e.quotes = quoteTray(host.querySelector(".sv-attach"), () => { paintReady(); keepBox(); });
+  const attached = host.querySelector(".sv-attach");
+  e.quotes = quoteTray(attached, () => { paintReady(); keepBox(); }, (change) => makeRoom(e, attached, change));
   e.command = commandTray(() => { paintReady(); paintInk(); });
   const enqueue = (shownText, sending, pinned, cid, uuid) => {
     const tray = e.host.querySelector(".sv-queue");
@@ -776,6 +898,7 @@ function getStructured(s) {
     if (cid) bubble.dataset.cid = cid;
     if (uuid) bubble.dataset.uuid = uuid;
     if (sending) bubble.sending = sending;
+    if (waitsForNet(e)) bubble.net = "waits";
     for (const path of images) svUserThumb(e, bubble, path);
     return bubble;
   };
@@ -811,7 +934,7 @@ function getStructured(s) {
       paintReady();
       keepBox();
     }
-    svLine(e, "sv-meta warn", r?.error || (back ? phrase("the message did not reach this chat — it is still in the box") : phrase("the message did not reach this chat")));
+    svLine(e, "sv-meta warn", r?.error || (back ? phrase("The message did not reach the chat. It is still in the field") : phrase("The message did not reach the chat")));
   };
   const clearItemRoute = (item) => {
     delete item.dataset.route;
@@ -944,16 +1067,16 @@ function getStructured(s) {
   };
   /* fromDraft says the words came from this seat's textarea. the universal composer sends
      with it false, so what the person is writing down here — and what they attached — survives. */
-  const deliver = (text, sending, fromDraft, steer = false, smart = false) => {
+  const deliver = (text, sending, fromDraft, steer = false, smart = false, about = 0) => {
     if (e.providerTransfer && e.providerTransfer.phase !== "waiting") {
-      svLine(e, "sv-meta", e.providerTransfer.fresh ? phrase("the chat is starting fresh; your draft is kept here until it finishes") : phrase("the provider is changing; your draft is kept here until it finishes"));
+      svLine(e, "sv-meta", e.providerTransfer.fresh ? phrase("The chat is starting over. Your draft waits here") : phrase("The chat is changing to another AI. Your draft waits here"));
       return;
     }
     if (!text && !sending.length) return;
     e.histIdx = null;
     const pinned = fromDraft ? e.quotes.pinned() : [];
     const shellLine = shellLineOf(text);
-    if (shellLine && e.mirror) return void svLine(e, "sv-meta warn", phrase("a command runs only on the machine that owns the chat"));
+    if (shellLine && e.mirror) return void svLine(e, "sv-meta warn", phrase("A command only runs on the computer where the chat is"));
     if (shellLine) {
       rememberSent(e, text);
       runShellInChat(e, shellLine);
@@ -985,6 +1108,7 @@ function getStructured(s) {
     const cid = `c${++e.cmdSeq}-${e.tag}`;
     const going = { cid, text, images: sending, quotes: pinned, steer, smart, fromDraft, row: null };
     if (fromDraft) e.atBottom = true;
+    const flies = fromDraft ? takeOff(host, textarea) : null;
     if (!steer && e.turnOpen) {
       going.row = enqueue(text, sending, pinned, cid, "");
       if (smart && canSteer(e) && hasRouteText(text)) {
@@ -994,11 +1118,13 @@ function getStructured(s) {
     } else {
       userBubble(text, cid, sending, "", "pending");
       if (steer) svConvSteer(e, cid);
+      flies?.(() => saidEl(e, cid));
     }
+    if (fromDraft && going.row) joinLine(going.row, textarea);
     if (fromDraft) clearBox();
     paintComposer(e);
-    const steers = steer ? { steer: true } : {};
-    svCmd(e, sending.length ? { type: "say", text, images: sending, cid, ...steers } : { type: "say", text, cid, ...steers }).then((r) => {
+    const steers = { ...(steer ? { steer: true } : {}), ...(about ? { about } : {}) };
+    svCmd(e, sending.length ? { type: "say", text, images: sending, cid, ...steers, ...talkSaid() } : { type: "say", text, cid, ...steers, ...talkSaid() }).then((r) => {
       sayLanded(going, r);
       paintComposer(e);
     });
@@ -1023,7 +1149,7 @@ function getStructured(s) {
   const putWords = ({ text, images: imgs, quotes: quoted }, mode = "append") => {
     const kept = new Set();
     IMAGE_MARK_RE.lastIndex = 0;
-    const back = withoutQuotes(quoted, text).replace(IMAGE_MARK_RE, (mark, n) => {
+    const back = filesAsMarks(e.files, withoutQuotes(quoted, text)).replace(IMAGE_MARK_RE, (mark, n) => {
       const path = imgs[Number(n) - 1];
       if (!path) return mark;
       kept.add(Number(n) - 1);
@@ -1069,7 +1195,7 @@ function getStructured(s) {
     });
   };
   /* drivers from before resay answer "unknown command": the message is said again and loses its place. */
-  const resay = (item, out) => {
+  const resay = (item, out, { route = true } = {}) => {
     const rewrite = () => {
       item.dataset.text = out.text;
       item.dataset.images = JSON.stringify(out.images);
@@ -1080,7 +1206,7 @@ function getStructured(s) {
     return svCmd(e, { type: "resay", target: item.dataset.cid, text: out.text, images: out.images }).then((r) => {
       if (r?.ok) {
         rewrite();
-        if (followUp() === "smart" && e.turnOpen && canSteer(e)) routeQueuedItem(item, out.text);
+        if (route && followUp() === "smart" && e.turnOpen && canSteer(e)) routeQueuedItem(item, out.text);
         else paintQueue(e);
         return r;
       }
@@ -1097,8 +1223,12 @@ function getStructured(s) {
       });
     });
   };
+  const spokenIn = (snap) => {
+    const out = outboundImageMarks(outboundPrPicks(outboundFileMarks(snap.text.trim(), new Map(snap.files)), e.prPicks, chatHandleTaken), new Map(snap.images));
+    return { text: withQuotes(snap.quotes || [], outboundPastes(out.text, e.pastes.held)), images: out.images };
+  };
   const outgoing = () => {
-    const out = outboundImageMarks(outboundPrPicks(e.files.outbound(textarea.value.trim()), e.prPicks, chatHandleTaken), e.tray.marks);
+    const out = outboundImageMarks(outboundPrPicks(e.files.outbound(linksOut(textarea.value).trim()), e.prPicks, chatHandleTaken), e.tray.marks);
     const woven = weaveHandles(out.text, st.data.sessions, e.name);
     if (woven.error) return { error: woven.error, text: "", images: [], quotes: [] };
     woven.text = outboundPastes(woven.text, e.pastes.held);
@@ -1129,10 +1259,10 @@ function getStructured(s) {
   host.querySelector(".sv-pill-effort").addEventListener("click", () => openSeatPicker(e, "effort"));
   host.querySelector(".sv-pill-account").addEventListener("click", () => openSeatPicker(e, "account"));
   host.querySelector(".sv-ctx").addEventListener("click", () => runNativeCommand(e, "context"));
-  e.type = (text, images = []) => deliver(String(text).trim(), Array.isArray(images) ? images : [], false);
+  e.type = (text, images = [], about = 0) => deliver(String(text).trim(), Array.isArray(images) ? images : [], false, false, false, about);
   const restoreBox = (snap) => {
     e.restoring = true;
-    textarea.value = String(snap?.text || "");
+    textarea.value = foldLinks(snap?.text || "");
     e.tray.clear();
     e.files.restore(snap?.files);
     e.quotes.clear();
@@ -1156,7 +1286,7 @@ function getStructured(s) {
       fresh.set(Number(n), at);
     }
     const freshFiles = e.files.merge(entry.files);
-    const said = String(entry.text || "").replace(IMAGE_MARK_RE, (mark, n) => (fresh.has(Number(n)) ? `[Image #${fresh.get(Number(n))}]` : mark))
+    const said = foldLinks(entry.text || "").replace(IMAGE_MARK_RE, (mark, n) => (fresh.has(Number(n)) ? `[Image #${fresh.get(Number(n))}]` : mark))
       .replace(/\[File #(\d+)\]/g, (mark, n) => (freshFiles.has(Number(n)) ? `[File #${freshFiles.get(Number(n))}]` : mark)).trim();
     if (said) textarea.value = textarea.value.trim() ? `${textarea.value.replace(/\s+$/, "")}\n\n${said}` : said;
     for (const one of entry.quotes || []) e.quotes.add(one.said, one.kind, one.comment);
@@ -1177,6 +1307,8 @@ function getStructured(s) {
     outgoing,
     paste: (words, plain = false) => pasteWords(words, plain, true),
     snapshot: boxNow,
+    spoken: spokenIn,
+    join: joinBoxes,
     restore: restoreBox,
     merge: mergeBox,
     warn: (said, cls = "sv-meta warn") => svLine(e, cls, said),
@@ -1205,7 +1337,9 @@ function getStructured(s) {
   };
   scroll.addEventListener("mouseover", (ev) => {
     const block = ev.target.closest?.(".sv-msg, .sv-user");
-    light(block && scroll.contains(block) ? svRunTail(block) : null);
+    const tail = block && scroll.contains(block) ? svRunTail(block) : null;
+    if (cellOn()) return light(!block || block.classList.contains("streaming") || performance.now() - (e.scrolledAt || 0) < 160 ? null : block);
+    light(tail);
   });
   scroll.addEventListener("mouseleave", () => light(null));
   /* the folded paste in the chat closes on esc too, once its head has been clicked. */
@@ -1220,7 +1354,7 @@ function getStructured(s) {
   const quotePop = document.createElement("button");
   quotePop.type = "button";
   quotePop.className = "sv-quote-pop";
-  quotePop.innerHTML = `<svg aria-hidden="true"><use href="#i-quote"/></svg><span>${phrase("quote")}</span>`;
+  quotePop.innerHTML = `<svg aria-hidden="true"><use href="#${cellOn() ? "i-reply" : "i-quote"}"/></svg><span>${phrase("quote")}</span>`;
   host.appendChild(quotePop);
   let picked = null;
   const dropQuotePop = () => { quotePop.classList.remove("on"); picked = null; };
@@ -1244,6 +1378,7 @@ function getStructured(s) {
     picked = found;
     quotePop.classList.add("on");
     const frame = host.getBoundingClientRect();
+    if (cellOn()) return placeOver(quotePop, found.box, frame);
     const top = found.box.bottom - frame.top + 6;
     const left = found.box.left - frame.left;
     quotePop.style.top = `${Math.max(2, Math.min(top, frame.height - quotePop.offsetHeight - 2))}px`;
@@ -1259,9 +1394,9 @@ function getStructured(s) {
     const quoted = { said: picked.said, kind: blockKind(picked.block), box: picked.box };
     document.getSelection()?.removeAllRanges();
     dropQuotePop();
-    if (!composerLive(e)) {
+    if (cellOn() || !composerLive(e)) {
       e.quotes.add(quoted.said, quoted.kind);
-      return void textarea.focus();
+      return textarea.focus({ preventScroll: true });
     }
     openQuoteNote(e, quoted, (comment, send) => {
       e.quotes.add(quoted.said, quoted.kind, comment);
@@ -1280,7 +1415,7 @@ function getStructured(s) {
   };
   new ResizeObserver(() => { if (textarea.value) autosize(); }).observe(host);
   const fill = (text) => {
-    textarea.value = text;
+    textarea.value = foldLinks(text);
     autosize();
     paintReady();
     paintInk();
@@ -1326,7 +1461,7 @@ function getStructured(s) {
   };
   const historyOpen = (dir) => {
     if (e.tray.count() || e.files.count() || e.quotes.count() || e.ask) return false;
-    const recalled = e.histIdx != null && textarea.value === e.sent[e.histIdx];
+    const recalled = e.histIdx != null && linksOut(textarea.value) === e.sent[e.histIdx];
     if (dir < 0 && textarea.value && !recalled) return false;
     if (dir > 0 && !recalled) return false;
     return caretOnEdge(textarea, dir);
@@ -1404,9 +1539,11 @@ function getStructured(s) {
       else textarea.blur();
     }
   });
+  textarea.addEventListener("pointerdown", () => { if (cellOn()) warmSeat(e); });
+  writeFromTheFloor(textarea.closest(".sv-composer"), textarea);
   textarea.addEventListener("input", () => {
     warmWhileTyping(e, textarea.value);
-    if (e.histIdx != null && textarea.value !== e.sent[e.histIdx]) e.histIdx = null;
+    if (e.histIdx != null && linksOut(textarea.value) !== e.sent[e.histIdx]) e.histIdx = null;
     if (e.stashOpen) e.stashOpen = false;
     keepBox();
     e.tray.sync();
@@ -1463,8 +1600,11 @@ function soakDrafts() {
   for (const e of structPool.values()) {
     const textarea = e.host.querySelector(".sv-composer textarea");
     if (!textarea) continue;
-    const said = draftFromElsewhere(e.name, textarea.value, document.activeElement === textarea);
-    if (said !== null) e.fill?.(said);
+    const held = e.ask?.saved || e.editing?.saved;
+    const said = draftFromElsewhere(e.name, held ? held.text : linksOut(textarea.value), !held && document.activeElement === textarea);
+    if (said === null) continue;
+    if (held) held.text = said;
+    else e.fill?.(said);
   }
 }
 
@@ -1533,11 +1673,13 @@ function svReserve(e) {
   const air = parseFloat(getComputedStyle(e.host).getPropertyValue("--sv-air-room")) || SV_AIR;
   const room = Math.max(8, Math.round((floor - ceiling) / scale) + air);
   if (e.reserved === room) return;
+  const settle = keepRoom(e);
   e.reserved = room;
   e.scroll.style.paddingBottom = `${room}px`;
+  e.host.style.setProperty("--sv-room", `${room}px`);
   e.scroll.style.setProperty("--sv-fade", `${room}px`);
   e.scroll.style.setProperty("--sv-air", `${air}px`);
-  svConvStick(e);
+  settle(() => svConvStick(e));
 }
 
 let healFrame = 0;
@@ -1619,7 +1761,7 @@ const chatHandleTaken = (handle) => {
   return (st.data?.sessions || []).some((one) => seatHandle(one) === asked || one.name.toLowerCase() === asked);
 };
 
-const listInkMarks = (said) => [...listMarks(said).map((mark) => ({ ...mark, cls: mark.kind === "ul" ? "ink-bullet" : "ink-num" })), ...inkChips(said), ...fileMarkInk(said), ...prPickSpans(said, chatHandleTaken)];
+const listInkMarks = (said) => [...linkInk(said), ...listMarks(said).map((mark) => ({ ...mark, cls: mark.kind === "ul" ? "ink-bullet" : "ink-num" })), ...inkChips(said), ...fileMarkInk(said), ...prPickSpans(said, chatHandleTaken)];
 
 function drawInk(composer, ink, textarea, found) {
   const said = textarea.value;
@@ -1636,6 +1778,7 @@ function drawInk(composer, ink, textarea, found) {
     const token = document.createElement("span");
     token.className = mark.cls;
     token.textContent = said.slice(mark.start, mark.end);
+    mark.dress?.(token);
     ink.append(document.createTextNode(said.slice(last, mark.start)), token);
     last = mark.end;
   }
@@ -1656,4 +1799,4 @@ function offeredCommands(e) {
   return { list: [...list.filter((name) => !(name in extra)), ...Object.keys(extra)], info: { ...info, ...extra } };
 }
 
-export { SV_AIR, WARM_EVERY_MS, drawInk, listInkMarks, SV_EARLIER_NEAR, SV_FLOOR, SV_KEEP_BLOCKS, SV_KEEP_TURNS, SV_SPARE, SV_TURNS, asQuote, attachFilesToSeat, blockKind, connectStructured, getStructured, interruptStructured, healStructuredScroll, keepStructuredUp, loadingChips, mountStructured, quoteTray, rememberSent, runShellBox, seatReceiving, seatRefused, shellBoxToChat, shapeComposer, soakDrafts, stepHistory, svAttachImage, svCmd, svEarlier, svEarlierBar, svEarlierBlocks, svEarlierSay, svEarlierSeq, svEarlierWords, svFlightScale, svGutter, svLoadEarlier, svLoadWhole, svLoadingChips, svNarrow, svRevealBlock, svReserve, svReset, svRoom, svSpliceEarlier, svTrimTurns, svTypePath, svUnfoldTurns, noteDriverSleep, warmWhileTyping, SV_UNBATCHED_SETTLE_MS, withQuotes, withoutQuotes };
+export { SV_AIR, WARM_EVERY_MS, warmSeat, drawInk, listInkMarks, SV_EARLIER_NEAR, SV_FLOOR, SV_KEEP_BLOCKS, SV_KEEP_TURNS, SV_SPARE, SV_TURNS, asQuote, attachFilesToSeat, blockKind, connectStructured, getStructured, interruptStructured, joinBoxes, healStructuredScroll, keepStructuredUp, loadingChips, mountStructured, quoteTray, rememberSent, runShellBox, seatReceiving, seatRefused, shellBoxToChat, shapeComposer, soakDrafts, stepHistory, svAttachImage, svCmd, svEarlier, svEarlierBar, svEarlierBlocks, svEarlierSay, svEarlierSeq, svEarlierWords, svFlightScale, svGutter, svLoadEarlier, svLoadWhole, svLoadingChips, svNarrow, svRevealBlock, svReserve, svReset, svRoom, svSpliceEarlier, svTrimTurns, svTypePath, svUnfoldTurns, noteDriverSleep, warmWhileTyping, SV_UNBATCHED_SETTLE_MS, withQuotes, withoutQuotes };

@@ -1,6 +1,6 @@
 const { contextBridge, ipcRenderer } = require("electron");
 
-function bridgePasskeys(ask) {
+function bridgePasskeys(ask, stop) {
   const container = navigator.credentials;
   if (!container || typeof PublicKeyCredential === "undefined") return;
   const native = { get: container.get.bind(container), create: container.create.bind(container) };
@@ -68,10 +68,11 @@ function bridgePasskeys(ask) {
     const signal = options.signal;
     if (signal && signal.aborted) return Promise.reject(aborted());
     return new Promise((resolve, reject) => {
-      if (signal) signal.addEventListener("abort", () => reject(aborted()), { once: true });
+      const token = Array.from(crypto.getRandomValues(new Uint8Array(12)), (byte) => byte.toString(16).padStart(2, "0")).join("");
+      if (signal) signal.addEventListener("abort", () => { stop(token); reject(aborted()); }, { once: true });
       let request = null;
       try { request = wired(kind, asked); } catch (err) { return reject(new DOMException(String(err && err.message || err), "NotSupportedError")); }
-      ask(kind, request).then((answer) => {
+      ask(kind, request, token).then((answer) => {
         if (answer && answer.credential) return resolve(credentialOf(kind, answer.credential));
         const why = answer && answer.error || {};
         reject(new DOMException(why.message || "The passkey was not given.", why.name || "NotAllowedError"));
@@ -98,10 +99,30 @@ if (location.protocol === "https:") {
   try {
     contextBridge.executeInMainWorld({
       func: bridgePasskeys,
-      args: [(kind, request) => ipcRenderer.invoke("seat-browser:passkey", { kind, options: request })]
+      args: [
+        (kind, request, token) => ipcRenderer.invoke("seat-browser:passkey", { kind, options: request, token }),
+        (token) => ipcRenderer.send("seat-browser:passkey-stop", token)
+      ]
     });
   } catch {}
 }
+
+function bridgeQuestions(ask) {
+  const said = (value, given) => (given ? String(value) : "");
+  window.alert = function alert(text) { ask({ kind: "alert", text: said(text, arguments.length) }); };
+  window.confirm = function confirm(text) { return !!ask({ kind: "confirm", text: said(text, arguments.length) }).ok; };
+  window.prompt = function prompt(text, value) {
+    const answer = ask({ kind: "prompt", text: said(text, arguments.length), value: value === undefined ? "" : String(value) });
+    return answer.ok ? String(answer.text) : null;
+  };
+}
+
+try {
+  contextBridge.executeInMainWorld({
+    func: bridgeQuestions,
+    args: [(asked) => ipcRenderer.sendSync("seat-browser:dialog", asked) || { ok: false, text: "" }]
+  });
+} catch {}
 
 let picking = false;
 let outline = null;

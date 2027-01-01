@@ -1,0 +1,41 @@
+{
+  "order": 0,
+  "title": {
+    "en": "The phone moves in one way only",
+    "pt-BR": "No celular, tudo abre do mesmo jeito"
+  },
+  "text": {
+    "en": "Every screen comes in from the right, and a new chat looks like any other.",
+    "pt-BR": "Toda tela entra pela direita, e o chat novo tem a mesma cara de uma conversa."
+  },
+  "words": {
+    "chats": {
+      "en": "Chats",
+      "pt-BR": "Chats"
+    },
+    "one": {
+      "en": "Trip in March",
+      "pt-BR": "Viagem de março"
+    },
+    "two": {
+      "en": "Garden plan",
+      "pt-BR": "Plano do jardim"
+    },
+    "three": {
+      "en": "Recipe book",
+      "pt-BR": "Livro de receitas"
+    },
+    "new": {
+      "en": "New chat",
+      "pt-BR": "Chat novo"
+    },
+    "ask": {
+      "en": "What should this chat do?",
+      "pt-BR": "O que este chat deve fazer?"
+    },
+    "write": {
+      "en": "Write here",
+      "pt-BR": "Escreva aqui"
+    }
+  }
+}

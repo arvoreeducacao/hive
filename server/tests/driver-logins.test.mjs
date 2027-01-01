@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { join } from "node:path";
+import { claudeEnv } from "../engine/claude-options.mjs";
 
 const HERE = fileURLToPath(new URL("..", import.meta.url));
 const read = (file) => readFileSync(join(HERE, "engine", file), "utf8");
@@ -25,7 +26,7 @@ for (const [file, shape] of Object.entries(DRIVERS)) {
     assert.match(driver, /bornIn: accountDirFromEnv\((?:AGENT|agentName), process\.env\)/);
     assert.match(driver, shape.busy);
     assert.match(driver, /persistSession\(\{ home: logins\.home \}\)/);
-    assert.match(driver, /setInterval\(\(\) => \{ logins\.goHome\(\)\.catch\(\(\) => \{\}\); \}, 60000\)/);
+    assert.match(driver, /setInterval\(\(\) => \{ logins\.lookForRoom\(\)\.catch\(\(\) => \{\}\); \}, 60000\)/);
   });
 
   test(`${file}: every child the seat spawns runs inside the login's folder`, () => {
@@ -67,5 +68,11 @@ test("driver.mjs: what the first mission reads about the API key is declared bef
 });
 
 test("driver.mjs: a Claude chat never loads the person's claude.ai connectors, so Slack is only reached through the hub", () => {
-  assert.match(read("driver.mjs"), /^process\.env\.ENABLE_CLAUDEAI_MCP_SERVERS = "false";$/m);
+  assert.match(read("driver.mjs"), /^claudeEnv\(process\.env\);$/m);
+  assert.equal(claudeEnv({ ENABLE_CLAUDEAI_MCP_SERVERS: "true" }).ENABLE_CLAUDEAI_MCP_SERVERS, "false");
+});
+
+test("driver.mjs: the first word of a Claude chat never waits for a slow MCP server, unless the person set the wait", () => {
+  assert.equal(claudeEnv({}).CLAUDE_CODE_MCP_STARTUP_WAIT_MS, "0");
+  assert.equal(claudeEnv({ CLAUDE_CODE_MCP_STARTUP_WAIT_MS: "900" }).CLAUDE_CODE_MCP_STARTUP_WAIT_MS, "900");
 });

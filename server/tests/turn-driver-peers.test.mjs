@@ -23,7 +23,21 @@ test("opencode is handed the hive's own tools and the hub's gateway servers thro
     env: { HIVE_MCP_GATEWAY_TOKEN: "gw-secret", METRICS_TOKEN: "sz-secret" }
   });
   const parsed = JSON.parse(content);
-  assert.deepEqual(parsed.mcp.hive, { type: "local", command: [process.execPath, "/app/server/peer/peer-mcp.mjs"], environment: { HIVE_SEAT: "orca", HIVE_STATE_DIR: "/home/me/.hive" }, enabled: true });
+  assert.deepEqual(parsed.mcp.hive, { type: "local", command: [process.execPath, "/app/server/peer/peer-mcp.mjs"], environment: { HIVE_SEAT: "orca", HIVE_SIDE: "local", HIVE_STATE_DIR: "/home/me/.hive" }, enabled: true });
+  const viaGw = JSON.parse(opencodeMcpConfig({
+    seat: "orca",
+    side: "local",
+    base: "/home/me/.hive",
+    peerMcp: "/app/server/peer/peer-mcp.mjs",
+    gateway: { ok: true, peer: true, port: 4671, servers: ["linear"], hub: true },
+    env: { HIVE_MCP_GATEWAY_TOKEN: "gw-secret" },
+  }));
+  assert.deepEqual(viaGw.mcp.hive, {
+    type: "remote",
+    url: "http://127.0.0.1:4671/mcp/hive",
+    enabled: true,
+    headers: { Authorization: "Bearer gw-secret", "X-Hive-Seat": "orca", "X-Hive-Side": "local", "X-Hive-State-Dir": "/home/me/.hive" },
+  });
   assert.deepEqual(parsed.mcp.hub, { type: "remote", url: "http://127.0.0.1:4671/mcp/hub", enabled: true, headers: { Authorization: "Bearer gw-secret" } });
   assert.deepEqual(parsed.mcp.metrics, { type: "remote", url: "https://metrics.example.test/mcp", enabled: true, headers: { Authorization: "Bearer sz-secret" } });
   assert.equal(opencodeMcpConfig({}), "", "with nothing to hand over there is no config to force on the person");
@@ -38,7 +52,8 @@ test("opencode is handed the hive's own tools and the hub's gateway servers thro
 test("the turn driver starts the gateway and runs every turn with the agent's config env", () => {
   assert.match(driver, /const gateway = await ensureGateway\(\{ hub: hubFor\(cwd\) \}\)/);
   assert.match(driver, /subtype: "mcp_gateway"/);
-  assert.match(driver, /return \{ \.\.\.inherited, \.\.\.providerEnv\(agentName, accountDir\), \.\.\.\(agent\.turnEnv \? agent\.turnEnv\(\{ seat: name, base, peerMcp: PEER_MCP, gateway: gatewayLink, remote: hubRemoteServers\(hubFor\(cwd\)\) \}\) : \{\}\) \};/);
+  assert.match(driver, /emit\(mcpPeerEvent\(peerServerFor\(\{ seat: name, side, home: base, entry: PEER_MCP, gateway: gatewayLink, env: turnEnv \}\), gateway\)\);/);
+  assert.match(driver, /return \{ \.\.\.baseEnv, \.\.\.\(agent\.turnEnv \? agent\.turnEnv\(\{ seat: name, side, base, peerMcp: PEER_MCP, gateway: gatewayLink, remote: hubRemoteServers\(hubFor\(cwd\)\), env: baseEnv \}\) : \{\}\) \};/);
   const run = cut("function runTurn(", "child.stdout.on");
   assert.match(run, /const env = envForThisTurn\(\);[\s\S]*spawn\(agent\.binary, args, \{ cwd, env,/, "the turn runs without the config env, so opencode has no hive tools");
   const env = cut("function envForThisTurn(", "function runTurn(");

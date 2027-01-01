@@ -1,4 +1,6 @@
+import { cellOn } from "./cell-on.js";
 import { esc, phrase, svgIcon } from "./core.js";
+import { waitHtml } from "./waiting.js";
 
 const fold = (text) => String(text || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
 
@@ -73,7 +75,7 @@ function openFolderMenu(anchor, { host, start = "", onPick, refocus, pull = pull
     const rows = state.shown.map((one, at) => `<button type="button" role="option" data-at="${at}" aria-selected="${at === state.at}" class="${at === state.at ? "at" : ""}${one.kind === "use" ? " use" : ""}">${svgIcon(one.icon)}<span class="l">${esc(one.label)}</span>${one.note ? `<small>${esc(one.note)}</small>` : ""}</button>`).join("");
     const more = state.seen?.more ? `<div class="none">${esc(phrase("and {n} more — type the path to reach them", { n: state.seen.more }))}</div>` : "";
     const said = state.error ? `<div class="none bad">${esc(state.error)}</div>`
-      : state.loading && !state.seen ? `<div class="none">${esc(phrase("loading…"))}</div>`
+      : state.loading && !state.seen ? cellOn() ? waitHtml("few", phrase("loading…")) : `<div class="none">${esc(phrase("loading…"))}</div>`
       : !rows ? `<div class="none">${esc(phrase("nothing with that name"))}</div>` : "";
     list.innerHTML = `${said}${rows}${more}`;
     el.classList.toggle("busy", state.loading);

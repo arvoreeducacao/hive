@@ -25,7 +25,7 @@ const contract = (state, kind) => item(
   { group: "hub-checkout", fix: { label: `label ${kind}`, command: `cmd ${kind}`, kind } }
 );
 
-const report = (...items) => ({ dev: "rafael", pod: "ws-rafael-0", ranWith: "/opt/hive/doctor.mjs", generatedAt: "2026-08-25T14:11:53Z", automatic: [], items });
+const report = (...items) => ({ dev: "renan", pod: "ws-renan-0", ranWith: "/opt/hive/doctor.mjs", generatedAt: "2026-08-25T14:11:53Z", automatic: [], items });
 
 test("the doctor's ids know which card of the pod screen they belong to", () => {
   assert.equal(strip.slotOf("disk"), "diskCard");

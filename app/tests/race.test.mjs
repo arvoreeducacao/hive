@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { RACE_MAX, raceBrief, raceCount, raceMissions, raceOf } from "../lib/race.mjs";
+import { RACE_MAX, raceBrief, raceCount, raceMissions } from "../lib/race.mjs";
 
 test("a race is two to four chats, never one, never a crowd", () => {
   assert.equal(raceCount(undefined), 1);
@@ -35,11 +35,3 @@ test("an unnamed race lets each chat be named from the mission, and keeps the er
   assert.ok(born.every((one) => one.errand === "login quebrado"));
 });
 
-test("a group of seats is a race only when every seat carries the same size and there is more than one", () => {
-  assert.equal(raceOf([{ race: 3 }, { race: 3 }, { race: 3 }]), 3);
-  assert.equal(raceOf([{ race: 3 }, { race: 3 }]), 3, "a race with a seat already gone is still a race");
-  assert.equal(raceOf([{ race: 3 }]), 0);
-  assert.equal(raceOf([{ race: 3 }, {}]), 0);
-  assert.equal(raceOf([{}, {}]), 0);
-  assert.equal(raceOf([]), 0);
-});

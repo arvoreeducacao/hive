@@ -1,7 +1,7 @@
+import { cellOn } from "./cell-on.js";
 import { svCmd } from "./chat-stretches.js";
-import { svConvAppend, svConvKey, svConvShow } from "./conversation-model.js";
+import { svConvAppend, svConvKey, svConvPush, svConvShow } from "./conversation-model.js";
 import { phrase } from "./core.js";
-import { svLine } from "./structured-seats.js";
 
 const MCP_LOOKS_AFTER = [3000, 12000, 45000];
 
@@ -90,6 +90,7 @@ function showGroup(group) {
 }
 
 function paintMcpSignIn(e, session, name) {
+  if (cellOn()) return null;
   const key = announcedKey(e, session, name);
   if (announced.has(key)) return null;
   announced.add(key);
@@ -102,7 +103,7 @@ function paintMcpSignIn(e, session, name) {
   button.textContent = phrase("Sign in");
   button.addEventListener("click", (ev) => {
     ev.stopPropagation();
-    mcpAuthenticate(e, name, row, (cls, text) => rowBecomesLine(e, group, row, cls, text));
+    mcpAuthenticate(e, name, row, (said) => rowBecomesLine(e, group, row, said));
   });
   group.notice.querySelector(".mcp-list").appendChild(row);
   showGroup(group);
@@ -110,12 +111,16 @@ function paintMcpSignIn(e, session, name) {
   return group.block;
 }
 
-function rowBecomesLine(e, group, row, cls, text) {
+const signInLine = (e, { name, says, ready }) => ({ key: svConvKey(e), kind: "meta", cls: ready ? "sv-meta sv-linked" : "sv-meta sv-linked warn", text: `${name} ${says}`, linked: { name, says, ready, at: Date.now() } });
+
+const saySignedIn = (e, said) => svConvPush(e, signInLine(e, said));
+
+function rowBecomesLine(e, group, row, said) {
   row.remove();
   const blocks = e.conv?.blocks || [];
   const at = blocks.indexOf(group.block);
-  if (at < 0) return void svLine(e, cls, text);
-  const line = { key: svConvKey(e), kind: "meta", cls, text };
+  if (at < 0) return void saySignedIn(e, said);
+  const line = signInLine(e, said);
   if (rowsOf(group).length) {
     blocks.splice(at, 0, line);
     showGroup(group);
@@ -126,7 +131,7 @@ function rowBecomesLine(e, group, row, cls, text) {
 function pasteBoxFor(e, serverName, btn) {
   const paste = document.createElement("div");
   paste.className = "auth-paste";
-  paste.innerHTML = `<input placeholder="${phrase("finish the login, then paste the url of the page it lands on (even a broken localhost one)")}" /><button type="button">${phrase("confirm")}</button>`;
+  paste.innerHTML = `<input placeholder="${phrase("sign in there, then paste here the address of the last page, even if it did not open")}" /><button type="button">${phrase("confirm")}</button>`;
   const input = paste.querySelector("input");
   const go = paste.querySelector("button");
   const sendRedirect = async () => {
@@ -145,7 +150,7 @@ function pasteBoxFor(e, serverName, btn) {
       input.disabled = false;
       go.textContent = phrase("confirm");
       go.classList.remove("busy");
-      btn.textContent = phrase("waiting for the redirect url…");
+      btn.textContent = phrase("waiting for the address of the last page…");
     }
   };
   go.addEventListener("click", sendRedirect);
@@ -153,18 +158,20 @@ function pasteBoxFor(e, serverName, btn) {
   return paste;
 }
 
+const connectedSays = (n) => (!n ? phrase("connected") : n === 1 ? phrase("connected · {n} tool", { n }) : phrase("connected · {n} tools", { n }));
+
 async function reconnectAfterLogin(e, serverName) {
   let back = await svCmd(e, { type: "control", op: "mcpReconnect", server: serverName });
   if (!back?.ok) back = await svCmd(e, { type: "control", op: "mcpReload" });
   if (!back?.ok) {
     await svCmd(e, { type: "control", op: "reinit" });
-    return { cls: "sv-meta", text: phrase("{name} authenticated — reopen the seat with the same name for its tools to answer here", { name: serverName }) };
+    return { name: serverName, ready: false, says: phrase("is signed in. Reopen this chat to use it here") };
   }
   const now = (Array.isArray(back.data) ? back.data : []).find((s) => s.name === serverName);
   const live = !now || now.status === "connected";
   return live
-    ? { cls: "sv-meta", text: phrase("{name} authenticated — its tools answer in this seat now", { name: serverName }) }
-    : { cls: "sv-meta warn", text: phrase("{name} authenticated, but the seat could not reconnect to it — reopen the seat with the same name", { name: serverName }) };
+    ? { name: serverName, ready: true, says: connectedSays(now?.tools?.length) }
+    : { name: serverName, ready: false, says: phrase("is signed in, but this chat could not reach it. Reopen the chat to use it") };
 }
 
 async function mcpAuthenticate(e, serverName, row, settle) {
@@ -183,7 +190,7 @@ async function mcpAuthenticate(e, serverName, row, settle) {
   };
   btn.disabled = true;
   er.textContent = "";
-  btn.textContent = e.where === "cloud" ? phrase("getting the login url…") : phrase("waiting for the browser…");
+  btn.textContent = e.where === "cloud" ? phrase("getting the login page…") : phrase("waiting for the browser…");
   const q = `name=${encodeURIComponent(e.name)}&server=${encodeURIComponent(serverName)}`;
   const started = await fetch("/api/mcp/login", {
     method: "POST", headers: { "content-type": "application/json" },
@@ -202,7 +209,7 @@ async function mcpAuthenticate(e, serverName, row, settle) {
       link.target = "_blank";
       link.textContent = phrase("open the login page");
       row.appendChild(link);
-      btn.textContent = phrase("waiting for the redirect url…");
+      btn.textContent = phrase("waiting for the address of the last page…");
       paste = pasteBoxFor(e, serverName, btn);
       row.after(paste);
     }
@@ -210,8 +217,7 @@ async function mcpAuthenticate(e, serverName, row, settle) {
       btn.textContent = phrase("reconnecting…");
       paste?.remove();
       link?.remove();
-      const said = await reconnectAfterLogin(e, serverName);
-      settle(said.cls, said.text);
+      settle(await reconnectAfterLogin(e, serverName));
       return;
     }
     if (job.state === "failed") return void putBack(job.error || phrase("the login did not go through"));
@@ -219,4 +225,4 @@ async function mcpAuthenticate(e, serverName, row, settle) {
   putBack(phrase("the login timed out"));
 }
 
-export { MCP_LOOKS_AFTER, mcpAuthenticate, mcpSignInsAtInit, paintMcpSignIn, signsInHere };
+export { MCP_LOOKS_AFTER, mcpAuthenticate, mcpSignInsAtInit, paintMcpSignIn, saySignedIn, signsInHere };

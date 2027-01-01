@@ -1,3 +1,4 @@
+import { cellOn } from "./cell-on.js";
 import { hidePeek, openShot, showPeek } from "./picture-preview.js";
 
 const IMAGE_IN_LINE = /[~.\w/@+-]*[\w@+-]\.(?:png|jpe?g|gif|webp|bmp|avif|svg)\b/gi;
@@ -76,8 +77,19 @@ const FILE_URL = /file:\/\/(\/[^\s<>"'`)\]]+\.(?:png|jpe?g|gif|webp|bmp|avif|svg
 
 const SHOTS_IN_A_SAID = 6;
 
+const SHOWN_IN_PLACE = /!\[[^\]\n]*\]\((?:<([^>\n]+)>|([^()\s]+))\)/g;
+
+function apartFromShown(text) {
+  const shown = new Set();
+  const rest = text.replace(SHOWN_IN_PLACE, (_, wrapped, bare) => {
+    shown.add(wrapped || bare);
+    return " ";
+  });
+  return { rest, shown };
+}
+
 function shotsOfSaid(text) {
-  const said = String(text || "");
+  const { rest: said, shown } = cellOn() ? apartFromShown(String(text || "")) : { rest: String(text || ""), shown: new Set() };
   const found = [];
   FILE_URL.lastIndex = 0;
   for (let m; (m = FILE_URL.exec(said)); ) {
@@ -85,7 +97,7 @@ function shotsOfSaid(text) {
   }
   const plain = said.replace(FILE_URL, " ");
   for (const hit of imagesInLine(plain)) found.push(hit.path);
-  return [...new Set(found)].slice(0, SHOTS_IN_A_SAID);
+  return [...new Set(found)].filter((path) => !shown.has(path)).slice(0, SHOTS_IN_A_SAID);
 }
 
 function shotsOfTool(fromInput, text, content) {

@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { mkdtempSync, mkdirSync, utimesSync, writeFileSync, existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { SHOTS_DAYS, measureShots, shotsDaysOf, staleShots, sweepShots } from "../lib/shots-sweep.mjs";
+import { SHOTS_DAYS, measureShots, staleShots, sweepShots } from "../lib/shots-sweep.mjs";
 
 const DAY = 24 * 60 * 60 * 1000;
 const now = Date.parse("2026-09-21T12:00:00Z");
@@ -23,13 +23,6 @@ test("a shot older than seven days is stale, a younger one is kept", () => {
 
 test("zero days switches the sweep off", () => {
   assert.deepEqual(staleShots([{ name: "old.png", at: 0 }], { now, days: 0 }), []);
-});
-
-test("the days come from HIVE_SHOTS_DAYS, and a bad value falls back to seven", () => {
-  assert.equal(shotsDaysOf({}), SHOTS_DAYS);
-  assert.equal(shotsDaysOf({ HIVE_SHOTS_DAYS: "3" }), 3);
-  assert.equal(shotsDaysOf({ HIVE_SHOTS_DAYS: "0" }), 0);
-  assert.equal(shotsDaysOf({ HIVE_SHOTS_DAYS: "never" }), SHOTS_DAYS);
 });
 
 test("the sweep walks every chat folder, removes only the stale files and says how much it freed", async () => {

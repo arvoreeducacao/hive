@@ -28,13 +28,13 @@ function harness() {
     shelfRepoUrl: async () => "https://github.com/acme/artifacts",
     shelfPull: async () => { calls.pulls += 1; return { ok: true }; },
     shelfIndex: () => ({ pages: [] }),
-    getDev: () => "guilherme",
+    getDev: () => "gael",
     readShelfComments: (home, slug) => ({ comments: slug === "catalogacao-de-livros" ? kept.comments : [] }),
     commentOnShelf: async (asked) => { calls.commented.push(asked); return { comment: { id: "c-2", ...asked }, comments: kept.comments, pushed: true }; },
     settleShelfComment: async (asked) => { calls.settled.push(asked); return { comment: { id: asked.id, done: asked.done }, comments: kept.comments, pushed: true }; },
     withPinShim: (html) => `${html}<script data-hive-shelf-pins></script>`,
     seatIsOnAPage: (asked) => { calls.stood.push(asked); return asked.slug !== "mesmo-lugar"; },
-    whoIsOnThePage: async (slug) => (slug === "catalogacao-de-livros" ? [{ dev: "mateus", el: "criar-turma", colour: "#e58bb0", mine: false }] : []),
+    whoIsOnThePage: async (slug) => (slug === "catalogacao-de-livros" ? [{ dev: "milo", el: "criar-turma", colour: "#e58bb0", mine: false }] : []),
     publishPanel: async () => { calls.published += 1; },
     now: () => 77
   });
@@ -62,7 +62,7 @@ test("the page goes out with the pin shim, and the length says so", async () => 
 test("reading the comments of a page says who is reading, and only pulls when asked", async () => {
   const hive = harness();
   const read = await hive.call("/api/shelf/comments", { query: "?slug=catalogacao-de-livros" });
-  assert.deepEqual(read.answers, [{ value: { me: "guilherme", comments: [{ id: "c-1", who: "rita", text: "oi", tab: "telas", v: 1, done: false }] }, status: 200 }]);
+  assert.deepEqual(read.answers, [{ value: { me: "gael", comments: [{ id: "c-1", who: "rita", text: "oi", tab: "telas", v: 1, done: false }] }, status: 200 }]);
   assert.equal(hive.calls.pulls, 0);
   await hive.call("/api/shelf/comments", { query: "?slug=catalogacao-de-livros&pull=1" });
   assert.equal(hive.calls.pulls, 1);
@@ -131,7 +131,7 @@ test("the seat says which page and which piece it is standing on, and only when 
 test("the page can ask who else is looking at it", async () => {
   const hive = harness();
   const said = await hive.call("/api/shelf/watching", { query: "?slug=catalogacao-de-livros" });
-  assert.deepEqual(said.answers[0].value.watching, [{ dev: "mateus", el: "criar-turma", colour: "#e58bb0", mine: false }]);
+  assert.deepEqual(said.answers[0].value.watching, [{ dev: "milo", el: "criar-turma", colour: "#e58bb0", mine: false }]);
   const bad = await hive.call("/api/shelf/watching", { query: "?slug=../etc" });
   assert.equal(bad.answers[0].status, 400);
 });

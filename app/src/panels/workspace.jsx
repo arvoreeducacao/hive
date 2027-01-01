@@ -1,5 +1,7 @@
 import { For, Show } from "solid-js";
+import { cellLook } from "../cell-look.js";
 import { mountView } from "../view.jsx";
+import { Waiting } from "./waiting.jsx";
 
 function Repos(props) {
   return (
@@ -189,7 +191,7 @@ function Workspace(props) {
     <Show when={props.model.top} fallback={
       <>
         <div class="pod-top"><h2>{props.model.title}</h2></div>
-        <p class="sub">{props.model.note}</p>
+        <Show when={cellLook() && props.model.waiting} fallback={<p class="sub">{props.model.note}</p>}><Waiting shape="rows" say={props.model.note} /></Show>
       </>
     }>
       <Top top={props.model.top} />

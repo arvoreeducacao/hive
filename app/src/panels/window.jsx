@@ -1,5 +1,7 @@
 import { For, Show } from "solid-js";
+import { cellLook } from "../cell-look.js";
 import { mountView } from "../view.jsx";
+import { Waiting } from "./waiting.jsx";
 
 export function Keys(props) {
   return <span class="pw-keys"><For each={props.keys}>{(cap) => <kbd class="rc-key">{cap}</kbd>}</For></span>;
@@ -73,10 +75,12 @@ export function Foot(props) {
 
 export function Loading(props) {
   return (
-    <div class="pw-loading" role="status">
-      <p class="pw-load"><span class="pw-spin" aria-hidden="true" />{props.say}</p>
-      <For each={[0, 1, 2, 3, 4, 5]}>{(at) => <div class="pw-skel" aria-hidden="true"><i /><i classList={{ w: at % 2 === 0, s: at % 2 === 1 }} /><i /></div>}</For>
-    </div>
+    <Show when={!cellLook()} fallback={<Waiting shape="list" say={props.say} />}>
+      <div class="pw-loading" role="status">
+        <p class="pw-load"><span class="pw-spin" aria-hidden="true" />{props.say}</p>
+        <For each={[0, 1, 2, 3, 4, 5]}>{(at) => <div class="pw-skel" aria-hidden="true"><i /><i classList={{ w: at % 2 === 0, s: at % 2 === 1 }} /><i /></div>}</For>
+      </div>
+    </Show>
   );
 }
 
@@ -99,6 +103,7 @@ export function Empty(props) {
         <p class="pw-err"><span title={e().detail}>{e().detail}</span>
           <button type="button" class="pw-copy" aria-label={e().copySay} title={e().copySay} onClick={(ev) => props.actions?.copy?.(ev.currentTarget, e().detail)}><Icon id="i-copy" /></button></p>
       </Show>
+      <Show when={e().again}><button type="button" class="cell-bt" data-page-again="1" onClick={() => props.actions?.again?.()}>{e().again}</button></Show>
       <Show when={e().tips?.length}>
         <div class="pw-tips"><For each={e().tips}>{(tip) => <span><Keys keys={tip.keys} />{tip.say}</span>}</For></div>
       </Show>

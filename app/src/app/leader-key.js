@@ -1,11 +1,13 @@
 import { render } from "./arrange.js";
 import { chordStep, codeOf, isLeader, keyLabel, saveBindings, silenced } from "./brand-face.js";
+import { cellOn } from "./cell-on.js";
 import { paintNotices } from "./chimes-and-notices.js";
 import { cycleText } from "./chat-terminal-keys.js";
 import { tellMenu } from "./app-menu.js";
+import { quickChatNote, tellQuickChat } from "./quick-chat.js";
 import { hud } from "./hud.js";
 import { paintQuitChoice } from "./quit-hint.js";
-import { $, chordKeys, ACTION_GROUPS, ACTION_NAMES, ACTION_SAID, ACTIONS, COOLS_AFTER, DEFAULT_KEYS, DEFAULT_LEADER, DIGIT_ACTIONS, IS_MAC, STALE_AFTER, digitSpan, esc, formatKey, phrase, raycastOn, solidMounts, st } from "./core.js";
+import { $, actionHidden, chordKeys, ACTION_GROUPS, ACTION_NAMES, ACTION_SAID, ACTIONS, COOLS_AFTER, DEFAULT_KEYS, DEFAULT_LEADER, DIGIT_ACTIONS, IS_MAC, STALE_AFTER, digitSpan, esc, formatKey, phrase, raycastOn, solidMounts, st } from "./core.js";
 import { ago } from "./pod.js";
 import { run, THEME_RESCUE_KEY } from "./themes.js";
 
@@ -38,7 +40,7 @@ function disarmLeader() {
    before the dash; the whole sentence stays in the row's title. */
 function whichRows() {
   const depth = st.layer?.depth || 0;
-  const open = st.layer?.open || ACTIONS.filter(([a]) => st.chords[a]).map(([a]) => [a, st.chords[a]]);
+  const open = st.layer?.open || ACTIONS.filter(([a]) => st.chords[a] && !actionHidden(a)).map(([a]) => [a, st.chords[a]]);
   const rows = new Map();
   for (const [a, b] of open) {
     const keys = chordKeys(b);
@@ -159,19 +161,35 @@ function paintKeys() {
   document.querySelectorAll(".cover span").forEach((s) => s.textContent = said.cover);
   paintQuitChoice();
   tellMenu();
+  tellQuickChat();
 }
 
 let keysGridSolid = null;
 
 let keysLeaderSolid = null;
 
-const KEY_SLOTS = ["term", "dim", "accounts", "usage", "routines", "shelf", "memories", "day", "tasks", "plane", "history", "help"];
+const KEY_SLOTS = ["term", "dim", "accounts", "usage", "routines", "shelf", "memories", "tasks", "plane", "history", "help"];
+
+const anyCombination = () => (IS_MAC ? "⌥" : "ctrl");
+
+const leaderSwitches = () => ({
+  cell: true,
+  on: !!st.leader,
+  change: phrase("click to change"),
+  label: st.leader ? (st.capturing === "leader" ? phrase(PRESSING) : keyLabel(st.leader)) : "",
+  name: phrase("Leader key"),
+  says: phrase("One prefix, {n}, and then a single key, as in tmux.", { n: keyLabel(st.leader || DEFAULT_LEADER) }),
+  directOn: st.directMode !== "off",
+  directName: phrase("Direct shortcuts"),
+  directSays: phrase("Off, every {n} combination goes to Claude Code.", { n: anyCombination() })
+});
 
 function keysLeaderModel() {
+  if (cellOn()) return leaderSwitches();
   if (!st.leader) {
     return {
       on: false, press: "", change: "", label: "", tail: "", direct: "", flip: "",
-      off: phrase("one prefix ({n}) and then a single key, tmux style — with it on you can hand every {n2} combination back to Claude Code.", { n: keyLabel(DEFAULT_LEADER), n2: IS_MAC ? "⌥" : "ctrl" }),
+      off: phrase("one prefix ({n}) and then a single key, tmux style — with it on you can hand every {n2} combination back to Claude Code.", { n: keyLabel(DEFAULT_LEADER), n2: anyCombination() }),
       turn: phrase("turn the leader key on")
     };
   }
@@ -183,7 +201,7 @@ function keysLeaderModel() {
     tail: `${phrase("and then one key, tmux style — the second column below.")} Pressing it twice sends it to the terminal.`,
     turn: phrase("turn the leader key off"),
     direct: st.directMode === "off"
-      ? phrase("the direct shortcuts are off — every {n} combination goes to Claude Code", { n: IS_MAC ? "⌥" : "ctrl" })
+      ? phrase("the direct shortcuts are off — every {n} combination goes to Claude Code", { n: anyCombination() })
       : phrase("the direct shortcuts on the left work too"),
     flip: st.directMode === "off" ? phrase("bring them back") : phrase("turn them off")
   };
@@ -221,7 +239,8 @@ function keyRow(a) {
     chord: st.leader
       ? { unset: !chord, title: phrase(chord ? "Edit shortcut" : SET_ONE), label: capturing === "chord" ? phrase(PRESSING) : (chord ? keyLabel(chord) : phrase(UNSET)) }
       : null,
-    desc: phrase(ACTION_SAID[a], { limit: st.LIMIT })
+    desc: phrase(ACTION_SAID[a], { limit: st.LIMIT }),
+    note: a === "quickChat" ? quickChatNote() : ""
   };
 }
 
@@ -234,17 +253,20 @@ const rowMatches = (row, words) => words.every((w) => rowSays(row).includes(w));
 function keysGridModel() {
   const words = keyWords();
   const groups = ACTION_GROUPS
-    .map(([key, title, actions]) => ({ key, title: phrase(title), rows: actions.map(keyRow).filter((row) => rowMatches(row, words)) }))
+    .map(([key, title, actions]) => ({ key, title: phrase(title), rows: actions.filter((a) => !actionHidden(a)).map(keyRow).filter((row) => rowMatches(row, words)) }))
     .filter((group) => group.rows.length);
   const fixed = FIXED_KEYS().map((row) => ({ ...row, fixed: true })).filter((row) => rowMatches(row, words));
   if (fixed.length) groups.push({ key: "fixed", fixed: true, title: phrase("the ones you cannot change"), rows: fixed });
-  const total = ACTIONS.length;
-  const bound = ACTIONS.filter(([a]) => st.keys[a] || (st.leader && st.chords[a])).length;
+  const shown = ACTIONS.filter(([a]) => !actionHidden(a));
+  const total = shown.length;
+  const bound = shown.filter(([a]) => st.keys[a] || (st.leader && st.chords[a])).length;
   return {
+    cell: cellOn(),
     open: st.keysOpen,
-    summary: phrase("{bound} of {total} actions answer a key — the rest are one click from having one", { bound, total }),
+    name: phrase("Shortcuts"),
+    summary: phrase(cellOn() ? "{bound} of {total} actions have a shortcut." : "{bound} of {total} actions answer a key — the rest are one click from having one", { bound, total }),
     toggle: st.keysOpen ? phrase("fold the list") : phrase("show them all"),
-    edit: `<b>${phrase("Click a shortcut to change it")}</b> ${phrase("— press the new combination (Esc cancels). A shortcut with no {n} only works while the keyboard belongs to hive; if your system steals a combination, just pick another.", { n: IS_MAC ? "⌃/⌥/⌘" : "Ctrl/Alt" })}`,
+    edit: cellOn() ? esc(phrase("Click a shortcut to change it. Esc cancels.")) : `<b>${phrase("Click a shortcut to change it")}</b> ${phrase("— press the new combination (Esc cancels). A shortcut with no {n} only works while the keyboard belongs to hive; if your system steals a combination, just pick another.", { n: IS_MAC ? "⌃/⌥/⌘" : "Ctrl/Alt" })}`,
     find: phrase("find an action…"),
     filter: st.keysFilter,
     head: {
@@ -352,6 +374,7 @@ function captureKey(e) {
     return commitKeys();
   }
   if (action === "release" && !(b.alt || b.ctrl || b.meta || b.shift)) return;
+  if (action === "quickChat" && !(b.alt || b.ctrl || b.meta) && !/^F\d+$/.test(b.code)) return;
   const owner = Object.entries(st.keys).find(([a, x]) => a !== action && sameBinding(x, b));
   if (owner && st.explicitKeys.has(owner[0])) return;
   if (owner) st.keys[owner[0]] = null;
@@ -404,9 +427,14 @@ function liveTitle(s) {
   return said || phrase("{n} running", { n: live.length });
 }
 
+const readBefore = new Map();
+
+const endedWell = (s) => !!s.parked || (!!s.finish && !s.finish.error);
+
 function stateOf(s) {
   const raw = s.raw ?? s.state;
   if (raw === "needs" || raw === "working") {
+    if (!readBefore.has(s.name)) readBefore.set(s.name, readMark.get(s.name) === lastMark.get(s.name));
     if (raw === "working") sawWorking.set(s.name, Date.now());
     lastLively.set(s.name, Date.now());
     lastMark.set(s.name, seatMark(s));
@@ -416,10 +444,13 @@ function stateOf(s) {
   const seen = readMark.get(s.name);
   const before = lastMark.get(s.name);
   if (before !== mark) { lastLively.set(s.name, Date.now()); lastMark.set(s.name, mark); }
-  if (seen === undefined) { readMark.set(s.name, mark); return raw; }
-  if (seen !== mark && raw !== "done") return "answered";
+  const nothingNew = !!s.finish?.quiet && readBefore.get(s.name) === true;
+  readBefore.delete(s.name);
+  if (seen === undefined || nothingNew) readMark.set(s.name, mark);
+  if (seen === undefined) return raw;
+  if (!nothingNew && seen !== mark && raw !== "done") return "answered";
   const since = sawWorking.get(s.name);
-  if (raw === "idle" && since && Date.now() - since > STALE_AFTER && !liveOf(s).length) return "stalled";
+  if (raw === "idle" && since && Date.now() - since > STALE_AFTER && !liveOf(s).length && !endedWell(s)) return "stalled";
   if (raw === "idle") {
     const touched = lastLively.get(s.name);
     if (touched && Date.now() - touched < COOLS_AFTER) return "ready";

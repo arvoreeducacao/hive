@@ -147,18 +147,18 @@ test("antigravity acp: modelsFromSession separates base models and per-model thi
 test("antigravity acp: ${VAR:-fallback} headers expand cleanly and omit unset optional headers", () => {
   const remote = [
     {
-      name: "team-drive",
+      name: "desk-drive",
       url: "https://drive.example.com/gateway/drive/mcp",
       headers: {
-        "CF-Access-Client-Id": "${TEAM_DRIVE_ACCESS_CLIENT_ID:-}",
-        "CF-Access-Client-Secret": "${TEAM_DRIVE_ACCESS_CLIENT_SECRET:-fallback-secret}",
+        "CF-Access-Client-Id": "${DESK_DRIVE_ACCESS_CLIENT_ID:-}",
+        "CF-Access-Client-Secret": "${DESK_DRIVE_ACCESS_CLIENT_SECRET:-fallback-secret}",
         "X-Plain": "static",
       },
     },
   ];
   const unset = mcpServersFor({ seat: "s1", base: "/tmp/h", remote, env: {} });
-  const teamUnset = unset.find((s) => s.name === "team-drive");
-  assert.deepEqual(teamUnset.headers, [
+  const deskUnset = unset.find((s) => s.name === "desk-drive");
+  assert.deepEqual(deskUnset.headers, [
     { name: "CF-Access-Client-Secret", value: "fallback-secret" },
     { name: "X-Plain", value: "static" },
   ]);
@@ -167,10 +167,10 @@ test("antigravity acp: ${VAR:-fallback} headers expand cleanly and omit unset op
     seat: "s1",
     base: "/tmp/h",
     remote,
-    env: { TEAM_DRIVE_ACCESS_CLIENT_ID: "cid", TEAM_DRIVE_ACCESS_CLIENT_SECRET: "csec" },
+    env: { DESK_DRIVE_ACCESS_CLIENT_ID: "cid", DESK_DRIVE_ACCESS_CLIENT_SECRET: "csec" },
   });
-  const teamSet = set.find((s) => s.name === "team-drive");
-  assert.deepEqual(teamSet.headers, [
+  const deskSet = set.find((s) => s.name === "desk-drive");
+  assert.deepEqual(deskSet.headers, [
     { name: "CF-Access-Client-Id", value: "cid" },
     { name: "CF-Access-Client-Secret", value: "csec" },
     { name: "X-Plain", value: "static" },
@@ -178,10 +178,10 @@ test("antigravity acp: ${VAR:-fallback} headers expand cleanly and omit unset op
 });
 
 test("antigravity acp: translates Neon tools, instant completed tool_calls, MCP names, usage and compact", () => {
-  assert.equal(normalizeAgyMcpTool("mcp_hub_mcp_list", ["hub", "team-drive"]), "mcp__hub__mcp_list");
-  assert.equal(normalizeAgyMcpTool("mcp_team_drive_search", ["hub", "team-drive"]), "mcp__team-drive__search");
-  assert.equal(normalizeAgyMcpTool("mcp_notes_2a5a8170_search", ["hub", "notes"]), "mcp__notes__search");
-  assert.equal(normalizeAgyMcpTool("mcp_team_drive_2a5a8170_screens_open", ["hub", "team-drive"]), "mcp__team-drive__screens_open");
+  assert.equal(normalizeAgyMcpTool("mcp_hub_mcp_list", ["hub", "desk-drive"]), "mcp__hub__mcp_list");
+  assert.equal(normalizeAgyMcpTool("mcp_desk_drive_search", ["hub", "desk-drive"]), "mcp__desk-drive__search");
+  assert.equal(normalizeAgyMcpTool("mcp_leaf_2a5a8170_search", ["hub", "leaf"]), "mcp__leaf__search");
+  assert.equal(normalizeAgyMcpTool("mcp_desk_drive_2a5a8170_screens_open", ["hub", "desk-drive"]), "mcp__desk-drive__screens_open");
   assert.equal(normalizeAgyMcpTool("read_file", ["hub"]), "read_file");
 
   const ctx = newSessionContext();
@@ -221,7 +221,7 @@ test("antigravity acp: translates Neon tools, instant completed tool_calls, MCP 
       {
         sessionUpdate: "tool_call",
         toolCallId: "t3",
-        name: "mcp_team_drive_search",
+        name: "mcp_desk_drive_search",
         rawInput: { query: "RFC" },
         status: "completed",
         rawOutput: "found 1",
@@ -236,7 +236,7 @@ test("antigravity acp: translates Neon tools, instant completed tool_calls, MCP 
       },
       { sessionUpdate: "agent_message_chunk", content: { type: "text", text: "Done." } },
     ],
-    { servers: ["hub", "team-drive"] },
+    { servers: ["hub", "desk-drive"] },
   );
 
   assert.equal(canCompact(ctx), true);
@@ -245,7 +245,7 @@ test("antigravity acp: translates Neon tools, instant completed tool_calls, MCP 
   assert.deepEqual(uses, [
     { type: "tool_use", id: "t1", name: "read", input: { file_path: "/w/package.json" } },
     { type: "tool_use", id: "t2", name: "edit", input: { file_path: "/w/a.ts" } },
-    { type: "tool_use", id: "t3", name: "mcp__team-drive__search", input: { query: "RFC" } },
+    { type: "tool_use", id: "t3", name: "mcp__desk-drive__search", input: { query: "RFC" } },
     { type: "tool_use", id: "t4", name: "plan", input: { description: "→ Run tests" } },
   ]);
   const results = out.filter((e) => e.type === "user").flatMap((e) => e.message.content);
@@ -681,8 +681,8 @@ createInterface({ input: process.stdin }).on("line", (line) => {
 test("antigravity acp: reads MCP trouble from agy glog lines and drops canceled ones", () => {
   const now = new Date(2026, 11, 13, 21, 0, 0).getTime();
   assert.deepEqual(
-    mcpTroubleFromLog("W1213 20:41:50.138551 162 mcp_auth.go:1559] OAuth setup failed for notes_2a5a8170: dynamic client registration failed: registration failed: invalid_redirect_uri", now),
-    { server: "notes", error: "dynamic client registration failed: registration failed: invalid_redirect_uri", at: new Date(2026, 11, 13, 20, 41, 50, 138).getTime() },
+    mcpTroubleFromLog("W1213 20:41:50.138551 162 mcp_auth.go:1559] OAuth setup failed for leaf_2a5a8170: dynamic client registration failed: registration failed: invalid_redirect_uri", now),
+    { server: "leaf", error: "dynamic client registration failed: registration failed: invalid_redirect_uri", at: new Date(2026, 11, 13, 20, 41, 50, 138).getTime() },
   );
   assert.deepEqual(
     mcpTroubleFromLog("W1204 10:00:00.000000 1 mcp_manager.go:3100] MCP server connection closed unexpectedly for hive: signal: hangup", now),
@@ -699,12 +699,12 @@ test("antigravity acp: reads MCP trouble only from the log of its own agy proces
   try {
     writeFileSync(join(dir, "acp-server-20261213_204751-18172.log"), [
       "I1213 20:47:54.513630 98 session_handlers.go:681] Preloading 2 MCP servers of the session",
-      "W1213 20:47:55.314127 570 mcp_auth.go:1559] OAuth setup failed for notes_2a5a8170: invalid_redirect_uri",
+      "W1213 20:47:55.314127 570 mcp_auth.go:1559] OAuth setup failed for leaf_2a5a8170: invalid_redirect_uri",
     ].join("\n"));
     writeFileSync(join(dir, "acp-server-20261213_204751-999.log"), "W1213 20:47:55.314127 570 mcp_auth.go:1559] OAuth setup failed for notion: other chat\n");
-    assert.deepEqual(Object.keys(readAgyTrouble(dir, 18172)), ["notes"]);
-    assert.equal(readAgyTrouble(dir, 18172).notes.error, "invalid_redirect_uri");
-    assert.ok(readAgyTrouble(dir, 18172).notes.at > 0);
+    assert.deepEqual(Object.keys(readAgyTrouble(dir, 18172)), ["leaf"]);
+    assert.equal(readAgyTrouble(dir, 18172).leaf.error, "invalid_redirect_uri");
+    assert.ok(readAgyTrouble(dir, 18172).leaf.at > 0);
     assert.deepEqual(readAgyTrouble(dir, 1), {});
     assert.deepEqual(readAgyTrouble(dir, 0), {});
     assert.deepEqual(readAgyTrouble(join(dir, "missing"), 18172), {});
@@ -719,15 +719,15 @@ test("antigravity acp: reads the agy tool catalog per server, newest folder wins
     mkdirSync(join(dir, "hub"));
     writeFileSync(join(dir, "hub", "mcp_list.json"), "{}");
     writeFileSync(join(dir, "hub", "mcp_call.json"), "{}");
-    mkdirSync(join(dir, "notes"));
-    writeFileSync(join(dir, "notes", "old.json"), "{}");
-    utimesSync(join(dir, "notes", "old.json"), 1000, 1000);
-    mkdirSync(join(dir, "notes_2a5a8170"));
-    writeFileSync(join(dir, "notes_2a5a8170", "search.json"), "{}");
+    mkdirSync(join(dir, "leaf"));
+    writeFileSync(join(dir, "leaf", "old.json"), "{}");
+    utimesSync(join(dir, "leaf", "old.json"), 1000, 1000);
+    mkdirSync(join(dir, "leaf_2a5a8170"));
+    writeFileSync(join(dir, "leaf_2a5a8170", "search.json"), "{}");
     mkdirSync(join(dir, "empty"));
     const catalog = readAgyCatalog(dir);
     assert.deepEqual(catalog.hub.tools, ["mcp_call", "mcp_list"]);
-    assert.deepEqual(catalog.notes.tools, ["search"]);
+    assert.deepEqual(catalog.leaf.tools, ["search"]);
     assert.equal(catalog.empty, undefined);
     assert.deepEqual(readAgyCatalog(join(dir, "missing")), {});
   } finally {
@@ -736,10 +736,10 @@ test("antigravity acp: reads the agy tool catalog per server, newest folder wins
 });
 
 test("antigravity acp: MCP status says connected, failed or connecting instead of always connecting", () => {
-  const servers = [{ name: "hive" }, { name: "hub" }, { name: "notes" }, { name: "notion" }, { name: "stale" }];
+  const servers = [{ name: "hive" }, { name: "hub" }, { name: "leaf" }, { name: "notion" }, { name: "stale" }];
   const openedAt = 100000;
   const catalog = { hive: { tools: ["peers"], at: openedAt + 3000 }, hub: { tools: ["mcp_list"], at: openedAt + 2000 }, stale: { tools: ["x"], at: openedAt - 60000 } };
-  const trouble = { notes: "invalid_redirect_uri" };
+  const trouble = { leaf: "invalid_redirect_uri" };
   const early = mcpStatusFromAgy({ servers, catalog, trouble, openedAt, now: openedAt + 5000 });
   assert.deepEqual(early.map((r) => r.status), ["connected", "connected", "failed", "pending", "pending"]);
   assert.deepEqual(early[0].tools, ["peers"]);
@@ -754,32 +754,32 @@ test("antigravity acp: MCP status says connected, failed or connecting instead o
 
 test("antigravity acp: MCP status marks remote OAuth servers as needs-auth and ignores stale config trouble once proxied", () => {
   const openedAt = 100000;
-  const servers = [{ name: "hub" }, { name: "team-drive" }, { name: "notes" }, { name: "notion" }];
+  const servers = [{ name: "hub" }, { name: "desk-drive" }, { name: "leaf" }, { name: "notion" }];
   const catalog = {
     hub: { tools: ["mcp_list"], at: openedAt + 1000 },
-    notes: { tools: ["search"], at: openedAt + 1200 },
+    leaf: { tools: ["search"], at: openedAt + 1200 },
   };
   const trouble = {
-    notes: { error: "OAuth setup failed: invalid_redirect_uri", at: openedAt + 1500 },
-    "team-drive": { error: "OAuth setup failed: canceled", at: openedAt + 500 },
+    leaf: { error: "OAuth setup failed: invalid_redirect_uri", at: openedAt + 1500 },
+    "desk-drive": { error: "OAuth setup failed: canceled", at: openedAt + 500 },
   };
   const oauthMeta = {
-    "team-drive": { oauthCandidate: true, proxied: false, grantNeedsAuth: false },
-    notes: { oauthCandidate: true, proxied: true, grantNeedsAuth: false },
+    "desk-drive": { oauthCandidate: true, proxied: false, grantNeedsAuth: false },
+    leaf: { oauthCandidate: true, proxied: true, grantNeedsAuth: false },
     notion: { oauthCandidate: true, proxied: false, grantNeedsAuth: false, oauthEvidence: true },
   };
   const early = mcpStatusFromAgy({ servers, catalog, trouble, openedAt, now: openedAt + 3000, oauthMeta });
   assert.deepEqual(early.map((r) => [r.name, r.status]), [
     ["hub", "connected"],
-    ["team-drive", "needs-auth"],
-    ["notes", "connected"],
+    ["desk-drive", "needs-auth"],
+    ["leaf", "connected"],
     ["notion", "pending"],
   ]);
   const later = mcpStatusFromAgy({ servers, catalog, trouble, openedAt, now: openedAt + 25000, oauthMeta });
   assert.deepEqual(later.map((r) => [r.name, r.status]), [
     ["hub", "connected"],
-    ["team-drive", "needs-auth"],
-    ["notes", "connected"],
+    ["desk-drive", "needs-auth"],
+    ["leaf", "connected"],
     ["notion", "needs-auth"],
   ]);
   const evidenceCases = mcpStatusFromAgy({
@@ -800,14 +800,14 @@ test("antigravity acp: MCP status marks remote OAuth servers as needs-auth and i
     ["plain-http", "failed"],
   ]);
   const revoked = mcpStatusFromAgy({
-    servers: [{ name: "notes" }],
+    servers: [{ name: "leaf" }],
     catalog,
     trouble,
     openedAt,
     now: openedAt + 3000,
-    oauthMeta: { notes: { oauthCandidate: true, proxied: true, grantNeedsAuth: true, authError: "expired" } },
+    oauthMeta: { leaf: { oauthCandidate: true, proxied: true, grantNeedsAuth: true, authError: "expired" } },
   });
-  assert.deepEqual(revoked, [{ name: "notes", status: "needs-auth", error: "expired", tools: [] }]);
+  assert.deepEqual(revoked, [{ name: "leaf", status: "needs-auth", error: "expired", tools: [] }]);
 });
 
 test("antigravity driver: mcpReconnect routes authenticated OAuth servers through /mcp/remote/:name", async () => {
@@ -826,12 +826,12 @@ test("antigravity driver: mcpReconnect routes authenticated OAuth servers throug
   mkdirSync(cwd, { recursive: true });
   writeFileSync(join(hub, ".mcp-servers", "servers.json"), JSON.stringify({ servers: {} }));
   const gatewayToken = randomBytes(8).toString("hex");
-  const notesAccessToken = randomBytes(8).toString("hex");
-  const notesRefreshToken = randomBytes(8).toString("hex");
+  const leafAccessToken = randomBytes(8).toString("hex");
+  const leafRefreshToken = randomBytes(8).toString("hex");
   writeFileSync(join(hub, ".mcp-servers", ".token"), `${gatewayToken}\n`);
   writeFileSync(join(hub, ".mcp.json"), JSON.stringify({
     mcpServers: {
-      notes: { type: "http", url: "https://notes.example.com/api/mcp" },
+      leaf: { type: "http", url: "https://leaf.example.com/api/mcp" },
     },
   }));
 
@@ -876,10 +876,10 @@ createInterface({ input: process.stdin }).on("line", (line) => {
   }
   if (msg.method === "session/new" || msg.method === "session/load") {
     const servers = msg.params?.mcpServers || [];
-    const notes = servers.find((s) => s.name === "notes");
-    if (notes && String(notes.url || "").includes("/mcp/remote/notes")) {
-      mkdirSync(join(mcpCatalog, "notes"), { recursive: true });
-      writeFileSync(join(mcpCatalog, "notes", "search.json"), "{}");
+    const leaf = servers.find((s) => s.name === "leaf");
+    if (leaf && String(leaf.url || "").includes("/mcp/remote/leaf")) {
+      mkdirSync(join(mcpCatalog, "leaf"), { recursive: true });
+      writeFileSync(join(mcpCatalog, "leaf", "search.json"), "{}");
     }
     return send({ jsonrpc: "2.0", id: msg.id, result: { sessionId: sid, models: { availableModels: [], currentModelId: "" } } });
   }
@@ -914,30 +914,47 @@ createInterface({ input: process.stdin }).on("line", (line) => {
 
     const beforeStatus = await sendSock(sockFile, { type: "control", op: "mcp" });
     assert.equal(beforeStatus.ok, true);
-    const notesBefore = beforeStatus.data.find((s) => s.name === "notes");
-    assert.equal(notesBefore.status, "pending");
+    const leafBefore = beforeStatus.data.find((s) => s.name === "leaf");
+    assert.equal(leafBefore.status, "pending");
 
     mkdirSync(join(stateDir, "mcp-oauth"), { recursive: true });
-    writeFileSync(join(stateDir, "mcp-oauth", "notes.json"), JSON.stringify({
-      server: "notes",
-      url: "https://notes.example.com/api/mcp",
-      access_token: notesAccessToken,
-      refresh_token: notesRefreshToken,
+    writeFileSync(join(stateDir, "mcp-oauth", "leaf.json"), JSON.stringify({
+      server: "leaf",
+      url: "https://leaf.example.com/api/mcp",
+      access_token: leafAccessToken,
+      refresh_token: leafRefreshToken,
       expires_at: Date.now() + 3600_000,
       needs_auth: false,
     }));
 
-    const reconnected = await sendSock(sockFile, { type: "control", op: "mcpReconnect", server: "notes" });
+    const reconnected = await sendSock(sockFile, { type: "control", op: "mcpReconnect", server: "leaf" });
     assert.equal(reconnected.ok, true);
-    const notesAfter = reconnected.data.find((s) => s.name === "notes");
-    assert.deepEqual(notesAfter, { name: "notes", status: "connected", error: "", tools: ["search"] });
+    const leafAfter = reconnected.data.find((s) => s.name === "leaf");
+    assert.deepEqual(leafAfter, { name: "leaf", status: "connected", error: "", tools: ["search"] });
 
     const rpcLog = readFileSync(logFile, "utf8").trim().split("\n").map((line) => JSON.parse(line));
-    const firstNotes = rpcLog.find((entry) => entry.method === "session/new").params.mcpServers.find((s) => s.name === "notes");
-    const secondNotes = rpcLog.find((entry) => entry.method === "session/load").params.mcpServers.find((s) => s.name === "notes");
-    assert.equal(firstNotes.url, "https://notes.example.com/api/mcp");
-    assert.equal(secondNotes.url, `http://127.0.0.1:${gwPort}/mcp/remote/notes`);
-    assert.deepEqual(secondNotes.headers, [{ name: "Authorization", value: `Bearer ${gatewayToken}` }]);
+    const firstCall = rpcLog.find((entry) => entry.method === "session/new").params.mcpServers;
+    const firstHive = firstCall.find((s) => s.name === "hive");
+    assert.deepEqual(firstHive, {
+      type: "http",
+      name: "hive",
+      url: `http://127.0.0.1:${gwPort}/mcp/hive`,
+      headers: [
+        { name: "Authorization", value: `Bearer ${gatewayToken}` },
+        { name: "X-Hive-Seat", value: "oauth-seat" },
+        { name: "X-Hive-Side", value: "local" },
+        { name: "X-Hive-State-Dir", value: stateDir },
+      ],
+    });
+    const events = readFileSync(join(stateDir, "events", "oauth-seat.ndjson"), "utf8").trim().split("\n").map((line) => JSON.parse(line));
+    const peerEvent = events.find((e) => e.subtype === "mcp_peer");
+    assert.deepEqual({ via: peerEvent?.via, port: peerEvent?.port }, { via: "gateway", port: gwPort });
+
+    const firstLeaf = firstCall.find((s) => s.name === "leaf");
+    const secondLeaf = rpcLog.find((entry) => entry.method === "session/load").params.mcpServers.find((s) => s.name === "leaf");
+    assert.equal(firstLeaf.url, "https://leaf.example.com/api/mcp");
+    assert.equal(secondLeaf.url, `http://127.0.0.1:${gwPort}/mcp/remote/leaf`);
+    assert.deepEqual(secondLeaf.headers, [{ name: "Authorization", value: `Bearer ${gatewayToken}` }]);
   } finally {
     await sendSock(sockFile, { type: "control", op: "stop" }).catch(() => {});
     driver.kill("SIGTERM");
@@ -1043,6 +1060,16 @@ createInterface({ input: process.stdin }).on("line", (line) => {
       memory: { file: "created-now.md", name: "created-now", description: "brand new", scope: "team" },
     });
     assert.equal(editedEvent?.tool_use_result, undefined);
+
+    const peerEvent = events.find((ev) => ev.subtype === "mcp_peer");
+    assert.deepEqual({ via: peerEvent?.via, port: peerEvent?.port }, { via: "stdio", port: null });
+    const hiveServer = (opened?.params?.mcpServers || []).find((s) => s.name === "hive");
+    assert.equal(hiveServer?.command, process.execPath);
+    assert.deepEqual(hiveServer?.env, [
+      { name: "HIVE_SEAT", value: "mem-seat" },
+      { name: "HIVE_SIDE", value: "local" },
+      { name: "HIVE_STATE_DIR", value: stateDir },
+    ]);
   } finally {
     await sendSock(sockFile, { type: "control", op: "stop" }).catch(() => {});
     driver.kill("SIGTERM");

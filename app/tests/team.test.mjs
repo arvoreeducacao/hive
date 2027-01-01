@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert";
-import { panelOf, peerOfTheBoard, readPanel, teamFromBoard, teamSeatKey, readTeamSeatKey, machineOf, liveliestOfDev, PANEL_FRESH } from "../lib/team.mjs";
+import { nameOfSigner, panelOf, peerOfTheBoard, readPanel, teamFromBoard, teamSeatKey, readTeamSeatKey, machineOf, liveliestOfDev, PANEL_FRESH } from "../lib/team.mjs";
 
 const seat = (over = {}) => ({
   name: "app-ios-carregamento",
@@ -16,60 +16,67 @@ const seat = (over = {}) => ({
   ...over
 });
 
+test("a note is named by the key that signed it, not by the name written inside", () => {
+  assert.equal(nameOfSigner({ said: "lia", paired: "lia" }), "lia");
+  assert.equal(nameOfSigner({ said: "lia", paired: "paulo", board: "paulo" }), "paulo");
+  assert.equal(nameOfSigner({ said: "lia", board: "lia", others: ["lia"] }), "");
+  assert.equal(nameOfSigner({ said: "lia" }), "");
+});
+
 test("the published panel carries the card and nothing else", () => {
-  const panel = panelOf([seat({ prs: ["acme/hub#1"], history: [1, 2, 3], threads: ["x"] })], "rafael", 1000);
+  const panel = panelOf([seat({ prs: ["acme/hub#1"], history: [1, 2, 3], threads: ["x"] })], "renan", 1000);
   assert.deepStrictEqual(Object.keys(panel), ["v", "dev", "at", "seats"]);
   assert.deepStrictEqual(Object.keys(panel.seats[0]), ["name", "title", "where", "state", "when", "model", "summary", "description", "now", "live", "liveSince"]);
 });
 
 test("the face rides along when it is a real one, and is left out when it is not", () => {
-  const withFace = panelOf([seat()], "rafael", 1000, new Map(), "pebble/curious/turquoise");
+  const withFace = panelOf([seat()], "renan", 1000, new Map(), "pebble/curious/turquoise");
   assert.deepStrictEqual(Object.keys(withFace), ["v", "dev", "at", "avatar", "seats"]);
   assert.equal(withFace.avatar, "pebble/curious/turquoise");
   for (const junk of ["", "sphere/curious/turquoise", "pebble/curious", undefined]) {
-    assert.deepStrictEqual(Object.keys(panelOf([seat()], "rafael", 1000, new Map(), junk)), ["v", "dev", "at", "seats"], `${junk} should not be published`);
+    assert.deepStrictEqual(Object.keys(panelOf([seat()], "renan", 1000, new Map(), junk)), ["v", "dev", "at", "seats"], `${junk} should not be published`);
   }
 });
 
 test("a face read off another pod is refused unless it is one we can draw", () => {
-  const panel = (avatar) => readPanel(JSON.stringify({ v: 1, dev: "rafael", at: 1000, avatar, seats: [] }), 1000);
+  const panel = (avatar) => readPanel(JSON.stringify({ v: 1, dev: "renan", at: 1000, avatar, seats: [] }), 1000);
   assert.equal(panel("pebble/curious/turquoise").avatar, "pebble/curious/turquoise");
   for (const junk of ["sphere/curious/turquoise", "<script>", "", null]) assert.equal(panel(junk).avatar, "", `${junk} should not be trusted`);
 });
 
 test("shells and junk names never reach the team", () => {
-  const panel = panelOf([seat({ kind: "shell" }), seat({ name: "../etc/passwd" }), seat({ name: "ok" })], "rafael", 1000);
+  const panel = panelOf([seat({ kind: "shell" }), seat({ name: "../etc/passwd" }), seat({ name: "ok" })], "renan", 1000);
   assert.deepStrictEqual(panel.seats.map((s) => s.name), ["ok"]);
 });
 
 test("a seat with no title falls back to its name, and long text is cut", () => {
-  const panel = panelOf([seat({ title: "", summary: "x".repeat(900) })], "rafael", 1000);
+  const panel = panelOf([seat({ title: "", summary: "x".repeat(900) })], "renan", 1000);
   assert.strictEqual(panel.seats[0].title, "app-ios-carregamento");
   assert.strictEqual(panel.seats[0].summary.length, 400);
 });
 
 test("reading back a panel gives the same seats", () => {
-  const text = JSON.stringify(panelOf([seat()], "rafael", 5000));
+  const text = JSON.stringify(panelOf([seat()], "renan", 5000));
   const read = readPanel(text, 5000);
-  assert.strictEqual(read.dev, "rafael");
+  assert.strictEqual(read.dev, "renan");
   assert.strictEqual(read.stale, false);
   assert.deepStrictEqual(read.seats.map((s) => s.title), ["Carregamento no app iOS"]);
 });
 
 test("a panel left behind by a closed app is stale, not a fleet", () => {
-  const text = JSON.stringify(panelOf([seat()], "rafael", 0));
+  const text = JSON.stringify(panelOf([seat()], "renan", 0));
   assert.strictEqual(readPanel(text, PANEL_FRESH + 1).stale, true);
 });
 
 test("garbage, another version and a bad dev name read as nothing", () => {
   assert.strictEqual(readPanel("not json"), null);
-  assert.strictEqual(readPanel(JSON.stringify({ v: 99, dev: "rafael", at: 1, seats: [] })), null);
+  assert.strictEqual(readPanel(JSON.stringify({ v: 99, dev: "renan", at: 1, seats: [] })), null);
   assert.strictEqual(readPanel(JSON.stringify({ v: 1, dev: "../root", at: 1, seats: [] })), null);
   assert.strictEqual(readPanel(""), null);
 });
 
 test("an unknown state reads as idle instead of styling nothing", () => {
-  const read = readPanel(JSON.stringify({ v: 1, dev: "rafael", at: 1, seats: [{ name: "a", state: "on fire" }] }), 1);
+  const read = readPanel(JSON.stringify({ v: 1, dev: "renan", at: 1, seats: [{ name: "a", state: "on fire" }] }), 1);
   assert.strictEqual(read.seats[0].state, "idle");
 });
 
@@ -77,7 +84,7 @@ test("who is running something comes first, and a stale panel shows no seats", (
   const board = (dev, panel, extra = {}) => ({ fingerprint: `k-${dev}`, panel, ...extra });
   const rows = teamFromBoard([
     board("rosa", panelOf([seat(), seat({ name: "b", state: "needs" })], "rosa", 1000)),
-    board("art", panelOf([], "art", 1000)),
+    board("ari", panelOf([], "ari", 1000)),
     board("vini", panelOf([seat()], "vini", 1000 - (PANEL_FRESH + 1))),
     board("jonas", panelOf([seat()], "jonas", 1000))
   ], "jonas", 1000);
@@ -85,7 +92,7 @@ test("who is running something comes first, and a stale panel shows no seats", (
   assert.deepStrictEqual(rows.map((r) => [r.dev, r.seats.length, r.needs]), [
     ["jonas", 1, 0],
     ["rosa", 2, 1],
-    ["art", 0, 0],
+    ["ari", 0, 0],
     ["vini", 0, 0]
   ]);
   assert.strictEqual(rows.find((r) => r.dev === "vini").sharing, false, "a panel nobody refreshed is still shown as live");
@@ -97,11 +104,11 @@ test("who is running something comes first, and a stale panel shows no seats", (
 test("a team seat key survives the round trip and refuses anything else", () => {
   assert.deepStrictEqual(readTeamSeatKey(teamSeatKey("rosa", "app-ios")), { dev: "rosa", machine: "", name: "app-ios" });
 
-  const studio = teamSeatKey("pedro", "arrumar-o-rail", "SHA256:cFiq6rLSylh4swpXK8vp4mqC8L4nBdHninFTrrSS6is");
-  const macbook = teamSeatKey("pedro", "arrumar-o-rail", "SHA256:wvUgCSLqaSFeNZV697Vtks1mZcweWZWxFgHtf2QWY94");
+  const studio = teamSeatKey("paulo", "arrumar-o-rail", "SHA256:cFiq6rLSylh4swpXK8vp4mqC8L4nBdHninFTrrSS6is");
+  const macbook = teamSeatKey("paulo", "arrumar-o-rail", "SHA256:wvUgCSLqaSFeNZV697Vtks1mZcweWZWxFgHtf2QWY94");
   assert.notStrictEqual(studio, macbook, "the same seat name on two machines of mine shared one chat, which is answering the wrong seat");
-  assert.deepStrictEqual(readTeamSeatKey(studio), { dev: "pedro", machine: "cFiq6rLSyl", name: "arrumar-o-rail" });
-  assert.strictEqual(readTeamSeatKey("team:rafael/../etc"), null);
+  assert.deepStrictEqual(readTeamSeatKey(studio), { dev: "paulo", machine: "cFiq6rLSyl", name: "arrumar-o-rail" });
+  assert.strictEqual(readTeamSeatKey("team:renan/../etc"), null);
   assert.strictEqual(readTeamSeatKey("app-ios"), null);
 });
 
@@ -115,9 +122,9 @@ test("a knock survives the round trip and expires on its own", () => {
 });
 
 test("the answer to a knock travels as a knock of its own, and an invented kind is just a knock", () => {
-  const yes = readKnock(JSON.stringify(knockOf("art", "bot-maluco", 1000, "yes")), 1000);
-  assert.deepStrictEqual(yes, { from: "art", seat: "bot-maluco", at: 1000, kind: "yes" });
-  assert.strictEqual(readKnock(JSON.stringify(knockOf("art", "bot-maluco", 1000, "shove")), 1000).kind, "knock");
+  const yes = readKnock(JSON.stringify(knockOf("ari", "bot-maluco", 1000, "yes")), 1000);
+  assert.deepStrictEqual(yes, { from: "ari", seat: "bot-maluco", at: 1000, kind: "yes" });
+  assert.strictEqual(readKnock(JSON.stringify(knockOf("ari", "bot-maluco", 1000, "shove")), 1000).kind, "knock");
 });
 
 test("a knock with a name that is not a name is refused", () => {
@@ -171,10 +178,10 @@ test("the tail keeps the last turns and cuts each one", () => {
 
 test("a card only carries the keyboard while the grant is alive", () => {
   const seats = [{ name: "a", title: "A", where: "local", state: "working" }];
-  const dead = panelOf(seats, "jonas", 5000, new Map([["a", { with: "rafa", until: 1000 }]]));
+  const dead = panelOf(seats, "jonas", 5000, new Map([["a", { with: "rute", until: 1000 }]]));
   assert.strictEqual(dead.seats[0].keyboard, undefined);
-  const live = panelOf(seats, "jonas", 5000, new Map([["a", { with: "rafa", until: 9e12, turns: [{ who: "seat", text: "oi" }] }]]));
-  assert.strictEqual(live.seats[0].keyboard.with, "rafa");
+  const live = panelOf(seats, "jonas", 5000, new Map([["a", { with: "rute", until: 9e12, turns: [{ who: "seat", text: "oi" }] }]]));
+  assert.strictEqual(live.seats[0].keyboard.with, "rute");
   assert.deepStrictEqual(readPanel(JSON.stringify(live), 5000).seats[0].keyboard.turns, [{ who: "seat", text: "oi" }]);
 });
 
@@ -189,15 +196,15 @@ test("a poke carries who and when, and nothing else", () => {
 });
 
 test("a poke that arrived late arrived for nobody", () => {
-  const poke = JSON.stringify(pokeOf("art", 1000));
+  const poke = JSON.stringify(pokeOf("ari", 1000));
   assert.strictEqual(readPoke(poke, 1000 + POKE_FRESH + 1), null);
 });
 
 test("junk in the poke folder is not a poke", () => {
   assert.strictEqual(readPoke("{"), null);
-  assert.strictEqual(readPoke(JSON.stringify({ v: 1, kind: "knock", from: "art", seat: "a", at: 1000 }), 1500), null);
+  assert.strictEqual(readPoke(JSON.stringify({ v: 1, kind: "knock", from: "ari", seat: "a", at: 1000 }), 1500), null);
   assert.strictEqual(readPoke(JSON.stringify({ v: 1, kind: "poke", from: "Nope!", at: 1000 }), 1500), null);
-  assert.strictEqual(readPoke(JSON.stringify({ v: 1, kind: "poke", from: "art", at: 0 }), 1500), null);
+  assert.strictEqual(readPoke(JSON.stringify({ v: 1, kind: "poke", from: "ari", at: 0 }), 1500), null);
 });
 
 test("only the hives that were given it can poke", () => {
@@ -544,13 +551,13 @@ test("the outbox is a folder of its own, so a question on its way out is never r
 });
 
 test("the clothes ride next to the face, and a hive that never heard of them reads the face it knows", () => {
-  const dressed = panelOf([seat()], "rafael", 1000, new Map(), "pebble/curious/turquoise", "hat:cap glasses:round");
+  const dressed = panelOf([seat()], "renan", 1000, new Map(), "pebble/curious/turquoise", "hat:cap glasses:round");
   assert.deepStrictEqual(Object.keys(dressed), ["v", "dev", "at", "avatar", "wear", "seats"]);
   assert.equal(dressed.wear, "glasses:round hat:cap", "in slot order, so two hives agree on the text");
   for (const junk of ["", "hat:sombrero", "circle/curious/blue", undefined]) {
-    assert.deepStrictEqual(Object.keys(panelOf([seat()], "rafael", 1000, new Map(), "pebble/curious/turquoise", junk)), ["v", "dev", "at", "avatar", "seats"], `${junk} should not be published`);
+    assert.deepStrictEqual(Object.keys(panelOf([seat()], "renan", 1000, new Map(), "pebble/curious/turquoise", junk)), ["v", "dev", "at", "avatar", "seats"], `${junk} should not be published`);
   }
-  const read = (wear) => readPanel(JSON.stringify({ v: 1, dev: "rafael", at: 1000, avatar: "pebble/curious/turquoise", wear, seats: [] }), 1000);
+  const read = (wear) => readPanel(JSON.stringify({ v: 1, dev: "renan", at: 1000, avatar: "pebble/curious/turquoise", wear, seats: [] }), 1000);
   assert.equal(read("glasses:round hat:cap").wear, "glasses:round hat:cap");
   assert.equal(read("glasses:round hat:sombrero").wear, "glasses:round", "the piece nobody has is dropped, the rest is worn");
   for (const junk of ["<script>", "", null, undefined, 7]) assert.equal(read(junk).wear, "", `${junk} should not be trusted`);
@@ -560,10 +567,10 @@ test("the clothes ride next to the face, and a hive that never heard of them rea
 test("two machines of the same person are two rows, and neither erases the other", () => {
   const board = (key, panel) => ({ fingerprint: key, panel });
   const rows = teamFromBoard([
-    board("SHA256:studio", panelOf([seat(), seat({ name: "b" })], "pedro", 1000, new Map(), "", "", "studio")),
-    board("SHA256:macbook", panelOf([seat({ name: "c", state: "needs" })], "pedro", 1200, new Map(), "", "", "macbook")),
-    board("SHA256:do-art", panelOf([seat({ name: "d" })], "art", 1000))
-  ], "pedro", 1200);
+    board("SHA256:studio", panelOf([seat(), seat({ name: "b" })], "paulo", 1000, new Map(), "", "", "studio")),
+    board("SHA256:macbook", panelOf([seat({ name: "c", state: "needs" })], "paulo", 1200, new Map(), "", "", "macbook")),
+    board("SHA256:do-art", panelOf([seat({ name: "d" })], "ari", 1000))
+  ], "paulo", 1200);
 
   const meus = rows.filter((r) => r.mine);
   assert.strictEqual(meus.length, 2, "the newer machine ate the other one, which is the bug this undoes");
@@ -574,8 +581,8 @@ test("two machines of the same person are two rows, and neither erases the other
 
 test("a machine that never said its name is known by the tail of its key, never by a blank", () => {
   const rows = teamFromBoard([
-    { fingerprint: "SHA256:wvUgCSLqaSFeNZV697Vtks1mZcweWZWxFgHtf2QWY94", panel: panelOf([seat()], "pedro", 1000) }
-  ], "pedro", 1000);
+    { fingerprint: "SHA256:wvUgCSLqaSFeNZV697Vtks1mZcweWZWxFgHtf2QWY94", panel: panelOf([seat()], "paulo", 1000) }
+  ], "paulo", 1000);
   assert.strictEqual(rows[0].machine, "·wvUgCS");
   assert.strictEqual(machineOf({ machine: "  studio  " }, "SHA256:x"), "studio", "a name with room around it is a different name");
 });
@@ -583,11 +590,11 @@ test("a machine that never said its name is known by the tail of its key, never 
 test("what is addressed to a person lands on the machine that spoke last, not on the first of the list", () => {
   const board = (key, panel) => ({ fingerprint: key, panel });
   const rows = teamFromBoard([
-    board("SHA256:velha", panelOf([seat()], "art", 1000, new Map(), "", "", "velha")),
-    board("SHA256:nova", panelOf([seat({ name: "b" })], "art", 1600, new Map(), "", "", "nova"))
-  ], "pedro", 1600);
+    board("SHA256:velha", panelOf([seat()], "ari", 1000, new Map(), "", "", "velha")),
+    board("SHA256:nova", panelOf([seat({ name: "b" })], "ari", 1600, new Map(), "", "", "nova"))
+  ], "paulo", 1600);
 
-  assert.strictEqual(liveliestOfDev(rows, "art").machine, "nova");
+  assert.strictEqual(liveliestOfDev(rows, "ari").machine, "nova");
   assert.strictEqual(liveliestOfDev(rows, "ninguem"), null);
 });
 
@@ -608,12 +615,12 @@ test("the team board carries the door of each hive, and a stale deck reads as op
   const seats = [{ name: "a", title: "A", where: "local", state: "working" }];
   const rows = teamFromBoard([
     { fingerprint: "SHA256:a", panel: panelOf(seats, "jonas", 5000, new Map(), "", "", "", false) },
-    { fingerprint: "SHA256:b", panel: panelOf(seats, "rafa", 5000, new Map(), "", "", "", true) },
+    { fingerprint: "SHA256:b", panel: panelOf(seats, "rute", 5000, new Map(), "", "", "", true) },
     { fingerprint: "SHA256:c", panel: panelOf(seats, "vini", 5000 - PANEL_FRESH - 1, new Map(), "", "", "", false) }
-  ], "rafa", 5000);
+  ], "rute", 5000);
   const doorOf = (dev) => rows.find((row) => row.dev === dev).knocks;
   assert.strictEqual(doorOf("jonas"), false);
-  assert.strictEqual(doorOf("rafa"), true);
+  assert.strictEqual(doorOf("rute"), true);
   assert.strictEqual(doorOf("vini"), true);
 });
 

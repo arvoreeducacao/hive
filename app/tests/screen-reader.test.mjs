@@ -76,7 +76,7 @@ test("the chat's status comes from its question or approval first, then from its
   assert.equal(reader.chatStatusOf(seat("idle"), live), "working", "the live turn is newer than the last poll");
   assert.equal(reader.chatStatusOf(seat("working"), { ...live, turnOpen: false }), "idle");
   assert.equal(reader.chatStatusOf(seat("working"), { ws: { readyState: 3 }, turnOpen: false }), "working", "a chat that is not connected keeps the poll's word");
-  assert.equal(reader.projectOf(seat("idle", { trees: [{ repo: "dev-workspaces" }] })), "dev-workspaces");
+  assert.equal(reader.projectOf(seat("idle", { trees: [{ repo: "hive" }] })), "hive");
   assert.equal(reader.projectOf(seat("idle")), "acme-hub");
 });
 

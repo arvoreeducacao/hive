@@ -185,7 +185,7 @@ test("every id the page reads exists in the markup", () => {
   const asked = SOURCES.flatMap((one) => [...one.matchAll(/\$\("([a-z0-9-]+)"\)/g)].map((m) => m[1]));
   assert.ok(asked.length > 50, "no module asks the page for an id — the scan is looking at the wrong files");
   const built = (id) => page.includes(`id="${id}"`)
-    || SOURCES.some((one) => one.includes(`id="${id}"`))
+    || SOURCES.some((one) => one.includes(`id="${id}"`) || one.includes(`field("${id}"`) || one.includes(`{ id: "${id}"`))
     || VIEWS.some((one) => one.includes(`id="${id}"`));
   const missing = [...new Set(asked)].filter((id) => !built(id));
   assert.deepEqual(missing, [], `getElementById of ids that nothing on the page ever writes: ${missing.join(", ")}`);

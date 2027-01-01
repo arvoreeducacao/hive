@@ -9,12 +9,14 @@ import { seatArgv, seatCommand } from "../../server/engine/seat-command.mjs";
 import { listSeats } from "../../server/peer/peer.mjs";
 import { slug } from "../lib/naming.mjs";
 import { claudeProjectSlug } from "../../server/engine/claude-projects.mjs";
+import { foldedPath } from "../lib/chat-fold.mjs";
 
 const HERE = fileURLToPath(new URL("..", import.meta.url));
 const draftSeat = readFileSync(join(HERE, "src", "app", "draft-seat.js"), "utf8");
 const panes = readFileSync(join(HERE, "src", "app", "chat-and-panes.js"), "utf8");
 const server = readFileSync(join(HERE, "server.mjs"), "utf8");
 const driver = readFileSync(join(HERE, "..", "server", "engine", "driver.mjs"), "utf8");
+const launch = readFileSync(join(HERE, "..", "server", "engine", "claude-options.mjs"), "utf8");
 
 function slice(src, from, to) {
   const a = src.indexOf(from);
@@ -59,7 +61,7 @@ test("an anonymous draft is never what the next new chat opens on", () => {
 });
 
 test("an anonymous draft does not seed a shelf page, reach other chats by @, or search the hub", () => {
-  const send = slice(draftSeat, "async function sendDraft(d, text, behind = false) {", "const r = await fetch(\"/api/spawn\"");
+  const send = slice(draftSeat, "async function sendDraft(d, written, behind = false, alone = false) {", "const r = await fetch(\"/api/spawn\"");
   assert.match(send, /const art = anon \? null : artifactTabOf\(d\.key\)/);
   assert.match(send, /anon \? \{ text: marked\.text \} : weaveHandles\(/);
   assert.match(slice(draftSeat, "async function hubFiles(where, q) {", "\n}\n"), /if \(where === DRAFT_ANONYMOUS\) return \{ files: \[\], error: "" \};/);
@@ -112,12 +114,12 @@ test("the anonymous driver flag reaches the seat in tmux and in a native window"
 });
 
 test("the anonymous driver loads no settings, no MCP, no preamble and keeps no transcript", () => {
-  const block = slice(driver, "if (anonymous) {\n  delete options.systemPrompt.append;", "if (chosenModel)");
+  const block = slice(launch, "if (anonymous) {\n    delete options.systemPrompt.append;", "if (model)");
   assert.match(block, /options\.settingSources = \[\];/);
   assert.match(block, /options\.strictMcpConfig = true;/);
   assert.match(block, /options\.persistSession = false;/);
   assert.match(driver, /function seatMcpServers\(configDir\) \{\n  if \(anonymous\) return \{\};/);
-  assert.match(driver, /HIVE_REMOTE_CONTROL !== "0" && !anonymous && !codeMode\) extraArgs\["remote-control"\]/);
+  assert.match(launch, /HIVE_REMOTE_CONTROL !== "0" && !anonymous && !codeMode\) extraArgs\["remote-control"\]/);
   assert.match(driver, /if \(anonymous \|\| !sleepAfter\(\)\) return;/);
 });
 
@@ -135,7 +137,7 @@ test("other chats never find an anonymous one among their peers", async () => {
 test("the server keeps anonymous seats out of the fleet file, the team, the phone and the relay", () => {
   assert.match(slice(server, "function rememberSeat(seat) {", "function forgetSeat("), /if \(seat\.anon\) \{\n    anonSeats\.set\([^]*return;\n  \}\n  fleet\.set\(/);
   assert.match(server, /panelOf\(sessions\.filter\(\(one\) => !one\.anon\), DEV,/);
-  assert.match(server, /one\.where === "local" && !one\.anon\)\.map\(\(one\) => \(\{ name: one\.name, title: one\.title \|\| one\.name \}\)\)/);
+  assert.match(server, /one\.where === "local" && !one\.anon\)\.map\(\(one\) => \(\{ name: one\.name, title: one\.title \|\| one\.name, by: one\.by \|\| "" \}\)\)/);
   assert.match(server, /if \(anonymousSeat\("local", seat\)\) return false;/);
   assert.equal(server.match(/const asked = \{ \.\.\.mission, structured: true \};\n\s+delete asked\.anon;/g)?.length, 2);
 });
@@ -172,7 +174,7 @@ test("closing an anonymous seat erases its folder, its diary and whatever claude
     mkdirSync(dirname(file), { recursive: true });
     writeFileSync(file, "x");
   }
-  const made = new Function("rm", "join", "dirname", "basename", "realpathSync", "tmpdir", "HIVE_HOME", "HUB", "CLAUDE_PROJECTS", "projectSlug", `
+  const made = new Function("rm", "join", "dirname", "basename", "realpathSync", "tmpdir", "HIVE_HOME", "HUB", "CLAUDE_PROJECTS", "projectSlug", "foldedPath", `
     const ANON_DIR_PREFIX = "hive-anon-";
     const ANON_NAME = /^anon-[a-z0-9]+$/;
     const chosenModels = new Map();
@@ -182,7 +184,7 @@ test("closing an anonymous seat erases its folder, its diary and whatever claude
     ${slice(server, "const anonymousSeat = ", "function readdirSafe(dir) {")}
     return { eraseAnonymousSeat };
   `);
-  const { eraseAnonymousSeat } = made(rm, join, dirname, basename, realpathSync, () => root, home, hub, projects, claudeProjectSlug);
+  const { eraseAnonymousSeat } = made(rm, join, dirname, basename, realpathSync, () => root, home, hub, projects, claudeProjectSlug, foldedPath);
   await eraseAnonymousSeat({ name, anon: true, cwd: dir });
   for (const file of kept) assert.equal(existsSync(file), false, `${file} should be gone`);
   assert.equal(existsSync(dir), false);

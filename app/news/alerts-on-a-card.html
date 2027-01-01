@@ -1,0 +1,29 @@
+<style>
+.rail{position:absolute;left:34px;top:20px;display:flex;flex-direction:column;gap:6px;width:44px;height:172px;padding:8px 6px;border-radius:16px;background:#232425;color:#fff;box-shadow:0 14px 34px rgba(0,0,0,.36)}
+.rail div{position:relative;display:grid;place-items:center;width:32px;height:34px;border-radius:10px}
+.rail svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round;opacity:.8}
+.rail .tri{animation:lit 6s infinite both}
+.rail .tri svg{opacity:1}
+.card{position:absolute;left:88px;top:50px;display:grid;grid-template-columns:28px 1fr;gap:0 10px;width:236px;padding:14px;border-radius:18px;background:var(--paper);color:var(--pen);box-shadow:0 16px 34px rgba(0,0,0,.36);transform-origin:0 56px;animation:card 6s infinite both var(--spring)}
+.mark{position:relative;width:28px;height:28px;border-radius:50%;background:rgba(240,90,53,.2);animation:calm 6s infinite both}
+.mark svg{position:absolute;inset:0;margin:auto;width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.mark .bad{animation:goes 6s infinite both}
+.mark .good{color:#2F7F4F;animation:comes 6s infinite both}
+.card b{display:block;font-size:12.5px;line-height:1.3;font-weight:700}
+.card p{margin-top:3px;font-size:10.5px;line-height:1.4;opacity:.72}
+.go{position:relative;width:86px;height:28px;margin-top:10px;border-radius:14px;background:var(--pen);color:#fff;font-size:11px;font-weight:600;line-height:28px;text-align:center;animation:push 6s infinite both}
+.go span{position:absolute;inset:0}
+.go .a{animation:goes 6s infinite both}
+.go .z{animation:comes 6s infinite both}
+.ptr{position:absolute;left:62px;top:112px;width:20px;filter:drop-shadow(0 2px 3px rgba(0,0,0,.5));animation:ptr 6s infinite both var(--out)}
+@keyframes ptr{0%{transform:translate(60px,70px);opacity:0}12%,38%{transform:none;opacity:1}50%,92%{transform:translate(150px,36px);opacity:1}100%{transform:translate(170px,70px);opacity:0}}
+@keyframes lit{0%,11%{background:transparent}15%,92%{background:rgba(255,255,255,.15)}97%,100%{background:transparent}}
+@keyframes card{0%,18%{opacity:0;transform:translateX(-12px) scale(.3,.22)}30%,92%{opacity:1;transform:none}97%,100%{opacity:0;transform:translateX(-10px) scale(.5,.4)}}
+@keyframes push{0%,52%{transform:none}55%{transform:scale(.93)}60%,100%{transform:none}}
+@keyframes goes{0%,56%{opacity:1}62%,100%{opacity:0}}
+@keyframes comes{0%,58%{opacity:0;transform:scale(.7)}66%,100%{opacity:1;transform:none}}
+@keyframes calm{0%,56%{background:rgba(240,90,53,.2)}64%,100%{background:rgba(93,187,128,.28)}}
+</style>
+<div class="rail"><div><svg viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l4 2"/></svg></div><div></div><div class="tri"><svg viewBox="0 0 24 24"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/></svg></div><div><svg viewBox="0 0 24 24"><path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z"/></svg></div></div>
+<div class="card"><div class="mark"><svg class="bad" viewBox="0 0 24 24"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/></svg><svg class="good" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></svg></div><div><b>{{wrong}}</b><p>{{why}}</p><div class="go"><span class="a">{{fix}}</span><span class="z">{{fixed}}</span></div></div></div>
+<svg class="ptr" viewBox="0 0 24 24"><path d="M5 2.5 19.5 12l-6.6 1.3L9.4 19.6z" fill="#fff" stroke="#111" stroke-width="1.6" stroke-linejoin="round"/></svg>

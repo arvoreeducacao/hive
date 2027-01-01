@@ -30,18 +30,20 @@ function chat(agent = "claude") {
   document.body.appendChild(e.host);
   const asked = [];
   let mcp = [];
+  let back = [];
+  let reached = "connected";
   e.ws = {
     readyState: 1,
     send(raw) {
       const cmd = JSON.parse(raw);
       asked.push(cmd);
-      const reply = cmd.op === "mcp" ? { ok: true, data: mcp } : cmd.op === "mcpReconnect" ? { ok: true, data: [{ name: cmd.server, status: "connected" }] } : { ok: false };
+      const reply = cmd.op === "mcp" ? { ok: true, data: mcp } : cmd.op === "mcpReconnect" ? { ok: true, data: [{ name: cmd.server, status: reached, tools: back }] } : { ok: false };
       const done = e.pending.get(cmd.cid);
       e.pending.delete(cmd.cid);
       done?.(reply);
     }
   };
-  return { e, asked, status: (list) => { mcp = list; } };
+  return { e, asked, status: (list) => { mcp = list; }, comesBack: (status, tools) => { reached = status; back = tools; } };
 }
 
 const notices = (e) => [...e.host.querySelectorAll(".sv-mcp-signin")];
@@ -191,14 +193,15 @@ test("Sign in runs the sign-in, shows the paste box, then turns into the line th
     assert.equal(notices(e).length, 0, "the notice is gone once the server is signed in");
     assert.ok(asked.some((one) => one.op === "mcpReconnect" && one.server === "linear"));
     const lines = [...e.host.querySelectorAll(".sv-meta")].map((one) => one.textContent);
-    assert.ok(lines.includes("linear authenticated — its tools answer in this seat now"), lines.join(" | "));
+    assert.ok(lines.includes("linear connected"), lines.join(" | "));
   } finally {
     globalThis.fetch = before;
   }
 });
 
 test("signing in one server of the fold leaves the others folded, with its line above them", { timeout: 45000 }, async () => {
-  const { e } = chat();
+  const { e, comesBack } = chat();
+  comesBack("connected", [{ name: "list" }, { name: "read" }]);
   const before = globalThis.fetch;
   globalThis.fetch = async (url, options = {}) => ({ ok: true, json: async () => (options.method === "POST" ? { state: "running" } : { state: "done" }) });
   try {
@@ -212,9 +215,28 @@ test("signing in one server of the fold leaves the others folded, with its line 
     assert.deepEqual(rows(e).map((row) => row.dataset.server), ["figma", "notion"]);
     assert.equal(notice.querySelector(".mcp-fold .sum").textContent, "2 MCP servers need a sign-in");
     assert.equal(notice.querySelector(".mcp-fold").getAttribute("aria-expanded"), "true");
-    const line = [...e.host.querySelectorAll(".sv-meta")].find((one) => one.textContent === "linear authenticated — its tools answer in this seat now");
+    const line = [...e.host.querySelectorAll(".sv-meta")].find((one) => one.textContent === "linear connected · 2 tools");
     assert.ok(line, "the signed-in server gets its line");
     assert.ok(line.compareDocumentPosition(notice) & Node.DOCUMENT_POSITION_FOLLOWING, "the line sits above the fold");
+  } finally {
+    globalThis.fetch = before;
+  }
+});
+
+test("a server the chat could not reach after the sign-in says to reopen the chat, on a marked line", { timeout: 45000 }, async () => {
+  const { e, comesBack } = chat();
+  comesBack("failed", []);
+  const before = globalThis.fetch;
+  globalThis.fetch = async (url, options = {}) => ({ ok: true, json: async () => (options.method === "POST" ? { state: "running" } : { state: "done" }) });
+  try {
+    svEvent(e, init([{ name: "linear", status: "needs-auth" }]));
+    await settle();
+    rows(e)[0].querySelector("button.auth").click();
+    await until(() => e.host.querySelector(".sv-linked"));
+    const line = e.host.querySelector(".sv-linked");
+    assert.equal(line.classList.contains("warn"), true);
+    assert.equal(line.querySelector("b").textContent, "linear");
+    assert.equal(line.textContent, "linear is signed in, but this chat could not reach it. Reopen the chat to use it");
   } finally {
     globalThis.fetch = before;
   }

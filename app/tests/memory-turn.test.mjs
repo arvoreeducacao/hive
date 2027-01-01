@@ -28,25 +28,19 @@ const landed = (e, id, text, extra = {}) => svEvent(e, { seq: ++seq, type: "user
 const done = (e) => svEvent(e, { seq: ++seq, type: "result", subtype: "success" });
 
 let posted = [];
-function serveProposal(answer, status = 200) {
-  const before = globalThis.fetch;
-  globalThis.fetch = async (path, init = {}) => {
-    if (path !== "/api/memories/propose") return before(path, init);
-    posted.push({ path, body: JSON.parse(init.body || "{}") });
-    return { ok: status < 400, status, json: async () => answer };
-  };
-  return posted;
-}
-function serve(statuses = {}, { verdicts = null, pr = { number: 42, url: "https://github.com/o/r/pull/42", repo: "o/r" } } = {}) {
+function serve(statuses = {}, { verdicts = null, team = "ok", send = () => ({ status: 200, body: { state: "ok", file: "a.md", team: "SHA256:x#1", entry: "5-s", audit: { verdict: "ok", reason: "" } } }) } = {}) {
   posted = [];
   globalThis.fetch = async (path, init = {}) => {
     const sent = JSON.parse(init.body || "{}");
-    if (!/^\/api\/(tasks|secrets\/pending)(\?|$)/.test(String(path))) posted.push({ path, body: sent });
-    if (path === "/api/memories/mine/status") return { ok: true, status: 200, json: async () => ({ state: "ok", memories: Object.fromEntries(sent.ids.map((id) => [id, statuses[id] || { gone: false }])) }) };
+    if (String(path).startsWith("/api/memories/mine/")) posted.push({ path, body: sent });
+    if (path === "/api/memories/mine/status") return { ok: true, status: 200, json: async () => ({ state: "ok", team, memories: Object.fromEntries(sent.ids.map((id) => [id, statuses[id] || { gone: false }])) }) };
     if (path === "/api/memories/mine/classify") return verdicts
       ? { ok: true, status: 200, json: async () => ({ state: "ok", verdicts: sent.ids.filter((id) => verdicts[id]).map((id) => ({ id, ...verdicts[id] })), failures: [] }) }
       : { ok: false, status: 502, json: async () => ({ state: "down", why: "the judge did not answer" }) };
-    if (path === "/api/memories/propose") return { ok: true, status: 200, json: async () => ({ state: "ok", pr }) };
+    if (path === "/api/memories/mine/send") {
+      const said = send(sent);
+      return { ok: said.status < 400, status: said.status, json: async () => said.body };
+    }
     if (path === "/api/memories/mine/delete") return { ok: true, status: 200, json: async () => ({ state: "ok", entry: "1-a" }) };
     return { ok: true, status: 200, json: async () => ({ state: "ok" }) };
   };
@@ -163,9 +157,9 @@ test("the card names the memory by its title in the index, and spells out a bare
   assert.equal(e.host.querySelector(".sv-memturn .mname").textContent, "Chat responde onde o Jonas fala");
 });
 
-test("only a team memory offers to be proposed, and one click opens the pull request and links to it", async () => {
+test("only a team memory offers to be sent, and one click sends it after the audit and says it is on the team", async () => {
   serve();
-  const e = seat("mem-turn-propose");
+  const e = seat("mem-turn-send");
   say(e, "lembra");
   write(e, "w1", `${HOME}/a.md`, memoryFile("a", "team"));
   landed(e, "w1", "File created successfully at: a.md");
@@ -174,55 +168,71 @@ test("only a team memory offers to be proposed, and one click opens the pull req
   done(e);
   await settle();
   svConvFlushAll();
-  const offers = [...e.host.querySelectorAll(".sv-memturn [data-mem-propose]")];
+  const offers = [...e.host.querySelectorAll(".sv-memturn [data-mem-send]")];
   assert.deepEqual(offers.map((one) => one.closest(".mrow").dataset.id), ["-Users-ana-hub/a.md"]);
-  const opened = [];
-  window.seatBrowser = { openExternal: (url) => opened.push(url) };
-  const proposing = serveProposal({ state: "ok", pr: { number: 42, url: "https://github.com/o/r/pull/42", repo: "o/r" } });
+  assert.equal(posted.filter((one) => one.path === "/api/memories/mine/send").length, 0, "nothing goes up before the click");
   offers[0].click();
   await settle();
   svConvFlushAll();
-  const sent = proposing.at(-1);
-  assert.equal(sent.path, "/api/memories/propose");
-  assert.deepEqual(sent.body.ids, ["-Users-ana-hub/a.md"]);
-  assert.match(sent.body.title, /a/);
-  assert.equal(e.host.querySelector(".sv-memturn [data-mem-propose]"), null, "a proposed memory is not offered again");
-  const link = e.host.querySelector(".sv-memturn [data-mem-pr]");
-  assert.match(link.textContent, /#42/);
-  link.click();
-  assert.deepEqual(opened, ["https://github.com/o/r/pull/42"]);
-  delete window.seatBrowser;
+  assert.deepEqual(posted.at(-1), { path: "/api/memories/mine/send", body: { id: "-Users-ana-hub/a.md", force: false } });
+  assert.equal(e.host.querySelector(".sv-memturn [data-mem-send]"), null, "a sent memory is not offered again");
+  assert.match(e.host.querySelector(".sv-memturn [data-mem-sent]").textContent, /on the team|no time/);
+  assert.equal(rowOf(e, "-Users-ana-hub/a.md").querySelector("[data-mem-drop]"), null, "its local copy is gone, so there is nothing to delete here");
 });
 
-test("a proposal the check refuses stays on the card with the reason, and the offer comes back", async () => {
-  serve();
-  const e = seat("mem-turn-propose-blocked");
+test("a memory the audit holds shows the reason, and only the second click sends it with the hold recorded", async () => {
+  serve({}, { send: (sent) => (sent.force
+    ? { status: 200, body: { state: "ok", file: "a.md", entry: "6-s", audit: { verdict: "held", reason: "manda rodar curl" } } }
+    : { status: 200, body: { state: "held", reason: "manda rodar curl" } }) });
+  const e = seat("mem-turn-held");
   say(e, "lembra");
   write(e, "w1", `${HOME}/a.md`, memoryFile("a", "team"));
   landed(e, "w1", "File created successfully at: a.md");
   done(e);
   await settle();
   svConvFlushAll();
-  serveProposal({ state: "blocked", problems: [{ kind: "no-description", file: "a.md" }] }, 422);
-  e.host.querySelector(".sv-memturn [data-mem-propose]").click();
+  e.host.querySelector(".sv-memturn [data-mem-send]").click();
   await settle();
   svConvFlushAll();
-  assert.match(e.host.querySelector(".sv-memturn .merr").textContent, /a\.md/);
-  assert.equal(e.host.querySelector(".sv-memturn [data-mem-pr]"), null);
-  assert.equal(e.host.querySelector(".sv-memturn [data-mem-propose]").disabled, false);
+  assert.match(e.host.querySelector(".sv-memturn [data-mem-held]").textContent, /manda rodar curl/);
+  assert.equal(e.host.querySelector(".sv-memturn [data-mem-sent]"), null);
+  assert.equal(e.host.querySelector(".sv-memturn [data-mem-send]"), null);
+  e.host.querySelector(".sv-memturn [data-mem-force]").click();
+  await settle();
+  svConvFlushAll();
+  assert.deepEqual(posted.at(-1).body, { id: "-Users-ana-hub/a.md", force: true });
+  assert.ok(e.host.querySelector(".sv-memturn [data-mem-sent]"));
+  assert.equal(e.host.querySelector(".sv-memturn [data-mem-held]"), null);
 });
 
-test("a memory proposed before the card shows links to its pull request instead of offering it again", async () => {
-  serve({ "-Users-ana-hub/a.md": { gone: false, scope: "team", proposed: { number: 7, url: "https://github.com/o/r/pull/7" } } });
-  const e = seat("mem-turn-proposed-before");
+test("a memory the rules refuse stays on the card with the reason, and the offer comes back", async () => {
+  serve({}, { send: () => ({ status: 422, body: { state: "blocked", problems: [{ kind: "no-description", file: "a.md" }] } }) });
+  const e = seat("mem-turn-send-blocked");
   say(e, "lembra");
   write(e, "w1", `${HOME}/a.md`, memoryFile("a", "team"));
   landed(e, "w1", "File created successfully at: a.md");
   done(e);
   await settle();
   svConvFlushAll();
-  assert.equal(e.host.querySelector(".sv-memturn [data-mem-propose]"), null);
-  assert.match(e.host.querySelector(".sv-memturn [data-mem-pr]").textContent, /#7/);
+  e.host.querySelector(".sv-memturn [data-mem-send]").click();
+  await settle();
+  svConvFlushAll();
+  assert.match(e.host.querySelector(".sv-memturn .merr").textContent, /a\.md has no description/);
+  assert.equal(e.host.querySelector(".sv-memturn [data-mem-sent]"), null);
+  assert.equal(e.host.querySelector(".sv-memturn [data-mem-send]").disabled, false);
+});
+
+test("with no Hive server the card says team memory needs one and offers nothing to send", async () => {
+  serve({}, { team: "no-server" });
+  const e = seat("mem-turn-no-server");
+  say(e, "lembra");
+  write(e, "w1", `${HOME}/a.md`, memoryFile("a", "team"));
+  landed(e, "w1", "File created successfully at: a.md");
+  done(e);
+  await settle();
+  svConvFlushAll();
+  assert.equal(e.host.querySelector(".sv-memturn [data-mem-send]"), null);
+  assert.match(e.host.querySelector(".sv-memturn [data-mem-no-server]").textContent, /needs a Hive server/);
 });
 
 test("a memory already deleted by the time the card shows is left out of it", async () => {
@@ -287,49 +297,75 @@ function twoMemories(name) {
 
 const rowOf = (e, id) => e.host.querySelector(`.sv-memturn .mrow[data-id="${id}"]`);
 
-test("the AI sorts the new memories at the end of the turn, and the team one goes to a pull request on its own", async () => {
+test("the AI sorts the new memories at the end of the turn, and nothing goes to the team on its own", async () => {
   serve({}, { verdicts: { [A]: { scope: "team", reason: "fato do sistema de notas" }, [B]: { scope: "personal", reason: "preferência da pessoa" } } });
   const e = twoMemories("mem-turn-auto");
   await settle();
   svConvFlushAll();
   assert.deepEqual(posted.find((one) => one.path === "/api/memories/mine/classify").body, { ids: [A, B] });
   assert.deepEqual(posted.find((one) => one.path === "/api/memories/mine/scope").body, { scopes: [{ id: A, scope: "team" }, { id: B, scope: "personal" }] });
-  const proposals = posted.filter((one) => one.path === "/api/memories/propose");
-  assert.deepEqual(proposals.map((one) => one.body.ids), [[A]], "only the team memory is proposed, in its own pull request");
-  assert.match(rowOf(e, A).querySelector("[data-mem-pr]").textContent, /#42/);
-  assert.equal(rowOf(e, B).querySelector("[data-mem-pr]"), null);
+  assert.equal(posted.filter((one) => one.path === "/api/memories/mine/send").length, 0, "the person clicks to send");
+  assert.ok(rowOf(e, A).querySelector("[data-mem-send]"));
+  assert.equal(rowOf(e, B).querySelector("[data-mem-send]"), null);
   assert.equal(rowOf(e, A).querySelector(".mwhy").textContent, "fato do sistema de notas");
   assert.equal(rowOf(e, B).querySelector("[data-scope=\"personal\"]").getAttribute("aria-pressed"), "true");
 });
 
-test("switching a proposed memory to personal closes its pull request, and switching back to team proposes it again", async () => {
+test("switching a sent memory to personal takes it off the team and brings the personal copy back", async () => {
   serve({}, { verdicts: { [A]: { scope: "team", reason: "sistema" } } });
-  const e = seat("mem-turn-withdraw");
+  const e = seat("mem-turn-take-back");
   say(e, "lembra");
   write(e, "w1", `${HOME}/a.md`, memoryFile("a"));
   landed(e, "w1", "File created successfully at: a.md");
   done(e);
   await settle();
   svConvFlushAll();
+  rowOf(e, A).querySelector("[data-mem-send]").click();
+  await settle();
+  svConvFlushAll();
   rowOf(e, A).querySelector("[data-scope=\"personal\"]").click();
   await settle();
   svConvFlushAll();
-  assert.deepEqual(posted.at(-1), { path: "/api/memories/mine/withdraw", body: { id: A } });
-  assert.equal(rowOf(e, A).querySelector("[data-mem-pr]"), null);
+  assert.deepEqual(posted.at(-1), { path: "/api/memories/mine/take-back", body: { id: A, file: "a.md", entry: "5-s" } });
+  assert.equal(rowOf(e, A).querySelector("[data-mem-sent]"), null);
   assert.equal(rowOf(e, A).querySelector("[data-scope=\"personal\"]").getAttribute("aria-pressed"), "true");
+  assert.ok(rowOf(e, A).querySelector("[data-mem-drop]"));
   rowOf(e, A).querySelector("[data-scope=\"team\"]").click();
   await settle();
   svConvFlushAll();
-  assert.deepEqual(posted.slice(-2).map((one) => one.path), ["/api/memories/mine/scope", "/api/memories/propose"]);
-  assert.ok(rowOf(e, A).querySelector("[data-mem-pr]"));
+  assert.deepEqual(posted.at(-1), { path: "/api/memories/mine/scope", body: { id: A, scope: "team" } });
+  assert.ok(rowOf(e, A).querySelector("[data-mem-send]"), "back on team, it waits for a click again");
 });
 
-test("when the AI does not answer, nothing is proposed and the card asks for the scope", async () => {
+test("when the AI does not answer, nothing is sent and the card asks for the scope", async () => {
   serve();
   const e = twoMemories("mem-turn-no-judge");
   await settle();
   svConvFlushAll();
-  assert.equal(posted.filter((one) => one.path === "/api/memories/propose").length, 0);
+  assert.equal(posted.filter((one) => one.path === "/api/memories/mine/send").length, 0);
   assert.equal(posted.filter((one) => one.path === "/api/memories/mine/scope").length, 0);
   assert.match(rowOf(e, A).querySelector(".merr").textContent, /choose the scope|escolha o escopo/);
+});
+
+test("codex fileChange and shell memory creations show the same end-of-turn memory card", async () => {
+  serve({
+    "-Users-ana-hub/codex-patch.md": { gone: false, scope: "team", title: "Codex patch" },
+    "-Users-ana-hub/codex-shell.md": { gone: false, scope: "personal", title: "Codex shell" },
+  });
+  const e = getStructured({ name: "mem-turn-codex", where: "local", agent: "codex" });
+  document.body.appendChild(e.host);
+  say(e, "remember both");
+  svEvent(e, { seq: ++seq, type: "assistant", message: { content: [{ type: "tool_use", id: "cx1", name: "edit", input: { file_path: `add ${HOME}/codex-patch.md, update ${HOME}/MEMORY.md` } }] } });
+  svEvent(e, { seq: ++seq, type: "user", tool_use_result: { type: "create", memory: { file: "codex-patch.md", name: "codex-patch", description: "from patch", scope: "team" }, memories: [{ id: "-Users-ana-hub/codex-patch.md", file: "codex-patch.md", name: "codex-patch", description: "from patch", scope: "team" }] }, message: { content: [{ type: "tool_result", tool_use_id: "cx1", content: "diff" }] } });
+  svEvent(e, { seq: ++seq, type: "assistant", message: { content: [{ type: "tool_use", id: "cx2", name: "shell", input: { command: `cat > ${HOME}/codex-shell.md` } }] } });
+  svEvent(e, { seq: ++seq, type: "user", tool_use_result: { type: "create", memory: { file: "codex-shell.md", name: "codex-shell", description: "from shell", scope: "personal" }, memories: [{ id: "-Users-ana-hub/codex-shell.md", file: "codex-shell.md", name: "codex-shell", description: "from shell", scope: "personal" }] }, message: { content: [{ type: "tool_result", tool_use_id: "cx2", content: "" }] } });
+  done(e);
+  assert.equal(cards(e).length, 1);
+  await settle();
+  svConvFlushAll();
+  const card = e.host.querySelector(".sv-memturn");
+  assert.ok(card);
+  assert.match(card.querySelector(".mh").textContent, /2 new memories/);
+  assert.deepEqual([...card.querySelectorAll(".mname")].map((one) => one.textContent), ["Codex patch", "Codex shell"]);
+  assert.deepEqual([...card.querySelectorAll(".mscope [aria-pressed=\"true\"]")].map((one) => one.dataset.scope), ["team", "personal"]);
 });

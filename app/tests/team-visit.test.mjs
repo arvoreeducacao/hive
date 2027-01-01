@@ -39,7 +39,7 @@ test("visiting a hive that is asleep or unknown settles for what is cached", asy
   assert.deepEqual(asleep.calls, [false], "a sleeping hive does not deserve a round trip");
 
   const stranger = visit({ devs: [{ dev: "vini", pod: "ws-vini-0", up: true }] });
-  await stranger.readHive("rafael");
+  await stranger.readHive("renan");
   assert.deepEqual(stranger.calls, [false], "a name the board never mentioned does not deserve a round trip");
 });
 

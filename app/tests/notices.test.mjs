@@ -48,7 +48,7 @@ const hiveOf = (sessions, extra = {}) => {
   st.typing = "";
 };
 
-const chat = (over = {}) => ({ name: "bruno", title: "School avatar in header", where: "local", agent: "claude", raw: "idle", state: "idle", ...over });
+const chat = (over = {}) => ({ name: "rute", title: "School avatar in header", where: "local", agent: "claude", raw: "idle", state: "idle", ...over });
 const busy = (over = {}) => chat({ raw: "working", state: "working", ...over });
 const finished = (over = {}) => chat({ raw: "idle", state: "answered", finish: { at: "2026-10-29T12:00:00Z", error: false }, ...over });
 const asking = (over = {}) => chat({ raw: "needs", state: "needs", asks: [{ id: "q1", questions: [{ question: "OC ou SKU?" }] }], ...over });
@@ -132,7 +132,7 @@ test("clicking the notice brings the window back and opens that chat", () => {
     quietly(() => shown[0].onclick());
     assert.equal(revealed.length, 1);
     assert.equal(shown[0].closed, true);
-    assert.equal(st.blocks[st.block].keys[st.focus], "bruno", "the chat of the notice is the one in front");
+    assert.equal(st.blocks[st.block].keys[st.focus], "rute", "the chat of the notice is the one in front");
   } finally { delete window.hiveDock; back(); restore(); }
 });
 
@@ -140,7 +140,7 @@ test("a snoozed, settled or archived chat stays quiet", () => {
   const { shown, restore } = systemNotices();
   const back = awayFromTheApp();
   try {
-    for (const extra of [{ marks: { bruno: { snoozeUntil: Date.now() + 3600000 } } }, { marks: { bruno: { settledAt: 1 } } }, { archived: [{ name: "bruno" }] }]) {
+    for (const extra of [{ marks: { rute: { snoozeUntil: Date.now() + 3600000 } } }, { marks: { rute: { settledAt: 1 } } }, { archived: [{ name: "rute" }] }]) {
       hiveOf([busy()], extra);
       quietly(() => runOf([[busy()], [asking()]]));
     }
@@ -193,18 +193,18 @@ test("a chat that finishes on screen while you read it is read, so it never wait
   const host = document.createElement("div");
   document.body.append(host);
   host.getBoundingClientRect = () => ({ width: 400, height: 300, top: 10, left: 10, bottom: 310, right: 410 });
-  structPool.set("bruno", { name: "bruno", host });
-  readMark.set("bruno", "an older turn");
+  structPool.set("rute", { name: "rute", host });
+  readMark.set("rute", "an older turn");
   try {
     quietly(() => it.announceChange());
-    assert.equal(readMark.get("bruno"), seatMark(done));
+    assert.equal(readMark.get("rute"), seatMark(done));
   } finally {
-    structPool.delete("bruno");
+    structPool.delete("rute");
     host.remove();
   }
-  readMark.set("bruno", "an older turn");
+  readMark.set("rute", "an older turn");
   quietly(() => it.announceChange());
-  assert.equal(readMark.get("bruno"), "an older turn", "a chat that is not on screen stays where you put it");
+  assert.equal(readMark.get("rute"), "an older turn", "a chat that is not on screen stays where you put it");
 });
 
 test("a window holding one seat alone neither counts nor notifies — the main window does", () => {
@@ -368,7 +368,7 @@ test("a knock is the same knock while it waits, so it is only announced once", (
   const knock = { from: "juno", seat: "hive-3", at: 1787253264687 };
   assert.equal(knockId(knock), knockId({ ...knock }));
   assert.notEqual(knockId(knock), knockId({ ...knock, at: knock.at + 1 }));
-  assert.notEqual(knockId(knock), knockId({ ...knock, from: "rafa" }));
+  assert.notEqual(knockId(knock), knockId({ ...knock, from: "rute" }));
 });
 
 test("the rail has a foot of its own, so the list can scroll and the knocks cannot scroll away", () => {

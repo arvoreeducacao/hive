@@ -26,10 +26,11 @@ test("the claude driver takes the level from its own command line", () => {
 
 test("the level is there before the first turn, and max still arrives the late way", () => {
   const driver = read("../engine/driver.mjs");
-  const born = /const EFFORTS_A_SESSION_CAN_BE_BORN_ON = (\[[^\]]*\])/.exec(driver);
+  const launch = read("../engine/claude-options.mjs");
+  const born = /const EFFORTS_A_SESSION_CAN_BE_BORN_ON = (\[[^\]]*\])/.exec(launch);
   assert.ok(born, "the levels a session can open on are named");
   assert.deepEqual(JSON.parse(born[1].replace(/'/g, '"')), ["low", "medium", "high", "xhigh"], "max is session-scoped and has no settings key of its own");
-  assert.match(driver, /if \(EFFORTS_A_SESSION_CAN_BE_BORN_ON\.includes\(effortLevel\)\) options\.settings = \{ effortLevel \}/);
+  assert.match(launch, /if \(EFFORTS_A_SESSION_CAN_BE_BORN_ON\.includes\(effortLevel\)\) options\.settings = \{ effortLevel \}/);
   const at = driver.indexOf("function restoreEffort() {");
   const body = driver.slice(at, driver.indexOf("\n}", at));
   assert.match(body, /persistSession\(\{ effort: effortLevel \}\)/, "so reviving the seat finds the level it was born on");

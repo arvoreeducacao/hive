@@ -1,5 +1,6 @@
 import { For, Show } from "solid-js";
 import { mountView } from "../view.jsx";
+import { Waiting } from "./waiting.jsx";
 
 function Icon(props) {
   return <svg aria-hidden="true"><use href={`#${props.name}`} /></svg>;
@@ -56,7 +57,7 @@ function PalPreview(props) {
             )}</For>
           </div>
         }>
-          <div class="pv-none">{props.model.note}</div>
+          <Show when={!props.model.waiting} fallback={<Waiting shape="code" say={props.model.note} />}><div class="pv-none">{props.model.note}</div></Show>
         </Show>
       </Show>
     </Show>

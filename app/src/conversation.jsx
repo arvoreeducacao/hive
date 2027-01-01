@@ -2,7 +2,12 @@ import { For, Match, Show, Switch, createEffect, createMemo, createSignal, onCle
 import { phrase, spokenNow } from "/assets/i18n.mjs";
 import { raycast } from "./raycast.js";
 import { mountView } from "./view.jsx";
-import { ansiSpans, clockOf, fullTimeOf, liveFor, liveThoughtLine, workingSays } from "./app/timeline-rows.js";
+import { ansiSpans, clockOf, fullTimeOf, liveFor, liveThoughtLine, plainStep, workingSays } from "./app/timeline-rows.js";
+import { cellOn } from "./app/cell-on.js";
+import { Waiting } from "./panels/waiting.jsx";
+import { askWords } from "./app/cell-words.js";
+import { personChatOf, personFaceHtml } from "./app/bond-words.js";
+import { whenBondsMove } from "./app/bond-moves.js";
 import { readlineKeys } from "./app/composer-editing.js";
 import { jsonSpans } from "./app/tool-inspector.js";
 
@@ -18,6 +23,8 @@ function Icon(props) {
 }
 
 const TL_ICONS = {
+  clip: '<path d="m16 6-8.414 8.586a2 2 0 0 0 2.829 2.829l8.414-8.586a4 4 0 1 0-5.657-5.657l-8.379 8.551a6 6 0 1 0 8.485 8.485l8.379-8.551"/>',
+  clock: '<circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/>',
   eye: '<path d="M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0"/><circle cx="12" cy="12" r="3"/>',
   pen: '<path d="M12 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.375 2.625a1 1 0 0 1 3 3l-9.013 9.014a2 2 0 0 1-.853.505l-2.873.84a.5.5 0 0 1-.62-.62l.84-2.873a2 2 0 0 1 .506-.852z"/>',
   terminal: '<path d="M12 19h8"/><path d="m4 17 6-6-6-6"/>',
@@ -60,6 +67,8 @@ function TlTime(props) {
   return <Show when={props.at}><span class="tl-time" title={fullTimeOf(props.at, spokenNow())}>{clockOf(Number(props.at), phrase)}</span></Show>;
 }
 
+const clockOn = (block) => (cellOn() && !block.streaming && block.at ? clockOf(Number(block.at), phrase) : undefined);
+
 /* the stamp is not the component's: a hover paints it straight into the block, and a run that
    grows takes it off the one that no longer ends the run. so the block keeps whatever was hung on
    it, and lets go of it the moment the model says this is no longer the tail. */
@@ -71,18 +80,32 @@ function keepsTheStamp(el, block) {
   });
 }
 
-function filesClicked(ev, actions) {
-  const hit = ev.target.closest("[data-act]");
-  if (!hit || !ev.currentTarget.contains(hit)) return;
-  ev.stopPropagation();
-  actions.files?.(hit);
+function EarlierWords(props) {
+  return (
+    <div class="sv-was-list">
+      <For each={props.block.was}>{(one) => (
+        <div class="sv-was-one">
+          <Show when={one.at}><span class="sv-was-at">{clockOf(Number(one.at), phrase)}</span></Show>
+          <For each={one.parts}>{(html) => <Raw html={html} wire={props.wire} />}</For>
+        </div>
+      )}</For>
+    </div>
+  );
+}
+
+function shotArrived(img) {
+  for (const el of [img.closest(".mshot"), img.closest(".mshots")]) el?.setAttribute("data-here", "");
 }
 
 function Said(props) {
+  const [open, setOpen] = createSignal(false);
+  const changed = () => cellOn() && !props.block.streaming && !!props.block.was?.length;
   return (
     <div
       ref={(node) => keepsTheStamp(node, props.block)}
       class="sv-msg md"
+      data-clock={changed() ? undefined : clockOn(props.block)}
+      data-edited={changed() ? "" : undefined}
       classList={{ streaming: !!props.block.streaming, stamped: !!props.block.stamped, "tl-nometa": !!props.row?.derived && !props.row.meta }}
       data-seq={props.block.seq || undefined}
       data-at={props.block.at || undefined}
@@ -90,6 +113,7 @@ function Said(props) {
       attr:hidden={props.row?.hidden ? "until-found" : undefined}
       data-fold={props.row?.hidden ? props.row.fold : undefined}
     >
+      <Show when={changed() && open()}><EarlierWords block={props.block} wire={props.actions.wire} /></Show>
       <For each={props.block.parts}>{(html) => <Raw html={html} wire={props.actions.wire} />}</For>
       <Show when={props.block.shots?.length}>
         <div class="mshots">
@@ -101,6 +125,7 @@ function Said(props) {
                 title={one.title}
                 data-path={one.path}
                 on:click={(ev) => props.actions.shot(one.path, ev.currentTarget)}
+                on:load={(ev) => shotArrived(ev.currentTarget)}
                 on:error={(ev) => props.actions.shotGone(ev.currentTarget)}
               />
               <span class="mkeep">
@@ -147,14 +172,120 @@ function Said(props) {
           )}</For>
         </div>
       </Show>
-      <Show keyed when={props.row?.files}>{(html) => <div class="tx-cf" innerHTML={html} on:click={(ev) => filesClicked(ev, props.actions)} />}</Show>
+      <Show when={changed()}>
+        <button type="button" class="sv-was" aria-expanded={open() ? "true" : "false"} title={phrase("See what it said before")} on:click={() => setOpen(!open())}>{`${phrase("edited")} ${clockOf(Number(props.block.at), phrase)}`}</button>
+      </Show>
     </div>
   );
 }
 
 const CHATS_ICON = '<path d="M14 9a2 2 0 0 1-2 2H6l-4 4V4a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2z"/><path d="M18 9h2a2 2 0 0 1 2 2v11l-4-4h-6a2 2 0 0 1-2-2v-1"/>';
 
+const LONG_LINE = 220;
+
+function PersonLine(props) {
+  const [open, setOpen] = createSignal(false);
+  const long = () => props.long ?? (String(props.text || "").length > LONG_LINE || String(props.text || "").split("\n").length > 4);
+  return (
+    <div
+      ref={(node) => props.block && keepsTheStamp(node, props.block)}
+      class="person-line"
+      classList={{ out: !!props.out, bad: !!props.failed, open: open(), "sv-user peer slack-line": !!props.slack, stamped: !!props.slack && !!props.block.stamped, "tl-steer": !!props.steer }}
+      data-cid={props.block?.dataset?.cid || undefined}
+      data-uuid={(props.slack && props.block.dataset?.uuid) || undefined}
+      data-seq={props.block?.seq || undefined}
+      data-at={props.block?.at || undefined}
+      data-said={(props.slack && props.block.said) || undefined}
+    >
+      <Show when={props.face} fallback={<Raw html={personFaceHtml(props.person.dev)} />}>{props.face}</Show>
+      <div class="person-said">
+        <span class="person-who">{props.who}{props.aside}</span>
+        <Show when={props.html || props.text}><div class="person-text" classList={{ long: long() && !open() }} data-clock={props.clock}>{props.html ? <Raw html={props.html} wire={props.wire} /> : props.text}{props.marks}</div></Show>
+        <Show when={long()}><button type="button" class="person-more" aria-expanded={open() ? "true" : "false"} on:click={() => setOpen(!open())}>{phrase(open() ? "Show less" : "Show full message")}</button></Show>
+        {props.foot}
+        <Show when={props.failed}><span class="person-bad">{phrase("Not sent: {why}", { why: props.failed })}</span></Show>
+      </div>
+    </div>
+  );
+}
+
+const [bondsAt, setBondsAt] = createSignal(0);
+
+whenBondsMove(() => setBondsAt((at) => at + 1));
+
+function chatSays(person, handle) {
+  bondsAt();
+  const chat = personChatOf(handle)?.chat || person.chat;
+  return chat ? `${person.name} · ${chat}` : person.name;
+}
+
+function ToPerson(props) {
+  const who = () => (props.block.asks ? phrase("Asked {who} to connect", { who: props.block.name }) : phrase("To {who}", { who: chatSays(props.block, props.block.seat) }));
+  return <PersonLine out person={props.block} who={who()} text={props.block.text} failed={props.block.failed} />;
+}
+
+function ConnectionNote(props) {
+  return <div class="person-note" data-seq={props.block.seq || undefined} role="note"><Raw html={personFaceHtml(props.person.dev)} /><span>{props.block.aboutConnection}</span></div>;
+}
+
 function PeerBubble(props) {
+  return (
+    <Show when={props.row.from.person} fallback={<SeatBubble block={props.block} row={props.row} actions={props.actions} />}>
+      <Show when={!props.block.aboutConnection} fallback={<ConnectionNote block={props.block} person={props.row.from.person} />}>
+        <PersonLine block={props.block} person={props.row.from.person} who={chatSays(props.row.from.person, props.row.from.seat)} text={props.block.text} html={props.block.body} wire={props.actions.wire} />
+      </Show>
+    </Show>
+  );
+}
+
+function RequestMarks(props) {
+  return (
+    <span class="bd-marks" data-clock={clockOn(props.block)}>
+      <For each={props.block.marks}>{(mark) => (
+        <button type="button" class="bd-mark" data-id={mark.id} data-kind={mark.kind} title={mark.says} aria-label={mark.says}>
+          <svg viewBox="0 0 20 23" aria-hidden="true">
+            <path class="f" d="M10 1.5 18.5 6.4V16.6L10 21.5 1.5 16.6V6.4Z" />
+            <path class="a" pathLength="100" d="M10 1.5 18.5 6.4V16.6L10 21.5 1.5 16.6V6.4Z" />
+            <path class="k" pathLength="100" d="M6.2 11.8 9 14.4 14 8.8" />
+          </svg>
+        </button>
+      )}</For>
+    </span>
+  );
+}
+
+function SlackFiles(props) {
+  return (
+    <div class="slack-files">
+      <For each={props.names}>{(name) => <span class="slack-file" title={phrase("This file is in the Slack thread")}><TlIcon name="clip" />{name}</span>}</For>
+    </div>
+  );
+}
+
+function SlackLine(props) {
+  const note = () => props.row.slack;
+  const marked = () => cellOn() && !!props.block.marks?.length;
+  const from = () => [note().who || phrase("Someone"), note().place].filter(Boolean).join(" · ");
+  return (
+    <PersonLine
+      block={props.block}
+      face={<span class="slack-face" role="img" aria-label="Slack"><Icon glyph="i-slack" /></span>}
+      who={from()}
+      aside={<Show when={note().link}><a class="slack-open" href={note().link} title={note().link} on:click={(ev) => { ev.preventDefault(); props.actions.openLink?.(note().link, ev); }}>{phrase("Open the thread")}</a></Show>}
+      text={props.block.text}
+      html={props.block.text ? props.block.body : ""}
+      long={!!note().long}
+      clock={marked() ? undefined : clockOn(props.block)}
+      marks={<Show when={marked()}><RequestMarks block={props.block} /></Show>}
+      steer={props.row.steer}
+      slack
+      wire={props.actions.wire}
+      foot={<Show when={note().files.length}><SlackFiles names={note().files} /></Show>}
+    />
+  );
+}
+
+function SeatBubble(props) {
   const from = () => props.row.from;
   return (
     <div
@@ -237,6 +368,27 @@ function WakeNote(props) {
   );
 }
 
+const PARK_WAKE_SAYS = {
+  person: "You woke the chat",
+  check: "The chat woke up: what it waited for happened",
+  watch: "The chat woke up: what it watches changed",
+  reply: "The chat woke up: {who} answered",
+  time: "The chat woke up at the time it set",
+  call: "The chat called you, and you did not pick up"
+};
+
+function ParkNote(props) {
+  return (
+    <div class="tl-wakes" role="note" hidden={!!props.row.hidden} data-at={props.block.at || undefined} data-seq={props.block.seq || undefined}>
+      <div class="tl-wake">
+        <TlIcon name="clock" class="tl-wake-i" />
+        <span class="tl-wake-what"><b>{phrase(PARK_WAKE_SAYS[props.row.park.how], { who: props.row.park.who || "" })}</b><span class="tl-wake-detail" title={props.row.park.task}>{props.row.park.task}</span></span>
+        <TlTime at={props.block.at} />
+      </div>
+    </div>
+  );
+}
+
 function Switched(props) {
   return (
     <div class="tl-switch tl-quiet" role="note">
@@ -247,15 +399,23 @@ function Switched(props) {
   );
 }
 
+function UnreadLine(props) {
+  return <div class="tl-unread tl-quiet" role="separator" aria-label={props.row.label}><span>{props.row.label}</span></div>;
+}
+
 function Bubble(props) {
+  const marked = () => cellOn() && !!props.block.marks?.length;
   return (
+    <Show when={!props.row?.park} fallback={<ParkNote block={props.block} row={props.row} />}>
     <Show when={!props.row?.wake} fallback={<WakeNote block={props.block} row={props.row} />}>
+    <Show when={!props.row?.slack} fallback={<SlackLine block={props.block} row={props.row} actions={props.actions} />}>
     <Show when={!props.row?.from || props.block.editing} fallback={<PeerBubble block={props.block} row={props.row} actions={props.actions} />}>
     <Show when={props.block.editing} fallback={
       <div
         ref={(node) => keepsTheStamp(node, props.block)}
         class="sv-user"
-        classList={{ peer: !!props.block.peer, stamped: !!props.block.stamped, "tl-steer": !!props.row?.steer, "sv-pending": props.block.sending === "pending", "sv-failed": props.block.sending === "failed" }}
+        data-clock={marked() ? undefined : clockOn(props.block)}
+        classList={{ peer: !!props.block.peer, stamped: !!props.block.stamped, "tl-steer": !!props.row?.steer, "sv-pending": props.block.sending === "pending", "sv-failed": props.block.sending === "failed", "net-held": !!props.block.net }}
         aria-busy={props.block.sending === "pending" ? "true" : undefined}
         data-cid={props.block.dataset.cid || undefined}
         data-uuid={props.block.dataset.uuid || undefined}
@@ -305,9 +465,17 @@ function Bubble(props) {
             <button type="button" class="tl-ubtn" aria-expanded={props.row.open ? "true" : "false"} on:click={() => props.actions.toggle?.("users", props.block.key)}>{props.row.toggle}</button>
           </div>
         </Show>
+        <Show when={marked()}>
+          <RequestMarks block={props.block} />
+        </Show>
+        <Show when={props.block.net}>
+          <span class="net-mark" data-net={props.block.net} role="img" aria-label={props.block.net === "went" ? phrase("Sent") : phrase("Goes out when the internet is back")}><i></i><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M2 5.4 4.2 7.6 8.2 2.8" /></svg></span>
+        </Show>
       </div>
     }>
       <EditBubble block={props.block} actions={props.actions} />
+    </Show>
+    </Show>
     </Show>
     </Show>
     </Show>
@@ -374,8 +542,33 @@ function EditBubble(props) {
   );
 }
 
+const saysRestart = (block) => cellOn() && /(^|\s)sv-restarted(\s|$)/.test(block.cls || "");
+
+const LINKED_FRESH_MS = 2000;
+
+function Linked(props) {
+  return (
+    <div class={props.block.cls} classList={{ fresh: Date.now() - props.block.linked.at < LINKED_FRESH_MS }}>
+      <svg class="lk-mark" viewBox="0 0 20 23" aria-hidden="true">
+        <path class="f" d="M10 1.5 18.5 6.4V16.6L10 21.5 1.5 16.6V6.4Z" />
+        <path class="k" pathLength="100" d={props.block.linked.ready ? "M6.2 11.8 9 14.4 14 8.8" : "M10 7V12.4M10 16V16.1"} />
+      </svg>
+      <span class="lk-words"><b>{props.block.linked.name}</b>{` ${props.block.linked.says}`}</span>
+    </div>
+  );
+}
+
 function Meta(props) {
-  return <div class={props.block.cls}>{props.block.text}</div>;
+  return (
+    <div class={props.block.cls}>
+      <Show when={saysRestart(props.block)} fallback={props.block.text}>
+        <span class="rs-said">
+          <svg class="rs-mark" viewBox="8 6 88 88" aria-hidden="true"><path pathLength="1" d="M83.8 49.3L83.8 39.9Q83.8 30.5 75.1 25.5L58.7 16Q50 11 41.3 16L24.9 25.5Q16.2 30.5 16.2 40.5L16.2 59.5Q16.2 69.5 24.9 74.5L41.3 84Q50 89 58.2 84.3L66.3 79.6" /><circle cx="81.6" cy="70.6" r="9.5" /></svg>
+          <span class="rs-words">{props.block.text}</span>
+        </span>
+      </Show>
+    </div>
+  );
 }
 
 function Think(props) {
@@ -399,7 +592,7 @@ function Command(props) {
       <div class="tl-cmd-line">{props.block.cmd}</div>
       <Switch>
         <Match when={props.block.loadError}><div class="tl-cmd-exit">{phrase("Couldn't load output: {error}", { error: props.block.loadError })}</div></Match>
-        <Match when={!props.block.whole}><div class="tl-cmd-note">{phrase("Loading output…")}</div></Match>
+        <Match when={!props.block.whole}><Show when={cellOn()} fallback={<div class="tl-cmd-note">{phrase("Loading output…")}</div>}><div class="tl-cmd-wait"><Waiting shape="text" say={phrase("Loading output…")} /></div></Show></Match>
         <Match when={!props.block.out}><div class="tl-cmd-note">{props.block.running ? "" : phrase("No output.")}</div></Match>
         <Match when={props.block.out}>
           <Show when={props.block.cut}><div class="tl-cmd-note">{phrase("Earlier output not shown")}</div></Show>
@@ -409,7 +602,7 @@ function Command(props) {
         </Match>
       </Switch>
       <Show when={props.block.exit !== null && props.block.exit !== undefined && props.block.exit !== 0}>
-        <div class="tl-cmd-exit">{phrase("exit {n}", { n: props.block.exit })}</div>
+        <div class="tl-cmd-exit">{phrase("Ended with error {n}", { n: props.block.exit })}</div>
       </Show>
     </div>
   );
@@ -425,7 +618,7 @@ function ToolArgs(props) {
     <div class="tinsp">
       <For each={props.rows}>{(row) => (
         <div class="tinsp-row" classList={{ "tinsp-block": !!row.json || row.text.includes("\n") }}>
-          <span class="tinsp-key">{row.key}</span>
+          <span class="tinsp-key">{askWords(row.key)}</span>
           <Show when={row.json} fallback={<span class="tinsp-val">{row.text}</span>}>
             <span class="tinsp-val tinsp-json"><JsonText text={row.text} /></span>
           </Show>
@@ -472,9 +665,17 @@ function TlThink(props) {
   );
 }
 
+const DETAIL_SHUTS_MS = 260;
+
 function Tool(props) {
   const [open, setOpen] = createSignal(false);
   const shell = () => !!props.row?.derived && !!props.block.cmd;
+  const why = () => (cellOn() && props.block.why) || "";
+  const stepSays = () => (cellOn() ? why() || plainStep(props.block, phrase) : props.block.name);
+  const follow = (el) => {
+    if (el.open || !cellOn()) return void setOpen(el.open);
+    setTimeout(() => setOpen(el.open), DETAIL_SHUTS_MS);
+  };
   return (
     <details
       class="sv-tool"
@@ -484,15 +685,15 @@ function Tool(props) {
       data-t0={props.block.t0 || undefined}
       data-ms={props.block.ms || undefined}
       data-shot={props.block.shot || undefined}
-      on:toggle={(ev) => setOpen(ev.currentTarget.open)}
+      on:toggle={(ev) => follow(ev.currentTarget)}
     >
-      <summary title={props.block.title}>
+      <summary title={cellOn() ? [stepSays(), props.block.arg].filter(Boolean).join("\n\n") : props.block.title}>
         <Show when={props.block.favicon && !(raycast() && props.block.stat === "bad")} fallback={<Icon class="tico" glyph={raycast() && props.block.stat === "bad" ? "i-warn" : props.block.glyph} />}>
           <Favicon src={props.block.favicon} class="tico tfav" fallback={<Icon class="tico" glyph={props.block.glyph} />} />
         </Show>
-        <span class="tname">{props.block.name}</span>
+        <span class="tname">{stepSays()}</span>
         <span class="tsrv" hidden={!props.block.server}>{props.block.server}</span>
-        <span class="targ">{props.block.arg}</span>
+        <span class="targ">{why() ? "" : props.block.arg}</span>
         <span class="tlink">
           <Show when={props.block.link}>
             <a href={props.block.link.url} target="_blank" rel="noopener noreferrer" on:click={(ev) => ev.stopPropagation()}>{props.block.link.label}</a>
@@ -611,10 +812,10 @@ function MemoryTurn(props) {
   const b = () => props.block;
   return (
     <div class="sv-memturn" data-memory="turn">
-      <div class="mh"><span class="mglyph" aria-hidden="true">🧠</span><span>{b().head}</span></div>
+      <div class="mh"><Show when={cellOn()} fallback={<span class="mglyph" aria-hidden="true">🧠</span>}><TlIcon name="brain" class="mglyph" /></Show><span>{b().head}</span></div>
       <For each={b().items}>{(one) => (
         <div class="mrow" data-id={one.id} classList={{ gone: one.gone, busy: one.busy }}>
-          <button type="button" class="mtext" title={b().openSay} on:click={() => props.actions.memory(one.id)}>
+          <button type="button" class="mtext" title={b().openSay} on:click={() => (one.sent ? props.actions.memoryTeam(one.sent.file) : props.actions.memory(one.id))}>
             <span class="mname">{one.shown}</span>
             <Show when={one.description}><span class="mdesc">{one.description}</span></Show>
           </button>
@@ -630,15 +831,20 @@ function MemoryTurn(props) {
               </span>
               <Show when={one.sorting}><span class="msort">{b().sortingSay}</span></Show>
               <Show when={one.scope === "team" && !one.sorting}>
-                <Show when={one.proposed} fallback={
-                  <button type="button" class="mlink mpropose" data-mem-propose disabled={one.busy} on:click={() => props.actions.memoryPropose(b(), one)}>{one.proposing ? b().proposingSay : b().proposeSay}</button>
-                }>
-                  <button type="button" class="mlink mpr" data-mem-pr on:click={() => props.actions.memoryPr(one.proposed.url)}>{one.proposedSay}</button>
+                <Show when={!one.sent} fallback={<span class="msent" data-mem-sent>{b().sentSay}</span>}>
+                  <Show when={b().teamReady} fallback={<span class="mnote" data-mem-no-server>{b().noServerSay}</span>}>
+                    <Show when={one.held} fallback={
+                      <button type="button" class="mlink msend" data-mem-send disabled={one.busy} on:click={() => props.actions.memorySend(b(), one)}>{one.sending ? b().sendingSay : b().sendSay}</button>
+                    }>
+                      <button type="button" class="mlink msend" data-mem-force disabled={one.busy} on:click={() => props.actions.memoryForce(b(), one)}>{one.sending ? b().sendingSay : b().forceSay}</button>
+                    </Show>
+                  </Show>
                 </Show>
               </Show>
-              <button type="button" class="mlink mdrop" data-mem-drop disabled={one.busy} on:click={() => props.actions.memoryDrop(b(), one)}>{b().dropSay}</button>
+              <Show when={!one.sent}><button type="button" class="mlink mdrop" data-mem-drop disabled={one.busy} on:click={() => props.actions.memoryDrop(b(), one)}>{b().dropSay}</button></Show>
             </span>
           </Show>
+          <Show when={one.held}><span class="mheld" role="status" data-mem-held>{one.held}</span></Show>
           <Show when={one.error}><span class="merr" role="alert">{one.error}</span></Show>
         </div>
       )}</For>
@@ -661,8 +867,27 @@ function Retry(props) {
     <div class="tl-retry tl-quiet tl-log" data-state={props.block.state} role={props.block.state === "retrying" ? "status" : undefined}>
       <span class="tl-ico"><TlIcon name={props.block.state === "failed" ? "alert" : "refresh"} /></span>
       <span class="tl-label" classList={{ "tl-shine": props.block.state === "retrying" }}>{props.block.label}</span>
-      <Show when={props.block.why}><span class="tl-why" title={props.block.why}>· {props.block.why}</span></Show>
+      <Show when={props.block.why}><span class="tl-why" title={props.block.code || props.block.why}>· {props.block.why}</span></Show>
     </div>
+  );
+}
+
+function Stopped(props) {
+  const [open, setOpen] = createSignal(false);
+  const [copied, setCopied] = createSignal(false);
+  const copy = () => navigator.clipboard.writeText(props.block.raw).then(() => setCopied(true), () => setCopied(false));
+  return (
+    <section class="cell-trouble" classList={{ past: !!props.block.past }}>
+      <p class="trb-title">{phrase("The answer stopped midway")}</p>
+      <p class="trb-why">{props.block.why}</p>
+      <div class="trb-acts">
+        <Show when={!props.block.past}><button type="button" class="cell-bt main" on:click={() => props.actions.goOn?.()}>{phrase("Continue")}</button></Show>
+        <button type="button" class="cell-bt txt trb-see" aria-expanded={open() ? "true" : "false"} on:click={() => setOpen(!open())}><span>{phrase(open() ? "Hide the error" : "See the error")}</span><TlIcon name="chevronDown" /></button>
+      </div>
+      <Show when={open()}>
+        <div class="trb-raw"><pre>{props.block.raw}</pre><button type="button" class="cell-bt txt" on:click={copy}>{copied() ? phrase("Copied") : phrase("Copy")}</button></div>
+      </Show>
+    </section>
   );
 }
 
@@ -671,6 +896,7 @@ function Block(props) {
     <Switch>
       <Match when={props.block.kind === "said"}><Said block={props.block} row={props.row} actions={props.actions} /></Match>
       <Match when={props.block.kind === "bubble"}><Bubble block={props.block} row={props.row} actions={props.actions} /></Match>
+      <Match when={props.block.kind === "meta" && props.block.linked}><Linked block={props.block} /></Match>
       <Match when={props.block.kind === "meta"}><Meta block={props.block} /></Match>
       <Match when={props.block.kind === "think"}>
         <Show when={props.row?.derived} fallback={<Think block={props.block} row={props.row} />}><TlThink block={props.block} /></Show>
@@ -678,7 +904,9 @@ function Block(props) {
       <Match when={props.block.kind === "tool" && props.block.subagent}><SubagentCard block={props.block} actions={props.actions} /></Match>
       <Match when={props.block.kind === "tool"}><Tool block={props.block} row={props.row} actions={props.actions} /></Match>
       <Match when={props.block.kind === "retry"}><Retry block={props.block} /></Match>
+      <Match when={props.block.kind === "stopped"}><Stopped block={props.block} actions={props.actions} /></Match>
       <Match when={props.block.kind === "peer"}><PeerFrom block={props.block} actions={props.actions} /></Match>
+      <Match when={props.block.kind === "outside"}><ToPerson block={props.block} /></Match>
       <Match when={props.block.kind === "switch"}><Switched block={props.block} /></Match>
       <Match when={props.block.kind === "memturn"}><MemoryTurn block={props.block} actions={props.actions} /></Match>
       <Match when={props.block.kind === "work"}><Work block={props.block} actions={props.actions} /></Match>
@@ -713,7 +941,7 @@ function WorkToggle(props) {
 
 function WorkGroup(props) {
   return (
-    <div class="tl-group tl-quiet tl-log">
+    <div class="tl-group tl-quiet tl-log" data-group={props.row.group || undefined}>
       <For each={props.row.items}>{(item) => <Block block={item.block} row={item} actions={props.actions} />}</For>
     </div>
   );
@@ -725,6 +953,30 @@ function ThoughtLine(props) {
       <span class="tl-ico"><TlIcon name="brain" /></span>
       <span class="tl-label">{props.text}</span>
     </span>
+  );
+}
+
+const SHOTS_SEEN = 6;
+
+function Step(props) {
+  return (
+    <div class="tl-step" classList={{ streaming: !!props.row.streaming }}>
+      <i class="tl-step-dot" aria-hidden="true" />
+      <div class="tl-step-said md"><For each={props.row.parts}>{(html) => <Raw html={html} wire={props.actions.wire} />}</For></div>
+      <TlTime at={props.row.at} />
+    </div>
+  );
+}
+
+function StepShots(props) {
+  const over = () => props.row.shots.length - SHOTS_SEEN;
+  return (
+    <div class="tl-shots">
+      <For each={props.row.shots.slice(-SHOTS_SEEN)}>{(one) => (
+        <img src={one.src} alt={one.alt} title={one.title} data-path={one.path} decoding="async" on:click={(ev) => props.actions.shot(one.path, ev.currentTarget)} on:error={(ev) => ev.currentTarget.remove()} />
+      )}</For>
+      <Show when={over() > 0}><span class="tl-shots-more">{phrase("and {n} more", { n: over() })}</span></Show>
+    </div>
   );
 }
 
@@ -804,10 +1056,12 @@ function subagentTick(el, t0, still) {
   });
 }
 
+const netLine = (net) => (net === "waits" ? phrase("Waiting for the internet") : net === "cloud" ? phrase("Goes on in the cloud") : "");
+
 function Working(props) {
   return (
-    <div class="tl-working tl-quiet">
-      <span class="tl-tick" ref={(el) => tickRef(el, () => props.row.t0)} />
+    <div class="tl-working tl-quiet" data-net={props.row.net || undefined}>
+      <Show when={props.row.net || props.row.writing} fallback={<span class="tl-tick" ref={(el) => tickRef(el, () => props.row.t0)} />}><span class="tl-tick">{netLine(props.row.net) || phrase("Writing…")}</span></Show>
     </div>
   );
 }
@@ -851,9 +1105,12 @@ function Row(props) {
     <Switch>
       <Match when={props.row.kind === "block"}><Block block={props.row.block} row={props.row} actions={props.actions} /></Match>
       <Match when={props.row.kind === "work"}><Work block={props.row} actions={props.actions} /></Match>
+      <Match when={props.row.kind === "unread"}><UnreadLine row={props.row} /></Match>
       <Match when={props.row.kind === "turn-fold"}><TurnFold row={props.row} actions={props.actions} /></Match>
       <Match when={props.row.kind === "work-toggle"}><WorkToggle row={props.row} actions={props.actions} /></Match>
       <Match when={props.row.kind === "work-group"}><WorkGroup row={props.row} actions={props.actions} /></Match>
+      <Match when={props.row.kind === "step"}><Step row={props.row} actions={props.actions} /></Match>
+      <Match when={props.row.kind === "step-shots"}><StepShots row={props.row} actions={props.actions} /></Match>
       <Match when={props.row.kind === "work-live"}><WorkLive row={props.row} actions={props.actions} /></Match>
       <Match when={props.row.kind === "thinking"}><ThinkingRow row={props.row} actions={props.actions} /></Match>
       <Match when={props.row.kind === "working"}><Working row={props.row} /></Match>

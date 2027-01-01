@@ -1,3 +1,5 @@
+import { nameLands } from "./cell-flight.js";
+import { firstWordsOf } from "./cell-opening.js";
 import { render } from "./arrange.js";
 import { esc, phrase, st } from "./core.js";
 import { pull, releaseKeyboard } from "./focus-navigation.js";
@@ -21,12 +23,15 @@ function paintName(el, s) {
   if (st.renaming === s.name && el.querySelector(".t-rename")) return;
   if (st.renaming === s.name) st.renaming = "";
   const slot = nodeOf(el, ".t-name");
-  const html = s.naming ? "" : esc(s.title || s.name);
+  const words = firstWordsOf(s);
+  const html = words ? esc(words) : s.naming ? "" : esc(s.title || s.name);
   if (slot.dataset.h !== html || slot.firstElementChild) {
+    const renamed = !!slot.dataset.h && !!html && slot.dataset.h !== html;
     slot.innerHTML = html;
     slot.dataset.h = html;
+    if (renamed) nameLands(slot);
   }
-  slot.classList.toggle("naming", !!s.naming);
+  slot.classList.toggle("naming", !!s.naming && !words);
   const regenerating = !s.naming && retitlingNow(s);
   slot.classList.toggle("title-regenerating", regenerating);
   if (regenerating) putAttr(slot, "aria-busy", "true");

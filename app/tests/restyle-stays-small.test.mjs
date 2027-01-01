@@ -98,3 +98,42 @@ test("a focus move never restyles every span, paragraph or link in a chat", () =
   }
   assert.deepEqual(found, [], "the browser marks every element of that tag in the chat each time the focus moves: give the element a class, or set a variable on its parent and read it here");
 });
+
+const MANY_IN_THE_WINDOW = /^(span|div|p|a|code|li|b|strong|svg|button)(?![\w-])/;
+
+const reachesTheWindow = (selector) => {
+  const subject = subjectOf(selector);
+  if (!selector.slice(0, selector.length - subject.length).includes(":has(")) return false;
+  return ANY_ELEMENT(subject) || (MANY_IN_THE_WINDOW.test(subject) && !/[.#[]/.test(subject.replace(/\([^()]*\)/g, "")));
+};
+
+test("no rule that watches its content with :has() reaches every element of a tag", () => {
+  const found = sheets.flatMap(([file, css]) => rules(css).filter(([selector]) => reachesTheWindow(selector)).map(([selector]) => `${file}: ${selector}`));
+  assert.deepEqual(found, [], "every word that streams in would restyle the whole window: set a class on the parent when the content arrives, or name the element by its class");
+  assert.equal(reachesTheWindow(".tile.spawning:has(.cell-opening) .side > :not(.t-head)"), true);
+  assert.equal(reachesTheWindow(".rt-svc:has(.rt-svc-flip.on) > svg"), true);
+  assert.equal(reachesTheWindow("body:has(#hud:not([hidden])) #rail"), false);
+});
+
+test("the mark of a chat at work turns by transform, which the page does not repaint", () => {
+  const css = sheets.find(([file]) => file === "cell.css")[1];
+  const turn = css.split("\n").find((line) => line.startsWith("@keyframes cell-orbit"));
+  assert.match(turn, /transform: translate/);
+  assert.doesNotMatch(css, /offset-(path|distance)/);
+});
+
+const ENDS_ON_ITS_OWN = new Set(["nc-drift", "cp-type", "kp-turn", "cell-sheen", "cell-drift", "bd-run", "bd-call"]);
+
+test("a mark that stays on the screen moves in steps, or the window is drawn again sixty times a second", () => {
+  const found = sheets.filter(([file]) => file.startsWith("cell")).flatMap(([file, css]) => [...css.matchAll(/animation:\s*([a-z-]+)([^;}]*\binfinite\b[^;}]*)/g)]
+    .filter(([, name, rest]) => !ENDS_ON_ITS_OWN.has(name) && !/\bstep/.test(rest))
+    .map(([, name]) => `${file}: ${name}`));
+  assert.deepEqual(found, [], "give it steps() and put it on the beat in beat.js, or make it end");
+});
+
+test("the turning mark moves thirty times a second: no jumps for the eye, and the screen rests between two moves", () => {
+  const css = sheets.find(([file]) => file === "cell.css")[1];
+  const [, seconds, pieces] = /animation: cell-orbit ([\d.]+)s steps\((\d+)\) infinite/.exec(css).map(Number);
+  const turn = css.split("\n").find((line) => line.startsWith("@keyframes cell-orbit"));
+  assert.equal(Math.round((turn.match(/transform:/g).length * pieces) / seconds), 30);
+});

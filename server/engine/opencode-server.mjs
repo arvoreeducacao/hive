@@ -15,10 +15,10 @@ export function serveArgs({ port, hostname = "127.0.0.1" }) {
   return ["serve", "--hostname", hostname, "--port", String(port)];
 }
 
-export function serveEnv({ seat = "", base = "", gateway = null, remote = [], password = "", env = process.env } = {}) {
+export function serveEnv({ seat = "", side = "", base = "", gateway = null, remote = [], password = "", env = process.env } = {}) {
   const out = {};
   if (password) out[PASSWORD_ENV] = password;
-  const content = opencodeMcpConfig({ seat, base, peerMcp: PEER_MCP, gateway, remote, env });
+  const content = opencodeMcpConfig({ seat, side, base, peerMcp: PEER_MCP, gateway, remote, env });
   if (content) out.OPENCODE_CONFIG_CONTENT = content;
   return out;
 }

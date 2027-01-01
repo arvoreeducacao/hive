@@ -1,6 +1,6 @@
 import { editBox } from "./composer-editing.js";
 import { phrase } from "./core.js";
-import { openShot } from "./picture-preview.js";
+import { openShotFrom } from "./picture-preview.js";
 
 const IMAGE_MARK_RE = /\[Image #(\d+)\]/g;
 
@@ -68,7 +68,7 @@ function imageTray(tray, box, origin) {
     img.src = `/api/image?path=${encodeURIComponent(path)}&where=${at.where}&name=${encodeURIComponent(at.name)}`;
     img.alt = short;
     img.title = phrase("{short} — click to see it big", { short: short });
-    img.addEventListener("click", () => { const o = origin(); openShot(path, o.where, o.name); });
+    img.addEventListener("click", () => { const o = origin(); openShotFrom(img, path, o.where, o.name); });
     chip.querySelector(".am").textContent = `#${n}`;
     chip.querySelector(".ax").addEventListener("click", () => {
       unmark(n);

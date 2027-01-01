@@ -5,7 +5,7 @@ import { createPrActionsDomain } from "../routes/pr-actions.mjs";
 
 const KEY = "acme/hive#1477";
 const REPO = "acme/hive";
-const PR_ID = "PR_kwDOAbc1234567";
+const PR_ID = "PR_kwDOT4XBNc8AAAABSz-lcQ";
 const LIMITED = { said: { error: "GitHub is rate limiting this account, try again in a few minutes" }, code: 429 };
 const UNREADABLE = { said: { error: "GitHub answered something unreadable" }, code: 502 };
 const WRONG_KEY = { said: { error: "key should be a pull request, as owner/repo#number" }, code: 400 };
@@ -108,15 +108,15 @@ test("the reviewers are every assignable person across pages, sorted, without th
   const { call, calls } = harness(byCommand({
     graphql: (args) => {
       const after = args.find((one) => one.startsWith("after="));
-      if (!after) return people(["zeca", "Jonas208", "anab"], "Y3Vyc29yOjM=");
-      if (after === "after=Y3Vyc29yOjM=") return people(["jonasc", "marina-lima"], "Y3Vyc29yOjU=");
+      if (!after) return people(["zeca", "Jonas208", "anabela"], "Y3Vyc29yOjM=");
+      if (after === "after=Y3Vyc29yOjM=") return people(["juno", "marina-souza"], "Y3Vyc29yOjU=");
       return people(["bruno"]);
     },
-    "pr view": printed({ author: { id: "MDQ6VXNlcjE=", is_bot: false, login: "Jonas208", name: "Jonas Lima" } })
+    "pr view": printed({ author: { id: "MDQ6VXNlcjE=", is_bot: false, login: "Jonas208", name: "Jonas Reis" } })
   }));
   assert.deepEqual(await call("GET", atKey("/api/prs/reviewers")), {
     code: 200,
-    said: { reviewers: [{ name: "anab" }, { name: "bruno" }, { name: "jonasc" }, { name: "marina-lima" }, { name: "zeca" }] }
+    said: { reviewers: [{ name: "anabela" }, { name: "bruno" }, { name: "juno" }, { name: "marina-souza" }, { name: "zeca" }] }
   });
   const pages = calls.filter((one) => one.args[0] === "api").map((one) => one.args);
   assert.deepEqual(pages, [
@@ -138,19 +138,19 @@ test("the reviewers stop at the page cap and when GitHub repeats a cursor", asyn
   assert.equal(endless.calls.filter((one) => one.args[0] === "api").length, ASSIGNABLE_PAGES_MAX);
 
   const stuck = harness(byCommand({
-    graphql: () => people(["jonasc"], "same"),
+    graphql: () => people(["juno"], "same"),
     "pr view": printed({ author: { login: "someone-else" } })
   }));
-  assert.deepEqual(await stuck.call("GET", atKey("/api/prs/reviewers")), { said: { reviewers: [{ name: "jonasc" }] }, code: 200 });
+  assert.deepEqual(await stuck.call("GET", atKey("/api/prs/reviewers")), { said: { reviewers: [{ name: "juno" }] }, code: 200 });
   assert.equal(stuck.calls.filter((one) => one.args[0] === "api").length, 2);
 });
 
 test("the reviewers still come, author included, when the author lookup fails", async () => {
   const { call } = harness(byCommand({
-    graphql: people(["Jonas208", "jonasc"]),
+    graphql: people(["Jonas208", "juno"]),
     "pr view": failed("GraphQL: Could not resolve to a PullRequest with the number of 1477. (repository.pullRequest)")
   }));
-  assert.deepEqual(await call("GET", atKey("/api/prs/reviewers")), { said: { reviewers: [{ name: "Jonas208" }, { name: "jonasc" }] }, code: 200 });
+  assert.deepEqual(await call("GET", atKey("/api/prs/reviewers")), { said: { reviewers: [{ name: "Jonas208" }, { name: "juno" }] }, code: 200 });
 });
 
 test("the reviewers say what GitHub said when it refuses, and 502 on a page without users", async () => {
@@ -276,7 +276,7 @@ test("a rate limit answers 429 on every route, even halfway through the pages", 
   assert.deepEqual(await merged.call("POST", "/api/prs/revert", { key: KEY }), LIMITED);
 
   const paging = harness(byCommand({
-    graphql: (args) => (args.some((one) => one.startsWith("after=")) ? graphqlLimited() : people(["jonasc"], "Y3Vyc29yOjE=")),
+    graphql: (args) => (args.some((one) => one.startsWith("after=")) ? graphqlLimited() : people(["juno"], "Y3Vyc29yOjE=")),
     "pr view": printed({ author: { login: "Jonas208" } })
   }));
   assert.deepEqual(await paging.call("GET", atKey("/api/prs/reviewers")), LIMITED);

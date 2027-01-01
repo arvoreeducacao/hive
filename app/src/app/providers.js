@@ -1,11 +1,15 @@
 import { openOutside, paintPills } from "./chat-and-panes.js";
 import { $, esc, every, phrase, solidMounts, st, stopBeat, Terminal, FitAddon, WebLinksAddon, THEME, RAYCAST_FONT, RAYCAST_TERMINAL, raycastOn } from "./core.js";
-import { HiveSocket } from "./terminal-history.js";
+import { openSocket } from "./terminal-history.js";
+import { accountMenu, accountsPlaceModel, groupMenu, sureOf } from "./accounts-place.js";
+import { cellOn } from "./cell-on.js";
+import { closeContextMenu, contextMenuOpen, openContextMenu } from "./chat-context-menu.js";
+import { dragRow } from "./row-drag.js";
 import { CHATS_VIEW, chatsLoginsItem, chatsLoginsViewModel, moveChatLogin, setChatsAlong, undoChatLogin } from "./chats-logins.js";
 import { pull, releaseKeyboard } from "./focus-navigation.js";
 import { ask, closePortaria, portariaOnScreen } from "./pod.js";
 import { structPool } from "./structured-seats.js";
-import { artClock } from "./subagents-dock.js";
+import { whenBack } from "./when-back.js";
 import { closePrs, prsOnScreen } from "./thread.js";
 import { closeUsage, usageOnScreen } from "./usage.js";
 import { closeWorktrees, worktreesOnScreen } from "./worktrees.js";
@@ -81,7 +85,7 @@ function loginForNewChat(id, now = Date.now()) {
 function accountDisplayName(a) {
   if (!a) return "";
   if (a.label) return a.label;
-  if (a.name === "default") return phrase("CLI login");
+  if (a.name === "default") return cellOn() ? phrase("Terminal account") : phrase("CLI login");
   return a.name;
 }
 
@@ -110,6 +114,26 @@ function readyAgents(keep = "") {
 
 function providerName(id) {
   return providerOf(id)?.name || id;
+}
+
+function newerVersion(a, b) {
+  const parts = (v) => String(v || "").split(".").map((n) => Number.parseInt(n, 10) || 0);
+  const [x, y] = [parts(a), parts(b)];
+  for (let at = 0; at < 3; at += 1) if ((x[at] || 0) !== (y[at] || 0)) return (x[at] || 0) > (y[at] || 0) ? a : b;
+  return a;
+}
+
+function updateNoticeSay(rows, id) {
+  const pending = (rows || []).filter((row) => row?.needsVersion);
+  if (!pending.length) return "";
+  const said = pending.length === 1
+    ? "{models} needs {agent} {version} or newer. Update it in Providers."
+    : "{models} need {agent} {version} or newer. Update it in Providers.";
+  return phrase(said, {
+    models: pending.map((row) => row.label || row.value).join(", "),
+    agent: providerName(id),
+    version: pending.map((row) => row.needsVersion).reduce(newerVersion),
+  });
 }
 
 function providerColor(id) {
@@ -150,7 +174,7 @@ function accountRoomSay(one) {
   if (!spent) return "";
   if (spent.why === "login") return one.loggedIn ? "" : phrase("signed out mid-answer — sign in again for chats to come back to it");
   if (!spent.until || spent.until <= Date.now()) return "";
-  return phrase("out of room until {when}", { when: artClock(spent.until) });
+  return phrase("out of room until {when}", { when: whenBack(spent.until) });
 }
 
 const dollars = (usd) => `$${(Number(usd) || 0).toFixed(2)}`;
@@ -351,12 +375,22 @@ function modelGroups(id) {
   if (!held) return { groups: [], hint: one && !one.ready ? one.why : "" };
   if (held.error) return { groups: [], hint: held.error };
   const groups = new Map();
-  for (const m of held.models || []) {
+  const runnable = (held.models || []).filter((m) => !m.needsVersion);
+  for (const m of [...runnable.filter((m) => !m.legacy), ...runnable.filter((m) => m.legacy)]) {
     const key = m.group || "";
     if (!groups.has(key)) groups.set(key, []);
-    groups.get(key).push({ key: m.value, label: m.label || m.value, value: m.value, description: m.description || "", context: m.context || "", isDefault: !!m.isDefault, defaultSay: phrase("default") });
+    groups.get(key).push({
+      key: m.value, label: m.label || m.value, value: m.value, description: m.description || "", context: m.context || "",
+      isDefault: !!m.isDefault, defaultSay: phrase("default"),
+      isNew: (m.badges || []).includes("new"), newSay: phrase("new"),
+      legacy: !!m.legacy, legacySay: phrase("older"),
+    });
   }
-  return { groups: [...groups].map(([name, rows]) => ({ key: name || "_", name, rows })), hint: held.models?.length ? "" : phrase("{agent} has no model to offer on this machine", { agent: providerName(id) }) };
+  return {
+    groups: [...groups].map(([name, rows]) => ({ key: name || "_", name, rows })),
+    hint: runnable.length ? "" : phrase("{agent} has no model to offer on this machine", { agent: providerName(id) }),
+    update: updateNoticeSay(held.models, id),
+  };
 }
 
 function checkedSay() {
@@ -484,7 +518,7 @@ function detailOf(one) {
   const tabs = [
     { key: "accounts", label: phrase("Accounts"), count: String(one.accounts.length), on: st.providerTab === "accounts" },
     { key: "configuration", label: phrase("Configuration"), count: "", on: st.providerTab === "configuration" },
-    { key: "models", label: phrase("Models"), count: held?.models ? String(held.models.length) : "", on: st.providerTab === "models" },
+    { key: "models", label: phrase("Models"), count: held?.models ? String(held.models.filter((m) => !m.needsVersion).length) : "", on: st.providerTab === "models" },
   ];
   return {
     id: one.id, name: one.name, color: one.color, version: versionSay(one), behind: !!one.behind, update: updateShape(one), enabled: one.enabled, who, tone: detailTone,
@@ -508,7 +542,10 @@ function detailOf(one) {
   };
 }
 
+const placeContext = () => ({ accountRows, updateShape, modelGroups, chats: chatsLoginsContext(), askingModels: (id) => st.providerModelsAsked === id });
+
 function providersViewModel() {
+  if (cellOn()) return { trouble: "", title: "", sub: "", foot: "", none: "", rows: [], detail: null, chatsItem: null, chats: null, place: accountsPlaceModel(placeContext()) };
   if (st.providersTrouble && !(st.providers || []).length) return { trouble: st.providersTrouble, title: phrase("Providers"), sub: "", foot: "", none: "", rows: [], detail: null };
   const rows = (st.providers || []).map((one) => {
     const { status, tone } = statusOf(one);
@@ -544,8 +581,10 @@ function chatsLoginsBusy() {
   return !!here && here.tagName === "SELECT" && !!here.closest("#providers");
 }
 
+const chatsShown = () => st.providerOpen === CHATS_VIEW || (cellOn() && st.accountsView === "chats");
+
 function repaintChatsLogins() {
-  if (st.providerOpen === CHATS_VIEW && providersOnScreen() && !chatsLoginsBusy()) paintProviders();
+  if (chatsShown() && providersOnScreen() && !chatsLoginsBusy()) paintProviders();
 }
 
 function moveChatsLogin(name, account) {
@@ -567,6 +606,7 @@ const HOST_OF_TAB = { accounts: "pv-add", configuration: "pv-form" };
 function paintProviderHosts(force = false, tries = 0) {
   const one = providerOf(st.providerOpen);
   if (!one) return;
+  if (cellOn()) return paintPlaceHosts(one);
   const stamp = `${one.id}:${st.providerTab}:${st.providerLogin ? "login" : "no"}:${st.providerAddOpen ? "open" : "closed"}:${st.providerAddMode}`;
   if (!force && stamp === hostsPainted) return fitLogin();
   const hostId = HOST_OF_TAB[st.providerTab];
@@ -582,6 +622,17 @@ function paintProviderHosts(force = false, tries = 0) {
     paintLoginBox(one);
   }
   if (st.providerTab === "configuration") host.innerHTML = configFormHtml(one);
+}
+
+function paintPlaceHosts(one) {
+  const stamp = `place:${one.id}:${st.accountsView}:${st.providerLogin?.provider === one.id ? "login" : "no"}`;
+  if (stamp === hostsPainted) return fitLogin();
+  const form = $("pv-form");
+  const login = $("pv-login");
+  if (st.accountsView === "setup" ? !form : !login && st.providerLogin?.provider === one.id) return;
+  hostsPainted = stamp;
+  if (form) form.innerHTML = setupFormHtml(one);
+  else if (!st.accountsView) paintLoginBox(one);
 }
 
 const NICKNAME_OK = /^[a-z0-9][a-z0-9-]{0,30}$/;
@@ -623,8 +674,8 @@ function addAccountHtml(one) {
             <p class="field-err" id="pv-api-name-err" hidden></p>
           </div>
           <div class="pv-acc-field">
-            <label for="pv-key">${phrase("Anthropic API key")}</label>
-            <input id="pv-key" type="password" autocomplete="off" spellcheck="false" placeholder="sk-ant-…" aria-describedby="pv-key-err" />
+            <label for="pv-key">${phrase("API key, from Anthropic or the Vercel AI Gateway")}</label>
+            <input id="pv-key" type="password" autocomplete="off" spellcheck="false" placeholder="${phrase("sk-ant-… or vck_…")}" aria-describedby="pv-key-err" />
             <p class="field-err" id="pv-key-err" hidden></p>
           </div>
           <div class="pv-acc-field">
@@ -674,6 +725,16 @@ function paintLoginBox(one) {
   const cliNotice = login.name === "default" && login.replace
     ? `<div class="pv-cli-notice">${phrase("Switching this login also changes the active {name} account in your terminal ({path}).", { name: esc(one.name), path: esc(homeShort || one.home) })}</div>`
     : "";
+  if (cellOn()) {
+    box.innerHTML = `<div class="ac-login">
+      <b>${phrase("Finish signing in on the page that opened")}</b>
+      <button type="button" class="cell-bt txt" id="pv-login-close">${phrase("Cancel")}</button>
+      <p id="pv-login-hint" role="status">${login.name === "default" && login.replace ? phrase("Your terminal changes to this account too.") : phrase("If the page shows a code, copy it and come back here.")}</p>
+      <div class="pv-term" id="pv-term"></div>
+    </div>`;
+    box.scrollIntoView({ block: "nearest" });
+    return attachLoginTerminal(one.id);
+  }
   box.innerHTML = `<div class="pv-login">
     <div class="pv-login-top">
       <b>${phrase("signing in to {name} as {login}", { name: esc(one.name), login: esc(login.displayName || login.name) })}</b>
@@ -703,8 +764,7 @@ function loginTerminal() {
   return loginTerm;
 }
 
-function attachLoginTerminal(providerId) {
-  const slot = $("pv-term");
+function attachLoginTerminal(providerId, slot = $("pv-term")) {
   if (!slot) return;
   const t = loginTerminal();
   if (t.host.parentElement !== slot) slot.appendChild(t.host);
@@ -719,7 +779,7 @@ function connectLogin(providerId) {
   if (!t || t.ws) return;
   const cols = t.term.cols || 100;
   const rows = t.term.rows || 28;
-  const ws = new HiveSocket(`/pty?auth=${encodeURIComponent(providerId)}&cols=${cols}&rows=${rows}`);
+  const ws = openSocket(`/pty?auth=${encodeURIComponent(providerId)}&cols=${cols}&rows=${rows}`);
   ws.binaryType = "arraybuffer";
   t.ws = ws;
   ws.onopen = () => { t.size = ""; fitLogin(); };
@@ -775,6 +835,21 @@ function configFormHtml(one) {
   </form>`;
 }
 
+function setupFormHtml(one) {
+  const envRows = Object.entries(one.env || {});
+  const swatches = ["#D97757", "#10A37F", "#2E6FEF", "#8B5CF6", "#E8A33D", "#E11D48", "#0EA5E9", "#22C55E", "#A3A3A3"];
+  const field = (id, label, control) => `<label class="kp-field" for="${id}"><span>${label}</span>${control}</label>`;
+  return `<form class="ac-setup" id="pv-config">
+    ${field("pv-display", phrase("Name"), `<input id="pv-display" maxlength="40" value="${esc(one.name)}" placeholder="${esc(one.label)}">`)}
+    <div class="kp-field"><span>${phrase("Color")}</span><div class="pv-swatches" id="pv-swatches">${swatches.map((hex) => `<button type="button" class="pv-swatch${hex.toLowerCase() === String(one.color).toLowerCase() ? " on" : ""}" data-pv-swatch="${hex}" style="--pv-color:${hex}" aria-label="${hex}"></button>`).join("")}<input id="pv-color" value="${esc(one.color)}" maxlength="9" placeholder="#RRGGBB" aria-label="${phrase("Color")}"></div></div>
+    ${field("pv-binary", phrase("Program"), `<input id="pv-binary" value="${esc(one.binary)}" placeholder="${esc(one.path || phrase("Found on its own"))}" spellcheck="false">`)}
+    ${field("pv-args", phrase("Launch options"), `<input id="pv-args" value="${esc((one.args || []).join(" "))}" placeholder="--profile work" spellcheck="false">`)}
+    <div class="kp-field"><span>${phrase("Variables")}</span><div class="pv-env" id="pv-env">${envRows.map(([k, v]) => envRowHtml(k, v)).join("")}</div><button type="button" class="cell-bt" id="pv-env-add">${phrase("Add variable")}</button></div>
+    <dl class="ac-where"><dt>${phrase("Terminal account")}</dt><dd>${esc(tildeHome(one.home) || one.home)}</dd><dt>${phrase("Other accounts")}</dt><dd>${esc(tildeHome(one.accountsRoot) || one.accountsRoot)}</dd></dl>
+    <span class="ac-acts"><button type="submit" class="cell-bt main" id="pv-save">${phrase("Save")}</button><span id="pv-form-said" role="status"></span></span>
+  </form>`;
+}
+
 function envRowHtml(k = "", v = "") {
   return `<div class="pv-env-row"><input class="pv-env-k" value="${esc(k)}" placeholder="NAME" spellcheck="false" aria-label="${phrase("variable")}"><input class="pv-env-v" value="${esc(v)}" placeholder="${phrase("value")}" spellcheck="false" aria-label="${phrase("value")}"><button type="button" class="nbtn danger pv-env-drop" title="${phrase("remove")}">×</button></div>`;
 }
@@ -815,6 +890,12 @@ function pickTab(key) {
   if (key === "models") pullProviderModels(st.providerOpen);
 }
 
+function showAddField() {
+  const target = st.providerAddMode === "api" ? $("pv-api-name") : $("pv-name");
+  target?.focus();
+  target?.closest(".ac-add")?.scrollIntoView({ block: "nearest" });
+}
+
 function toggleAddPanel(force, mode) {
   st.providerMenu = "";
   st.providerDrawer = null;
@@ -823,8 +904,7 @@ function toggleAddPanel(force, mode) {
   paintProviders();
   if (st.providerAddOpen) {
     queueMicrotask(() => {
-      const target = st.providerAddMode === "api" ? $("pv-api-name") : $("pv-name");
-      target?.focus();
+      showAddField();
     });
   }
 }
@@ -833,8 +913,7 @@ function setAddMode(mode) {
   st.providerAddMode = mode === "api" ? "api" : "oauth";
   paintProviders();
   queueMicrotask(() => {
-    const target = st.providerAddMode === "api" ? $("pv-api-name") : $("pv-name");
-    target?.focus();
+    showAddField();
   });
 }
 
@@ -875,6 +954,20 @@ async function pullProviderModels(id, refresh = false) {
   st.providerModelsAsked = "";
   PV_MODELS.set(id, answer?.models?.length ? { models: answer.models, error: "" } : { models: [], error: answer?.error || "" });
   paintProviders();
+}
+
+async function placeAccount(name, to) {
+  const one = providerOf(st.providerOpen);
+  if (!one) return;
+  const order = accountRows(one).map((row) => row.name);
+  const from = order.indexOf(name);
+  if (from < 0 || to < 0 || to >= order.length || to === from) return;
+  order.splice(to, 0, ...order.splice(from, 1));
+  one.order = order;
+  paintProviders();
+  const d = await tellProvider("order", { provider: one.id, order });
+  if (d.error) st.providerToast = d.error;
+  await pullProviders(true);
 }
 
 async function moveAccount(name, by) {
@@ -966,7 +1059,7 @@ async function signOutAccount(name) {
   if (!one) return;
   st.providerMenu = "";
   const homeShort = tildeHome(one.home) || one.home;
-  const sure = await ask(
+  const sure = cellOn() ? await ask(...sureOf("signOut", { provider: esc(one.name) })) : await ask(
     phrase("Sign out of the {provider} CLI?", { provider: esc(one.name) }),
     phrase("Signs out of <b>{path}</b> without deleting settings, skills or plugins. Your terminal CLI will also be signed out.", { path: esc(homeShort) }),
     phrase("sign out")
@@ -989,7 +1082,7 @@ async function switchAccount(name) {
   const isDefault = name === "default";
   if (isDefault) {
     const homeShort = tildeHome(one.home) || one.home;
-    const sure = await ask(
+    const sure = cellOn() ? await ask(...sureOf("switch", { provider: esc(one.name) })) : await ask(
       phrase("Switch the {provider} CLI account?", { provider: esc(one.name) }),
       phrase("This signs out of <b>{path}</b> and opens a new sign-in. It also changes the account used by {provider} in your terminal.", { path: esc(homeShort), provider: esc(one.name) }),
       phrase("switch account")
@@ -999,11 +1092,13 @@ async function switchAccount(name) {
   await signIn(name, { replace: true });
 }
 
+const shownName = (one, name) => accountDisplayName(one.accounts.find((held) => held.name === name) || { name });
+
 async function removeAccount(name) {
   const one = providerOf(st.providerOpen);
   if (!one) return;
   st.providerMenu = "";
-  const sure = await ask(
+  const sure = cellOn() ? await ask(...sureOf("remove", { name: shownName(one, name) })) : await ask(
     phrase("Remove the login {name}?", { name: esc(name) }),
     phrase("The folder that holds this sign-in for {provider} is deleted. Chats on it keep running until they close; the sign-in itself is not revoked anywhere else.", { provider: esc(one.name) }),
     phrase("remove it")
@@ -1032,7 +1127,7 @@ async function signIn(name, { replace = false } = {}) {
   const d = await tellProvider("sign-in", { provider: one.id, name, replace });
   if (button && !replace) { button.disabled = false; button.textContent = phrase("Sign in to {name}", { name: one.name }); }
   if (d.error) {
-    if (replace) { st.providerToast = d.error; paintProviders(); return; }
+    if (replace || !$("pv-name-err")) { st.providerToast = d.error; paintProviders(); return; }
     return sayNickname(d.error);
   }
   st.providerAddOpen = false;
@@ -1046,8 +1141,8 @@ async function signIn(name, { replace = false } = {}) {
     seenOut: !held?.loggedIn,
     text: d.text || "",
     url: d.url || "",
-    code: d.code || "",
     direct: !!d.direct,
+    code: d.code || "",
     done: false,
     since: Date.now(),
     staleCode: null,
@@ -1079,14 +1174,15 @@ async function saveApiKey() {
   if (trouble) return inputEl?.focus();
   const key = ($("pv-key")?.value || "").trim();
   if (!key && !held?.apiKey) {
-    sayApiKey(phrase("paste the key from the Console, the one that starts with sk-ant-"));
+    sayApiKey(phrase("paste a key from Anthropic (sk-ant-…) or from the Vercel AI Gateway (vck_…)"));
     return $("pv-key")?.focus();
   }
   sayApiKey("");
   const button = $("pv-apikey");
+  const buttonSaid = button?.textContent || "";
   if (button) { button.disabled = true; button.textContent = phrase("checking the key…"); }
   const d = await tellProvider("api-key", { provider: one.id, name, key, budgetUsd: Number($("pv-budget")?.value), renewsOn: Number($("pv-renews")?.value) });
-  if (button) { button.disabled = false; button.textContent = phrase("save the API key"); }
+  if (button) { button.disabled = false; button.textContent = buttonSaid; }
   if (d.error) return sayApiKey(d.error);
   if ($("pv-key")) $("pv-key").value = "";
   if (inputEl) inputEl.value = "";
@@ -1193,9 +1289,11 @@ function openProviders(id = "") {
   if (worktreesOnScreen()) closeWorktrees();
   if (portariaOnScreen()) closePortaria();
   if (id) st.providerOpen = id;
+  st.accountsView = id === CHATS_VIEW ? "chats" : "";
   $("providers").hidden = false;
   hostsPainted = "";
   paintProviders();
+  if (cellOn()) showGroup(id);
   pullProviders(!st.providersAsked);
   every("providers", PV_BEAT, () => pullProviders());
   every("pv-chats", 2000, repaintChatsLogins);
@@ -1204,7 +1302,7 @@ function openProviders(id = "") {
 
 async function closeProviders() {
   if (st.providerLogin && !st.providerLogin.done) {
-    const drop = await ask(
+    const drop = cellOn() ? await ask(...sureOf("leave", { name: esc(st.providerLogin.displayName || st.providerLogin.name) })) : await ask(
       phrase("A sign-in is still open"),
       phrase("The window is still waiting on the sign-in for <b>{name}</b>. Closing this screen drops it, and the login stays signed out.", { name: esc(st.providerLogin.name) }),
       phrase("abandon it")
@@ -1222,9 +1320,127 @@ async function closeProviders() {
   teardownLoginTerminal();
 }
 
+function showGroup(id) {
+  if (id && id !== CHATS_VIEW) requestAnimationFrame(() => document.querySelector(`#providers [data-ac-group="${CSS.escape(id)}"]`)?.scrollIntoView({ block: "nearest" }));
+}
+
+function standOn(id) {
+  if (st.providerOpen === id) return;
+  st.providerOpen = id;
+  st.providerDrawer = null;
+  st.providerAddOpen = false;
+  st.providerToast = "";
+  hostsPainted = "";
+}
+
+function showPlace(view, id = "") {
+  if (id) standOn(id);
+  else if (st.providerOpen === CHATS_VIEW) st.providerOpen = st.providers[0]?.id || "";
+  st.accountsView = view;
+  st.providerToast = "";
+  hostsPainted = "";
+  paintProviders();
+  $("providers").scrollTop = 0;
+  if (view === "models") pullProviderModels(id);
+  requestAnimationFrame(() => $("providers").querySelector(view ? "[data-ac-back]" : id ? `[data-ac-more="${CSS.escape(id)}"]` : "[data-ac-chats]")?.focus({ preventScroll: true }));
+}
+
+function menuUnder(button, items) {
+  const box = button.getBoundingClientRect();
+  openContextMenu(items, { x: box.right - 200, y: box.bottom + 4, owner: button, label: button.getAttribute("aria-label") || "", byKey: true });
+}
+
+function openGroupMenu(id, button) {
+  const one = providerOf(id);
+  if (!one) return;
+  menuUnder(button, groupMenu(one, {
+    models: () => showPlace("models", id),
+    setup: () => showPlace("setup", id),
+    check: () => { standOn(id); checkProviders(); },
+    update: () => { standOn(id); sayUpdate(id); },
+    toggle: () => { standOn(id); toggleProvider(id, !one.enabled); }
+  }));
+}
+
+function openAccountMenu(id, name, button) {
+  const one = providerOf(id);
+  const row = one && accountRows(one).find((held) => held.name === name);
+  if (!row) return;
+  const on = (act) => () => { standOn(id); act(); };
+  menuUnder(button, accountMenu(row, {
+    makePrimary: on(() => makePrimaryAccount(name)),
+    rename: on(() => openDrawer(name, "rename")),
+    editApi: on(() => openDrawer(name, "edit-api")),
+    switchAccount: on(() => switchAccount(name)),
+    togglePause: on(() => togglePauseAccount(name)),
+    signOut: on(() => signOutAccount(name)),
+    remove: on(() => removeAccount(name))
+  }));
+}
+
+function stepBackInProviders() {
+  if (!cellOn() || !providersOnScreen()) return false;
+  if (contextMenuOpen()) return closeContextMenu(true), true;
+  if (st.providerDrawer || st.providerAddOpen) {
+    const from = st.providerDrawer ? `[data-pv-menu="${CSS.escape(st.providerDrawer.name)}"]` : `[data-pv-add-toggle="${CSS.escape(st.providerOpen)}"]`;
+    st.providerDrawer = null;
+    st.providerAddOpen = false;
+    paintProviders();
+    requestAnimationFrame(() => $("providers").querySelector(from)?.focus({ preventScroll: true }));
+    return true;
+  }
+  if (!st.accountsView) return false;
+  placeActions.home();
+  return true;
+}
+
+async function sayUpdate(id) {
+  await updateAgentNow(id);
+  st.providerToast = st.agentUpdateSaid[id] || "";
+  paintProviders();
+}
+
+const rowsOf = (id) => [...document.querySelectorAll(`#providers [data-ac-group="${CSS.escape(id)}"] [data-ac-row]`)];
+
+const placeActions = {
+  home: () => showPlace("", st.accountsView === "chats" ? "" : st.providerOpen),
+  chats: () => showPlace("chats"),
+  again: () => pullProviders(true).then(() => paintProviders()),
+  others: () => { st.accountsMore = !st.accountsMore; paintProviders(); },
+  add: (id) => { standOn(id); toggleAddPanel(true, "oauth"); },
+  closeDrawer,
+  toggle: (id, on) => { standOn(id); toggleProvider(id, on); },
+  update: (id) => { standOn(id); sayUpdate(id); },
+  install: installAgentNow,
+  use: (id, name) => { standOn(id); makePrimaryAccount(name); },
+  signIn: (id, name) => { standOn(id); signIn(name); },
+  groupMenu: openGroupMenu,
+  accountMenu: openAccountMenu,
+  drag: (id, name, down) => {
+    if (down.button !== 0) return;
+    down.preventDefault();
+    const rows = rowsOf(id);
+    dragRow({ row: rows.find((one) => one.dataset.acRow === name), rows, down, done: (to) => { standOn(id); placeAccount(name, to); } });
+  },
+  nudge: (id, name, ev) => {
+    const step = { ArrowUp: -1, ArrowDown: 1 }[ev.key];
+    if (!step) return;
+    ev.preventDefault();
+    ev.stopPropagation();
+    standOn(id);
+    placeAccount(name, rowsOf(id).findIndex((one) => one.dataset.acRow === name) + step);
+    requestAnimationFrame(() => rowsOf(id).find((one) => one.dataset.acRow === name)?.querySelector(".ac-grip")?.focus());
+  },
+  chatsMove: moveChatsLogin,
+  chatsUndo: (name) => undoChatLogin(name, chatsLoginsHooks),
+  chatsAlong: (name, on) => setChatsAlong(name, on, chatsLoginsHooks.repaint),
+  chatsQuery: (text) => { st.chatsLoginsQuery = String(text || ""); paintProviders(); }
+};
+
 solidMounts.push((hive) => {
   providersSolid = hive.mountProviders($("providers"), {
     actions: {
+      place: placeActions,
       select: selectProvider,
       toggle: toggleProvider,
       tab: pickTab,
@@ -1251,6 +1467,11 @@ solidMounts.push((hive) => {
       chatsAgent: (id) => { st.chatsLoginsAgent = id; paintProviders(); },
     }
   });
+});
+
+document.addEventListener("hive:look", () => {
+  hostsPainted = "";
+  if (providersOnScreen()) paintProviders();
 });
 
 document.addEventListener("hive:limits", () => {
@@ -1330,4 +1551,4 @@ $("providers").addEventListener("input", (ev) => {
 });
 
 
-export { accountDisplayName, apiKeyRoomSay, apiKeySay, saveApiKey, agentsAtRisk, agentsBehind, compatSay, updateAgentNow, versionSay, LOOKS_LIKE_EMAIL, NICKNAME_OK, PV_BEAT, accountRoomSay, accountSaid, checkedSay, closeLogin, closeProviders, configFormHtml, loginForNewChat, loginHasRoom, makePrimaryAccount, nicknameTrouble, openProviders, paintProviders, providerAccounts, providerColor, providerName, providerOf, providerReady, providerWhyNot, providersOnScreen, providersViewModel, pullAccounts, pullProviders, readyAgents, saveAccountLabel, saveInlineApiLimit, signOutAccount, statusOf, switchAccount, toggleAddPanel, togglePauseAccount, whoSay };
+export { attachLoginTerminal, fitLogin, teardownLoginTerminal, accountDisplayName, apiKeyRoomSay, apiKeySay, saveApiKey, agentsAtRisk, agentsBehind, compatSay, updateAgentNow, versionSay, LOOKS_LIKE_EMAIL, NICKNAME_OK, PV_BEAT, accountRoomSay, accountSaid, checkedSay, closeLogin, closeProviders, configFormHtml, loginForNewChat, loginHasRoom, makePrimaryAccount, nicknameTrouble, openProviders, paintProviders, providerAccounts, providerColor, providerName, providerOf, providerReady, providerWhyNot, providersOnScreen, stepBackInProviders, providersViewModel, pullAccounts, pullProviders, readyAgents, saveAccountLabel, saveInlineApiLimit, signOutAccount, statusOf, switchAccount, toggleAddPanel, togglePauseAccount, updateNoticeSay, whoSay };

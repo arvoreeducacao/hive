@@ -1,7 +1,10 @@
+import { cellFlights, swelling } from "./cell-motion.js";
+import { cellOn } from "./cell-on.js";
 import { render } from "./arrange.js";
 import { activeItems } from "./blocks.js";
 import { saveConfig } from "./brand-face.js";
 import { BLOCK_SIZE_DEFAULT, BLOCK_SIZE_KEY, BLOCK_SIZE_RANGE, raycastOn, st } from "./core.js";
+import { entering } from "./entering.js";
 import { focusSeat, pull } from "./focus-navigation.js";
 import { pool, tiles } from "./leader-key.js";
 import { paintChoices } from "./preferences.js";
@@ -95,13 +98,13 @@ function knock(el) {
 }
 
 function born(el) {
-  if (calmly()) return;
+  if (calmly() || entering() || swelling()) return;
   el.classList.add("born");
   setTimeout(() => el.classList.remove("born"), 260);
 }
 
 function flipStart() {
-  if (calmly()) return null;
+  if (calmly() || entering() || swelling()) return null;
   const seen = new Map();
   for (const [key, el] of tiles) if (el.isConnected) seen.set(key, el.getBoundingClientRect());
   return seen;
@@ -110,6 +113,7 @@ function flipStart() {
 function flipEnd(before) {
   const flights = [];
   if (!before || !before.size) return flights;
+  if (cellOn()) return cellFlights(before, tiles);
   for (const [key, el] of tiles) {
     const from = before.get(key);
     const wasHidden = !from || !from.width || !from.height;

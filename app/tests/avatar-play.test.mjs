@@ -148,13 +148,11 @@ test("night sleep and the sleep of the forlorn both keep the body on stage, with
   assert.equal(playHasEyes("snooze"), true, "a doze still peeks");
 });
 
-test("the egg is the robot with its screen off, and it boots into the cheer", () => {
+test("the egg is the robot with its screen off", () => {
   const egg = at("egg", 0.5);
   assert.equal(egg.eyeAlpha, 0);
   assert.equal(egg.glow, 0);
   assert.equal(playHasEyes("egg"), false);
-  assert.match(avatars, /mugPlay\("egg"\)/);
-  assert.match(avatars, /mugPlay\("burst"\), 1000 \* holdOf\("egg"\)/);
 });
 
 test("the bridge and the blush move with the eyes when the eyes follow the pointer", () => {

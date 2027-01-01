@@ -4,6 +4,8 @@ import { app, state, views } from "./dom.mjs";
 
 await views();
 
+document.body.classList.add("experience-raycast");
+
 const { getStructured, soakDrafts } = await app("chat-stretches");
 const st = await state();
 
@@ -70,4 +72,74 @@ test("sending empties the draft on the spot", async () => {
   const { keepDraftNow } = await app("kept-drafts");
   keepDraftNow("cadencia-tres", "");
   assert.deepEqual(posted.map((one) => one.body.text), [""], "the empty box is written through at once");
+});
+
+const drafts = () => posted.filter((one) => one.path === "/api/draft").map((one) => one.body);
+
+const QUESTION = { id: "q-from-away", questions: [{ header: "Order", question: "Where do I start?", options: [{ label: "The list" }, { label: "All of them" }] }] };
+
+test("words written on the phone under a question never come back once they are sent", async () => {
+  st.data = { sessions: [], drafts: {} };
+  const { closeAsk, noteAsk } = await app("composer-ask");
+  posted.length = 0;
+  const e = getStructured({ name: "asked-from-away", where: "local" });
+  document.body.appendChild(e.host);
+  noteAsk(e, QUESTION, null);
+  await rest(400);
+  assert.deepEqual(drafts(), [], "a question that opens writes no empty draft over what is being typed elsewhere");
+
+  st.data.drafts = { "asked-from-away": { text: "all three of them", at: Date.now() } };
+  soakDrafts();
+  assert.equal(boxOf(e).value, "", "the box of the question belongs to the answer written here");
+  posted.length = 0;
+
+  closeAsk(e, { id: QUESTION.id, subtype: "question_dismissed" }, null);
+  await rest(400);
+  assert.deepEqual(drafts(), [], "the question that closed does not write the words again as if they were new");
+
+  st.data.drafts = {};
+  soakDrafts();
+  assert.equal(boxOf(e).value, "", "the words sent from the phone leave this box too");
+  await rest(400);
+  assert.deepEqual(drafts(), []);
+});
+
+test("an answer half written here is still given back when the question closes", async () => {
+  st.data = { sessions: [], drafts: {} };
+  const { closeAsk, noteAsk } = await app("composer-ask");
+  const e = getStructured({ name: "asked-here", where: "local" });
+  document.body.appendChild(e.host);
+  noteAsk(e, QUESTION, null);
+  type(e, "start with the");
+  closeAsk(e, { id: QUESTION.id, subtype: "question_dismissed" }, null);
+  assert.equal(boxOf(e).value, "start with the");
+});
+
+test("a draft emptied on the other device empties here, and one the server has not seen yet stays", async () => {
+  st.data = { sessions: [], drafts: {} };
+  const e = getStructured({ name: "emptied-away", where: "local" });
+  document.body.appendChild(e.host);
+  st.data.drafts = { "emptied-away": { text: "written on the phone", at: Date.now() } };
+  soakDrafts();
+  assert.equal(boxOf(e).value, "written on the phone");
+  st.data.drafts = {};
+  soakDrafts();
+  assert.equal(boxOf(e).value, "");
+
+  st.data.drafts = { "left-yesterday": { text: "left yesterday", at: Date.now() } };
+  const drawn = getStructured({ name: "left-yesterday", where: "local" });
+  document.body.appendChild(drawn.host);
+  soakDrafts();
+  assert.equal(boxOf(drawn).value, "left yesterday");
+  st.data.drafts = {};
+  soakDrafts();
+  assert.equal(boxOf(drawn).value, "", "a box drawn with a kept draft empties too");
+
+  type(e, "written here");
+  await rest(400);
+  soakDrafts();
+  assert.equal(boxOf(e).value, "written here", "an answer from the server that is older than the words does not wipe them");
+  st.data = { sessions: [] };
+  soakDrafts();
+  assert.equal(boxOf(e).value, "written here", "a server that said nothing about drafts wipes nothing");
 });

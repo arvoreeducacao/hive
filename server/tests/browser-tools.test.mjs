@@ -233,6 +233,49 @@ test("a file is handed over by ref, and the calls of a page come back as lines",
   });
 });
 
+test("navigate says where the page landed, why it did not open, or which file it was", async () => {
+  for (const [answer, said] of [
+    [{ landed: { url: "https://example.com/home", title: "Home" } }, /"Home" is open at https:\/\/example\.com\/home/],
+    [{ wrong: "ERR_NAME_NOT_RESOLVED" }, /example\.com did not open: ERR_NAME_NOT_RESOLVED/],
+    [{ download: { name: "report.csv", state: "done", path: "/d/report.csv" } }, /is a download, not a page: report\.csv, saved to \/d\/report\.csv/],
+    [{ download: { name: "big.zip", state: "running" } }, /big\.zip — browser_downloads with wait_seconds waits for it/]
+  ]) {
+    await drive({ "/api/browser/navigate": { ok: true, url: "example.com", ...answer } }, async (client) => {
+      assert.match(spoken(await client.call("tools/call", { name: "browser_navigate", arguments: { url: "example.com" } })), said);
+    });
+  }
+});
+
+test("a click carries the button, the second click and the keys held", async () => {
+  await drive({ "/api/browser/click": { ok: true, value: "double right clicked div" } }, async (client, app) => {
+    await client.call("tools/call", { name: "browser_click", arguments: { ref: "e3", button: "right", double: true, modifiers: ["Shift"] } });
+    const { button, double, modifiers } = app.seen.find((r) => r.path === "/api/browser/click").body;
+    assert.deepEqual({ button, double, modifiers }, { button: "right", double: true, modifiers: ["Shift"] });
+  });
+});
+
+test("downloads, dialogs, forms, drags and pdfs reach the app with what the chat asked", async () => {
+  await drive({
+    "/api/browser/downloads": { ok: true, value: "" },
+    "/api/browser/dialog": { ok: true, value: 'answered OK to "Delete?"' },
+    "/api/browser/form": { ok: true, value: "filled 1 field: e4" },
+    "/api/browser/drag": { ok: true, value: 'dragged "Card" onto "Done"' },
+    "/api/browser/pdf": { ok: true, value: "Plan.pdf — done, 12kB — /d/Plan.pdf" }
+  }, async (client, app) => {
+    const use = async (name, args = {}) => spoken(await client.call("tools/call", { name, arguments: args }));
+    const asked = (path) => { const { name, where, ...rest } = app.seen.find((r) => r.path === `/api/browser/${path}`).body; return rest; };
+    assert.match(await use("browser_downloads", { wait_seconds: 900, save_to: "assets" }), /no page of this chat downloaded anything yet/);
+    assert.deepEqual(asked("downloads"), { seconds: 300, saveTo: "assets" });
+    assert.match(await use("browser_dialog", { accept: true }), /answered OK/);
+    assert.deepEqual(asked("dialog"), { accept: true });
+    assert.match(await use("browser_fill_form", { fields: [{ ref: "e4", value: "Ana" }] }), /filled 1 field/);
+    assert.deepEqual(asked("form"), { fields: [{ ref: "e4", value: "Ana" }] });
+    assert.match(await use("browser_drag", { from: "e1", to: "e2" }), /dragged "Card" onto "Done"/);
+    assert.deepEqual(asked("drag"), { from: "e1", to: "e2" });
+    assert.match(await use("browser_pdf"), /\/d\/Plan\.pdf/);
+  });
+});
+
 test("a refusal from the app reaches the seat with the reason the app gave", async () => {
   await drive({ "/api/browser/shoot": { error: "the browser pane is not open on this seat" } }, async (client) => {
     const out = spoken(await client.call("tools/call", { name: "browser_screenshot", arguments: {} }));

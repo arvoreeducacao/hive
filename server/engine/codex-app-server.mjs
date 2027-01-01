@@ -1,6 +1,7 @@
 import { answerInput, dismissNote, weaveImageMarks } from "./protocol.mjs";
 import { peerEntry } from "./peer-module.mjs";
-import { gatewayEntries } from "../gateway/mcp-gateway.mjs";
+import { gatewayEntries, GATEWAY_TOKEN_ENV, PEER_SERVER } from "../gateway/mcp-gateway.mjs";
+import { peerServerFor } from "./mcp-routing.mjs";
 import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 
@@ -10,11 +11,19 @@ export const CLIENT_INFO = { name: "hive", title: "Hive", version: "1" };
 export const SLASH_COMMANDS = ["model", "effort", "compact", "mcp", "context"];
 export const EFFORT_LEVELS = ["low", "medium", "high", "xhigh"];
 
-export function peerMcpConfig(seat, base) {
-  return `mcp_servers.hive={command=${JSON.stringify(process.execPath)},args=[${JSON.stringify(PEER_MCP)}],env={HIVE_SEAT=${JSON.stringify(seat)},HIVE_STATE_DIR=${JSON.stringify(base)}}}`;
+export function peerMcpConfig(seat, base, { side = "", gateway = null, env = process.env } = {}) {
+  const hive = peerServerFor({ seat, side, home: base, entry: PEER_MCP, gateway, env });
+  if (hive.type === "http") {
+    const headers = Object.entries(hive.headers)
+      .filter(([key]) => key.toLowerCase() !== "authorization")
+      .map(([key, value]) => `${JSON.stringify(key)}=${JSON.stringify(value)}`);
+    return `mcp_servers.${PEER_SERVER}={url=${JSON.stringify(hive.url)},bearer_token_env_var=${JSON.stringify(GATEWAY_TOKEN_ENV)},http_headers={${headers.join(",")}}}`;
+  }
+  const envPairs = Object.entries(hive.env).map(([key, value]) => `${key}=${JSON.stringify(value)}`);
+  return `mcp_servers.${PEER_SERVER}={command=${JSON.stringify(hive.command)},args=[${hive.args.map((a) => JSON.stringify(a)).join(",")}],env={${envPairs.join(",")}}}`;
 }
 
-export const GATEWAY_TOKEN_ENV = "HIVE_MCP_GATEWAY_TOKEN";
+export { GATEWAY_TOKEN_ENV };
 
 export const codexMcpName = (name) => String(name).replace(/[^A-Za-z0-9_]/g, "_");
 
@@ -116,7 +125,7 @@ export function mcpStatusList(result) {
   });
 }
 
-export function appServerArgs({ seat = "", base = "", gateway = null, remote = [], disabled = [], autocompact = 0 } = {}) {
+export function appServerArgs({ seat = "", side = "", base = "", gateway = null, remote = [], disabled = [], autocompact = 0, env = process.env } = {}) {
   const args = [
     "app-server",
     "--enable", "default_mode_request_user_input",
@@ -125,9 +134,9 @@ export function appServerArgs({ seat = "", base = "", gateway = null, remote = [
     "-c", "suppress_unstable_features_warning=true",
   ];
   if (Number.isInteger(autocompact) && autocompact > 0) args.push("-c", `model_auto_compact_token_limit=${autocompact}`);
-  if (seat) args.push("-c", peerMcpConfig(seat, base));
+  if (seat) args.push("-c", peerMcpConfig(seat, base, { side, gateway, env }));
   if (gateway?.port) for (const one of gatewayMcpConfig(gateway.servers, gateway.port, gateway.hub)) args.push("-c", one);
-  for (const one of remoteMcpConfig(remote)) args.push("-c", one);
+  for (const one of remoteMcpConfig(remote, env)) args.push("-c", one);
   for (const one of disabledMcpConfig(disabled)) args.push("-c", one);
   return args;
 }

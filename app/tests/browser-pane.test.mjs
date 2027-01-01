@@ -60,12 +60,14 @@ test("opening the browser closes every sibling pane first", () => {
   st.deviceChat = "oi";
   st.threadChat = "oi";
   st.reviewChat = "oi";
+  st.diffChat = "oi";
   panes.openBrowser("oi");
   assert.equal(st.webChat, "oi");
   assert.equal(st.cockChat, null);
   assert.equal(st.deviceChat, null);
   assert.equal(st.threadChat, null);
   assert.equal(st.reviewChat, null);
+  assert.equal(st.diffChat, null);
 });
 
 test("the pane is a window onto the pages, never their home", () => {
@@ -133,9 +135,9 @@ test("the pane registry remembers a browser pane across tile close and reopen", 
 test("the seat browser session denies every permission prompt but the clipboard write, opens the edit menu and gets the debugger attached", () => {
   const wired = cut(main, 'session.fromPartition("persist:seat-browser")', 'window_.on("resize"', "main.js");
   assert.match(wired, /setPermissionRequestHandler\(\(_wc, permission, grant\) => grant\(permission === "clipboard-sanitized-write"\)\)/);
-  assert.match(wired, /guest\.on\("context-menu", \(_event, params\) => popEditMenu\(guest, params\)\)/);
+  assert.match(wired, /guest\.on\("context-menu", \(_event, params\) => \{ if \(!seatHands\.menuStaysQuiet\(guestId\)\) popEditMenu\(guest, params\); \}\)/, "a right click of the seat never pops a menu in front of the person");
   assert.match(wired, /guest\.debugger\.attach\("1\.3"\)/);
-  assert.match(wired, /guest\.session === seatBrowser/);
+  assert.match(wired, /if \(guest\.session !== seatBrowser\)/);
 });
 
 test("in the side panel the pages are the panel's own tabs, and the inner row of tabs is gone", async () => {
@@ -144,7 +146,7 @@ test("in the side panel the pages are the panel's own tabs, and the inner row of
   const web = panes.webStateOf("oi");
   web.tabs.length = 0;
   const first = panes.addWebTab("oi");
-  first.url = "https://app.example.dev/";
+  first.url = "https://desk.example.dev/";
   first.title = "Docs";
   const second = panes.addWebTab("oi");
   second.url = "http://localhost:3000/";
@@ -158,8 +160,7 @@ test("in the side panel the pages are the panel's own tabs, and the inner row of
   assert.deepEqual(pages().map((one) => one.dataset.page), [first.id, second.id]);
   assert.deepEqual(pages().map((one) => one.querySelector(".sp-tl").textContent), ["Docs", "Local app"]);
   assert.ok(pages()[0].classList.contains("on"));
-  const css = readFileSync(join(HERE, "assets/side-panel.css"), "utf8");
-  assert.match(css, /\.art\.sp \.art\.web \.web-tabs \{ display: none; \}/);
+  assert.equal(document.querySelector(".art.web .web-tabs, .art.web .art-head"), null, "the pane draws no header and no row of tabs of its own");
 
   pages()[1].querySelector(".sp-tb").click();
   assert.equal(web.active, 1, "clicking a page tab shows that page");
@@ -170,4 +171,37 @@ test("in the side panel the pages are the panel's own tabs, and the inner row of
   render();
   assert.deepEqual(pages().map((one) => one.dataset.page), [first.id]);
   assert.equal(st.webChat, "oi", "the browser stays open with the page that is left");
+});
+
+test("the browser opens and closes in the side panel of any chat of the block, not only the first one drawn", () => {
+  const names = ["ana", "bia", "caio"];
+  for (const name of [...names].reverse()) {
+    hive(names);
+    panes.webStateOf(name).tabs.length = 0;
+    panes.openWebPage(name, "https://desk.example.dev/");
+    render();
+    assert.equal(st.webChat, name);
+    assert.ok(document.querySelector(`.art.sp[data-name="${name}"] .art.web`), `${name}: the page is in the side panel`);
+    assert.equal(document.querySelector(`.tile[data-name="${name}"] > .art.web`), null, `${name}: the old pane is not drawn`);
+
+    panes.closeBrowser();
+    render();
+    assert.equal(st.webChat, null, `${name}: a closed browser stays closed`);
+    assert.equal(document.querySelector(`.art.sp[data-name="${name}"] .sp-tab[data-tab="browser"]`), null, `${name}: its tab is gone`);
+  }
+});
+
+test("the device opens in the side panel of any chat of the block too", () => {
+  const names = ["dani", "edu"];
+  for (const name of [...names].reverse()) {
+    hive(names);
+    panes.openDevice(name);
+    render();
+    assert.equal(st.deviceChat, name);
+    assert.ok(document.querySelector(`.art.sp[data-name="${name}"] .art.device`), `${name}: the device is in the side panel`);
+    assert.equal(document.querySelector(`.tile[data-name="${name}"] > .art.device`), null, `${name}: the old pane is not drawn`);
+    panes.closeDevice();
+    render();
+    assert.equal(st.deviceChat, null, `${name}: a closed device stays closed`);
+  }
 });

@@ -1,0 +1,29 @@
+{
+  "order": 0,
+  "title": {
+    "en": "See a chat pick itself back up",
+    "pt-BR": "Veja o chat se retomar"
+  },
+  "text": {
+    "en": "When the Hive restarts in the middle of an answer, its mark draws itself again and the answer goes on, even with messages waiting in the queue.",
+    "pt-BR": "Quando o Hive reinicia no meio de uma resposta, a marca se redesenha e a resposta continua, mesmo com mensagens na fila."
+  },
+  "words": {
+    "asked": {
+      "en": "Plan the trip to the coast",
+      "pt-BR": "Planeje a viagem ao litoral"
+    },
+    "before": {
+      "en": "I looked at the dates and the roads. The best days are",
+      "pt-BR": "Vi as datas e as estradas. Os melhores dias são"
+    },
+    "back": {
+      "en": "The Hive restarted and picked the answer back up",
+      "pt-BR": "O Hive reiniciou e retomou a resposta"
+    },
+    "after": {
+      "en": "The best days are the 12th and the 13th, with no rain.",
+      "pt-BR": "Os melhores dias são 12 e 13, sem chuva."
+    }
+  }
+}

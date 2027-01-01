@@ -1,5 +1,6 @@
 import { basename, join } from "node:path";
 import { githubRepoOf } from "../lib/config.mjs";
+import { currentNames } from "../lib/github-names.mjs";
 
 const PR_LIST_LIMIT = 99;
 
@@ -60,6 +61,7 @@ export function registerPrSearchRoutes(on, context) {
       repo = linked ? `${linked[1]}/${linked[2]}`.toLowerCase() : "";
     }
     if (repo) {
+      repo = (await currentNames((args, opts) => shr("gh", args, opts), [repo])).get(repo) || repo;
       if (repos.size >= PR_LISTS_KEPT) repos.delete(repos.keys().next().value);
       repos.set(key, repo);
     }

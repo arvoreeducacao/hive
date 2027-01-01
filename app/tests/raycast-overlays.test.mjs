@@ -366,7 +366,7 @@ test("a doctor fix in the palette shows where it runs and the command it copies 
   const fact = (k) => said.facts.find((f) => f.key === k);
   assert.equal(fact("where").text, phrase("on the server"));
   assert.equal(fact("command").mono, "git -C /worksp…ull --ff-only");
-  st.alerts = { ...st.alerts, items: [{ id: "login", state: "fail", headline: "x", fix: { label: "log Claude in on the server", command: "/Users/someone/Developer/hub/dev-workspaces/acme/scripts/pod-login.sh" } }] };
+  st.alerts = { ...st.alerts, items: [{ id: "login", state: "fail", headline: "x", fix: { label: "log Claude in on the server", command: "/Users/someone/Developer/hub/hive/acme/scripts/pod-login.sh" } }] };
   st.palRows = palModel("");
   st.palSel = st.palRows.filter((r) => !r.sec).findIndex((r) => r.id === "env:login");
   const local = palPreviewViewModel().facts;

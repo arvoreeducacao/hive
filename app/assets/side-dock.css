@@ -1,0 +1,143 @@
+@font-face { font-family: Figtree; font-style: normal; font-weight: 300 900; font-display: block; src: url("fonts/figtree-normal-latin.woff2") format("woff2"); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+@font-face { font-family: Figtree; font-style: normal; font-weight: 300 900; font-display: block; src: url("fonts/figtree-normal-latin-ext.woff2") format("woff2"); unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF; }
+
+:root {
+  color-scheme: dark;
+  --ink: #F7F4ED;
+  --ink-2: #ABA69C;
+  --skin: #0C0B0A;
+  --raised: #1E1C1A;
+  --edge: rgba(247, 244, 237, .1);
+  --lift: rgba(247, 244, 237, .075);
+  --lift-2: rgba(247, 244, 237, .17);
+  --dot: #F05A35;
+  --ok: #5DBB80;
+  --bad: #E5776B;
+  --out: cubic-bezier(.2, .8, .2, 1);
+  --grow: cubic-bezier(.3, 1.4, .5, 1);
+}
+
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; overflow: hidden; background: transparent; user-select: none; cursor: default; }
+body { color: var(--ink); font: 400 14px/1.45 Figtree, -apple-system, sans-serif; -webkit-font-smoothing: antialiased; pointer-events: none; }
+[hidden] { display: none !important; }
+button { all: unset; box-sizing: border-box; cursor: default; }
+button:focus-visible { outline: 2px solid var(--ink); outline-offset: -2px; }
+
+.dock { position: absolute; top: 0; left: 0; width: 320px; will-change: transform; }
+[data-side="right"] .dock { left: auto; right: 0; }
+[data-side="bottom"] .dock { top: auto; bottom: 0; }
+
+.skin { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.skin path { fill: var(--skin); stroke: var(--edge); stroke-width: 1; pointer-events: fill; }
+.skin .wide { opacity: 0; pointer-events: none; transition: opacity 160ms ease-out; }
+.open .skin .wide { opacity: 1; pointer-events: fill; }
+.soft .skin .bar { transition: stroke 160ms ease-out; }
+.soft.open .skin .bar { stroke: transparent; }
+
+.column { position: absolute; inset: 0; display: flex; flex-direction: column; padding: 40px 0; pointer-events: none; }
+:is([data-side="top"], [data-side="bottom"]) .column { inset: 0 auto 0 calc(50% - 160px); width: 320px; padding: 15px 0; }
+.column { transition: opacity 160ms ease-out; }
+.tucked .column { opacity: 0; }
+.chats { position: relative; flex: none; overflow: hidden; scrollbar-width: none; pointer-events: none; }
+.chats.long { overflow-y: auto; overscroll-behavior: contain; pointer-events: auto; }
+.flying .chats { overflow: visible; }
+.rings { flex: none; padding-top: 8px; }
+.rings.alone { padding-top: 0; }
+
+.row { position: relative; display: flex; align-items: center; width: 320px; height: 44px; flex: none; pointer-events: auto; }
+[data-side="right"] .row { flex-direction: row-reverse; }
+.row::before { content: ""; position: absolute; inset: 0 7px; border-radius: 13px; background: transparent; }
+.open:not(.flying) .row:hover::before { background: var(--lift); }
+.row.travel { z-index: 2; }
+.row.travel::before { background: var(--skin); box-shadow: 0 0 7px 3px var(--skin); }
+.open .row.travel::before { background: var(--raised); box-shadow: none; }
+.slot { position: relative; display: grid; place-items: center; width: 58px; height: 100%; flex: none; transition: color 120ms; }
+.dock:not(.flying) .row:active .slot { scale: .94; }
+
+.text { position: relative; flex: 1; min-width: 0; display: flex; flex-direction: column; justify-content: center; opacity: 0; visibility: hidden; transition: opacity 120ms ease-out, visibility 0s 120ms; }
+[data-side="right"] .text { padding: 0 2px 0 20px; }
+:is([data-side="left"], [data-side="top"], [data-side="bottom"]) .text { padding: 0 20px 0 2px; }
+.open .text { opacity: 1; visibility: visible; transition: opacity 200ms ease-out, visibility 0s; }
+.flying .text { opacity: calc((var(--told, 0) - .6) * 2.5); visibility: visible; transition: none; }
+.top, .foot { display: flex; align-items: baseline; gap: 10px; }
+.top b { flex: 1; min-width: 0; font: 600 13.5px/17px Figtree, sans-serif; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.side:empty { display: none; }
+.side { flex: none; font: 400 12px/15px Figtree, sans-serif; font-variant-numeric: tabular-nums; white-space: nowrap; color: var(--ink-2); }
+.line { flex: 1; min-width: 0; display: grid; }
+.line span { grid-area: 1 / 1; min-width: 0; font: 400 12px/15px Figtree, sans-serif; color: var(--ink-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chat .top { transform: translateY(7.5px); transition: transform 180ms var(--out); }
+.soft .chat .top, .soft .turns { transition: none; }
+.chat .foot { opacity: 0; transition: opacity 140ms ease-out; }
+.chat .side { display: none; }
+.chat[data-state="needs"] .top, .open:not(.flying) .chat:hover .top { transform: none; }
+.chat[data-state="needs"] .foot, .open:not(.flying) .chat:hover .foot { opacity: 1; }
+.chat[data-state="needs"] .side:not(:empty), .open:not(.flying) .chat:hover .side:not(:empty) { display: block; }
+.chat[data-state="needs"] .line span { color: var(--ink); }
+.chat[data-state="needs"] .top .side { color: var(--dot); font-weight: 600; }
+.chat[data-state="failed"] .line span { color: var(--bad); }
+
+.mark { position: relative; width: 24px; height: 24px; }
+.mark svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.mark path { fill: none; stroke: var(--ink); stroke-width: 9; stroke-linecap: round; transition: stroke 200ms, opacity 200ms; }
+.mark circle { fill: var(--tone); }
+.mark .count { position: absolute; inset: 0; display: grid; place-items: center; font: 700 10px/1 Figtree, sans-serif; font-variant-numeric: tabular-nums; color: var(--ink); }
+.mark .runner { position: absolute; left: 50%; top: 50%; width: 7px; height: 7px; margin: -3.5px; border-radius: 50%; background: var(--ink); }
+.mark .beat { position: absolute; inset: 0; opacity: 0; }
+.mark .beat path { stroke: var(--tone, var(--ink)); }
+.mark[data-state="needs"] { --tone: var(--dot); }
+.mark[data-state="answered"] { --tone: var(--ok); }
+.mark[data-state="failed"] { --tone: var(--bad); }
+.mark[data-state="failed"] .hex path { stroke: var(--bad); }
+.mark[data-state="working"] .hex path { opacity: .42; }
+.mark[data-state="idle"] .hex path { opacity: .3; }
+.more { height: 30px; color: var(--ink-2); }
+.more .slot { font: 600 12px/1 Figtree, sans-serif; font-variant-numeric: tabular-nums; }
+.more .top { align-items: center; }
+.more .top b { font: 500 12.5px/17px Figtree, sans-serif; }
+.turns { display: grid; flex: none; width: 14px; height: 14px; transition: rotate 200ms var(--out); }
+.turns svg { width: 14px; height: 14px; }
+.more[aria-expanded="true"] .turns { rotate: 180deg; }
+.more:hover { color: var(--ink); }
+
+.ring { height: 80px; }
+.ring .slot { grid-template-rows: 34px 14px; align-content: center; gap: 5px; }
+.ring svg.arc { grid-area: 1 / 1; width: 34px; height: 34px; transform: rotate(-90deg); }
+.ring .arc circle { fill: none; stroke-width: 3; }
+.ring .arc .track { stroke: var(--lift-2); }
+.ring .arc .part { stroke: var(--paint); stroke-linecap: round; transition: stroke-dashoffset 700ms var(--out); }
+.ring .brand { grid-area: 1 / 1; width: 16px; height: 16px; color: var(--ink); }
+.ring .slot b { font: 500 13px/14px Figtree, sans-serif; font-variant-numeric: tabular-nums; }
+.ring.hot .slot b { color: var(--dot); font-weight: 700; }
+.ring.blank :is(b, .brand, .part, .text) { visibility: hidden; }
+.meter { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
+.meter span { min-width: 0; font: 400 12px/16px Figtree, sans-serif; font-variant-numeric: tabular-nums; color: var(--ink-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.meter i { font-style: normal; font-weight: 600; color: var(--ink); }
+.meter.hot i { color: var(--dot); }
+.account { justify-content: flex-start; height: 16px; }
+.account span { flex: 1; }
+.account i { flex: none; font: 600 12px/16px Figtree, sans-serif; font-variant-numeric: tabular-nums; color: var(--ink-2); }
+.account.first :is(span, i) { color: var(--ink); }
+.account .side { display: block; min-width: 116px; text-align: right; }
+
+.drop { position: absolute; top: 0; left: 0; width: 48px; height: 48px; margin: -24px; border-radius: 50%; pointer-events: auto; transition: opacity 160ms ease-out; }
+.drop svg { display: block; width: 100%; height: 100%; rotate: 135deg; overflow: visible; transition: scale 160ms var(--out); }
+[data-side="left"] .drop svg, [data-side="top"] .drop svg { rotate: 45deg; }
+[data-side="bottom"] .drop svg { rotate: -45deg; }
+.drop circle { fill: none; stroke: var(--skin); stroke-width: 3.6; stroke-linecap: round; stroke-dasharray: 21 100; stroke-dashoffset: -39.5; r: 17.2px; transition: r 340ms var(--grow), stroke-width 340ms var(--grow), stroke-dasharray 300ms var(--out), stroke-dashoffset 300ms var(--out), stroke 160ms; transition-delay: 80ms; }
+.drop .halo { stroke: var(--edge); stroke-width: 5.6; }
+.drop .plus { fill: none; stroke: var(--ink); stroke-width: 1.8; stroke-linecap: round; rotate: 45deg; scale: 0; opacity: 0; transition: scale 260ms var(--grow), opacity 120ms; }
+:is(.open, .held) .drop circle { r: 9.5px; stroke-width: 19; stroke-dasharray: 100 100; stroke-dashoffset: 0; transition-delay: 0s; }
+:is(.open, .held) .drop .halo { stroke-width: 21; }
+:is(.open, .held) .drop .plus { scale: 1; opacity: 1; transition-delay: 90ms; }
+.drop.near .body { stroke: var(--raised); }
+.dock .drop:active svg { scale: .94; }
+.drop b { position: absolute; top: 50%; left: calc(100% + 1px); translate: 0 -50%; padding: 5px 11px 6px; border-radius: 12px; background: var(--skin); box-shadow: inset 0 0 0 1px var(--edge); font: 500 12.5px/16px Figtree, sans-serif; white-space: nowrap; pointer-events: none; opacity: 0; visibility: hidden; transition: opacity 140ms ease-out, visibility 0s 140ms; }
+[data-side="right"] .drop b { left: auto; right: calc(100% + 1px); }
+.dock:not(.mute) .drop.near b { opacity: 1; visibility: visible; transition: opacity 180ms ease-out 120ms, visibility 0s 120ms; }
+.tucked:not(.open) .drop { opacity: 0; pointer-events: none; }
+.soft .drop :is(circle, .plus, svg) { transition: none; }
+
+@media (prefers-reduced-motion: reduce) {
+  .mark path, .ring .arc .part, .row:active .slot, .chat .top, .turns { transition: none; scale: none; }
+}

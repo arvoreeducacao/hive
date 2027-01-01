@@ -1,0 +1,22 @@
+<style>
+.list{position:absolute;left:26px;top:38px;width:148px;padding:8px;border-radius:16px;background:#232425;color:#fff;box-shadow:0 14px 34px rgba(0,0,0,.36)}
+.row{display:flex;align-items:center;gap:8px;height:34px;padding:0 9px;border-radius:10px;font-size:11px;font-weight:500;white-space:nowrap}
+.row svg{flex:none;width:12px;height:12px}
+.row:nth-child(2){animation:lit 6s infinite both}
+.row em{position:relative;flex:none;width:12px;height:12px}
+.row em::after{content:"";position:absolute;right:-1px;bottom:0;width:5px;height:5px;border-radius:50%;background:var(--dot)}
+.peek{position:absolute;left:182px;top:32px;width:160px;padding:12px;border-radius:16px;background:var(--paper);color:var(--pen);box-shadow:0 16px 34px rgba(0,0,0,.36);transform-origin:0 58px;animation:peek 6s infinite both var(--spring)}
+.peek small{display:block;font-size:9.5px;color:#B0401F}
+.peek b{display:block;margin:2px 0 8px;font-size:12.5px;font-weight:700}
+.peek p{width:fit-content;max-width:92%;padding:6px 8px;font-size:10px;line-height:1.35;border-radius:10px 10px 10px 3px;background:#E6E1D7;animation:said 6s infinite both var(--out)}
+.peek p.me{margin:0 0 6px auto;border-radius:10px 10px 3px 10px;background:#D6CFC2;animation-name:mine}
+.ptr{position:absolute;left:112px;top:92px;width:20px;filter:drop-shadow(0 2px 3px rgba(0,0,0,.5));animation:ptr 6s infinite both var(--out)}
+@keyframes ptr{0%{transform:translate(70px,80px);opacity:0}14%,92%{transform:none;opacity:1}100%{transform:translate(20px,40px);opacity:0}}
+@keyframes lit{0%,13%{background:transparent}17%,92%{background:rgba(255,255,255,.13)}97%,100%{background:transparent}}
+@keyframes peek{0%,22%{opacity:0;transform:translateX(-10px) scale(.9)}32%,92%{opacity:1;transform:none}97%,100%{opacity:0;transform:translateX(-6px) scale(.96)}}
+@keyframes mine{0%,30%{opacity:0;transform:translateY(6px)}38%,100%{opacity:1;transform:none}}
+@keyframes said{0%,40%{opacity:0;transform:translateY(6px)}48%,100%{opacity:1;transform:none}}
+</style>
+<div class="list"><div class="row"><svg viewBox="0 0 100 100"><path d="M83.8 40.5V59.5Q83.8 69.5 75.1 74.5L58.7 84Q50 89 41.3 84L24.9 74.5Q16.2 69.5 16.2 59.5V40.5Q16.2 30.5 24.9 25.5L41.3 16Q50 11 58.7 16L75.1 25.5Q83.8 30.5 83.8 40.5Z" fill="none" stroke="currentColor" stroke-width="10" opacity=".7"/></svg>{{one}}</div><div class="row"><em><svg viewBox="0 0 100 100"><path d="M83.8 45V39.9Q83.8 30.5 75.1 25.5L58.7 16Q50 11 41.3 16L24.9 25.5Q16.2 30.5 16.2 40.5V59.5Q16.2 69.5 24.9 74.5L41.3 84Q50 89 58.2 84.3L62 82" fill="none" stroke="currentColor" stroke-width="10" stroke-linecap="round"/></svg></em>{{two}}</div><div class="row"><svg viewBox="0 0 100 100"><path d="M83.8 40.5V59.5Q83.8 69.5 75.1 74.5L58.7 84Q50 89 41.3 84L24.9 74.5Q16.2 69.5 16.2 59.5V40.5Q16.2 30.5 24.9 25.5L41.3 16Q50 11 58.7 16L75.1 25.5Q83.8 30.5 83.8 40.5Z" fill="none" stroke="currentColor" stroke-width="10" opacity=".7"/></svg>{{three}}</div></div>
+<div class="peek"><small>{{waiting}}</small><b>{{two}}</b><p class="me">{{asked}}</p><p>{{said}}</p></div>
+<svg class="ptr" viewBox="0 0 24 24"><path d="M5 2.5 19.5 12l-6.6 1.3L9.4 19.6z" fill="#fff" stroke="#111" stroke-width="1.6" stroke-linejoin="round"/></svg>

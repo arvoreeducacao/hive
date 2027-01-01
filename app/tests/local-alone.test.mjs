@@ -28,7 +28,7 @@ test("with nothing configured, the app wants neither a server nor a cluster", ()
 test("a seat on this machine is opened by tmux here, never through a cluster and never through a server", () => {
   const opening = cut("async function newChat(", "async function bindSeatSession(");
   assert.match(opening, /if \(where === "cloud"\) \{\n\s+const opened = await onCloudSeats\("POST"/, "a cloud seat stopped going through the door");
-  assert.match(opening, /\} else \{\n\s+await seatInATmuxWindow\(/, "the local side stopped going straight to tmux on this machine");
+  assert.match(opening, /\} else \{\n\s+const spare = [^\n]+\n\s+if \(spare\) [^\n]+\n\s+const opened = await seatInATmuxWindow\(/, "the local side stopped going straight to tmux on this machine");
   assert.doesNotMatch(opening, /kubectl/, "opening a seat reaches for the cluster again");
 
   const typing = cut("async function typeText(", "let canopyLive");

@@ -1,9 +1,12 @@
 import { contextMenuView } from "../views.js";
+import { cellOn } from "./cell-on.js";
 import { phrase, st } from "./core.js";
 import { openOutside, openWebPage } from "./chat-and-panes.js";
 import { closeTableMenu, landingOf } from "./markdown-rich.js";
+import { mediaTarget } from "./media-menu.js";
 import { openInMachineEditor } from "./seat-changes.js";
 import { prsOfChat } from "./seat-menu.js";
+import { sentence } from "./sentence.js";
 import { structPool } from "./structured-seats.js";
 import { ART_WEBVIEW } from "./subagents-dock.js";
 import { toClipboard } from "./terminal-history.js";
@@ -87,6 +90,7 @@ export function linkMenuItems(href, seat, { panel = ART_WEBVIEW } = {}) {
 export function fileMenuItems({ seat, rel, line }) {
   const cwd = String(sessionOf(seat)?.cwd || "").replace(/\/+$/, "");
   const local = seat.where !== "cloud";
+  if (/^[/~]/.test(rel)) return [{ label: phrase("Copy full path"), copy: true, run: () => toClipboard(rel) }];
   return [
     { label: phrase("Open in editor"), run: () => openInMachineEditor(seat.name, rel, line || 1) },
     local ? { label: phrase("Show in folder"), run: () => revealFile(seat, rel) } : null,
@@ -104,6 +108,27 @@ function fileLanding(el) {
   return landing ? { seat, rel: landing.rel, line: landing.line } : null;
 }
 
+const MESSAGE = ".sv-scroll > :is(.sv-msg, .sv-user)";
+const WRITTEN = "input, textarea, select, .sv-edit";
+
+const MESSAGE_WORDS = { "st-copy": "Copy message", "st-edit": "edit and redo from here" };
+
+function messageItem(button) {
+  const named = Object.keys(MESSAGE_WORDS).find((name) => button.classList.contains(name));
+  return { label: sentence(named ? phrase(MESSAGE_WORDS[named]) : button.title), disabled: button.disabled || button.classList.contains("off"), run: () => button.click() };
+}
+
+export function messageMenuItems(message) {
+  return [...message.querySelectorAll(":scope > .sv-stamp > button")].map(messageItem);
+}
+
+function messageTargetOf(node) {
+  const message = cellOn() ? node?.closest?.(MESSAGE) : null;
+  if (!message || node.closest(WRITTEN) || mediaTarget(node)) return null;
+  const items = messageMenuItems(message);
+  return items.length ? { el: message, label: phrase("Message actions"), items } : null;
+}
+
 export function menuTargetOf(node) {
   const file = node?.closest?.(FILE_TARGET);
   if (file && inChat(file)) {
@@ -111,12 +136,14 @@ export function menuTargetOf(node) {
     return landing ? { el: file, label: phrase("File actions"), items: fileMenuItems(landing) } : null;
   }
   const link = node?.closest?.("a[href]");
-  if (!link || !inChat(link)) return null;
+  if (!link || !inChat(link)) return messageTargetOf(node);
   const href = link.getAttribute("href") || "";
   if (!WEB_LINK.test(href)) return null;
   const held = seatHolding(link);
   return { el: link, label: phrase("Link actions"), items: linkMenuItems(href, held ? { name: held.name, where: held.where } : null) };
 }
+
+export const contextMenuOpen = () => !!menu;
 
 export function closeContextMenu(refocus = false) {
   if (!menu) return;

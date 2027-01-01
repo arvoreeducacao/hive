@@ -4,13 +4,13 @@ const { execFileSync } = require("node:child_process");
 const { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } = require("node:fs");
 const { tmpdir } = require("node:os");
 const { join } = require("node:path");
-const { pickRepo, runsFromBundle, bundleOf, builtBundle, swapScript, appImageOf, swapAppImage, rpmInstallOf, swapRpm, shaOfTag, numberOf, notesOf, quietOf, updateFromReleases, updatePicked, releasesQuery, releaseOf, downloadScript, verifyScript, unpackScript, unpackedBundle } = require("../main/update.js");
+const { pickRepo, runsFromBundle, bundleOf, builtBundle, swapScript, appImageOf, swapAppImage, rpmInstallOf, swapRpm, shaOfTag, numberOf, notesOf, quietOf, updateFromReleases, updatePicked, releasesQuery, releaseOf, channelOfBuild, stampedTagOf, downloadScript, verifyScript, unpackScript, unpackedBundle } = require("../main/update.js");
 
 const isRepo = (dirs) => (dir) => dirs.includes(dir);
 
 test("takes the first candidate that is a checkout", () => {
-  const repo = pickRepo(["", "/Applications/Hive.app/Contents", "/Users/me/hub/dev-workspaces"], isRepo(["/Users/me/hub/dev-workspaces"]));
-  assert.equal(repo, "/Users/me/hub/dev-workspaces");
+  const repo = pickRepo(["", "/Applications/Hive.app/Contents", "/Users/me/hub/hive"], isRepo(["/Users/me/hub/hive"]));
+  assert.equal(repo, "/Users/me/hub/hive");
 });
 
 test("says there is no checkout instead of guessing one", () => {
@@ -18,14 +18,14 @@ test("says there is no checkout instead of guessing one", () => {
 });
 
 test("knows the app runs from a bundle when it sits outside the checkout", () => {
-  assert.equal(runsFromBundle("/Users/me/hub/dev-workspaces/app", "/Users/me/hub/dev-workspaces"), false);
-  assert.equal(runsFromBundle("/Applications/Hive.app/Contents/Resources/app", "/Users/me/hub/dev-workspaces"), true);
-  assert.equal(runsFromBundle("/Users/me/hub/dev-workspaces/app", ""), true);
+  assert.equal(runsFromBundle("/Users/me/hub/hive/app", "/Users/me/hub/hive"), false);
+  assert.equal(runsFromBundle("/Applications/Hive.app/Contents/Resources/app", "/Users/me/hub/hive"), true);
+  assert.equal(runsFromBundle("/Users/me/hub/hive/app", ""), true);
 });
 
 test("reads the bundle out of the running binary", () => {
   assert.equal(bundleOf("/Applications/Hive.app/Contents/MacOS/Hive"), "/Applications/Hive.app");
-  assert.equal(bundleOf("/Users/me/hub/dev-workspaces/app/node_modules/electron/dist/Electron.app/Contents/MacOS/Electron"), "/Users/me/hub/dev-workspaces/app/node_modules/electron/dist/Electron.app");
+  assert.equal(bundleOf("/Users/me/hub/hive/app/node_modules/electron/dist/Electron.app/Contents/MacOS/Electron"), "/Users/me/hub/hive/app/node_modules/electron/dist/Electron.app");
   assert.equal(bundleOf("/usr/local/bin/node"), "");
 });
 
@@ -172,7 +172,8 @@ test("the newest release being the running one means up to date", () => {
     behind: 0,
     commits: [],
     notes: [],
-    quiet: 0
+    quiet: 0,
+    news: []
   });
 });
 
@@ -357,6 +358,15 @@ test("a build stuck behind an incompatible shell is not told it is up to date â€
   assert.equal(state, null);
 });
 
+test("a newer version whose app is still being built is not offered: it is only said to be coming", () => {
+  const mine = packRelease("hive-2026.09.02-bbe8ff04", "80e15b575669", "2026-09-02T20:38:25Z");
+  const newer = [packRelease("hive-2026.09.03-44bf2924", "1ffb26d2c26e", "2026-09-03T10:13:13Z"), packRelease("hive-2026.09.03-55aa2924", "1ffb26d2c26e", "2026-09-03T10:40:00Z")];
+  const at = (now) => updatePicked([mine, ...newer], "bbe8ff04566ac20e3b5504d22bf0a99d9bda4b36", { pack: "hive-js-80e15b575669.tar.gz", now: Date.parse(now) });
+  const soon = at("2026-09-03T11:00:00Z");
+  assert.deepEqual([soon.behind, soon.coming, soon.via], [0, 2, ""]);
+  assert.equal(at("2026-09-04T11:00:00Z"), null, "a build that never came gives the checkout its turn");
+});
+
 test("the running build is up to date when its own pack really is the newest", () => {
   const mine = packRelease("hive-2026.09.02-bbe8ff04", "80e15b575669");
   const state = updatePicked([mine], "bbe8ff04566ac20e3b5504d22bf0a99d9bda4b36", { pack: "hive-js-80e15b575669.tar.gz" });
@@ -455,7 +465,7 @@ test("the release the app runs is the one tagged with its commit, and it carries
     release("hive-2026.08.20-cccccccc", ["third"], ["Hive-arm64.zip"], "2026-08-20T12:00:00Z", "Hive 97"),
     release("hive-2026.08.18-aaaaaaaa", ["first"], ["Hive-arm64.zip"], "2026-08-18T12:00:00Z", "Hive 96")
   ];
-  assert.deepEqual(releaseOf(releases, "aaaaaaaa1111"), { tag: "hive-2026.08.18-aaaaaaaa", number: 96, at: "2026-08-18T12:00:00Z" });
+  assert.deepEqual(releaseOf(releases, "aaaaaaaa1111"), { tag: "hive-2026.08.18-aaaaaaaa", number: 96, at: "2026-08-18T12:00:00Z", news: [] });
   assert.equal(releaseOf(releases, "dddddddd"), null);
   assert.equal(releaseOf(releases, ""), null);
 });
@@ -481,4 +491,75 @@ test("only the installed Windows binary names itself, and the installer it hands
   assert.equal(installedExeOf("/Applications/Hive.app/Contents/MacOS/Hive"), "");
   assert.equal(installedExeOf(""), "");
   assert.deepEqual(installerArgs(), ["/S"]);
+});
+
+const nightly = (tag, subjects, assets, published, name) => ({ ...release(tag, subjects, assets, published, name), prerelease: true });
+
+const twoChannels = () => [
+  nightly("hive-nightly-2026.10.29-dddddddd", ["timeline like T3"], ["Hive-arm64.zip"], "2026-10-29T12:00:00Z", "Hive Nightly 40"),
+  release("hive-2026.10.29-cccccccc", ["stable fix"], ["Hive-arm64.zip"], "2026-10-29T11:00:00Z", "Hive 1200"),
+  nightly("hive-nightly-2026.10.28-bbbbbbbb", ["first nightly"], ["Hive-arm64.zip"], "2026-10-28T20:00:00Z", "Hive Nightly 39"),
+  release("hive-2026.10.28-aaaaaaaa", ["older stable"], ["Hive-arm64.zip"], "2026-10-28T19:00:00Z", "Hive 1199")
+];
+
+test("stable never sees a nightly: its newest build is the newest full release", () => {
+  const state = updatePicked(twoChannels(), "aaaaaaaa", { pack: "", bundle: "Hive-arm64.zip", number: 1199 });
+  assert.equal(state.tag, "hive-2026.10.29-cccccccc");
+  assert.deepEqual(state.commits, ["stable fix"]);
+});
+
+test("a prerelease that is not a nightly is left alone by both channels", () => {
+  const releases = [{ ...release("hive-2026.10.30-eeeeeeee", ["experiment"], ["Hive-arm64.zip"], "2026-10-30T10:00:00Z", "Hive 1300"), prerelease: true }, ...twoChannels()];
+  assert.equal(updatePicked(releases, "aaaaaaaa", { pack: "", bundle: "Hive-arm64.zip", number: 1199 }).tag, "hive-2026.10.29-cccccccc");
+  assert.equal(updatePicked(releases, "bbbbbbbb", { pack: "", bundle: "Hive-arm64.zip", number: 39, channel: "nightly" }).tag, "hive-nightly-2026.10.29-dddddddd");
+});
+
+test("nightly follows the nightly builds only", () => {
+  const state = updatePicked(twoChannels(), "bbbbbbbb", { pack: "", bundle: "Hive-arm64.zip", number: 39, channel: "nightly" });
+  assert.equal(state.tag, "hive-nightly-2026.10.29-dddddddd");
+  assert.deepEqual(state.commits, ["timeline like T3"]);
+  assert.equal(updatePicked(twoChannels(), "dddddddd", { pack: "", bundle: "Hive-arm64.zip", number: 40, channel: "nightly" }).behind, 0);
+});
+
+test("moving to nightly takes its newest build even though nightly counts lower than stable", () => {
+  const state = updatePicked(twoChannels(), "cccccccc", { pack: "", bundle: "Hive-arm64.zip", number: 1200, channel: "nightly" });
+  assert.equal(state.tag, "hive-nightly-2026.10.29-dddddddd");
+  assert.ok(state.behind > 0);
+});
+
+test("going back to stable takes the newest stable build, whatever number the nightly had", () => {
+  const state = updatePicked(twoChannels(), "dddddddd", { pack: "", bundle: "Hive-arm64.zip", number: 40, channel: "stable" });
+  assert.equal(state.tag, "hive-2026.10.29-cccccccc");
+});
+
+test("a build that is in no channel still never steps back to an older number", () => {
+  const state = updatePicked(twoChannels(), "ffffffff", { pack: "", bundle: "Hive-arm64.zip", number: 5000, channel: "nightly" });
+  assert.equal(state, null);
+});
+
+test("the running release is found in whichever channel it came from", () => {
+  assert.equal(releaseOf(twoChannels(), "dddddddd").tag, "hive-nightly-2026.10.29-dddddddd");
+  assert.equal(releaseOf(twoChannels(), "cccccccc").number, 1200);
+});
+
+const sameCommitInBoth = () => [
+  nightly("hive-nightly-2026.10.29-eeeeeeee", ["chat at rest"], ["Hive-arm64.zip"], "2026-10-29T12:00:00Z", "Hive Nightly 1110"),
+  release("hive-2026.10.29-eeeeeeee", ["chat at rest"], ["Hive-arm64.zip"], "2026-10-29T12:00:00Z", "Hive 1110"),
+  ...twoChannels()
+];
+
+test("a commit out on both channels is told apart by the channel the build was made for", () => {
+  assert.equal(releaseOf(sameCommitInBoth(), "eeeeeeee", "nightly").tag, "hive-nightly-2026.10.29-eeeeeeee");
+  assert.equal(releaseOf(sameCommitInBoth(), "eeeeeeee", "stable").tag, "hive-2026.10.29-eeeeeeee");
+  assert.equal(releaseOf(sameCommitInBoth(), "eeeeeeee").tag, "hive-2026.10.29-eeeeeeee", "a build that names no channel is stable");
+  assert.equal(releaseOf(sameCommitInBoth(), "cccccccc", "nightly").tag, "hive-2026.10.29-cccccccc", "a nightly build of a stable-only commit still finds it");
+});
+
+test("a nightly build stamps a nightly tag on itself, and every other build a stable one", () => {
+  assert.equal(stampedTagOf({ sha: "24f8ae78f56ed403", at: "2026-10-28T22:40:01Z", branch: "nightly" }), "hive-nightly-2026.10.28-24f8ae78");
+  assert.equal(stampedTagOf({ sha: "24f8ae78f56ed403", at: "2026-10-28T22:40:01Z", branch: "main" }), "hive-2026.10.28-24f8ae78");
+  assert.equal(stampedTagOf({ sha: "24f8ae78f56ed403", at: "" }), "");
+  assert.equal(channelOfBuild({ branch: "nightly" }), "nightly");
+  assert.equal(channelOfBuild({ branch: "jonas/x" }), "stable");
+  assert.equal(channelOfBuild({}), "stable");
 });

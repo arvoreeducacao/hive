@@ -39,7 +39,7 @@ test("the first look at the seats still waits for the terminal fonts, so no term
   assert.match(core, /const fontsLoaded = Promise\.all\(/);
   assert.match(core, /document\.fonts\.load\(face\)\.catch\(\(\) => \{\}\)/, "a face that fails to load must not stop the seats from showing");
   const pull = cut(focus, "async function pull()", "\n}\n", "focus-navigation.js");
-  assert.match(pull, /await Promise\.all\(\[apiGet\("\/api\/hive"\), fontsLoaded\]\)/, "the fonts load alongside the first poll, not before it");
+  assert.match(pull, /await Promise\.all\(\[askHive\(apiGet\), fontsLoaded\]\)/, "the fonts load alongside the first poll, not before it");
   assert.ok(pull.indexOf("fontsLoaded") < pull.indexOf("st.seatsKnown = true"), "a tile and its terminal open only after seatsKnown");
 });
 

@@ -44,8 +44,8 @@
 :where(body.experience-raycast) #shell.rail-min .rail-new { flex: none; justify-content: center; width: 36px; height: 32px; margin: 0; padding: 0; border: 0; }
 :where(body.experience-raycast) #shell.rail-min .rail-new :is(.lb, kbd) { display: none; }
 @media (max-width: 1100px) {
-  :where(body.experience-raycast) .rail-new { flex: none; justify-content: center; width: 36px; height: 32px; margin: 0; padding: 0; border: 0; }
-  :where(body.experience-raycast) .rail-new :is(.lb, kbd) { display: none; }
+  :where(body.experience-raycast:not(.look-cell)) .rail-new { flex: none; justify-content: center; width: 36px; height: 32px; margin: 0; padding: 0; border: 0; }
+  :where(body.experience-raycast:not(.look-cell)) .rail-new :is(.lb, kbd) { display: none; }
 }
 .sv-draft .sv-empty:has(.sv-place:not([hidden])) { max-width: min(100%, 76ch); }
 

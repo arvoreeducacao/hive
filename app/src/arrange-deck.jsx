@@ -34,7 +34,7 @@ function Slot(props) {
       classList={{ hot: slot().hot, at: slot().at }}
       data-i={slot().i}
       data-j={slot().j}
-      on:click={(ev) => ev.stopPropagation()}
+      on:click={(ev) => props.actions.slotClick(ev, slot().i)}
     >{slot().text}</button>
   );
 }
@@ -53,7 +53,7 @@ function Card(props) {
       <div class="a-top"><i>{card().n}</i><span class="name">{card().name}</span><em>{card().count}</em></div>
       <div class="a-grid">
         <For each={card().cells}>{(cell) => (
-          <Show when={cell.seat} fallback={<Slot slot={cell} />}>
+          <Show when={cell.seat} fallback={<Slot slot={cell} actions={props.actions} />}>
             <Chip chip={cell} actions={props.actions} />
           </Show>
         )}</For>
@@ -103,6 +103,7 @@ function ArrangeDeck(props) {
     <Show when={deck().inner}>{(inner) => (
       <>
         <div class="glow"></div>
+        <Show when={deck().head}><header class="fl-head"><h2>{deck().head}</h2></header></Show>
         <div class="scene">
           <div class="deck">
             <Floor inner={inner()} actions={props.actions} />
@@ -121,7 +122,7 @@ function ArrangeDeck(props) {
   );
 }
 
-const DECK_SHUT = { key: "arrange", on: false, rise: 0, inner: null, say: { lead: "", em: "", rest: "" }, keys: { seat: "", pickUp: "", close: "" } };
+const DECK_SHUT = { key: "arrange", on: false, rise: 0, head: "", inner: null, say: { lead: "", em: "", rest: "" }, keys: { seat: "", pickUp: "", close: "" } };
 
 export function mountArrangeDeck(host, actions) {
   return mountView(host, ArrangeDeck, DECK_SHUT, { actions, host });

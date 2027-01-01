@@ -1,0 +1,25 @@
+<style>
+.pc{position:absolute;display:grid;grid-template-columns:38% 1fr;overflow:hidden;border-radius:10px;background:#1B1C1D;color:#E9E8E4;box-shadow:0 0 0 5px #2C2D2E,0 18px 34px rgba(0,0,0,.42)}
+.big{left:24px;top:28px;width:172px;height:116px}
+.lap{left:206px;top:74px;width:134px;height:90px}
+.foot{position:absolute;left:92px;top:150px;width:36px;height:12px;border-radius:0 0 4px 4px;background:#2C2D2E}
+.base{position:absolute;left:190px;top:170px;width:166px;height:7px;border-radius:2px 2px 8px 8px;background:#3A3B3C}
+.list{display:grid;align-content:start;gap:5px;padding:12px 7px;background:#232425;font-size:7px;line-height:1.3;color:#B9BABC;white-space:nowrap}
+.list span{overflow:hidden;padding:3px 5px;border-radius:5px;text-overflow:ellipsis}
+.list span:first-child{background:#3A3B3C;color:#E9E8E4}
+.talk{display:grid;align-content:end;gap:6px;padding:10px;font-size:7.5px;line-height:1.4}
+.talk i{display:block;width:52%;height:9px;margin-left:auto;border-radius:5px;background:#303132}
+.lap .list{font-size:6px;padding:9px 5px}
+.lap .talk{font-size:6.5px;padding:8px}
+.lap .list,.lap .talk{animation:comes 6s infinite both}
+.mark{position:absolute;left:257px;top:103px;width:32px;height:32px;overflow:visible;animation:mark 6s infinite both}
+.mark path{fill:none;stroke:#E9E8E4;stroke-width:8;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:1.2 2;animation:draw 6s infinite both}
+.mark circle{fill:var(--dot);transform-origin:81.6px 70.6px;animation:dot 6s infinite both var(--spring)}
+@keyframes mark{0%{opacity:0}8%,44%{opacity:1}52%,100%{opacity:0}}
+@keyframes draw{0%,8%{stroke-dashoffset:1.31;animation-timing-function:cubic-bezier(.5,0,.2,1)}34%,100%{stroke-dashoffset:.11}}
+@keyframes dot{0%,30%{transform:scale(0)}42%,100%{transform:none}}
+@keyframes comes{0%,48%{opacity:0;transform:translateY(5px)}62%,95%{opacity:1;transform:none}100%{opacity:0;transform:none}}
+</style>
+<div class="pc big"><div class="list"><span>{{one}}</span><span>{{two}}</span><span>{{three}}</span></div><div class="talk"><i></i>{{said}}</div></div><div class="foot"></div>
+<div class="pc lap"><div class="list"><span>{{one}}</span><span>{{two}}</span><span>{{three}}</span></div><div class="talk"><i></i>{{said}}</div></div><div class="base"></div>
+<svg class="mark" viewBox="8 6 88 88"><path pathLength="1" d="M83.8 49.3L83.8 39.9Q83.8 30.5 75.1 25.5L58.7 16Q50 11 41.3 16L24.9 25.5Q16.2 30.5 16.2 40.5L16.2 59.5Q16.2 69.5 24.9 74.5L41.3 84Q50 89 58.2 84.3L66.3 79.6"/><circle cx="81.6" cy="70.6" r="9.5"/></svg>

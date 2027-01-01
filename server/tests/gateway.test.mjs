@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { spawn } from "node:child_process";
 import { connect } from "node:net";
 import { fileURLToPath } from "node:url";
-import { createGateway, expandEnv, loadDotEnv, missingEnvKeys, authorize, manifestKey, seatEnvFrom, isVaultRef, readVaultRef, vaultRefsOf, invokedAsScript } from "../gateway/gateway.mjs";
+import { createGateway, expandEnv, serverUrl, loadDotEnv, missingEnvKeys, authorize, manifestKey, seatEnvFrom, isVaultRef, readVaultRef, vaultRefsOf, invokedAsScript } from "../gateway/gateway.mjs";
 
 const GATEWAY_SCRIPT = fileURLToPath(new URL("../gateway/gateway.mjs", import.meta.url));
 
@@ -593,7 +593,7 @@ test("a server added after startup is discoverable through the existing hub endp
   assert.equal(JSON.parse((await call("mcp_search", { query: "eco" })).payload.result.content[0].text).total, 0);
 });
 
-function colmeia() {
+function people() {
   const base = mkdtempSync(join(tmpdir(), "hive-gw-"));
   for (const dir of ["sessions", "sock", "status", "events"]) mkdirSync(join(base, dir), { recursive: true });
   writeFileSync(join(base, "sessions", "asker.json"), JSON.stringify({ session_id: "s1", cwd: "/w/asker" }));
@@ -630,7 +630,7 @@ test("seatEnvFrom builds the seat's environment from the headers and refuses a r
 test("the peer route serves whichever seat the header names, in process, with no child per chat", async (t) => {
   const { gateway: semEstado, limpar } = bancada();
   await semEstado.close();
-  const state = colmeia();
+  const state = people();
   const dir = mkdtempSync(join(tmpdir(), "gw-peer-"));
   const gateway = createGateway({ hub: dir, definitions: {}, manifestDir: join(dir, ".manifest"), token: "token-de-teste", env: { HIVE_STATE_DIR: state, PATH: "" }, log: () => {} });
   t.after(async () => {
@@ -654,7 +654,7 @@ test("the peer route serves whichever seat the header names, in process, with no
   assert.ok(deferred.includes("publish") && !names.includes("publish"), names.join(","));
   const described = await rpcAs(base, "token-de-teste", "asker", { jsonrpc: "2.0", id: 11, method: "tools/call", params: { name: "describe_tools", arguments: { names: ["publish"] } } });
   assert.equal(described.status, 200);
-  assert.match(described.payload.result.content[0].text, /publish: Put a page on the team's shelf/);
+  assert.match(described.payload.result.content[0].text, /publish: Publish a page/);
 
   const asAsker = await rpcAs(base, "token-de-teste", "asker", { jsonrpc: "2.0", id: 2, method: "tools/call", params: { name: "peers", arguments: {} } });
   assert.equal(asAsker.status, 200);
@@ -824,3 +824,10 @@ test("o reload esquece os valores do 1Password e o servidor sobe de novo com o v
   assert.equal((await chamar()).payload.result.content[0].text, "eco:oi:novo");
 });
 
+
+test("a computer can point one remote server at another address with HIVE_MCP_URL_<NAME>", () => {
+  const env = { HIVE_MCP_URL_ORDERS: "http://tracker.apps.svc.cluster.local:3000/mcp", HIVE_MCP_URL_BAD: "file:///etc/passwd" };
+  assert.equal(serverUrl("orders", "https://tracker.example/mcp", env), "http://tracker.apps.svc.cluster.local:3000/mcp");
+  assert.equal(serverUrl("other", "https://other.example/mcp", env), "https://other.example/mcp");
+  assert.equal(serverUrl("bad", "https://bad.example/mcp", env), "https://bad.example/mcp", "only http and https addresses replace the written one");
+});

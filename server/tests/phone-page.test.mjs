@@ -6,10 +6,12 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createSyncBroker } from "../sync/broker.mjs";
-import { isSyncPath, phoneFile, phoneFiles, serveSync } from "../sync/mount.mjs";
+import { NAMED_BY_VERSION, isSyncPath, phoneFile, phoneFiles, serveSync } from "../sync/mount.mjs";
 import { createContext, runInContext } from "node:vm";
-import { aadOf, bytesOf, encrypt, keyIdOf, random, toB64 } from "../sync/crypto.mjs";
+import { aadOf, bytesOf, encrypt, exportPair, keyIdOf, newAgreer, random, rawPublic, seal, toB64 } from "../sync/crypto.mjs";
 import { newIdentity } from "../identity.mjs";
+import { PDF_ENGINE, PDF_WORKER } from "../phone/pdf-pages.mjs";
+import { birthTrouble } from "../phone/trouble.mjs";
 
 const HERE = fileURLToPath(new URL("..", import.meta.url));
 
@@ -17,16 +19,32 @@ test("every file the phone page asks for is one the server serves, and the offli
   const sw = readFileSync(join(HERE, "phone", "sw.js"), "utf8");
   const cached = JSON.parse(sw.match(/const FILES = (\[[^\]]+\]);/)[1]);
   for (const path of cached) assert.ok(phoneFile(path), `${path} is cached for offline but the server does not serve it`);
-  for (const rel of phoneFiles()) assert.ok(cached.includes(`/phone${rel === "/" ? "/" : rel}`) || rel === "/index.html" || rel === "/sw.js" || rel === "/page-host", `/phone${rel} is served but never cached for offline`);
+  for (const rel of phoneFiles()) assert.ok(cached.includes(`/phone${rel === "/" ? "/" : rel}`) || rel === "/index.html" || rel === "/sw.js" || rel === "/page-host" || NAMED_BY_VERSION.test(`/phone${rel}`), `/phone${rel} is served but never cached for offline`);
   const page = readFileSync(join(HERE, "phone", "index.html"), "utf8");
   for (const src of [...page.matchAll(/(?:src|href)="(\/phone\/[^"]+)"/g)].map((one) => one[1])) assert.ok(phoneFile(src), `${src} is on the page but not served`);
+  const sheet = readFileSync(join(HERE, "phone", "cell.css"), "utf8");
+  for (const src of [...sheet.matchAll(/url\("(\/[^"]+)"\)/g)].map((one) => one[1])) assert.ok(phoneFile(src), `${src} is in the sheet but not served`);
   const app = readFileSync(join(HERE, "phone", "app.js"), "utf8");
   for (const src of [...app.matchAll(/from "(\/phone\/[^"]+)"/g)].map((one) => one[1])) assert.ok(phoneFile(src), `${src} is imported but not served`);
+  for (const src of [PDF_ENGINE, PDF_WORKER]) assert.ok(phoneFile(src) && NAMED_BY_VERSION.test(src), `${src} opens a PDF but is not served as a file that never changes`);
 });
 
-test("the phone's face, markdown and WebRTC shield are the desktop's own, to the byte", () => {
+test("the page takes the whole screen of the app around it, and no header sits under the clock", () => {
+  const page = readFileSync(join(HERE, "phone", "index.html"), "utf8");
+  const sheet = readFileSync(join(HERE, "phone", "cell.css"), "utf8");
+  assert.match(page.slice(0, page.indexOf("</head>")), /<meta name="tools-app" content="edge-to-edge">/);
+  assert.match(page, /--head: env\(safe-area-inset-top, 0px\); --bar-h: calc\(60px \+ var\(--head\)\);/);
+  assert.match(page, /\n  \.bar \{ position: absolute; top: var\(--head\);/);
+  assert.match(sheet, /#boardScreen \.bar \{[^}]*margin-top: var\(--head\);/);
+  assert.doesNotMatch(page.match(/\n  body \{[^}]*\}/)[0], /safe-area-inset-top/);
+});
+
+test("the phone's face, markdown, WebRTC shield and ear are the desktop's own, to the byte", () => {
+  for (const ear of ["stt-sound.mjs", "stt-worklet.mjs"]) assert.equal(readFileSync(join(HERE, "phone", ear), "utf8"), readFileSync(join(HERE, "..", "app", "assets", ear), "utf8"), `the phone's ear drifted from the desktop's — copy app/assets/${ear} over server/phone/${ear}`);
   assert.equal(readFileSync(join(HERE, "phone", "page-shield.mjs"), "utf8"), readFileSync(join(HERE, "..", "app", "assets", "page-shield.mjs"), "utf8"), "the phone's page shield drifted from the desktop's — copy app/assets/page-shield.mjs over server/phone/page-shield.mjs");
   assert.equal(readFileSync(join(HERE, "phone", "avatar.mjs"), "utf8"), readFileSync(join(HERE, "..", "app", "assets", "avatar", "avatar.mjs"), "utf8"), "the phone's face drifted from the desktop's — copy app/assets/avatar/avatar.mjs over server/phone/avatar.mjs");
+  for (const [mine, theirs] of [["figtree-latin.woff2", "figtree-normal-latin.woff2"], ["figtree-latin-ext.woff2", "figtree-normal-latin-ext.woff2"]]) assert.ok(readFileSync(join(HERE, "phone", mine)).equals(readFileSync(join(HERE, "..", "app", "assets", "fonts", theirs))), `the phone's type drifted from the desktop's — copy app/assets/fonts/${theirs} over server/phone/${mine}`);
+  assert.equal(readFileSync(join(HERE, "phone", "file-preview.mjs"), "utf8"), readFileSync(join(HERE, "..", "app", "src", "app", "file-preview.js"), "utf8"), "the phone tells files apart unlike the desktop: copy app/src/app/file-preview.js over server/phone/file-preview.mjs");
   const mine = readFileSync(join(HERE, "phone", "markdown.mjs"), "utf8").split("\n");
   const theirs = readFileSync(join(HERE, "..", "app", "assets", "markdown.mjs"), "utf8").split("\n");
   assert.equal(mine[0], "const phrase = (text) => text;");
@@ -52,7 +70,14 @@ test("the page comes out of the server's door with its types, without a signatur
     assert.match(page.headers.get("content-type"), /text\/html/);
     assert.match(page.headers.get("content-security-policy"), /default-src 'self'/);
     assert.match(await page.text(), /<title>Hive<\/title>/);
+    assert.match(page.headers.get("content-security-policy"), /media-src 'self' blob:/, "a video that came from the computer plays from the page's own memory");
+    const reader = await fetch(`${url}${PDF_WORKER}`);
+    assert.equal(reader.headers.get("content-type"), "text/javascript");
+    assert.match(reader.headers.get("cache-control"), /immutable/);
+    assert.equal(reader.headers.get("content-encoding"), "gzip");
+    assert.ok(Buffer.from(await reader.arrayBuffer()).equals(readFileSync(phoneFile(PDF_WORKER).file)));
     const script = await fetch(`${url}/phone/device.mjs`);
+    assert.equal(script.headers.get("cache-control"), "no-store");
     assert.equal(script.headers.get("content-type"), "text/javascript");
     assert.equal((await fetch(`${url}/phone/../server.mjs`)).status, 404);
     assert.equal((await fetch(`${url}/phone/nope.js`)).status, 404);
@@ -132,33 +157,170 @@ test("the push tells the phone which chat came back and what it said, and falls 
   assert.deepEqual({ title: bare.shown[0].title, body: bare.shown[0].body }, { title: "um chat", body: "terminou o turno" });
 });
 
-test("two quick taps on send while a new chat is being asked for open one chat, not two", async () => {
+test("the push opens a line whose key this phone never held, with the copy sealed for it, however its identity is kept", async () => {
+  const raw = random(32);
+  const keyId = await keyIdOf(raw);
+  const box = await encrypt(raw, aadOf({ seat: "jonas-1", lane: "notice", seq: 7, keyId }), bytesOf(JSON.stringify({ title: "a fila do suporte", text: "são 135 abertos" })));
+  const mine = await newAgreer(true);
+  const payload = { seat: "jonas-1", wake: "done", seq: 7, n: { keyId, nonce: box.nonce, ct: box.ct }, w: await seal(await rawPublic(mine.publicKey), raw) };
+  const names = { names: { "jonas-1": "o nome velho" }, words: { done: "terminou o turno" } };
+  for (const agreer of [mine, await exportPair(mine)]) {
+    const worker = runTheWorker({ kept: { identity: { agreer } }, names });
+    await worker.push(payload);
+    assert.deepEqual([worker.shown[0].title, worker.shown[0].body], ["a fila do suporte", "são 135 abertos"]);
+  }
+  const other = runTheWorker({ kept: { identity: { agreer: await newAgreer(true) } }, names });
+  await other.push(payload);
+  assert.equal(other.shown[0].body, "terminou o turno", "another phone opened a line sealed for this one");
+});
+
+function stageNewChat({ pictures = [], prompt = "fix the login", ask = async () => ({ picture: "phone-1.jpg" }) } = {}) {
   const app = readFileSync(join(HERE, "phone", "app.js"), "utf8");
   const handler = app.match(/\$\("draftCompose"\)\.onsubmit = async \(event\) => \{[\s\S]*?\n\};\n/)[0];
-  const element = () => ({ value: "", disabled: false, hidden: false, style: {}, className: "", textContent: "", appendChild() {}, scrollTop: 0, scrollHeight: 0 });
-  const elements = { draftTyped: { ...element(), value: "fix the login" } };
+  const functions = ["async function sendAhead", "function forgetBirth", "function giveUpBirth"].map((head) => app.slice(app.indexOf(`${head}(`)).match(/^[\s\S]*?\n\}\n/)[0]).join("\n");
+  const element = () => ({ value: "", disabled: false, hidden: false, style: {} });
+  const elements = { draftTyped: { ...element(), value: prompt } };
   const asked = [];
+  const notes = [];
+  const screens = [];
+  const dropped = [];
+  const kept = [];
+  const painted = [];
   const sandbox = {
     $: (id) => (elements[id] ||= element()),
-    document: { createElement: element },
-    device: { refreshPeople: () => new Promise((done) => setTimeout(done, 5)), askBirth: async (mac, mission) => { asked.push(mission); return { id: `birth-${asked.length}` }; } },
+    device: { ask, askBirth: async (mac, mission) => { asked.push(mission); return { id: `birth-${asked.length}` }; } },
+    lookForTheMac: () => new Promise((done) => setTimeout(done, 5)),
     macOnline: () => ({ name: "Mac", fingerprint: "mac" }),
     providers: { data: null },
     draftPick: {},
     whereWanted: "local",
     BIRTH_WAIT_MS: 60000,
-    t: (text) => text,
-    paintDraft() {}, paintBox() {}, draftAgent: () => "claude", whoLine: () => element(), draftNote: () => element(),
+    BEING_BORN: ":opening",
+    t: (text, vars = {}) => text.replace(/\{(\w+)\}/g, (whole, key) => vars[key] ?? whole),
+    raised: (text) => text,
+    paintDraft() {}, cleanDraft() {}, paintThread() {}, fitMission() {}, tap() {}, toast: (text) => notes.push(text), draftAgent: () => "claude", paintTray() {}, toB64,
+    birthTrouble,
+    draftTrouble: (trouble) => notes.push(trouble.title),
+    keepMission: (text) => kept.push(text),
+    paintBirth: () => painted.push(sandbox.born.failed?.kind || "opening"),
+    showBeingBorn(text, sending) { sandbox.born = { text, pictures: [...sending] }; sandbox.shown = ":opening"; },
+    whereAmI: () => ({ screen: "seat" }),
+    land: (state) => screens.push(state.screen),
+    show() {},
+    withoutMotion: (change) => change(),
     restDraft() { elements.draftSend.disabled = false; elements.draftTyped.disabled = false; },
+    PICTURE_WAIT_MS: 1000,
+    URL: { revokeObjectURL: (one) => dropped.push(one) },
     setTimeout, clearTimeout,
   };
   createContext(sandbox);
-  runInContext(`var pendingBirth = null;\n${handler}`, sandbox);
+  runInContext(`var pendingBirth = null;\nvar born = null;\nvar shown = "";\nvar warmed = "";\nvar DRAFT_BOX = { tray: "draftTray", pictures: [] };\n${functions}\n${handler}`, sandbox);
+  sandbox.DRAFT_BOX.pictures.push(...pictures);
   const submit = sandbox.$("draftCompose").onsubmit;
-  const tap = () => submit({ preventDefault() {} });
-  await Promise.all([tap(), tap()]);
-  assert.equal(asked.length, 1, "a double tap asked the Mac for two chats");
-  clearTimeout(sandbox.pendingBirth.timer);
+  return { asked, dropped, kept, notes, painted, screens, sandbox, tap: () => submit({ preventDefault() {} }), rest: () => clearTimeout(sandbox.pendingBirth?.timer) };
+}
+
+test("two quick taps on send while a new chat is being asked for open one chat, not two", async () => {
+  const it = stageNewChat();
+  await Promise.all([it.tap(), it.tap()]);
+  assert.equal(it.asked.length, 1, "a double tap asked the Mac for two chats");
+  assert.equal(it.asked[0].pictures, undefined);
+  it.rest();
+});
+
+test("the pictures of a new chat reach the computer before the chat is asked for, and leave the box with it", async () => {
+  const sent = [];
+  const pictures = [{ bytes: new Uint8Array([1, 2]), preview: "blob:1" }, { bytes: new Uint8Array([3]), preview: "blob:2" }];
+  const it = stageNewChat({ pictures, prompt: "", ask: async (mac, kind, payload) => { sent.push({ mac, kind, ...payload }); return { picture: `phone-${sent.length}.jpg` }; } });
+  await it.tap();
+  assert.deepEqual(sent, [{ mac: "mac", kind: "picture", mime: "image/jpeg", data: "AQI" }, { mac: "mac", kind: "picture", mime: "image/jpeg", data: "Aw" }]);
+  assert.deepEqual([...it.asked[0].pictures], ["phone-1.jpg", "phone-2.jpg"], "a chat opens from pictures alone, in the order they were added");
+  assert.equal(it.sandbox.DRAFT_BOX.pictures.length, 0);
+  it.sandbox.giveUpBirth(new Error("no room"));
+  assert.deepEqual([it.sandbox.DRAFT_BOX.pictures.length, it.dropped.length], [2, 0], "a chat that did not open gives the pictures back whole");
+  assert.deepEqual([it.sandbox.born.failed.raw, it.painted.at(-1), it.screens.length], ["no room", "failed", 0], "the message stays on the screen where it was sent, with what went wrong under it");
+  it.rest();
+});
+
+test("two handfuls of pictures added at once never pass the limit of one message", async () => {
+  const app = readFileSync(join(HERE, "phone", "app.js"), "utf8");
+  const dropped = [];
+  let made = 0;
+  const sandbox = {
+    PICTURES_CEILING: 6,
+    shrink: () => new Promise((done) => setTimeout(done, 1, { preview: `blob:${made += 1}` })),
+    URL: { revokeObjectURL: (one) => dropped.push(one) },
+    toast() {}, paintTray() {}, t: (text) => text
+  };
+  createContext(sandbox);
+  runInContext(app.match(/async function addPictures\([\s\S]*?\n\}\n/)[0], sandbox);
+  const box = { pictures: [] };
+  const handful = Array.from({ length: 5 }, () => ({ type: "image/png" }));
+  await Promise.all([sandbox.addPictures(box, handful), sandbox.addPictures(box, handful)]);
+  assert.equal(box.pictures.length, 6);
+  assert.equal(dropped.length, made - 6, "a picture left out kept its preview in memory");
+});
+
+test("a computer too old to take a picture ahead of the chat opens nothing, and the message stays in the box", async () => {
+  const it = stageNewChat({ pictures: [{ bytes: new Uint8Array([1]), preview: "blob:1" }], ask: async () => { throw new Error("this computer does not answer that"); } });
+  await it.tap();
+  assert.equal(it.asked.length, 0, "the chat opened without its picture");
+  assert.equal(it.sandbox.pendingBirth, null);
+  assert.equal(it.sandbox.DRAFT_BOX.pictures.length, 1);
+  assert.equal(it.sandbox.$("draftTyped").value, "fix the login");
+  assert.equal(it.kept.at(-1), "fix the login", "the text survives the page being closed");
+  assert.match(it.sandbox.born.failed.raw, /older than this page/);
+  assert.equal(it.painted.at(-1), "failed", "the message shows as if it had been sent");
+});
+
+test("a chat that did not open while the person was somewhere else says so and leaves the message in the new chat", async () => {
+  const it = stageNewChat({ ask: async () => ({}) });
+  await it.tap();
+  it.sandbox.shown = "";
+  it.sandbox.giveUpBirth(new Error("no room"));
+  assert.equal(it.sandbox.born, null);
+  assert.equal(it.sandbox.$("draftTyped").value, "fix the login");
+  assert.match(it.notes.at(-1), /Your message is in the new chat/);
+  it.rest();
+});
+
+function stageScreenChange() {
+  const app = readFileSync(join(HERE, "phone", "app.js"), "utf8");
+  const functions = ["function showBeingBorn", "function giveUpBirth", "function forgetBirth", "function becomeSeat"].map((head) => app.slice(app.indexOf(`${head}(`)).match(/^[\s\S]*?\n\}\n/)[0]).join("\n");
+  const painted = [];
+  let change = null;
+  const sandbox = {
+    $: () => ({ value: "", disabled: false }),
+    BEING_BORN: ":opening",
+    titleOfMission: (text) => text,
+    birthTrouble, clearTimeout, URL: { revokeObjectURL() {} },
+    morph: (kind, asked) => { change = asked.change; },
+    land() {}, restDraft() {}, keepMission() {}, paintTray() {}, paintKids() {}, paintThread() {}, keepShownDraft() {}, titleShown: () => "", t: (text) => text, raised: (text) => text,
+    paintSeat: (id) => { sandbox.shown = id; painted.push([id, sandbox.born?.text, sandbox.born?.failed?.raw || ""]); },
+    paintBirth: () => painted.push(["again", sandbox.born.text, sandbox.born.failed.raw]),
+    toast: (text) => painted.push(["toast", text]),
+    whereAmI: () => ({ screen: "draft" }), fitMission() {}, draftTrouble: () => painted.push(["draft"])
+  };
+  createContext(sandbox);
+  runInContext(`var pendingBirth = null;\nvar born = null;\nvar shown = "";\nvar whereWanted = "local";\nvar DRAFT_BOX = { tray: "draftTray", pictures: [] };\n${functions}`, sandbox);
+  return { painted, sandbox, turn: () => change() };
+}
+
+test("a chat that fails before its screen is up shows the message and the reason once the screen comes", () => {
+  const it = stageScreenChange();
+  it.sandbox.showBeingBorn("sort the bills", []);
+  it.sandbox.giveUpBirth(new Error("no room"));
+  assert.deepEqual(it.painted, [], "nothing shows over the screen that is leaving");
+  it.turn();
+  assert.deepEqual(it.painted, [[":opening", "sort the bills", "no room"]]);
+});
+
+test("a chat that opens before its screen is up lands on the chat itself", () => {
+  const it = stageScreenChange();
+  it.sandbox.showBeingBorn("sort the bills", []);
+  it.sandbox.becomeSeat("bills");
+  it.turn();
+  assert.deepEqual(it.painted, [["bills", "sort the bills", ""]]);
 });
 
 const policyOf = (text) => text.split(";").map((one) => one.trim()).filter(Boolean);
@@ -273,7 +435,7 @@ test("the phone draws the page in a sandboxed frame of its own, hands the page o
     Date
   };
   createContext(sandbox);
-  runInContext(`const PAGE_MESSAGES = new Set([PAGE_READY_MESSAGE, PAGE_SHOWN_MESSAGE, PAGE_HEIGHT_MESSAGE]);\n${["grewTooOften", "fitPageFrame", "heardPage", "pageNoteInto", "pageInto"].map((name) => appPiece(app, name)).join("\n")}`, sandbox);
+  runInContext(`const PAGE_MESSAGES = new Set([PAGE_READY_MESSAGE, PAGE_SHOWN_MESSAGE, PAGE_HEIGHT_MESSAGE]);\n${["grewTooOften", "fitPageFrame", "heardPage", "pageNoteInto", "pageFrameInto", "pageInto"].map((name) => appPiece(app, name)).join("\n")}`, sandbox);
 
   const box = sandbox.document.createElement("div");
   await sandbox.pageInto(box, { seat: "funil", blob: "b1", title: "o funil", height: 5000, fit: true });
@@ -327,4 +489,67 @@ test("the phone draws the page in a sandboxed frame of its own, hands the page o
   await sandbox.pageInto(full, { seat: "funil", blob: "b1", title: "o funil", fit: false });
   assert.equal(full.children[0].style.height, undefined);
   assert.equal(sandbox.pageFrames.get(full.children[0]).html, "<p>funil</p>", "full screen measures nothing");
+});
+
+test("the phone tells the computer once that a finished chat was seen, and only while the person looks at it", async () => {
+  const app = readFileSync(join(HERE, "phone", "app.js"), "utf8");
+  const code = app.match(/function tellSeen\([\s\S]*?\n\}\n/)[0];
+  const asked = [];
+  const page = createContext({ Date, SEEN_TOLD_MS: 3 * 3600 * 1000, seenTold: new Map(), document: { hidden: false }, device: { person: "jonas", ask: async (...one) => { asked.push(one); } } });
+  runInContext(code, page);
+  const now = Date.now();
+  const held = (at, ...after) => ({ events: [{ value: { type: "user" } }, { value: { type: "result", ts: new Date(at).toISOString() } }, ...after.map((type) => ({ value: { type } }))] });
+  const seat = { id: "agenda", person: "jonas", runner: "mac", online: true, closedAt: 0 };
+  page.document.hidden = true;
+  page.tellSeen(seat, held(now - 5000));
+  page.document.hidden = false;
+  page.tellSeen({ ...seat, person: "maria" }, held(now - 5000));
+  page.tellSeen({ ...seat, online: false }, held(now - 5000));
+  page.tellSeen(seat, held(now - 4 * 3600 * 1000));
+  page.tellSeen(seat, { events: [{ value: { type: "user" } }] });
+  page.tellSeen(null, null);
+  assert.deepEqual(asked, []);
+  page.tellSeen(seat, held(now - 5000));
+  page.tellSeen(seat, held(now - 5000, "title"));
+  assert.deepEqual(asked.map(([to, kind, said]) => [to, kind, said.seat, said.at]), [["mac", "seen", "agenda", now - 5000]]);
+  page.tellSeen(seat, held(now - 1000));
+  assert.equal(asked.length, 2, "the next turn is told again");
+  let answers = false;
+  page.device.ask = async (...one) => { asked.push(one); if (!answers) throw new Error("the computer did not answer in time"); };
+  page.tellSeen(seat, held(now));
+  await new Promise((done) => setTimeout(done, 5));
+  answers = true;
+  page.tellSeen(seat, held(now));
+  page.tellSeen(seat, held(now));
+  assert.equal(asked.length, 4, "what the computer did not hear is told once more");
+});
+
+test("what lands in the open chat paints on the next frame, even while the list behind it waits its turn", () => {
+  const app = readFileSync(join(HERE, "phone", "app.js"), "utf8");
+  const code = app.slice(app.indexOf("const FLEET_UNDER_EVERY_MS"), app.indexOf("const spoken ="));
+  const painted = [];
+  const frames = [];
+  const timers = [];
+  const clock = { now: 10000 };
+  const page = createContext({
+    shown: "one",
+    Date: { now: () => clock.now },
+    requestAnimationFrame: (run) => frames.push(run),
+    setTimeout: (run, ms) => timers.push({ run, ms }),
+    paintThread: () => painted.push("chat"),
+    paintFleet: () => { painted.push("list"); runInContext("fleetPaintedAt = Date.now()", page); }
+  });
+  runInContext(code, page);
+  const lands = () => { runInContext("askPaint({ fleet: true, thread: true })", page); frames.splice(0).forEach((run) => run()); };
+  lands();
+  clock.now += 100;
+  lands();
+  clock.now += 100;
+  lands();
+  assert.deepEqual(painted, ["chat", "list", "chat", "chat"]);
+  assert.equal(timers.length, 1);
+  clock.now += 1400;
+  timers[0].run();
+  frames.splice(0).forEach((run) => run());
+  assert.deepEqual(painted, ["chat", "list", "chat", "chat", "list"]);
 });

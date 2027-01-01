@@ -1,9 +1,9 @@
-const SHELL = "hive-phone-shell-v17";
+const SHELL = "hive-phone-shell-v52";
 const NAMES_CACHE = "hive-phone-names";
 const NAMES_FILE = "/phone/names.json";
 const DB = "hive-phone";
 const KEPT = "kept";
-const FILES = ["/phone/", "/phone/index.html", "/phone/app.js", "/phone/manifest.webmanifest", "/phone/icon.svg", "/phone/icon-180.png", "/phone/icon-512.png", "/phone/avatar.mjs", "/phone/markdown.mjs", "/phone/pages.mjs", "/phone/page-shield.mjs", "/phone/crypto.mjs", "/phone/device.mjs"];
+const FILES = ["/phone/", "/phone/index.html", "/phone/app.js", "/phone/app-link.mjs", "/phone/first.js", "/phone/cell.css", "/phone/deck.mjs", "/phone/talk.mjs", "/phone/slack-note.mjs", "/phone/voicing.mjs", "/phone/swipe.mjs", "/phone/hold.mjs", "/phone/lift.mjs", "/phone/carry.mjs", "/phone/orders.mjs", "/phone/calls.mjs", "/phone/quote.mjs", "/phone/morph.mjs", "/phone/offline.mjs", "/phone/offline-stage.mjs", "/phone/offline-flight.mjs", "/phone/dress.mjs", "/phone/figtree-latin.woff2", "/phone/figtree-latin-ext.woff2", "/phone/manifest.webmanifest", "/phone/icon.svg", "/phone/icon-180.png", "/phone/icon-512.png", "/phone/avatar.mjs", "/phone/dictation.mjs", "/phone/voice.mjs", "/phone/turns.mjs", "/phone/limits.mjs", "/phone/trouble.mjs", "/phone/unsent.mjs", "/phone/birth.mjs", "/phone/stt-sound.mjs", "/phone/stt-worklet.mjs", "/phone/markdown.mjs", "/phone/pages.mjs", "/phone/files.mjs", "/phone/file-preview.mjs", "/phone/pdf-pages.mjs", "/phone/pictures.mjs", "/phone/page-shield.mjs", "/phone/renew.mjs", "/phone/rooms.mjs", "/phone/board.mjs", "/phone/crypto.mjs", "/phone/device.mjs"];
 const PAGE_PREFIX = "/phone/page/";
 const PAGES_KEPT = 12;
 const PAGE_POLICY = "sandbox allow-scripts allow-forms; default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; media-src data: blob:; frame-ancestors 'self'";
@@ -68,19 +68,35 @@ function keptInDb(key) {
   });
 }
 
+async function unwrapped(box) {
+  const { agreer } = (await keptInDb("identity")) || {};
+  if (!agreer || !box?.epk || !box?.nonce || !box?.ct) return null;
+  const curve = { name: "X25519" };
+  const { subtle } = crypto;
+  const mine = agreer.privateJwk ? await subtle.importKey("jwk", agreer.privateJwk, curve, false, ["deriveBits"]) : agreer.privateKey;
+  const myRaw = agreer.publicJwk ? fromB64(agreer.publicJwk.x) : new Uint8Array(await subtle.exportKey("raw", agreer.publicKey));
+  const theirRaw = fromB64(box.epk);
+  const shared = await subtle.deriveBits({ name: "X25519", public: await subtle.importKey("raw", theirRaw, curve, false, []) }, mine, 256);
+  const base = await subtle.importKey("raw", shared, "HKDF", false, ["deriveKey"]);
+  const salt = new Uint8Array([...theirRaw, ...myRaw]);
+  const key = await subtle.deriveKey({ name: "HKDF", hash: "SHA-256", salt, info: new TextEncoder().encode("hive-seal-v1") }, base, { name: "AES-GCM", length: 256 }, false, ["decrypt"]);
+  return new Uint8Array(await subtle.decrypt({ name: "AES-GCM", iv: fromB64(box.nonce), additionalData: theirRaw }, key, fromB64(box.ct)));
+}
+
 async function openNotice(said) {
   const box = said.n;
   const seat = String(said.seat || "");
   if (!box?.keyId || !box?.nonce || !box?.ct || !seat) return null;
   try {
     const keys = (await keptInDb("seatKeys")) || {};
-    const raw = keys[seat]?.[box.keyId];
+    const held = keys[seat]?.[box.keyId];
+    const raw = held ? fromB64(held) : await unwrapped(said.w);
     if (!raw) return null;
-    const key = await crypto.subtle.importKey("raw", fromB64(raw), { name: "AES-GCM" }, false, ["decrypt"]);
+    const key = await crypto.subtle.importKey("raw", raw, { name: "AES-GCM" }, false, ["decrypt"]);
     const aad = new TextEncoder().encode(`${seat}|notice|${said.seq}|${box.keyId}`);
     const plain = await crypto.subtle.decrypt({ name: "AES-GCM", iv: fromB64(box.nonce), additionalData: aad }, key, fromB64(box.ct));
-    const held = JSON.parse(new TextDecoder().decode(plain));
-    return held && typeof held === "object" ? held : null;
+    const line = JSON.parse(new TextDecoder().decode(plain));
+    return line && typeof line === "object" ? line : null;
   } catch {
     return null;
   }
@@ -97,7 +113,7 @@ async function whatToSay(said) {
   const line = await openNotice(said);
   const more = Number(said.more) || 0;
   const rest = more ? (words.more || "").replace("{n}", String(more)) : "";
-  const body = [line?.text || (said.wake === "needs" ? words.needs || "" : words.done || ""), rest].filter(Boolean).join("\n");
+  const body = [line?.text || (words[said.wake] || ""), rest].filter(Boolean).join("\n");
   return { seat, title: line?.title || held.names?.[seat] || words.chat || "Hive", body };
 }
 

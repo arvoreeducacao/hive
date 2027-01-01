@@ -150,7 +150,7 @@ body.experience-raycast { --pw-top: 58px; --pw-fill: color-mix(in srgb, var(--tx
 @media (prefers-reduced-motion: reduce) { :where(body.experience-raycast) .pw-spin { animation: none; } }
 body:where(.experience-raycast).lean .pw-pop { backdrop-filter: none; -webkit-backdrop-filter: none; }
 
-:where(body.experience-raycast) :is(#usage, #routines, #worktrees, #day, #shelf, #prs).pw { top: calc(var(--pw-top) + var(--pw-drop)); left: var(--pw-side); right: var(--pw-side); bottom: var(--pw-floor); padding: 0; overflow: hidden; background: var(--panel); grid-template-rows: 56px minmax(0, 1fr) 48px; grid-template-columns: minmax(0, 1fr); }
+:where(body.experience-raycast) :is(#usage, #routines, #worktrees, #shelf, #prs).pw { top: calc(var(--pw-top) + var(--pw-drop)); left: var(--pw-side); right: var(--pw-side); bottom: var(--pw-floor); padding: 0; overflow: hidden; background: var(--panel); grid-template-rows: 56px minmax(0, 1fr) 48px; grid-template-columns: minmax(0, 1fr); }
 :where(body.experience-raycast) :is(#usage, #routines, #worktrees).pw:not([hidden]) { display: grid; }
 @media (max-width: 860px) {
   :where(body.experience-raycast) :is(#usage, #routines, #worktrees) .pw-body { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) minmax(0, 2fr); }
@@ -170,8 +170,8 @@ body:where(.experience-raycast).lean .pw-pop { backdrop-filter: none; -webkit-ba
   :where(body.experience-raycast) #usage .us-chart h4 { flex-wrap: wrap; }
 }
 
-body:where(.experience-raycast).look-dimension :is(#usage, #routines, #worktrees, #day, #shelf, #prs).pw { top: calc(var(--pw-top) + var(--pw-drop)); left: var(--pw-side); right: var(--pw-side); bottom: var(--pw-floor); border: 0; border-radius: var(--r3); background: var(--panel); overflow: hidden; box-shadow: 0 0 0 1px color-mix(in srgb, var(--txt) 9%, transparent), var(--float-e), 0 0 0 100vmax color-mix(in srgb, var(--bg) 66%, transparent); }
-body:where(.experience-raycast).look-dimension:has(#status-strip:not(:empty)) :is(#usage, #routines, #worktrees, #day, #shelf, #prs).pw { top: calc(var(--pw-top) + var(--pw-drop)); }
+body:where(.experience-raycast).look-dimension :is(#usage, #routines, #worktrees, #shelf, #prs).pw { top: calc(var(--pw-top) + var(--pw-drop)); left: var(--pw-side); right: var(--pw-side); bottom: var(--pw-floor); border: 0; border-radius: var(--r3); background: var(--panel); overflow: hidden; box-shadow: 0 0 0 1px color-mix(in srgb, var(--txt) 9%, transparent), var(--float-e), 0 0 0 100vmax color-mix(in srgb, var(--bg) 66%, transparent); }
+body:where(.experience-raycast).look-dimension:has(#status-strip:not(:empty)) :is(#usage, #routines, #worktrees, #shelf, #prs).pw { top: calc(var(--pw-top) + var(--pw-drop)); }
 
 :where(body.experience-raycast) #usage .us-row { grid-template-columns: 20px minmax(0, 1fr) 56px 40px; }
 :where(body.experience-raycast) #usage .us-row.off .pw-t, :where(body.experience-raycast) #usage .us-row.off .us-pct { color: var(--txt-3); }
@@ -247,6 +247,7 @@ body:where(.experience-raycast).look-dimension:has(#status-strip:not(:empty)) :i
 
 :where(body.experience-raycast) #worktrees .wt-says { margin: 0; font-size: 12px; line-height: 1.5; color: var(--txt-3); max-width: 64ch; }
 :where(body.experience-raycast) #worktrees .pw-lab.wt-badge { border: 0; border-radius: var(--r1); padding: 0 6px; font-size: 11px; color: var(--txt-2); }
+:where(body.experience-raycast) #worktrees .pw-lab.old { background: transparent; color: var(--accent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 45%, transparent); }
 :where(body.experience-raycast) #worktrees .pw-lab.wt-badge.warn { color: var(--yellow); }
 :where(body.experience-raycast) .wt-size { min-width: 160px; }
 :where(body.experience-raycast) .wt-size .track { display: block; border-radius: 9999px; background: var(--pw-fill); }
@@ -269,7 +270,7 @@ body:where(.experience-raycast).look-dimension:has(#status-strip:not(:empty)) :i
 :where(body.experience-raycast) #routines .rt-svc-flip.on i { left: 15.5px; background: var(--txt); }
 :where(body.experience-raycast) #routines .rt-svc-flip:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 :where(body.experience-raycast) #routines .rt-closed { color: var(--txt-3); }
-:where(body.experience-raycast) #routines .rt-svc:has(.rt-svc-flip.on) > svg { color: var(--green); }
+:where(body.experience-raycast) #routines .rt-svc.on > svg { color: var(--green); }
 
 :where(body.experience-raycast) #tasks .box { border: 0; width: auto; max-height: none; background: var(--panel); backdrop-filter: none; -webkit-backdrop-filter: none; height: auto; grid-template-columns: minmax(0, 1fr); grid-template-rows: 56px minmax(0, 1fr) 48px; }
 :where(body.experience-raycast) #tasks .tk-nav { padding: 8px; }
@@ -356,27 +357,6 @@ body:where(.experience-raycast).look-dimension .sh-band { font-weight: inherit; 
 body:where(.experience-raycast).look-dimension .sh-lab, body:where(.experience-raycast).look-dimension .sh-lab[data-state] { font-family: var(--mono); font-size: 11px; font-weight: inherit; padding: 0 6px; border: 0; border-radius: var(--r1); color: var(--txt-2); background: var(--panel-3); }
 body:where(.experience-raycast).look-dimension .sh-lab[data-state="draft"], body:where(.experience-raycast).look-dimension .sh-lab[data-state="in-review"], body:where(.experience-raycast).look-dimension .sh-lab[data-state="delivered"] { color: var(--txt-2); border: 0; background: var(--panel-3); }
 
-:where(body.experience-raycast) .day-note { position: absolute; left: 16px; right: 16px; bottom: 56px; z-index: 3; padding: 10px 14px; border-radius: var(--r2); background: var(--panel-2); box-shadow: var(--e2); color: var(--txt-2); margin: unset; }
-:where(body.experience-raycast) .day-note b { color: var(--txt); }
-:where(body.experience-raycast) #day .day-say .day-field { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; height: 32px; padding: 0 12px; border-radius: var(--r2); background: var(--pw-fill); color: var(--txt-3); }
-:where(body.experience-raycast) #day .day-say .day-field svg { flex: none; width: 14px; height: 14px; }
-:where(body.experience-raycast) #day .day-say textarea { flex: 1; min-width: 0; height: 20px; max-height: 20px; resize: none; border: 0; outline: 0; padding: 0; background: transparent; color: var(--txt); font: 13px/20px var(--sans); overflow: hidden; }
-:where(body.experience-raycast) #day .day-say textarea::placeholder { color: var(--txt-2); }
-:where(body.experience-raycast) #day .day-say.busy { opacity: .55; pointer-events: none; }
-:where(body.experience-raycast) #day .day-detail .dp .dl .dname { display: block; margin: 6px 0 2px; font-size: 20px; font-weight: 400; letter-spacing: .2px; line-height: 1.3; color: var(--txt); }
-:where(body.experience-raycast) #day .day-detail .dp + .errand .eh, :where(body.experience-raycast) #day .day-detail .dp + .errand .ef { display: none; }
-:where(body.experience-raycast) #day .day-detail .dp + .errand:has(.eb:empty) { display: none; }
-:where(body.experience-raycast) #day .day-row.hand .pw-t { color: var(--txt-2); }
-:where(body.experience-raycast) #day .day-hi { margin: 0; font-size: 13px; color: var(--txt-3); }
-:where(body.experience-raycast) #day .day-hi b { color: var(--txt-2); font-weight: 500; }
-:where(body.experience-raycast) #day .day-say { margin: 0; border: 0; border-top: 1px solid var(--line); border-radius: 0; }
-body:where(.experience-raycast).look-dimension #day .day-say { padding: 0 8px 0 16px; border: 0; border-top: 1px solid var(--line); border-radius: 0; background: color-mix(in srgb, var(--txt) 2%, transparent); box-shadow: none; }
-:where(body.experience-raycast) #day .day-say button { width: auto; height: 32px; border-radius: var(--r2); font-size: 13px; }
-:where(body.experience-raycast) #day .day-say button.pw-go { background: var(--accent); color: color-mix(in srgb, var(--bg) 72%, var(--accent)); }
-:where(body.experience-raycast) #day .day-say button.pw-go:hover { background: var(--accent-hi); color: color-mix(in srgb, var(--bg) 72%, var(--accent)); }
-:where(body.experience-raycast) #day .day-say button.pw-act { background: transparent; color: var(--txt-2); }
-:where(body.experience-raycast) #day .day-say button.pw-act:hover, :where(body.experience-raycast) #day .day-say button.pw-act[aria-expanded="true"] { background: var(--pw-hover); color: var(--txt); }
-
 :where(body.experience-raycast) .pr-win-body { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
 :where(body.experience-raycast) #prs[data-blank="yes"] .pw-body { grid-template-columns: minmax(0, 1fr); }
 :where(body.experience-raycast) #prs[data-blank="yes"] #pr-items, :where(body.experience-raycast) #prs[data-blank="yes"] .pr-detail:empty { display: none; }
@@ -413,8 +393,7 @@ body:where(.experience-raycast).look-dimension #day .day-say { padding: 0 8px 0 
 :where(body.experience-raycast) .pr-joblog { border-radius: var(--r2); background: var(--panel-2); font-size: 12px; padding: 8px 0 16px; }
 :where(body.experience-raycast) .pr-talk { padding: unset; background: unset; }
 :where(body.experience-raycast) .tab-body:has(> .pr-about) { grid-template-rows: minmax(0, 1fr); }
-:where(body.experience-raycast) .pr-about { min-height: 0; overflow-y: auto; padding: 14px 16px; border-radius: var(--r3); background: var(--bg); box-shadow: var(--e1); font-size: 13px; line-height: 1.6; color: var(--txt-2); white-space: pre-wrap; overflow-wrap: anywhere; outline: none; }
-:where(body.experience-raycast) .pr-about code { font-family: var(--mono); font-size: 12px; color: var(--accent); }
+:where(body.experience-raycast) .pr-about { min-height: 0; overflow-y: auto; padding: 14px 16px; border-radius: var(--r3); background: var(--bg); box-shadow: var(--e1); font-size: 13px; line-height: 1.6; color: var(--txt-2); overflow-wrap: anywhere; outline: none; }
 :where(body.experience-raycast) .pr-about .none { color: var(--txt-3); }
 :where(body.experience-raycast) .pr-msg { border-radius: var(--r3); background: var(--bg); box-shadow: var(--e1); border: unset; }
 :where(body.experience-raycast) .pr-msg .who { padding: 8px 12px; font-size: 11px; background: unset; }
@@ -515,27 +494,3 @@ body:where(.experience-raycast).look-dimension .pr-msg { border-radius: var(--r3
 :where(body.experience-raycast) .pr-conflict-go:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 :where(body.experience-raycast) .pr-conflict-go[disabled] { opacity: .6; cursor: default; }
 :where(body.experience-raycast) .pr-conflict-go svg { width: 14px; height: 14px; }
-:where(body.experience-raycast) #routines .rt-agent + .rt-svc { margin-top: 8px; }
-:where(body.experience-raycast) #routines .rt-agent .rt-seat-link { align-self: flex-start; font-size: 12.5px; color: var(--txt-2); text-decoration: underline; text-underline-offset: 2px; }
-:where(body.experience-raycast) #routines .rt-agent .rt-agent-links { display: flex; gap: 12px; align-self: flex-start; }
-:where(body.experience-raycast) #routines .rt-agent .rt-agent-trouble { font-size: 12px; color: var(--red, var(--txt-2)); }
-:where(body.experience-raycast) #routines .rt-rules { display: flex; flex-direction: column; gap: 16px; }
-:where(body.experience-raycast) #routines .rt-rules .pw-h1 { display: flex; align-items: center; gap: 10px; }
-:where(body.experience-raycast) #routines .rt-rules .pw-h1 svg { width: 16px; height: 16px; color: var(--txt-2); }
-:where(body.experience-raycast) #routines .rt-rules-cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(420px, 1fr)); gap: 20px; align-items: start; }
-:where(body.experience-raycast) #routines .rt-rules-col { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
-:where(body.experience-raycast) #routines .rt-rules-col .pw-cap ~ .pw-cap { margin-top: 12px; }
-:where(body.experience-raycast) #routines .rt-rules-box { display: flex; flex-direction: column; border-radius: var(--r3); box-shadow: var(--e1); overflow: hidden; }
-:where(body.experience-raycast) #routines .rt-rule { display: flex; align-items: center; gap: 12px; padding: 10px 14px; min-height: 52px; box-sizing: border-box; }
-:where(body.experience-raycast) #routines .rt-rule + .rt-rule { border-top: 1px solid var(--line); }
-:where(body.experience-raycast) #routines .rt-rule-txt { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
-:where(body.experience-raycast) #routines .rt-rule-txt b { font-size: 13px; font-weight: 500; color: var(--txt); }
-:where(body.experience-raycast) #routines .rt-rule-txt span { font-size: 12px; color: var(--txt-3); }
-:where(body.experience-raycast) #routines .rt-level { flex: none; display: flex; gap: 2px; padding: 2px; border-radius: var(--r2); background: var(--rail-well, var(--line)); }
-:where(body.experience-raycast) #routines .rt-level button { all: unset; box-sizing: border-box; padding: 4px 9px; border-radius: var(--r1); font-size: 12px; font-weight: 500; color: var(--txt-3); cursor: pointer; white-space: nowrap; }
-:where(body.experience-raycast) #routines .rt-level button:hover { color: var(--txt-2); }
-:where(body.experience-raycast) #routines .rt-level button[aria-checked="true"] { background: var(--rail-pick, var(--line-2)); color: var(--txt); box-shadow: inset 0 1px 0 color-mix(in srgb, var(--txt) 10%, transparent); }
-:where(body.experience-raycast) #routines .rt-level button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
-:where(body.experience-raycast) #routines .rt-locked { flex: none; display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: var(--r2); box-shadow: var(--e1); font-size: 12px; color: var(--txt-2); white-space: nowrap; }
-:where(body.experience-raycast) #routines .rt-locked svg { width: 12px; height: 12px; }
-:where(body.experience-raycast) #routines .rt-time { flex: none; font-family: var(--mono); font-size: 12px; padding: 4px 8px; border-radius: var(--r1); border: 0; background: var(--rail-well, var(--line)); color: var(--txt); color-scheme: dark light; }

@@ -1,3 +1,4 @@
+import { closeEdit, openEdit } from "./cell-grow.js";
 import { seatAgent } from "./chat-and-panes.js";
 import { svCmd } from "./chat-stretches.js";
 import { svConvBeforeCompact, svConvEdit, svConvEditing } from "./conversation-model.js";
@@ -24,7 +25,7 @@ function paintEditPencil(e, el) {
     pencil.addEventListener("click", (ev) => {
       ev.stopPropagation();
       if (pencil.classList.contains("off")) return;
-      startEdit(e, pencil.closest(".sv-user")?.dataset.uuid || "");
+      startEdit(e, pencil.closest(".sv-user"));
     });
     stamp.append(pencil);
   }
@@ -40,9 +41,9 @@ function filesGoBack(e) {
   return !!seat?.trees?.some((one) => one?.path && !one.main);
 }
 
-function startEdit(e, uuid) {
+function startEdit(e, bubble) {
   const working = !!e.turnOpen;
-  const block = svConvEdit(e, uuid, {
+  const block = openEdit(e, bubble, () => svConvEdit(e, bubble?.dataset.uuid || "", {
     label: phrase("edit this message"),
     hint: working
       ? phrase("The chat stops what it is doing, forgets what came after this message and answers again. Files stay as they are.")
@@ -51,7 +52,7 @@ function startEdit(e, uuid) {
     save: working ? phrase("stop and redo") : phrase("redo from here"),
     revert: "",
     revertHint: phrase("The chat forgets what came after this message, its files go back to how they were before it, and it answers again.")
-  });
+  }));
   if (block && filesGoBack(e)) offerRevert(e, block);
 }
 
@@ -90,15 +91,17 @@ async function saveEdit(e, block, text, revert = false) {
   svCmd(e, { type: "edit", target: block.dataset.uuid, text: said, images: block.thumbs.map((one) => one.path) }).then((r) => {
     if (!block.editing) return;
     if (r?.ok) {
-      if (r.stopping) svConvEditing(e, block, { hint: phrase("stopping the chat — it answers again from here once the turn ends") });
+      if (r.stopping) svConvEditing(e, block, { hint: phrase("The chat is stopping what it was doing. Then it answers again from here.") });
       return;
     }
     svConvEditing(e, block, { busy: false, error: r?.error ? phrase(r.error) : phrase("the edit did not reach this chat") });
   });
 }
 
+const leaveEdit = (e, block) => closeEdit(e, () => svConvEditing(e, block));
+
 function editFailed(e, block, error) {
   if (block?.editing) svConvEditing(e, block, { busy: false, error: phrase(error || "the edit did not reach this chat") });
 }
 
-export { editFailed, paintEditPencil, saveEdit };
+export { leaveEdit, editFailed, paintEditPencil, saveEdit };

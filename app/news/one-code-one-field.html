@@ -1,0 +1,15 @@
+<style>
+.sms{position:absolute;left:62px;top:30px;padding:10px 14px;border-radius:16px 16px 16px 5px;background:var(--paper);color:var(--pen);font-size:11.5px;font-weight:500;line-height:1.35;box-shadow:0 14px 30px rgba(0,0,0,.32);animation:sms 6s infinite both var(--spring)}
+.card{position:absolute;left:62px;top:82px;width:240px;box-sizing:border-box;padding:14px 16px 16px;border-radius:18px;background:#232425;color:#fff;box-shadow:0 16px 36px rgba(0,0,0,.4)}
+.card b{display:block;margin-bottom:10px;font-size:12.5px;font-weight:600}
+.cells{display:flex;gap:6px}
+.cells i{position:relative;flex:1;height:36px;border-radius:9px;box-shadow:inset 0 0 0 1.5px rgba(255,255,255,.26);display:grid;place-items:center;font-size:16px;font-weight:700;font-style:normal}
+.cells i:nth-child(3){margin-right:6px}
+.cells i::before{content:"";position:absolute;inset:0;border-radius:9px;box-shadow:inset 0 0 0 1.5px #fff;animation:lit 6s infinite both;animation-delay:calc(var(--n)*70ms)}
+.cells u{text-decoration:none;animation:pop 6s infinite both var(--spring);animation-delay:calc(var(--n)*70ms)}
+@keyframes sms{0%,6%{opacity:0;transform:translateY(-10px) scale(.95)}16%,92%{opacity:1;transform:none}98%,100%{opacity:0;transform:none}}
+@keyframes pop{0%,30%{opacity:0;transform:scale(.4)}42%,88%{opacity:1;transform:none}94%,100%{opacity:0;transform:none}}
+@keyframes lit{0%,30%{opacity:0}42%,88%{opacity:.75}94%,100%{opacity:0}}
+</style>
+<div class="sms">{{message}}</div>
+<div class="card"><b>{{title}}</b><div class="cells"><i style="--n:0"><u style="--n:0">4</u></i><i style="--n:1"><u style="--n:1">8</u></i><i style="--n:2"><u style="--n:2">2</u></i><i style="--n:3"><u style="--n:3">9</u></i><i style="--n:4"><u style="--n:4">1</u></i><i style="--n:5"><u style="--n:5">3</u></i></div></div>

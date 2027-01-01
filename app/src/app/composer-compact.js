@@ -91,7 +91,7 @@ async function compactThenSend(e, alternate) {
   e.sending = false;
   if (!r?.ok) {
     e.compactingFirst = false;
-    if (!r?.silent) svLine(e, "sv-meta warn", r?.error || phrase("compact failed"));
+    if (!r?.silent) svLine(e, "sv-meta warn", r?.error || phrase("The summary failed"));
     return void paintComposer(e);
   }
   e.keepFullHistory = false;

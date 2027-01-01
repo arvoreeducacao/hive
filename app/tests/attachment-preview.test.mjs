@@ -8,6 +8,11 @@ const { closeAttachmentPreview, openAttachmentPreview, previewOpen } = await app
 
 const settle = () => new Promise((go) => setTimeout(go, 30));
 
+const until = async (ready, limit = 15000) => {
+  const end = Date.now() + limit;
+  while (!ready() && Date.now() < end) await new Promise((go) => setTimeout(go, 5));
+};
+
 const blobOf = (text, type) => new dom.Blob([text], { type });
 
 const scrim = () => document.querySelector(".cp-preview-scrim");
@@ -73,18 +78,41 @@ test("remove from draft drops the file and closes; esc closes too", async () => 
 test("a zip opens as a folder you can walk into and read a file from", async () => {
   const zip = zipOf([{ path: "docs/", text: "" }, { path: "docs/leia.txt", text: "olá de dentro", deflate: true }, { path: "raiz.md", text: "# r" }]);
   openAttachmentPreview({ fileName: "pacote.zip", type: "application/zip", blob: new dom.Blob([zip], { type: "application/zip" }) });
-  await settle();
   const rows = () => [...scrim().querySelectorAll(".cp-zip-list tbody tr")].map((one) => one.dataset.path);
+  await until(() => rows().length);
   assert.deepEqual(rows(), ["docs", "raiz.md"]);
   assert.equal(scrim().querySelector(".cp-zip-where").textContent, "Archive contents");
   scrim().querySelector('tr[data-path="docs"]').click();
-  await settle();
+  await until(() => rows().includes("docs/leia.txt"));
   assert.deepEqual(rows(), ["docs/leia.txt"]);
   scrim().querySelector('tr[data-path="docs/leia.txt"]').click();
-  await settle();
+  await until(() => scrim().querySelector(".cp-pv-code"));
   assert.equal(scrim().querySelector(".cp-pv-code").textContent, "olá de dentro");
   scrim().querySelector('[data-act="zip-up"]').click();
-  await settle();
+  await until(() => rows().length);
   assert.deepEqual(rows(), ["docs/leia.txt"]);
   closeAttachmentPreview();
+});
+
+test("saving a video that plays does not start it again", async () => {
+  const click = dom.HTMLAnchorElement.prototype.click;
+  const { createObjectURL } = URL;
+  let saved = "";
+  URL.createObjectURL = () => "blob:tour";
+  dom.HTMLAnchorElement.prototype.click = function () { saved = this.download; };
+  try {
+    openAttachmentPreview({ fileName: "tour.mp4", type: "video/mp4", blob: blobOf("frames", "video/mp4"), play: true });
+    await settle();
+    const played = scrim().querySelector("video");
+    assert.ok(played);
+    scrim().querySelector('[data-act="save"]').click();
+    await settle();
+    assert.equal(saved, "tour.mp4");
+    assert.ok(scrim().querySelector("video") === played, "a new element is a video back at the start");
+    assert.equal(scrim().querySelector('[data-act="save"]').disabled, false);
+  } finally {
+    closeAttachmentPreview();
+    dom.HTMLAnchorElement.prototype.click = click;
+    URL.createObjectURL = createObjectURL;
+  }
 });

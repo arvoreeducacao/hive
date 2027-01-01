@@ -3,14 +3,15 @@ import assert from "node:assert/strict";
 import { join } from "node:path";
 import { registerArtifactRoutes, withShelfFiles } from "../routes/artifacts.mjs";
 
-function artifactHarness() {
+function artifactHarness({ driveSetting } = {}) {
   const routes = new Map();
-  const calls = { kept: [], mirrored: [], proposals: [], proposalThumbs: [], files: [], shelfPages: [], pulls: 0, prints: [], shelfFiles: [], thumbs: [], thumbReads: [] };
+  const calls = { kept: [], shelved: [], mirrored: [], markdown: [], proposals: [], proposalThumbs: [], files: [], shelfPages: [], pulls: 0, prints: [], shelfFiles: [], thumbs: [], thumbReads: [] };
   let printKept = { slug: "one", print: { n: 1 }, link: "hive://shelf/one?tab=prints#p1" };
   let shelfFile = { type: "image/jpeg", data: Buffer.from("jpg") };
   const indexes = new Map();
   let kept = { key: "kept-key" };
   let mirrored = { pushed: true };
+  let markdownPublished = { drive: { id: "item_page_01", tab: "document", version: 2, document: { id: "doc_01", version: 5, link: "https://drive.example.com/drive/i/doc_01" } } };
   let pages = [{ key: "one" }];
   let shelfPage = { html: Buffer.from("<title>Shelf</title>") };
   let repo = "https://github.com/acme/artifacts";
@@ -23,14 +24,16 @@ function artifactHarness() {
   registerArtifactRoutes((method, path, handler) => routes.set(path, { method, handler }), {
     bodyOf: async (req) => req.body || {},
     isSeatName: (name) => name === "seat",
+    ...(driveSetting ? { driveSetting } : {}),
     keepArtifact: async (asked) => { calls.kept.push(asked); return kept; },
+    shelveKeptWithoutDrive: async (asked) => { calls.shelved.push(asked); return {}; },
     askedTab: (tab) => tab === "wrong" ? { tab: "", error: "bad tab" } : { tab: tab || "" },
-    mirrorToShelf: async (asked) => { calls.mirrored.push(asked); return mirrored; },
-    mirrorProposal: async (asked) => { calls.proposals.push(asked); return { meta: { slug: "uma-pagina" }, tab: "telas", pushed: true }; },
+    publishPage: async (asked) => { calls.mirrored.push(asked); return mirrored; },
+    publishProposal: async (asked) => { calls.proposals.push(asked); return { drive: { id: "item_page_01", tab: "screens", version: 1 } }; },
+    publishMarkdown: async (asked) => { calls.markdown.push(asked); return markdownPublished; },
     labelError: (label) => (String(label || "").startsWith("pronto") ? "not a state the shelf knows" : ""),
-    TELAS_TAKE_PROPOSALS: "the telas tab keeps Screenbook proposals",
+    TELAS_TAKE_PROPOSALS: "the telas tab keeps Screens proposals from the Drive",
     readProposalThumb: (slug) => { calls.proposalThumbs.push(slug); return { data: Buffer.from("proposal-webp") }; },
-    thumbSource: (id) => (id === "job-1" ? Buffer.from("full-png") : null),
     artifactIndex: (key) => indexes.get(key) || null,
     artifactKey: (name, path) => `${name}:${path}`,
     keptArtifacts: () => pages,
@@ -73,6 +76,7 @@ function artifactHarness() {
     call,
     setKept: (value) => { kept = value; },
     setMirrored: (value) => { mirrored = value; },
+    setMarkdownPublished: (value) => { markdownPublished = value; },
     setPages: (value) => { pages = value; },
     setShelfPage: (value) => { shelfPage = value; },
     setRepo: (value) => { repo = value; },
@@ -89,13 +93,13 @@ test("the artifact room registers every artifact and shelf path with the origina
   assert.deepEqual([...routes].map(([path, route]) => [path, route.method]), [
     ["/api/artifact/keep", "POST"],
     ["/api/artifact/index", null],
+    ["/api/drive/where", null],
     ["/api/artifacts", null],
     ["/api/artifact/page", null],
     ["/api/shelf/publish", "POST"],
     ["/api/shelf/page", null],
     ["/api/shelf/file", null],
     ["/api/shelf/thumb", null],
-    ["/api/shelf/thumb/source", null],
     ["/api/shelf/thumb/taken", "POST"],
     ["/api/shelf/keep-print", "POST"],
     ["/api/shelf/comments", null],
@@ -107,7 +111,7 @@ test("the artifact room registers every artifact and shelf path with the origina
   ]);
 });
 
-test("keep validates the seat, normalizes its input and mirrors only a successful page", async () => {
+test("keep validates the seat and normalizes its input, hands a kept page to the shelf hook, and publishes nothing", async () => {
   const hive = artifactHarness();
   const refused = await hive.call("/api/artifact/keep", { body: { name: "other" } });
   assert.deepEqual(refused.answers, [{ value: { error: "unknown session" }, status: 400 }]);
@@ -118,13 +122,20 @@ test("keep validates the seat, normalizes its input and mirrors only a successfu
   });
   const expected = { session: "seat", where: "cloud", path: "/tmp/page.html", label: "draft", url: "https://page", at: 77, tab: "plano" };
   assert.deepEqual(hive.calls.kept, [expected]);
-  assert.deepEqual(hive.calls.mirrored, [expected]);
+  assert.deepEqual(hive.calls.mirrored, [], "keeping a page publishes nothing to the Drive");
+  assert.deepEqual(hive.calls.shelved, [expected], "the hook puts it on the shelf only for a hive with no Drive");
   assert.deepEqual(kept.answers, [{ value: { key: "kept-key" }, status: 200 }]);
+
+  await hive.call("/api/artifact/keep", { body: { name: "seat", path: "/tmp/page.html", shelve: false } });
+  assert.equal(hive.calls.shelved.length, 1, "a page the seat already shelved is not shelved again");
+  await hive.call("/api/artifact/keep", { body: { name: "seat", path: "/tmp/page.html", tab: "wrong" } });
+  assert.equal(hive.calls.shelved.length, 1, "a tab nobody knows never reaches the shelf");
 
   hive.setKept({ error: "gone" });
   const failed = await hive.call("/api/artifact/keep", { body: { name: "seat", path: "/tmp/gone.html" } });
   assert.deepEqual(failed.answers, [{ value: { error: "gone" }, status: 404 }]);
-  assert.equal(hive.calls.mirrored.length, 1);
+  assert.equal(hive.calls.mirrored.length, 0);
+  assert.equal(hive.calls.shelved.length, 1, "a page that was not kept is not shelved");
 });
 
 test("artifact index, list and page retain their guards, version choice and byte response", async () => {
@@ -137,7 +148,7 @@ test("artifact index, list and page retain their guards, version choice and byte
   const bad = await hive.call("/api/artifact/page", { query: "?key=..%2Foutside" });
   assert.deepEqual(bad.answers, [{ value: { error: "that is not a page this hive kept" }, status: 400 }]);
 
-  const key = "abcdef012345";
+  const key = "abcdef".repeat(2);
   hive.indexes.set(key, { versions: [{ n: 1 }, { n: 3 }] });
   const bytes = Buffer.from("<title>First</title>");
   hive.setFile(bytes);
@@ -156,34 +167,84 @@ test("artifact index, list and page retain their guards, version choice and byte
   assert.deepEqual(gone.answers, [{ value: { error: "that version is no longer on disk" }, status: 404 }]);
 });
 
-test("shelf publish validates before writing and reports shelf failure without losing the kept key", async () => {
+test("publish validates before writing and reports a Drive failure without losing the kept key", async () => {
   const hive = artifactHarness();
   const invalid = await hive.call("/api/shelf/publish", { body: { name: "seat", tab: "wrong" } });
   assert.deepEqual(invalid.answers, [{ value: { error: "bad tab" }, status: 400 }]);
   assert.deepEqual(hive.calls.kept, []);
 
-  hive.setMirrored({ error: "no shelf repo yet" });
+  hive.setMirrored({ error: "the Drive sign-in ended — connect the Drive again" });
   const published = await hive.call("/api/shelf/publish", {
-    body: { name: "seat", path: "/tmp/page.html", label: "rascunho", at: 12 }
+    body: { name: "seat", path: "/tmp/page.html", label: "rascunho", at: 12, model: "claude-opus-5-5" }
   });
   const expected = { session: "seat", where: "local", path: "/tmp/page.html", label: "draft", url: "", reopen: false, at: 12 };
   assert.deepEqual(hive.calls.kept, [{ ...expected, tab: "" }]);
-  assert.deepEqual(hive.calls.mirrored, [{ ...expected, tab: "" }]);
-  assert.deepEqual(published.answers, [{ value: { error: "no shelf repo yet", kept: "kept-key" }, status: 400 }]);
+  assert.deepEqual(hive.calls.mirrored, [{ ...expected, tab: "", model: "claude-opus-5-5" }]);
+  assert.deepEqual(published.answers, [{ value: { error: "the Drive sign-in ended — connect the Drive again", kept: "kept-key" }, status: 400 }]);
 });
 
 test("a proposal goes to the telas tab of its page, and html never does", async () => {
   const hive = artifactHarness();
   const linked = await hive.call("/api/shelf/publish", {
-    body: { name: "seat", proposal: "https://screenbook.example.com/reader/?proposal=etapas", title: "Uma página", label: "decided", reopen: true, at: 12 }
+    body: { name: "seat", proposal: "https://desk.example.com/drive/i/prop_steps01", title: "A page", label: "decided", reopen: true, at: 12 }
   });
-  assert.deepEqual(hive.calls.proposals, [{ session: "seat", proposal: "https://screenbook.example.com/reader/?proposal=etapas", title: "Uma página", label: "decided", reopen: true, at: 12 }]);
+  assert.deepEqual(hive.calls.proposals, [{ session: "seat", proposal: "https://desk.example.com/drive/i/prop_steps01", title: "A page", label: "decided", reopen: true }]);
   assert.equal(linked.answers[0].status, 200);
   assert.deepEqual(hive.calls.kept, [], "a proposal is not a file this machine keeps");
 
   const canvas = await hive.call("/api/shelf/publish", { body: { name: "seat", path: "/tmp/canvas.html", tab: "telas", at: 12 } });
-  assert.deepEqual(canvas.answers, [{ value: { error: "the telas tab keeps Screenbook proposals" }, status: 400 }]);
+  assert.deepEqual(canvas.answers, [{ value: { error: "the telas tab keeps Screens proposals from the Drive" }, status: 400 }]);
   assert.deepEqual(hive.calls.mirrored, []);
+});
+
+const COMPANY_DRIVE = { url: "https://drive.example.com", folder: "folder_team01" };
+
+test("a Markdown file goes to the company Drive with the page's title, on documento unless it asks for contexto", async () => {
+  const hive = artifactHarness({ driveSetting: async () => COMPANY_DRIVE });
+  const sent = await hive.call("/api/shelf/publish", {
+    body: { name: "seat", path: "/tmp/plan.md", title: "  A page ", label: "rascunho", reopen: true, model: "claude-opus-5-5", documentVersion: 4, at: 12 }
+  });
+  assert.deepEqual(hive.calls.markdown, [{
+    drive: COMPANY_DRIVE, session: "seat", where: "local", path: "/tmp/plan.md", title: "A page", tab: "documento",
+    label: "draft", reopen: true, model: "claude-opus-5-5", documentVersion: 4
+  }]);
+  assert.equal(sent.answers[0].status, 200);
+  assert.equal(sent.answers[0].value.drive.document.id, "doc_01");
+  assert.deepEqual(hive.calls.kept, [], "a Markdown file is not an html page this machine keeps");
+  assert.deepEqual(hive.calls.mirrored, [], "and it never takes the html path");
+
+  await hive.call("/api/shelf/publish", { body: { name: "seat", where: "cloud", path: "/tmp/notes.MD", title: "A page", tab: "Contexto", at: 12 } });
+  assert.deepEqual(hive.calls.markdown[1], {
+    drive: COMPANY_DRIVE, session: "seat", where: "cloud", path: "/tmp/notes.MD", title: "A page", tab: "contexto",
+    label: "", reopen: false, model: "", documentVersion: 0
+  });
+});
+
+test("a Markdown file is refused on any other tab, and answers the Drive's refusal as it came", async () => {
+  const hive = artifactHarness({ driveSetting: async () => COMPANY_DRIVE });
+  const wrongTab = await hive.call("/api/shelf/publish", { body: { name: "seat", path: "/tmp/plan.md", title: "A page", tab: "plano", at: 12 } });
+  assert.equal(wrongTab.answers[0].status, 400);
+  assert.match(wrongTab.answers[0].value.error, /documento or contexto tab, not on "plano"/);
+  assert.deepEqual(hive.calls.markdown, []);
+
+  const changed = "Someone edited this document after your last publish (it is at version 5). Read it with drive_read and publish again passing documentVersion: 5.";
+  hive.setMarkdownPublished({ error: changed });
+  const refused = await hive.call("/api/shelf/publish", { body: { name: "seat", path: "/tmp/plan.md", title: "A page", at: 12 } });
+  assert.deepEqual(refused.answers, [{ value: { error: changed }, status: 400 }]);
+});
+
+test("a hive with no company Drive refuses a Markdown file and never reaches the shelf with it", async () => {
+  const hive = artifactHarness();
+  const refused = await hive.call("/api/shelf/publish", { body: { name: "seat", path: "/tmp/plan.md", title: "A page", tab: "documento", at: 12 } });
+  assert.equal(refused.answers[0].status, 400);
+  assert.match(refused.answers[0].value.error, /needs the company Drive/);
+  assert.deepEqual(hive.calls.markdown, []);
+  assert.deepEqual(hive.calls.mirrored, []);
+  assert.deepEqual(hive.calls.kept, []);
+
+  await hive.call("/api/shelf/publish", { body: { name: "seat", path: "/tmp/page.html", at: 12 } });
+  assert.equal(hive.calls.mirrored.length, 1, "html still takes the path it always took");
+  assert.equal(hive.calls.kept.length, 1);
 });
 
 test("a label outside the five states is refused before anything is written", async () => {
@@ -203,16 +264,7 @@ test("the picture of the proposals is read fresh every time, never cached for a 
   assert.equal(String(shot.ended[0]), "proposal-webp");
 });
 
-test("the window fetches the full picture of a proposal only by the id of a job that asked for it", async () => {
-  const hive = artifactHarness();
-  const asked = await hive.call("/api/shelf/thumb/source", { query: "?id=job-1" });
-  assert.equal(asked.writes[0].headers["content-type"], "image/png");
-  assert.equal(String(asked.ended[0]), "full-png");
-  const stranger = await hive.call("/api/shelf/thumb/source", { query: "?id=other" });
-  assert.equal(stranger.answers[0].status, 404);
-});
-
-test("the tab a page was published to is kept with it, not only sent to the shelf", async () => {
+test("the tab a page was published to is kept with it, not only sent to the Drive", async () => {
   const hive = artifactHarness();
   await hive.call("/api/shelf/publish", { body: { name: "seat", path: "/tmp/plano.html", tab: "plano", at: 12 } });
   assert.equal(hive.calls.kept.at(-1).tab, "plano");
@@ -222,7 +274,7 @@ test("the tab a page was published to is kept with it, not only sent to the shel
 
   await hive.call("/api/shelf/publish", { body: { name: "seat", path: "/tmp/lente-do-pr.html", tab: "lente", at: 12 } });
   assert.equal(hive.calls.kept.at(-1).tab, "lente");
-  assert.equal(hive.calls.mirrored.at(-1).tab, "lente", "the lens reaches the shelf under its own tab");
+  assert.equal(hive.calls.mirrored.at(-1).tab, "lente", "the lens reaches the Drive under its own tab");
 });
 
 test("shelf page and index keep tab fallback, pull failure and owner behavior", async () => {
@@ -308,4 +360,11 @@ test("a relative print in a page points at the file route when the page is serve
   assert.match(html, /href="\/api\/shelf\/file\?slug=card-do-livro&f=prints%2F01-a\.jpg"/);
   assert.match(html, /src="\/api\/shelf\/file\?slug=card-do-livro&f=prints%2F01-a\.jpg"/);
   assert.match(html, /src="https:\/\/x\/y\.png"/);
+});
+
+test("the app asks where the Drive is and gets only its address", async () => {
+  const none = artifactHarness();
+  assert.deepEqual((await none.call("/api/drive/where")).answers[0].value, { url: "" });
+  const set = artifactHarness({ driveSetting: async () => ({ url: "https://drive.northwind.example.com", folder: "folder_team01", help: "Ask." }) });
+  assert.deepEqual((await set.call("/api/drive/where")).answers[0].value, { url: "https://drive.northwind.example.com" });
 });

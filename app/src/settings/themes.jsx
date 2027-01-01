@@ -94,8 +94,30 @@ export function themeRowActions(actions) {
   rowActions = actions;
 }
 
+function ThemeTiles(props) {
+  return (
+    <>
+      <div class="thm-tiles" role="group" aria-label={props.model.say}>
+        <For each={props.model.tiles}>{(tile) => (
+          <button type="button" class="thm-tile" classList={{ light: tile.light }} aria-pressed={String(tile.worn)} data-name={tile.name} style={tile.vars} onClick={() => props.actions.wear(tile.name)}>
+            <span class="thm-pic" aria-hidden="true"><i /><i><b /></i></span>
+            <span class="thm-tile-say">{tile.say}</span>
+          </button>
+        )}</For>
+      </div>
+      <div class="thm-tile-acts">
+        <For each={props.model.acts}>{(act) => <button type="button" class="cell-bt" title={act.title} onClick={() => act.go()}>{act.say}</button>}</For>
+      </div>
+    </>
+  );
+}
+
 function ThemesPanel(props) {
-  return <Show when={props.model.raycast} fallback={<Themes model={props.model} />}><ThemesWindow model={props.model} actions={rowActions} /></Show>;
+  return (
+    <Show when={props.model.raycast} fallback={<Themes model={props.model} />}>
+      <Show when={props.model.tiles} fallback={<ThemesWindow model={props.model} actions={rowActions} />}><ThemeTiles model={props.model} actions={rowActions} /></Show>
+    </Show>
+  );
 }
 
 export function mountThemes(host) {

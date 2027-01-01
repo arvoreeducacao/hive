@@ -62,7 +62,7 @@ test("a session that cannot answer leaves one warning in the card, and an old dr
   const body = cardOf(e).querySelector(".body");
   assert.equal(body.children.length, 1);
   assert.equal(body.firstElementChild.className, "sv-meta warn");
-  assert.match(body.textContent, /driver is older than the native commands/);
+  assert.match(body.textContent, /older version of the Hive\. Close it and open it again/);
   const quiet = chat(() => ({ ok: true, data: [] }));
   await runNativeCommand(quiet.e, "agents");
   await settle();
@@ -231,13 +231,13 @@ test("a compact asked from /context repaints the card with the new numbers when 
   compact = { ok: true, data: {} };
   go.click();
   await settle();
-  assert.equal(go.textContent, "compact asked");
+  assert.equal(go.textContent, "The conversation is being summarized");
   svEvent(e, { type: "system", subtype: "status", status: null, compact_result: "failed", compact_error: "prompt too long" });
   await settle();
   go = body.querySelector("button.ctx-go");
   assert.equal(go.textContent, "compact now");
   assert.equal(go.disabled, false);
-  assert.equal(body.querySelector(".sv-meta.warn").textContent, "compact failed — prompt too long");
+  assert.equal(body.querySelector(".sv-meta.warn").textContent, "The summary failed: prompt too long");
   assert.equal(body.querySelector(".ctx-done"), null);
 });
 
@@ -298,6 +298,8 @@ test("/mcp lists each server with its dot, its state and its tools, and says so 
   const rows = [...cardOf(e).querySelectorAll(".body > .mcp-row")];
   assert.deepEqual(rows.map((row) => [row.querySelector(".nm").textContent, row.querySelector(".st").textContent, row.querySelector(".er").textContent, row.querySelector(".dot").style.background]), [["hive", "connected · 2 tools", "", "var(--green)"], ["linear", "failed", "boom", "var(--accent)"]]);
   assert.equal(cardOf(e).querySelector("button.auth:not(.reconnect)"), null);
+  assert.deepEqual(rows.map((row) => [...row.children].map((one) => one.className)), [["dot", "mt"], ["dot", "mt", "auth reconnect"]], "the words share one cell, so a long name never pushes the button out");
+  assert.equal(rows[1].querySelector(".nm").title, "linear");
   const none = chat((cmd) => (cmd.op === "mcp" ? { ok: true, data: [] } : { ok: false }));
   await runNativeCommand(none.e, "mcp");
   await settle();
@@ -333,4 +335,49 @@ test("/mcp offers reconnect on a failed server, asks the session for it, and rep
   assert.equal(button.textContent, "reconnect");
   assert.equal(button.disabled, false);
   assert.equal(cardOf(again.e).querySelector(".body > .mcp-row .er").textContent, "no MCP server named hive");
+});
+
+test("in the conversation look the cards say what they hold in plain words", async () => {
+  document.body.classList.add("look-cell");
+  try {
+    const { e } = chat((cmd) => (cmd.op === "context" ? { ok: true, data: { maxTokens: 400000, totalTokens: 371346, percentage: 93, model: "opus", categories: [{ name: "Memory files", tokens: 33100, kind: "used" }, { name: "Messages", tokens: 306700, kind: "used" }, { name: "Custom agents", tokens: 200, kind: "used" }, { name: "Free space", tokens: 28654 }] } } : { ok: true, data: null }));
+    await runNativeCommand(e, "context");
+    await settle();
+    const context = cardOf(e);
+    assert.equal(context.querySelector(".ch span").textContent, "Context of this chat");
+    assert.equal(context.querySelector(".ctx-full").textContent, "93% full371k of 400k tokens");
+    assert.deepEqual([...context.querySelectorAll(".legend > span")].map((one) => one.textContent), ["Messages307k", "Memories33k"], "the biggest part comes first, and what rounds to nothing stays out");
+    assert.equal(context.querySelector(".ctx-go").textContent, "Compact now");
+    context.querySelector(".cx").click();
+    await runNativeCommand(e, "config");
+    await settle();
+    const settings = cardOf(e);
+    assert.equal(settings.querySelector(".ch span").textContent, "Settings of this chat");
+    assert.deepEqual([...settings.querySelector(".cfg-row").querySelectorAll(".co")].map((one) => [one.textContent, one.dataset.v]), [["On", "true"], ["Off", "false"]]);
+  } finally {
+    document.body.classList.remove("look-cell");
+  }
+});
+
+test("in the conversation look a card opens over the composer like the other menus, and the same press closes it", async () => {
+  document.body.classList.add("look-cell");
+  try {
+    const { e } = chat((cmd) => (cmd.op === "context" ? { ok: true, data: { maxTokens: 400000, totalTokens: 361000, percentage: 90, categories: [{ name: "Messages", tokens: 301000, kind: "used" }] } } : { ok: true, data: null }));
+    const open = () => e.host.querySelector(".sv-composer .sv-menu.cp-card:not(.leaving)");
+    e.host.querySelector(".sv-ctx").click();
+    await settle();
+    assert.equal(open().getAttribute("aria-label"), "Context of this chat");
+    assert.equal(open().querySelector(".ctx-full b").textContent, "90% full");
+    assert.equal(e.scroll.querySelector(".sv-cmd"), null, "nothing lands in the conversation");
+    e.host.querySelector(".sv-ctx").click();
+    await settle();
+    assert.equal(open(), null);
+    e.host.querySelector(".sv-ctx").click();
+    await settle();
+    document.activeElement.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+    await settle();
+    assert.equal(open(), null, "Escape closes it too");
+  } finally {
+    document.body.classList.remove("look-cell");
+  }
 });

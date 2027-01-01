@@ -1,16 +1,16 @@
 import { render } from "./arrange.js";
 import { backgroundWorkAct, backgroundWorkLine, paintBackgroundWork } from "./background-work.js";
-import { paintMentions, wireLinks } from "./chat-and-panes.js";
+import { openLink, paintMentions, wireLinks } from "./chat-and-panes.js";
 import { giveImageChipItsPicture, paintSaidChips, wireChips } from "./context-chips.js";
 import { liveStart, liveStep, phrase, renderMarkdownBlocks, solidMounts, st } from "./core.js";
 import { enrichMarkdown } from "./markdown-rich.js";
 import { focusSeat, goTo } from "./focus-navigation.js";
 import { openShotFrom, wireMdShots } from "./picture-preview.js";
 import { keepPrintOnPage } from "./keep-print.js";
-import { openMemoryAt, openOutside } from "./memories.js";
-import { memoryTurnDrop, memoryTurnPropose, memoryTurnScope, memoryTurnUndo } from "./memory-turn.js";
+import { openMemoryAt, openTeamMemoryAt } from "./memories.js";
+import { memoryTurnDrop, memoryTurnScope, memoryTurnSend, memoryTurnUndo } from "./memory-turn.js";
 import { editLanded, editOf } from "./edit-diff.js";
-import { saveEdit } from "./edit-message.js";
+import { leaveEdit, saveEdit } from "./edit-message.js";
 import { resultText, shotOfInput, shotsOfSaid, shotsOfTool, withoutImageNotes } from "./session-images.js";
 import { fillSaid, markedSaid } from "/assets/said-lists.mjs";
 import { renderMarkdown } from "/assets/markdown.mjs";
@@ -22,25 +22,37 @@ import { AGENT_TOOL, ASYNC_LAUNCH, DIFF_HUNK, IMAGE_NOTE_ONLY, SUB_LOG_MAX, SUB_
 import { SKILL_TOOL, artifactLink, oneLine, toolArg, toolFace, toolTitle, trimBody, unwrapHiveCall } from "./tool-face.js";
 import { commandResult, deriveTimelineRows, lastTurnAt, legacyRows, workedFor } from "./timeline-rows.js";
 import { jumpToQuote, needleOf, quotedBlock, quoteLines } from "./quote-jump.js";
+import { pillBareLinks } from "./link-pills.js";
 import { chatsOpenedIn, hiveCallOf } from "./orchestration-summary.js";
 import { faviconOf, isBrowserTool, pageOfInput, prettyJson, toolArgs, webResults } from "./tool-inspector.js";
 import { screenReaderHeard } from "./screen-reader.js";
+import { cellOn } from "./cell-on.js";
+import { onUnread, unreadBelow, unreadPainted, unreadSays, withUnread } from "./cell-unread.js";
+import { STEP_MS, freshInk, inked, wordsDue } from "./cell-letters.js";
+import { followsEnd, glide, knowHeights, widen } from "./cell-scroll.js";
+import { arrives, keepPlaces } from "./cell-slide.js";
+import { netSays } from "./net-state.js";
+import { calmly } from "./pure-helpers.js";
+import { fadeWhatChanged, keepItsRoom, letItSettle } from "./cell-swap.js";
+import { givePlaceBack, messageBefore, openingOf, sealMessages, takePlace } from "./message-changes.js";
+import { personChatOf, sayRefusal } from "./bond-words.js";
 import { seatPart } from "./seat-pool.js";
 import { markFileDrags } from "./file-drag.js";
 import { prToolSummary } from "./pr-tool-summary.js";
+import { liftImage, liftMedia, wireMedia } from "./media-card.js";
 
 let convSolid = null;
 const TOOK_SHOWN_FROM_MS = 10;
 
 function svConvSeed() {
-  return { blocks: [], subs: [], seq: 0, shownFrom: null, thinking: null, retrying: null, steers: new Set(), unreadSteers: new Set(), autoSteers: new Map(), steerStep: false };
+  return { blocks: [], subs: [], seq: 0, shownFrom: null, thinking: null, retrying: null, stopped: null, steers: new Set(), unreadSteers: new Set(), autoSteers: new Map(), steerStep: false };
 }
 
 const svConvHasBar = (blocks) => blocks[0]?.kind === "node" && String(blocks[0].key).endsWith(":earlier");
 
 function svConvTurnStarts(blocks) {
   const starts = [];
-  blocks.forEach((one, at) => { if (one.kind === "bubble") starts.push(at); });
+  blocks.forEach((one, at) => { if (one.kind === "bubble") starts.push(one.peer && blocks[at - 1]?.kind === "peer" ? at - 1 : at); });
   return starts;
 }
 
@@ -63,10 +75,18 @@ function svConvShownAt(conv) {
   return at < 0 ? 0 : at;
 }
 
+const QUIET_TRIES = 3;
+
+const passes = (one) => one.kind === "retry" && (one.state === "recovered" || (one.state === "retrying" && one.attempt <= QUIET_TRIES));
+
+const leavesNoLine = (one) => !!one.takenBack || (cellOn() ? one.kind === "aside" || !!one.echoed || passes(one) : one.kind === "stopped");
+
+const onlyLines = (blocks) => (blocks.some(leavesNoLine) ? blocks.filter((one) => !leavesNoLine(one)) : blocks);
+
 function svConvShown(conv) {
   const at = svConvShownAt(conv);
-  if (!at) return conv.blocks;
-  return svConvHasBar(conv.blocks) ? [conv.blocks[0], ...conv.blocks.slice(at)] : conv.blocks.slice(at);
+  if (!at) return onlyLines(conv.blocks);
+  return onlyLines(svConvHasBar(conv.blocks) ? [conv.blocks[0], ...conv.blocks.slice(at)] : conv.blocks.slice(at));
 }
 
 function svConvTurnsBehind(conv) {
@@ -79,8 +99,9 @@ function svConvKey(e) {
 }
 
 function svConvSay(one) {
-  const said = { ...one };
+  const said = one.kind === "aside" ? { ...one, kind: "said", aside: true } : { ...one };
   if (one.parts) said.parts = one.parts.slice();
+  if (one.was) said.was = one.was.slice();
   if (one.thumbs) said.thumbs = one.thumbs.map((t) => ({ ...t }));
   if (one.shots) said.shots = one.shots.map((t) => ({ ...t }));
   if (one.diff) said.diff = one.diff.map((t) => ({ ...t }));
@@ -95,6 +116,10 @@ const FOLLOW_SLACK = 40;
 const OUT_CAP = 200000;
 
 let timelineHook = null;
+
+const convWatchers = [];
+
+const svConvWatch = (watch) => convWatchers.push(watch);
 
 let timelineBase = null;
 
@@ -117,7 +142,7 @@ function svConvLook(e) {
   const tl = svConvUi(e);
   const extra = timelineHook?.look?.(e) || {};
   return {
-    say: phrase, busy: !!e.turnOpen, waiting: (e.asked?.size || 0) > 0, since: extra.since || svConvTurnSince(e), thinking: e.conv.thinking?.text || "", tools: st.toolCalls || "all",
+    say: phrase, keepsSaid: cellOn(), busy: !!e.turnOpen, waiting: (e.asked?.size || 0) > 0, since: extra.since || svConvTurnSince(e), thinking: e.conv.thinking?.text || "", writing: !!e.writing, net: netSays(e), tools: st.toolCalls || "all",
     steers: e.conv.steers, unreadSteers: e.conv.unreadSteers, autoSteers: e.conv.autoSteers, unfolded: tl.unfolded, expanded: tl.expanded, users: tl.users,
     turnFiles: extra.turnFiles || timelineBase?.turnFiles?.(e) || null, status: [...svConvBackground(e), ...(extra.status || marksStatusLines(e.name))]
   };
@@ -140,12 +165,12 @@ function svConvLegacy(row) {
 
 function svConvLookSaid(e, look) {
   if (!look) return "";
-  return JSON.stringify([e.conv.blocks.length, e.conv.shownFrom, look.busy, look.waiting, look.since, look.thinking.length, look.tools,
+  return JSON.stringify([e.conv.blocks.length, e.conv.shownFrom, look.busy, look.waiting, look.since, look.thinking.length, look.writing, look.net, look.tools,
     look.steers.size, look.unreadSteers.size, look.autoSteers?.size || 0, look.unfolded.size, look.expanded.size, look.users.size, look.status]);
 }
 
 function svConvTurnsSaid(look) {
-  return JSON.stringify([look.tools, [...look.steers], [...look.unreadSteers], [...(look.autoSteers?.keys() || [])], [...look.unfolded], [...look.expanded], [...look.users]]);
+  return JSON.stringify([look.tools, look.keepsSaid, [...look.steers], [...look.unreadSteers], [...(look.autoSteers?.keys() || [])], [...look.unfolded], [...look.expanded], [...look.users]]);
 }
 
 function svConvSettledRows(e, shown, look) {
@@ -181,15 +206,16 @@ function svConvPaint(e) {
   const look = svConvLook(e);
   const shown = svConvShown(e.conv);
   const painted = look ? svConvTimelineRows(e, shown, look) : { rows: legacyRows(shown.map(svConvSay), true).map(svConvLegacy), whole: true };
-  const rows = painted.rows;
+  const rows = cellOn() ? withUnread(e, painted.rows.filter((row) => row.kind !== "status" || row.id !== "bg")) : painted.rows;
   e.convWhole = false;
   e.convRows = rows;
   e.convLookSaid = svConvLookSaid(e, look);
+  const settle = keepPlaces(e);
   e.convView.show({ key: e.name, rows });
   if (!look) e.convHeld = null;
   else if (painted.whole) svConvHold(e, shown, look, rows);
   svConvWatchTail(e);
-  svConvPainted(e, look);
+  settle(() => svConvPainted(e, look));
 }
 
 function svConvPaintRow(e, block) {
@@ -200,7 +226,11 @@ function svConvPaintRow(e, block) {
   const look = svConvLook(e);
   if (svConvLookSaid(e, look) !== e.convLookSaid) return false;
   rows[at] = { ...rows[at], block: svConvSay(block) };
+  const el = e.scroll?.children?.[at];
+  const was = el?.offsetWidth || 0;
   e.convView.showRow(at, rows[at]);
+  if (was) widen(e, el, was);
+  else arrives(e, el);
   svConvPainted(e, look);
   return true;
 }
@@ -210,9 +240,7 @@ const SV_CONV_WATCHED = 48;
 function svConvWatchTail(e) {
   if (typeof ResizeObserver !== "function" || !e.scroll) return;
   e.tailWatch ||= new ResizeObserver(() => { if (e.atBottom) svConvStick(e); });
-  const kids = e.scroll.children;
-  const tail = new Set();
-  for (let at = Math.max(0, kids.length - SV_CONV_WATCHED); at < kids.length; at++) tail.add(kids[at]);
+  const tail = new Set([...e.scroll.children].filter((kid) => !kid.hidden).slice(-SV_CONV_WATCHED));
   for (const kid of e.tailWatched || []) if (!tail.has(kid)) e.tailWatch.unobserve(kid);
   for (const kid of tail) if (!e.tailWatched?.has(kid)) e.tailWatch.observe(kid);
   e.tailWatched = tail;
@@ -224,9 +252,13 @@ function svConvPainted(e, look) {
     const s = e.scroll;
     if (s.scrollHeight - s.scrollTop - s.clientHeight > FOLLOW_SLACK) e.atBottom = false;
   } else svConvStick(e);
+  followsEnd(e);
   svConvEndPill(e, look);
+  unreadPainted(e);
   if (look) timelineHook?.painted?.(e);
   screenReaderHeard(e);
+  knowHeights(e);
+  for (const watch of convWatchers) watch(e);
 }
 
 function svConvRowEls(e) {
@@ -242,12 +274,13 @@ function svConvElements(e) {
 }
 
 function svConvStick(e) {
-  if (e.scroll && e.atBottom) e.scroll.scrollTop = e.scroll.scrollHeight;
+  if (e.scroll && e.atBottom && !glide(e)) e.scroll.scrollTop = e.scroll.scrollHeight;
 }
 
 function svConvLetGo(e) {
   if (!svConvTimelineOn(e) || !(e.scroll?.scrollTop > 0)) return;
   e.atBottom = false;
+  followsEnd(e);
 }
 
 function svConvScrolled(e) {
@@ -256,6 +289,7 @@ function svConvScrolled(e) {
   const last = e.lastScrollY || 0;
   if (e.dragging && s.scrollTop < last - 1) svConvLetGo(e);
   if (distance <= FOLLOW_SLACK && s.scrollTop >= last) e.atBottom = true;
+  followsEnd(e);
   svConvRemember(e);
 }
 
@@ -304,8 +338,9 @@ function svConvEndPill(e, look) {
   if (look) {
     const queued = e.queuedEls?.length || 0;
     const subs = e.subs?.size || 0;
+    const fresh = unreadBelow(e);
     const summary = [queued ? phrase("{n} queued", { n: queued }) : "", subs ? (subs === 1 ? phrase("Subagent running") : phrase("{n} subagents running", { n: subs })) : ""].filter(Boolean).join(" · ");
-    html = `<svg class="tl-i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg><span>${escHtml(phrase("Scroll to end"))}</span>${summary ? `<span class="tl-jsum"><span aria-hidden="true">· </span>${escHtml(summary)}</span>` : ""}`;
+    html = `<svg class="tl-i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg><span>${escHtml(fresh ? unreadSays(fresh) : phrase("Scroll to end"))}</span>${summary ? `<span class="tl-jsum"><span aria-hidden="true">· </span>${escHtml(summary)}</span>` : ""}`;
   }
   if ((jump.dataset.tl || "") === html) return;
   if (html) {
@@ -325,6 +360,8 @@ function svConvShow(e) {
   e.convWhole = true;
   svConvShowTail(e);
 }
+
+onUnread(svConvShow);
 
 function svConvShowTail(e) {
   if (!e.convView || e.convFrame) return;
@@ -371,7 +408,7 @@ function svConvShowSubs(e) {
   paintBackgroundWork(e);
 }
 
-const SV_CONV_QUIET = ["think", "work", "tool", "retry"];
+const SV_CONV_QUIET = ["think", "work", "tool", "retry", "aside"];
 
 const svConvSayKind = (one) => (one.kind === "bubble" ? "bubble" : "said");
 
@@ -394,8 +431,19 @@ function svConvPrepend(e, block) {
   return block;
 }
 
+const LEAVES_THE_STOP = new Set(["meta", "node", "memturn"]);
+
+function svConvPastStop(e, block) {
+  const held = e.conv.stopped;
+  if (!held || LEAVES_THE_STOP.has(block.kind)) return;
+  e.conv.stopped = null;
+  held.past = true;
+  svConvShow(e);
+}
+
 function svConvPush(e, block) {
   const blocks = e.conv.blocks;
+  svConvPastStop(e, block);
   const held = blocks.length;
   if (block.kind === "bubble") for (let at = blocks.length - 1; at >= 0; at--) if (blocks[at].kind === "memturn") blocks.splice(at, 1);
   if (blocks.length !== held) e.convWhole = true;
@@ -447,6 +495,7 @@ function svConvStamp(e, block) {
 }
 
 function svConvStopped(e) {
+  sealMessages(e.conv.blocks);
   const ask = e.conv.blocks.findLast((one) => one.kind === "bubble" && one.at);
   const took = ask ? workedFor((e.at || Date.now()) - Number(ask.at)) : "";
   const text = took ? phrase("You stopped after {d}", { d: took }) : phrase("You stopped this response");
@@ -471,7 +520,7 @@ const fillWords = (el, words) => (markedSaid(words) ? fillMarked(el, words) : fi
 
 const quoteLetters = (text) => String(text ?? "").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "");
 
-const SV_CONV_UNCOPIED = "button, svg, .md-codehead, .md-tablebar, .sv-stamp, .tx-cf, .mshots, .uatts";
+const SV_CONV_UNCOPIED = "button, svg, .md-codehead, .md-tablebar, .sv-stamp, .mshots, .uatts";
 
 function svConvCopyText(block) {
   const hold = document.createElement("template");
@@ -527,7 +576,7 @@ function svConvBubbleBody(text, e) {
       hold.appendChild(body);
     }
   }
-  return hold.innerHTML;
+  return liftMedia(hold, e).innerHTML;
 }
 
 const svConvBubbleAt = (e, uuid) => (uuid ? e.conv.blocks.findIndex((one) => one.kind === "bubble" && one.dataset?.uuid === uuid) : -1);
@@ -561,6 +610,7 @@ function svConvRewind(e, uuid) {
   if (at < 0) return false;
   e.conv.thinking = null;
   e.conv.retrying = null;
+  e.conv.stopped = null;
   e.conv.blocks.splice(at);
   svConvShow(e);
   return true;
@@ -584,7 +634,7 @@ function svConvMentions(block) {
 function svConvThumb(e, block, path) {
   const short = path.split("/").pop();
   const src = `/api/image?path=${encodeURIComponent(path)}&where=${e.where}&name=${encodeURIComponent(e.name)}`;
-  const inline = giveImageChipItsPicture(block.body, block.thumbs.length + 1, { src, name: short, path });
+  const inline = liftImage(block.body, block.thumbs.length + 1, path, e) || giveImageChipItsPicture(block.body, block.thumbs.length + 1, { src, name: short, path });
   if (inline) block.body = inline;
   block.thumbs.push({
     key: `${block.key}:${block.thumbs.length}`,
@@ -609,9 +659,92 @@ const KEEP_WORDS = () => ({
   kept: `${phrase("on the page")} ✓`
 });
 
-function svConvSaid(e, text) {
-  const block = svConvPush(e, { key: svConvKey(e), kind: "said", raw: String(text || ""), parts: renderMarkdownBlocks(text), streaming: false, stamped: false, at: "", said: "", shots: [], words: KEEP_WORDS() });
+const SAYS_ERROR = /^\s*API Error\b/;
+
+function svConvTakesPlace(e, block, edits) {
+  if (!cellOn() || e.keepsEveryLine || SAYS_ERROR.test(block.raw)) return null;
+  const { blocks } = e.conv;
+  const heldTo = e.convHeld ? blocks.indexOf(e.convHeld.ask) : -1;
+  if (!takePlace(blocks, block, edits)) return null;
+  if (block.took.some(({ at }) => at < heldTo)) e.convWhole = true;
+  return svConvRowEls(e).get(block.key) || null;
+}
+
+const saidBlock = (e, text, more = {}) => ({ key: svConvKey(e), kind: "said", raw: String(text || ""), parts: renderMarkdownBlocks(text), streaming: false, stamped: false, at: "", said: "", shots: [], words: KEEP_WORDS(), ...more });
+
+function svConvAside(e, text) {
+  return svConvPush(e, saidBlock(e, text, { kind: "aside", at: String(svConvNow(e)) }));
+}
+
+function svConvWriting(e, now) {
+  if (!!e.writing === now) return;
+  e.writing = now;
+  svConvShowTail(e);
+}
+
+function noteOfTheSameWords(blocks, text) {
+  for (let at = blocks.length - 1; at >= 0; at -= 1) {
+    if (blocks[at].kind === "bubble") return -1;
+    if (blocks[at].kind === "aside") return blocks[at].raw.trim() === text.trim() ? at : -1;
+  }
+  return -1;
+}
+
+function svConvReword(e, block, text) {
+  const room = keepItsRoom(cellOn() ? svConvRowEls(e).get(block.key) || null : null);
+  const was = [...(block.was || []), { key: `${block.key}:${(block.was || []).length}`, at: block.at, parts: block.parts }];
+  Object.assign(block, { raw: text, parts: renderMarkdownBlocks(text), shots: [], was, at: String(svConvNow(e)), takenBack: false });
+  svConvShowAt(e, block);
   svConvShots(e, block, shotsOfSaid(text));
+  if (room) {
+    svConvFlush(e);
+    fadeWhatChanged(room);
+    letItSettle(room);
+  }
+  return block;
+}
+
+function svConvTold(e, ev) {
+  const { id, gone } = ev.told;
+  const { blocks } = e.conv;
+  const text = (ev.message?.content || []).filter((one) => one.type === "text").map((one) => one.text).join("\n");
+  const standing = id ? blocks.findLast((one) => one.told === id) : null;
+  svConvWriting(e, false);
+  if (gone) {
+    if (!standing) return null;
+    standing.takenBack = true;
+    svConvShow(e);
+    return standing;
+  }
+  if (standing) return svConvReword(e, standing, text);
+  const same = noteOfTheSameWords(blocks, text);
+  if (same >= 0) blocks.splice(same, 1);
+  const block = saidBlock(e, text, { told: id, sealed: true, seq: Number(ev.seq) || 0 });
+  svConvPush(e, block);
+  svConvShots(e, block, shotsOfSaid(text));
+  return block;
+}
+
+function svConvSaid(e, text, edits = false) {
+  const block = saidBlock(e, text);
+  const room = keepItsRoom(svConvTakesPlace(e, block, edits));
+  delete block.took;
+  svConvPush(e, block);
+  svConvShots(e, block, shotsOfSaid(text));
+  if (room) {
+    svConvFlush(e);
+    fadeWhatChanged(room);
+    letItSettle(room);
+  }
+  return block;
+}
+
+function svConvTakenBack(e) {
+  const block = messageBefore(e.conv.blocks, e.draft?.block);
+  if (!block || !cellOn()) return null;
+  block.takenBack = true;
+  block.sealed = true;
+  svConvShow(e);
   return block;
 }
 
@@ -619,11 +752,20 @@ function svConvSettle(e, text) {
   const block = e.draft?.block;
   if (!block || e.draft.raw.trim() !== String(text).trim() || !e.conv.blocks.includes(block)) return null;
   block.streaming = false;
+  delete block.took;
   block.raw = String(text || "");
   block.parts = renderMarkdownBlocks(text);
   svConvStamp(e, block);
   svConvShots(e, block, shotsOfSaid(text));
   svConvShowAt(e, block);
+  if (block.ink && cellOn() && !calmly()) {
+    svConvFlush(e);
+    svConvInk(e, block);
+  }
+  if (e.draft.room) {
+    svConvFlush(e);
+    letItSettle(e.draft.room);
+  }
   return block;
 }
 
@@ -638,13 +780,26 @@ function svConvThinking(e, text, fresh = false) {
   svConvShowTail(e);
 }
 
+const RETRY_WHYS = [
+  [/^(529|overloaded)/i, "the model has too many requests now"],
+  [/^(429|rate_limit)/i, "too many requests at the same time"],
+  [/^(401|403|authentication|permission)/i, "the login was not accepted"],
+  [/^(5\d\d|api_error|server_error)/i, "the model service failed"],
+  [/econn|enotfound|etimedout|epipe|socket|network|fetch failed|connection/i, "the connection dropped"]
+];
+
+const retryWhy = (code) => {
+  const known = RETRY_WHYS.find(([like]) => like.test(code));
+  return known ? phrase(known[1]) : code;
+};
+
 function svConvRetryLabel(block) {
   const n = block.attempt;
   if (block.state === "recovered") return n === 1 ? phrase("Recovered after 1 retry") : phrase("Recovered after {n} retries", { n });
   if (block.state === "failed") return n === 1 ? phrase("Gave up after 1 retry") : phrase("Gave up after {n} retries", { n });
-  if (!block.delay) return block.max ? phrase("Retrying ({n}/{max})", { n, max: block.max }) : phrase("Retrying ({n})", { n });
+  if (!block.delay) return block.max ? phrase("Trying again · {n} of {max}", { n, max: block.max }) : phrase("Trying again");
   const d = tookLabel(block.delay);
-  return block.max ? phrase("Retrying ({n}/{max}) in {d}", { n, max: block.max, d }) : phrase("Retrying ({n}) in {d}", { n, d });
+  return block.max ? phrase("Trying again in {d} · {n} of {max}", { n, max: block.max, d }) : phrase("Trying again in {d}", { d });
 }
 
 function svConvRetry(e, ev) {
@@ -653,7 +808,8 @@ function svConvRetry(e, ev) {
   block.attempt = Number(ev.attempt) || block.attempt + 1;
   block.max = Number(ev.max_retries) || 0;
   block.delay = Math.max(0, Number(ev.retry_delay_ms) || 0);
-  block.why = ev.error_status ? String(ev.error_status) : ev.error && ev.error !== "unknown" ? String(ev.error) : "";
+  block.code = ev.error_status ? String(ev.error_status) : ev.error && ev.error !== "unknown" ? String(ev.error) : "";
+  block.why = retryWhy(block.code);
   block.label = svConvRetryLabel(block);
   svConvShowAt(e, block);
   return block;
@@ -668,7 +824,44 @@ function svConvRecovered(e, failed = false) {
   svConvShowAt(e, block);
 }
 
+const ERROR_CODE = /(?:api error|status(?: code)?|http)\D{0,3}(\d{3})\b/i;
+
+const ERROR_NAME = /overloaded|rate_limit|authentication|permission|api_error|server_error/i;
+
+const TOO_LONG = /prompt is too long|context (?:length|window)/i;
+
+const SAYS_LIMIT = /hit your [\w' -]{0,40}limit\b|usage limit/i;
+
+function stoppedWhy(error) {
+  if (TOO_LONG.test(error)) return phrase("the conversation got too long for this model");
+  const code = ERROR_CODE.exec(error)?.[1] || ERROR_NAME.exec(error)?.[0] || error;
+  const known = RETRY_WHYS.find(([like]) => like.test(code));
+  return phrase(known ? known[1] : "something went wrong on the way");
+}
+
+function svConvBroke(e, error) {
+  const raw = String(error || "").trim();
+  if (!raw || SAYS_LIMIT.test(raw)) return null;
+  const last = e.conv.blocks.findLast((one) => one.kind === "said" || one.kind === "bubble");
+  if (last?.kind === "said" && last.raw.trim() === raw) last.echoed = true;
+  const why = stoppedWhy(raw);
+  const block = svConvPush(e, { key: svConvKey(e), kind: "stopped", why: `${why.charAt(0).toLocaleUpperCase()}${why.slice(1)}.`, raw, past: !!e.mirror });
+  e.conv.stopped = block;
+  svConvShow(e);
+  return block;
+}
+
+function svConvMended(e) {
+  const held = e.conv?.stopped;
+  if (!held) return;
+  e.conv.stopped = null;
+  const at = e.conv.blocks.indexOf(held);
+  if (at >= 0) e.conv.blocks.splice(at, 1);
+  svConvShow(e);
+}
+
 function svConvTurnEnded(e, failed = false) {
+  sealMessages(e.conv.blocks);
   e.conv.thinking = null;
   svConvRecovered(e, failed);
   svConvShowTail(e);
@@ -677,7 +870,7 @@ function svConvTurnEnded(e, failed = false) {
 function svConvTurnStart(e) {
   const blocks = e.conv.blocks;
   const at = blocks.findLastIndex((one) => one.kind === "bubble" && !one.peer);
-  if (at < 0 || blocks[at].turnStart || blocks.slice(at + 1).some((one) => one.kind === "said" || one.kind === "tool")) return;
+  if (at < 0 || blocks[at].turnStart || blocks.slice(at + 1).some((one) => ["said", "tool", "aside"].includes(one.kind))) return;
   blocks[at].turnStart = true;
   svConvShowAt(e, blocks[at]);
 }
@@ -709,7 +902,7 @@ function svConvSteerSaw(e, ev) {
 function svConvResay(e, cid, text, images) {
   const block = cid && typeof text === "string" ? e.conv?.blocks.find((one) => one.kind === "bubble" && one.dataset?.cid === cid) : null;
   if (!block) return;
-  block.body = svConvBubbleBody(text);
+  block.body = svConvBubbleBody(text, e);
   block.text = text;
   block.thumbs = [];
   for (const path of Array.isArray(images) ? images : []) svConvThumb(e, block, path);
@@ -732,9 +925,31 @@ function svConvNote(e, label, body) {
   return svConvPush(e, { key: svConvKey(e), kind: "think", label, body });
 }
 
-function svConvPeer(e, from, consumed, seat = from) {
+const TO_PERSON = /^(?:mcp__hive__)?(message|ask|connect_person)$/;
+
+function svConvToPerson(e, call) {
+  if (!cellOn()) return null;
+  const tool = TO_PERSON.exec(String(call?.name || ""))?.[1];
+  const input = call?.input && typeof call.input === "object" ? call.input : {};
+  if (!tool || input.end === true) return null;
+  const asks = tool === "connect_person";
+  const person = personChatOf(asks ? `${String(input.person || "").trim().toLowerCase()}/connection` : input.seat);
+  const text = String((asks ? input.why : tool === "ask" ? input.question : input.text) || "").trim();
+  if (!person || !text) return null;
+  return svConvPush(e, { key: svConvKey(e), kind: "outside", tool: call.id, asks, dev: person.dev, name: person.name, chat: person.chat, seat: asks ? "" : String(input.seat), text, failed: "", dataset: {} });
+}
+
+function svConvPersonMissed(e, id, said) {
+  const block = e.conv?.blocks.findLast((one) => one.kind === "outside" && one.tool === id);
+  if (!block) return;
+  if (/must not leave this machine/.test(String(said || ""))) block.text = phrase("(hidden here too)");
+  block.failed = sayRefusal(said).split("\n")[0].slice(0, 240) || phrase("it did not leave");
+  svConvShow(e);
+}
+
+function svConvPeer(e, from, consumed, seat = from, person = null) {
   return svConvPush(e, {
-    key: svConvKey(e), kind: "peer", from: `${phrase("from")} `, name: from, seat,
+    key: svConvKey(e), kind: "peer", from: `${phrase("from")} `, name: from, seat, person,
     says: phrase(consumed ? "answering what this chat asked" : "another chat wrote to this one")
   });
 }
@@ -772,10 +987,15 @@ function svConvSwitch(e, before, after, nameOf) {
 
 function svConvStream(e, chunk) {
   if (!e.draft) {
-    e.draft = {
-      block: svConvPush(e, { key: svConvKey(e), kind: "said", parts: [], streaming: true, stamped: false, at: "", said: "", shots: [], words: KEEP_WORDS() }),
-      held: liveStart(), pending: "", raw: "", frame: 0
-    };
+    const opening = `${e.held || ""}${chunk}`;
+    const read = openingOf(opening);
+    e.held = read.waits ? opening : "";
+    if (read.waits) return;
+    chunk = read.text;
+    const block = { key: svConvKey(e), kind: "said", parts: [], streaming: true, stamped: false, at: "", said: "", shots: [], words: KEEP_WORDS() };
+    const room = keepItsRoom(svConvTakesPlace(e, block, read.edits));
+    if (room) fadeWhatChanged(room);
+    e.draft = { block: svConvPush(e, block), held: liveStart(), pending: "", raw: "", frame: 0, room };
   }
   e.draft.raw += chunk;
   e.draft.pending += chunk;
@@ -787,10 +1007,30 @@ function svConvDraftPaint(e) {
   if (!draft) return;
   draft.frame = 0;
   if (!draft.pending) return;
-  draft.held = liveStep(draft.held, draft.pending);
-  draft.pending = "";
-  draft.block.parts = draft.held.blocks;
-  if (!svConvPaintRow(e, draft.block)) svConvRepaint(e);
+  const softly = cellOn() && !calmly() && !document.hidden;
+  const now = performance.now();
+  const due = softly ? svConvTake(draft, now) : draft.pending.length;
+  if (due) {
+    draft.held = liveStep(draft.held, draft.pending.slice(0, due));
+    draft.pending = draft.pending.slice(due);
+    draft.shownAt = now;
+    draft.block.parts = draft.held.blocks;
+    if (!svConvPaintRow(e, draft.block)) svConvRepaint(e);
+    if (softly) svConvInk(e, draft.block, now);
+  }
+  if (draft.pending) draft.frame = requestAnimationFrame(() => svConvDraftPaint(e));
+}
+
+function svConvTake(draft, now) {
+  const waited = now - (draft.shownAt || 0);
+  return waited < STEP_MS ? 0 : wordsDue(draft.pending, waited);
+}
+
+function svConvInk(e, block, now = performance.now()) {
+  const el = svConvRowEls(e).get(block.key);
+  if (!el) return;
+  block.ink ||= freshInk();
+  inked(block.ink, el, now);
 }
 
 function svConvCards(e) {
@@ -800,6 +1040,7 @@ function svConvCards(e) {
 function svConvDraftDrop(e) {
   const at = e.conv.blocks.indexOf(e.draft.block);
   if (at >= 0) e.conv.blocks.splice(at, 1);
+  if (at >= 0 && givePlaceBack(e.conv.blocks, e.draft.block)) letItSettle(e.draft.room);
   svConvShow(e);
 }
 
@@ -818,7 +1059,7 @@ function svConvTool(e, rawBlock, live) {
     face: face.kind, tool: String(block.name || ""), glyph: face.glyph,
     name: face.label, server: face.server, arg: toolArg(block.name, block.input).slice(0, 300),
     title: toolTitle(block.name, block.input), t0: live ? String(Date.now()) : "", ms: "",
-    cmd: /^bash$/i.test(String(block.name || "")) ? String(block.input?.command || "") : "", out: null, exit: null, cut: false,
+    cmd: /^bash$/i.test(String(block.name || "")) ? String(block.input?.command || "") : "", why: /^bash$/i.test(String(block.name || "")) ? oneLine(block.input?.description || "").slice(0, 200) : "", out: null, exit: null, cut: false,
     use: String(block.id || ""), whole: true, loading: false, loadError: "",
     at: String(svConvNow(e)), done: "",
     shot: shotOfInput(block.input) || "", link: null, took: "", stat: "", failed: "", body: "", diff: null, shots: [],
@@ -859,6 +1100,7 @@ function svConvToolLink(card, text) {
 }
 
 function svConvToolLanded(e, block, live) {
+  if (block.is_error) svConvPersonMissed(e, block.tool_use_id, resultText(block.content));
   const card = e.tools.get(block.tool_use_id);
   if (!card) return;
   if (card.kind !== "tool") return svArtLanded(e, card, block, live);
@@ -949,7 +1191,10 @@ function svConvShots(e, card, paths) {
 
 function svConvRunOff(e, card) {
   if (!card) return;
-  if (!card.kind) return void card.classList.remove("running");
+  if (!card.kind) {
+    card.classList.remove("running");
+    return svConvRunOff(e, card.step);
+  }
   card.running = false;
   svConvShowAt(e, card);
 }
@@ -1050,8 +1295,10 @@ function svConvActions(e) {
   return {
     wire: (root) => {
       wireMdShots(e, root);
+      pillBareLinks(root);
       wireLinks(e.name, root);
       wireChips(root);
+      wireMedia(e, root);
       enrichMarkdown(root, { seat: e });
       markFileDrags(e, root);
     },
@@ -1097,17 +1344,20 @@ function svConvActions(e) {
     memoryScope: (shown, item, scope) => memoryTurnScope(e, shown, item, scope),
     memoryDrop: (shown, item) => memoryTurnDrop(e, shown, item),
     memoryUndo: (shown, item) => memoryTurnUndo(e, shown, item),
-    memoryPropose: (shown, item) => memoryTurnPropose(e, shown, item),
-    memoryPr: (url) => openOutside(url),
-    editCancel: (shown) => svConvEditing(e, e.conv.blocks.find((one) => one.key === shown.key)),
+    memoryTeam: (file) => openTeamMemoryAt(file),
+    memorySend: (shown, item) => memoryTurnSend(e, shown, item),
+    memoryForce: (shown, item) => memoryTurnSend(e, shown, item, true),
+    editCancel: (shown) => leaveEdit(e, e.conv.blocks.find((one) => one.key === shown.key)),
     editSave: (shown, text, revert) => saveEdit(e, e.conv.blocks.find((one) => one.key === shown.key), text, revert),
     seat: (name) => { if (focusSeat(name)) render(); },
     openSeat: (name) => goTo(name),
+    openLink: (href, ev) => openLink(e.name, href, ev),
     toggle: (set, key) => svConvToggle(e, set, key),
     files: (hit) => (timelineHook?.files ? timelineHook.files(e, hit) : timelineBase?.files?.(e, hit)),
     output: (block) => svConvWholeOutput(e, block.key),
     status: (act) => (String(act).startsWith("bg-") ? backgroundWorkAct(e, act) : timelineHook?.status?.(e, act) ?? marksStatusAct(e.name, act)),
-    quote: (card) => jumpToQuote(e, card)
+    quote: (card) => jumpToQuote(e, card),
+    goOn: () => e.type?.(phrase("Go on from where you stopped"))
   };
 }
 
@@ -1125,4 +1375,4 @@ function svConvMount(e) {
 
 solidMounts.push((hive) => { convSolid = hive; });
 
-export { switchSays, convSolid, FOLLOW_SLACK, SV_CONV_QUIET, svConvActions, svConvAppend, svConvAppendAfter, svConvAsCard, svConvBeforeCompact, svConvBubbleOf, svConvBubbleOfCid, svConvCards, svConvCutKey, svConvDiff, svConvDispatched, svConvDraftDrop, svConvDraftPaint, svConvEdit, svConvEditing, svConvElements, svConvEndPill, svConvFlush, svConvFlushAll, svConvHasBar, svConvKey, svConvLetGo, svConvLine, svConvMentions, svConvMount, svConvNear, svConvNote, svConvPeer, svConvPrepend, svConvPush, svConvRecovered, svConvRestore, svConvRetry, svConvRewind, svConvRowEls, svConvRunOff, svConvSaid, svConvSaidAs, svConvSay, svConvSayKind, svConvScrolled, svConvSeed, svConvSending, svConvSettle, svConvShots, svConvShow, svConvShowAt, svConvShown, svConvShownAt, svConvShowNow, svConvShowSubs, svConvShowTail, svConvStamp, svConvSteer, svConvStick, svConvStopped, svConvStream, svConvSubLanded, svConvSubOpen, svConvSubPin, svConvSubs, svConvSubStep, svConvSubUnpin, svConvSwitch, svConvTally, svConvThink, svConvThinking, svConvThumb, svConvTimeline, svConvTimelineOn, svConvToggle, svConvTool, svConvToolLanded, svConvToolLink, svConvTurnEnded, svConvTurnsBehind, svConvTurnStart, svConvTurnStarts, svConvUi, svConvUnsay, svConvUnsteer, workedFor, svConvTimelineBase, svConvResay, svConvSteerSaw };
+export { switchSays, convSolid, FOLLOW_SLACK, SV_CONV_QUIET, svConvActions, svConvAppend, svConvAppendAfter, svConvAsCard, svConvAside, svConvTold, svConvWriting, svConvBeforeCompact, svConvBroke, svConvBubbleOf, svConvBubbleOfCid, svConvCards, svConvCutKey, svConvDiff, svConvDispatched, svConvDraftDrop, svConvDraftPaint, svConvEdit, svConvEditing, svConvElements, svConvEndPill, svConvFlush, svConvFlushAll, svConvHasBar, svConvKey, svConvLetGo, svConvLine, svConvLook, svConvMended, svConvMentions, svConvMount, svConvNear, svConvNote, svConvPeer, svConvToPerson, svConvPrepend, svConvPush, svConvRecovered, svConvRestore, svConvRetry, svConvRewind, svConvRowEls, svConvRunOff, svConvSaid, svConvSaidAs, svConvSay, svConvSayKind, svConvScrolled, svConvSeed, svConvSending, svConvSettle, svConvShots, svConvShow, svConvShowAt, svConvShown, svConvShownAt, svConvShowNow, svConvShowSubs, svConvShowTail, svConvStamp, svConvSteer, svConvStick, svConvStopped, svConvStream, svConvSubLanded, svConvSubOpen, svConvSubPin, svConvSubs, svConvSubStep, svConvSubUnpin, svConvSwitch, svConvTakenBack, svConvTally, svConvThink, svConvThinking, svConvThumb, svConvTimeline, svConvTimelineOn, svConvToggle, svConvTool, svConvToolLanded, svConvToolLink, svConvTurnEnded, svConvTurnsBehind, svConvTurnStart, svConvTurnStarts, svConvUi, svConvUnsay, svConvUnsteer, svConvWatch, workedFor, svConvTimelineBase, svConvResay, svConvSteerSaw };

@@ -1,6 +1,8 @@
+import { cellOn } from "./cell-on.js";
 import { $, apiGet, apiPost, phrase, solidMounts, st } from "./core.js";
 import { hud } from "./hud.js";
 import { ago, bytes } from "./pod.js";
+import { sentence } from "./sentence.js";
 import { openWorktrees } from "./worktrees.js";
 
 const RESOURCES_BEAT = 30000;
@@ -15,6 +17,8 @@ let popKind = "";
 let popBusy = false;
 
 let popSolid = null;
+
+let unread = false;
 
 const skipped = new Set();
 
@@ -46,13 +50,18 @@ function memoryNotes(memory) {
   return notes;
 }
 
+function portSaid(port) {
+  const said = phrase("server on port {port}", { port });
+  return cellOn() ? sentence(said) : said;
+}
+
 function freeRows(report) {
   const rows = [];
   for (const chat of report.chats) {
     if (chat.canRest) rows.push({ key: chatKey(chat.name), name: chat.title, sub: quietSaid(chat.idleMs), size: heldSaid(chat.bytes), bytes: chat.bytes, pick: { checked: !skipped.has(chatKey(chat.name)) } });
     for (const server of chat.servers) {
       if (!server.canStop) continue;
-      rows.push({ key: serverKey(server.pid), name: phrase("server on port {port}", { port: server.port }), sub: chat.title, size: heldSaid(server.bytes), bytes: server.bytes, pick: { checked: !skipped.has(serverKey(server.pid)) } });
+      rows.push({ key: serverKey(server.pid), name: portSaid(server.port), sub: chat.title, size: heldSaid(server.bytes), bytes: server.bytes, pick: { checked: !skipped.has(serverKey(server.pid)) } });
     }
   }
   return rows;
@@ -99,7 +108,14 @@ function diskViewModel(report) {
   };
 }
 
+function unmeasuredCell(kind) {
+  const bare = { key: "respop", kind, busy: false, title: kind === "disk" ? phrase("Disk") : phrase("Memory"), said: "", width: "0%", heat: "", notes: [], groups: [], act: null, link: null };
+  if (!unread) return { ...bare, wait: true };
+  return { ...bare, notes: [phrase("Could not measure this computer.")], link: { label: phrase("Try again"), goes: "again" } };
+}
+
 function resPopViewModel(kind = popKind, report = st.resources, busy = popBusy) {
+  if (!report && cellOn()) return unmeasuredCell(kind);
   if (!report) return { key: "respop", kind, busy: false, title: "", said: "", width: "0%", heat: "", notes: [phrase("measuring…")], groups: [], act: null, link: null };
   return kind === "disk" ? diskViewModel(report) : memoryViewModel(report, busy);
 }
@@ -152,6 +168,7 @@ function paintResPop() {
 function openResPop(kind) {
   if (!KINDS.includes(kind)) return;
   popKind = kind;
+  unread = false;
   $("respop").setAttribute("aria-label", kind === "disk" ? phrase("disk on this machine") : phrase("memory on this machine"));
   skipped.clear();
   paintResourceAlerts();
@@ -224,6 +241,12 @@ async function freeMemory() {
 }
 
 function openFromPop(goes) {
+  if (goes === "again") {
+    unread = false;
+    paintResPop();
+    pullResources(true);
+    return;
+  }
   closeResPop();
   if (goes === "worktrees") openWorktrees();
 }
@@ -243,7 +266,12 @@ async function pullResources(force) {
   let said = null;
   try {
     said = await apiGet(`/api/resources${force ? "?force=1" : ""}`);
-  } catch { return; }
+  } catch {
+    unread = true;
+    if (!st.resources && resPopOpen()) paintResPop();
+    return;
+  }
+  unread = false;
   if (ask < shownAsk) return;
   adoptResources(said, ask);
 }

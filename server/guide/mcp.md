@@ -121,7 +121,7 @@ A value in `.env` can be a 1Password secret reference instead of the secret, for
 - The server (cloud) has no person to approve the prompt. Keep plain values there.
 - A reference works inside a longer value too, for example a header `Bearer ${TRACKER_TOKEN}`.
 - A remote server in `<hub>/.mcp.json` does not go through the gateway: the chat gets the variable as it is in `.env`, so a reference reaches the server as text and fails. Give that server a `url` and `headers` entry in `servers.json` instead, and the gateway reads the reference.
-- In a chat, run a command that needs these values with `node "$HIVE_APP_SHIPPED/../server/gateway/vault-run.mjs" -- <command>`. In a terminal outside the Hive, use `node <hub>/hive/server/gateway/vault-run.mjs -- <command>`. It asks the gateway for the references in the gateway's `.env` (or in `--env-file=<file>`) and in the environment, and runs the command with the values. The gateway reads 1Password once for every chat, so the 1Password app does not ask again for each command. If the gateway is still waiting for your approval, `vault-run` stops and says so instead of opening a second prompt. Each value is hidden in the output as `<concealed by 1Password>`, like `op run`; `--no-masking` turns that off.
+- In a chat, run a command that needs these values with `node "$HIVE_APP_SHIPPED/../server/gateway/vault-run.mjs" -- <command>`. In a terminal outside the Hive, use `node <checkout>/server/gateway/vault-run.mjs -- <command>`, with the path of a checkout of the Hive. It asks the gateway for the references in the gateway's `.env` (or in `--env-file=<file>`) and in the environment, and runs the command with the values. The gateway reads 1Password once for every chat, so the 1Password app does not ask again for each command. If the gateway is still waiting for your approval, `vault-run` stops and says so instead of opening a second prompt. Each value is hidden in the output as `<concealed by 1Password>`, like `op run`; `--no-masking` turns that off.
 - The gateway gives only references that are already in `<hub>/.env`. For another reference, add its `KEY=op://...` line to that file and run `vault-run` again. If the gateway is down or older than this command, `vault-run` uses `op run`, and the 1Password app asks for each command again.
 - Do not run `op run` or `op read` from a chat. Each chat command runs in a new shell, and the 1Password app treats each new shell as a new session, so each one opens the approval prompt.
 - One approval does not last forever. The 1Password app ends it after 10 minutes without a command, after 12 hours at most, and when the app locks. The gateway does not need it again for a value it already holds, but it asks again after it restarts (a Hive update or a reboot of the machine) and when `.env` gains a new reference. No setting changes these limits. The `check the setup` button and `move to 1Password` run in the app, not in the gateway, so each can ask on its own.
@@ -133,10 +133,10 @@ The workspace screen has a `credentials` card. It lists every credential that th
 Every chat gets `hive`, the gateway's `hub` when the gateway is up (a Claude chat only when `.mcp.json` has the `hub` entry), and the remote servers of `<hub>/.mcp.json`. The way they arrive differs:
 
 - **Claude.** The Hive opens the session with every settings source on, so Claude loads `.mcp.json` and its user config by itself. The Hive adds `hive`. In the user config (`~/.claude.json`, or `<account dir>/.claude.json` for another account), stdio servers under `mcpServers` and under `projects.<folder>.mcpServers` whose name matches a `servers.json` server (or that name plus `-direnv`) are replaced, in that chat, by the gateway route `http://127.0.0.1:4671/mcp/<name>`. The other entries start as usual.
-- **Codex.** The Hive passes `-c mcp_servers.<name>=...` to `codex app-server`: `hive` as a command, `hub` as a url with `bearer_token_env_var = "HIVE_MCP_GATEWAY_TOKEN"`, and each remote server with `http_headers`. In `$CODEX_HOME/config.toml` (default `~/.codex/config.toml`), stdio servers that the gateway also serves are turned off for the chat (`enabled=false`). Codex names change every character other than letters, digits and `_` into `_`.
-- **Kimi, Kiro, Cursor, Gemini, Antigravity.** The Hive passes the servers in the `mcpServers` list of the ACP `session/new` and `session/load` calls: `hive` as a command, `hub` and the remote servers as `http` with headers. It does not touch their own config files.
+- **Codex.** The Hive passes `-c mcp_servers.<name>=...` to `codex app-server`: `hive` through the gateway with `bearer_token_env_var = "HIVE_MCP_GATEWAY_TOKEN"` and `http_headers` (`X-Hive-Seat`, `X-Hive-Side`, `X-Hive-State-Dir`) — falling back to stdio when the gateway is down or lacks `/mcp/hive` — `hub` as a url with `bearer_token_env_var = "HIVE_MCP_GATEWAY_TOKEN"`, and each remote server with `http_headers`. In `$CODEX_HOME/config.toml` (default `~/.codex/config.toml`), stdio servers that the gateway also serves are turned off for the chat (`enabled=false`). Codex names change every character other than letters, digits and `_` into `_`.
+- **Kimi, Kiro, Cursor, Gemini, Antigravity.** The Hive passes the servers in the `mcpServers` list of the ACP `session/new` and `session/load` calls: `hive` (via the gateway with `X-Hive-Seat`, `X-Hive-Side`, `X-Hive-State-Dir` when available, else stdio), `hub` and the remote servers as `http` with headers. It does not touch their own config files.
 - **Kiro only.** Servers named in `HIVE_KIRO_MCP_SKIP` (comma-separated) are left out, with a warning `mcp <name> left out of this kiro seat`. The variable replaces a built-in default list. Use it for a server whose tool schema has `oneOf`, `allOf` or `anyOf` at the top level, which makes the model refuse the whole tool list.
-- **OpenCode.** The Hive passes `OPENCODE_CONFIG_CONTENT` with an `mcp` map: `hive` as `local`, the others as `remote`. A key that does not start with a letter gets `mcp_` in front. OpenCode names each tool `<server>_<tool>`.
+- **OpenCode.** The Hive passes `OPENCODE_CONFIG_CONTENT` with an `mcp` map: `hive` as `remote` through the gateway (or `local` stdio fallback) and the others as `remote`. A key that does not start with a letter gets `mcp_` in front. OpenCode names each tool `<server>_<tool>`.
 - **Antigravity.** See above: structured chats receive `hive`, `hub` and remote servers over ACP `mcpServers`. Terminal (`agy`) chats keep using `~/.gemini/config/mcp_config.json`.
 
 For the non-Claude providers, the Hive fills `${VAR}` in remote headers from the chat's environment when the chat opens. It skips `.mcp.json` entries whose url points at the gateway (`http://127.0.0.1:4671/...`), because it adds `hub` itself. When the running gateway is an old one without the `hub` route, providers get one entry per gateway server instead.
@@ -158,10 +158,10 @@ What `authenticate` runs, in the chat's own folder:
 
 The flow in the card:
 
-1. The button reads `waiting for the browser…` (on the server: `getting the login url…`).
-2. An `open the login page` link appears, with a field: "finish the login, then paste the url of the page it lands on (even a broken localhost one)". Paste the address and click `confirm`.
+1. The button reads `waiting for the browser…` (on the server: `getting the login page…`).
+2. An `open the login page` link appears, with a field: "sign in there, then paste here the address of the last page, even if it did not open". Paste the address and click `confirm`.
 3. The login gives up after 5 minutes (`the login timed out`).
-4. After a good login, the Hive reconnects that server in the chat: `<name> authenticated — its tools answer in this seat now`. If that fails, the line says to reopen the seat with the same name.
+4. After a good login, the Hive reconnects that server in the chat, and a line with a green mark says `<name> connected · <n> tools`. If that fails, the mark is red and the line says to reopen the chat.
 
 For Antigravity remote OAuth servers, the Hive stores the OAuth grant under `~/.hive/mcp-oauth/<server>.json` (mode 600) so the gateway can proxy `/mcp/remote/<server>` and refresh tokens automatically; for all other providers, the provider's own CLI stores the token. The gateway gives `servers.json` servers their credentials through `.env`.
 
@@ -172,11 +172,11 @@ The gateway is one local process that runs the hub's `servers.json` servers for 
 - **Address:** `127.0.0.1:4671`. `HIVE_MCP_GATEWAY_PORT` changes the port.
 - **Who starts it:** every chat checks `http://127.0.0.1:4671/health` when it opens. If nothing answers, the chat starts the gateway as a detached `node` process in `<hub>`, waits about 6 seconds, and logs to `<hub>/.mcp-servers/gateway.log`. On the server, the boot starts it (see "On the server").
 - **Which hub:** `HIVE_MCP_HUB`, then `HIVE_HUB`, else the first folder above the chat's folder that has `.mcp-servers/servers.json`. A hub without that file has no gateway and no `hub` server.
-- **Updates:** if the running gateway runs another file than the installed one (another Hive install, or a file from before an update), the next chat that opens stops it (SIGTERM) and starts the installed one.
+- **Updates:** if the running gateway runs another file than the installed one (another Hive install, or a file from before an update), the next chat that opens stops it (SIGTERM) and starts the installed one. It does so only when its own hub can start another: a hub without `servers.json` or without `.mcp-servers/node_modules` leaves the running gateway alone.
 - **Routes:** `/health` (no token), `/reload`, `/mcp/hub`, `/mcp/hive`, `/mcp/<server>` for one server, and `/mcp/remote/<server>` for an authenticated remote OAuth server.
 - **Token:** `HIVE_MCP_GATEWAY_TOKEN` if set, else `<hub>/.mcp-servers/.token`. The gateway creates that file (48 hex characters, mode 600) on its first start. Every route except `/health` needs `Authorization: Bearer <token>`. A request with an `Origin` header (a browser page) is refused.
 - **On demand:** a server starts on its first call and sleeps after 10 idle minutes. Tool lists are cached in `<hub>/.mcp-servers/.manifest/`, one file per server definition and package version, so listing tools does not start a server. At start, the gateway catalogs in the background every server that has no cache yet.
-- **When it is down:** chats open without `hub`, Claude chats run `hive` as their own stdio child, user-level stdio servers start directly, and remote servers keep working.
+- **When it is down:** chats open without `hub`, every chat runs `hive` as its own stdio child, user-level stdio servers start directly, and remote servers keep working.
 
 The `hub` server has three tools:
 
@@ -252,8 +252,8 @@ A tool list that is out of date: the cache changes only when the server's defini
 
 `hive` is the Hive's own MCP server. It knows which chat calls it from `HIVE_SEAT` (the chat's name) and `HIVE_STATE_DIR`.
 
-- **Claude chats** reach it through the gateway at `http://127.0.0.1:4671/mcp/hive`, with the headers `X-Hive-Seat`, `X-Hive-Side` (`local` or `cloud`) and `X-Hive-State-Dir`. One process serves every chat. If the gateway is down or has no `/mcp/hive` route, the chat starts `hive` as its own stdio child.
-- **Every other provider** starts `hive` as a stdio child: the Hive's `node` with the `hive` entry file. Its config carries only the Hive's own variables (`HIVE_SEAT`, `HIVE_STATE_DIR`), so no token lands on the agent's command line.
+- **Native chats** across every provider (Claude, Codex, Kimi, Kiro, Cursor, Gemini, Antigravity and OpenCode) reach it through the gateway at `http://127.0.0.1:4671/mcp/hive`, with the headers `X-Hive-Seat`, `X-Hive-Side` (`local` or `cloud`) and `X-Hive-State-Dir`. One process serves every chat. Codex sends the token through `bearer_token_env_var = "HIVE_MCP_GATEWAY_TOKEN"`, so no token lands on its command line.
+- **Fallback:** if the gateway is down or has no `/mcp/hive` route, the chat starts `hive` as a stdio child: the Hive's `node` with the `hive` entry file, carrying only `HIVE_SEAT`, `HIVE_SIDE` and `HIVE_STATE_DIR`.
 - In the desktop app, the entry file follows the running version of the Hive.
 - An anonymous Claude chat has no `hive` server.
 
@@ -266,10 +266,10 @@ Each tool and its ceiling (the "tools" topic describes each one):
 - **Other chats:** `peers`, `peek` and `read_chat` (read); `message` and `ask` (operate).
 - **Opening and closing chats:** `spawn` (full), `close` (operate; only chats you opened, or this chat), `rename` (operate), `park` (operate; this chat only).
 - **This chat's pull request:** `link_pr` and `unlink_pr` (operate).
-- **Pages on the team's shelf:** `publish` (full), `reply_on_page` (operate).
-- **Browser pane:** `browser_screenshot`, `browser_snapshot`, `browser_cookies`, `browser_console`, `browser_network` (read); `browser_navigate`, `browser_profile`, `browser_resize`, `browser_eval`, `browser_click`, `browser_hover`, `browser_type`, `browser_select_option`, `browser_press_key`, `browser_wait_for`, `browser_tabs`, `browser_back`, `browser_forward`, `browser_reload`, `browser_upload` (operate); `browser_set_cookie` (full).
+- **Pages:** `publish` (full) writes to the company Drive, or to the shelf when the hive has no Drive; `reply_on_page` (operate) answers a comment on a shelf page, in a Hive with no company Drive.
+- **Browser pane:** `browser_screenshot`, `browser_snapshot`, `browser_cookies`, `browser_console`, `browser_network` (read); `browser_navigate`, `browser_profile`, `browser_resize`, `browser_eval`, `browser_click`, `browser_hover`, `browser_type`, `browser_select_option`, `browser_press_key`, `browser_wait_for`, `browser_tabs`, `browser_back`, `browser_forward`, `browser_reload`, `browser_upload`, `browser_downloads`, `browser_dialog`, `browser_fill_form`, `browser_drag`, `browser_pdf` (operate); `browser_set_cookie` (full).
 - **Device pane:** `device_screenshot`, `device_tree`, `device_logs` (read); `device_open`, `device_tap`, `device_swipe`, `device_type`, `device_key`, `device_close` (operate).
-- **The person:** `task`, `buzz`, `reply_on_slack`, `request_secret`, `ask_person` (operate).
+- **The person:** `task`, `buzz`, `phone_call`, `reply_on_slack`, `request_secret`, `browser_fill_secret`, `ask_person`, `connect_person` (operate).
 - **Pull requests and CI:** `pull_request_read`, `pull_request_list`, `ci_logs` (read); `pull_request_create`, `pull_request_update`, `pull_request_respond`, `ci_rerun` (operate); `pull_request_merge` (full).
 - **This guide:** `guide` (read). No argument lists the topics, `topic` reads one, and `search` returns the sections that match a few words.
 
@@ -280,7 +280,7 @@ The browser, device, secret, task and pull request tools work only in a chat of 
 A ceiling limits which `hive` tools a chat may use. Each level includes the ones below it.
 
 - **read:** look only. `peers`, `peek`, `read_chat`, `guide`, `browser_screenshot`, `browser_snapshot`, `browser_cookies`, `browser_console`, `browser_network`, `device_screenshot`, `device_tree`, `device_logs`, `pull_request_read`, `pull_request_list`, `ci_logs`.
-- **operate:** also talk, browse and act. `message`, `ask`, `close`, `rename`, `link_pr`, `unlink_pr`, `park`, `task`, `buzz`, `reply_on_slack`, `ask_person`, `request_secret`, `reply_on_page`, the other `browser_*` tools except `browser_set_cookie`, the other `device_*` tools, `pull_request_create`, `pull_request_update`, `pull_request_respond` and `ci_rerun`.
+- **operate:** also talk, browse and act. `message`, `ask`, `close`, `rename`, `link_pr`, `unlink_pr`, `park`, `task`, `buzz`, `phone_call`, `reply_on_slack`, `ask_person`, `connect_person`, `request_secret`, `reply_on_page`, the other `browser_*` tools except `browser_set_cookie`, the other `device_*` tools, `pull_request_create`, `pull_request_update`, `pull_request_respond` and `ci_rerun`.
 - **full:** also `spawn`, `publish`, `browser_set_cookie` and `pull_request_merge`.
 
 How a chat gets its ceiling:

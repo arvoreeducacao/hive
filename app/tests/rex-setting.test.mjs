@@ -66,9 +66,9 @@ test("every phrase of the rex switch has portuguese", () => {
   for (const phrase of [
     "Experimental",
     "run chats and terminals in Rex",
-    "Chats and terminals on this machine open in the Rex app instead of tmux. Experimental.",
-    "On, the hive opens the chats and terminals of this machine in Rex, so you also see them in the Rex app. It needs the Rex app on a Mac.",
-    "A change takes effect the next time the hive starts. The terminal panel reads the screen a few times a second, because Rex does not stream it yet. Off unless you turn it on.",
+    "Chats and terminals on this computer open in the Rex app instead of tmux. Experimental.",
+    "On, the Hive opens the chats and terminals of this computer in Rex, so you also see them in the Rex app. It needs the Rex app on a Mac.",
+    "A change takes effect the next time the Hive starts. The terminal panel reads the screen a few times a second, because Rex does not stream it yet. Off unless you turn it on.",
     "Rex is not installed on this machine.",
     "Restart the hive to open chats in Rex.",
     "Restart the hive to go back to tmux.",

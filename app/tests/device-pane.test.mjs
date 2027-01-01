@@ -74,7 +74,7 @@ function world({ device = DEVICE, visible = "visible", answer = { ok: true }, ap
   const api = new Function(
     "VideoDecoder", "EncodedVideoChunk", "document", "setTimeout", "clearTimeout", "fetch", "phrase", "st", "render", "openTile", "releaseKeyboard", "prsOnScreen", "finishOn",
     "closePrs", "closeFinish", "closeCockpit", "closeBrowser", "exitReview", "closeThreadPanel", "pull",
-    "takeFieldPane", "dropFieldPane", "putHidden", "putText",
+    "takeFieldPane", "dropFieldPane", "putHidden", "putText", "cellOn", "playOnDevice", "sealOfChat", "turnRunning", "standBeside",
     `const paneShownFor = (name) => st.open === name;
      ${block}
      return { openDevice, closeDevice, askDeviceFrame, deviceFrameLanded, stopDeviceFrames, paintDeviceChipOfChat, paintDeviceOfChat, pointOnDevice, deviceSaid, deviceApplied,
@@ -84,7 +84,7 @@ function world({ device = DEVICE, visible = "visible", answer = { ok: true }, ap
     st,
     () => {}, () => {}, () => {}, () => false, () => false,
     stub("prs"), stub("finish"), stub("cockpit"), stub("browser"), stub("review"), stub("thread"), pull,
-    () => false, () => false, putHidden, putText);
+    () => false, () => false, putHidden, putText, () => false, () => {}, () => null, () => false, (el) => el.classList.add("arting"));
   const pending = () => timers.filter((t) => !t.dead);
   const tick = () => { for (const t of pending()) { t.dead = true; t.fn(); } };
   return { ...api, st, img, gone, live, id, chip, el, document, data, posted, pulls, srcs, tapes, closed, pending, tick, made, seat: () => ({ name: "ana", device: data.sessions[0].device }) };
@@ -424,7 +424,7 @@ test("an action asks for a fresh frame instead of waiting out the beat", async (
 });
 
 test("esc closes an open model, effort or login menu", () => {
-  const picker = keys.indexOf('if (e.key === "Escape" && document.querySelector(".sv-menu"))');
+  const picker = keys.indexOf('if (e.key === "Escape" && document.querySelector(".sv-menu:not(.leaving)"))');
   assert.ok(picker > 0, "esc with a menu open no longer closes the menu");
-  assert.match(cut(keys, 'if (e.key === "Escape" && document.querySelector(".sv-menu"))', "\n  }", "hold-numbers.js"), /closeEveryPicker\(\)/);
+  assert.match(cut(keys, 'if (e.key === "Escape" && document.querySelector(".sv-menu:not(.leaving)"))', "\n  }", "hold-numbers.js"), /closeEveryPicker\(\)/);
 });

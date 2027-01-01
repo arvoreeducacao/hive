@@ -1,5 +1,6 @@
 import { reloadConfig } from "./brand-face.js";
 import { arriveOnADraft } from "./draft-seat.js";
+import { enter } from "./entry.js";
 import { flushDrafts } from "./kept-drafts.js";
 import { PAGE_BEAT, openPopupTab, pullPages } from "./chat-and-panes.js";
 import { DEFAULT_SOUNDS, SWITCHED, VOLUME_DEFAULT, ensureAudio, flipNotice, playSound, setAnswered, setKnocks, setSound, setSounds, setVolume } from "./chimes-and-notices.js";
@@ -11,11 +12,11 @@ import { disarmLeader, paintKeys } from "./leader-key.js";
 import { LIMIT_BEAT, pullLimits } from "./limit-chip.js";
 import { RESOURCES_BEAT, pullResources } from "./resources.js";
 import { bootPlane } from "./plane.js";
-import { bootBrandFace, bootGaze, bootLanguage, bootPet } from "./preferences.js";
+import { bootBrandFace, bootGaze, bootLanguage, bootLook, bootPet } from "./preferences.js";
 import { pullThreads } from "./prs.js";
 import { CALM_KEY, DIM_KEY, paintCalm, paintPrefs } from "./pure-helpers.js";
 import { bootLayout } from "./seat-layout.js";
-import { bootSolid } from "./shared.js";
+import { bootSolid, wearKept } from "./shared.js";
 import { bootSttPrefs } from "./stt-prefs.js";
 import { DICTATION_BEAT, pullDictation } from "./stt.js";
 import { structPool } from "./structured-seats.js";
@@ -60,6 +61,8 @@ setSound(false, true);
 
 setAnswered(false, true);
 
+wearKept();
+
 bootLayout();
 
 bootPlane();
@@ -67,6 +70,8 @@ bootPlane();
 bootLanguage();
 
 bootSolid();
+
+bootLook();
 
 bootPet();
 
@@ -85,6 +90,8 @@ const openFleetSocket = (path) => (window.hiveLink ? new HiveSocket(path) : new 
 const hive = driveHive({ pull, every, open: openFleetSocket, sessions: () => st.data?.sessions || [] });
 
 hive.pull().then(() => arriveOnADraft());
+
+enter();
 
 document.addEventListener("visibilitychange", () => { if (document.hidden) flushDrafts(); });
 

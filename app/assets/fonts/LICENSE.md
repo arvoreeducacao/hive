@@ -55,6 +55,12 @@ Copyright 2016 The Inter Project Authors (https://github.com/rsms/inter)
 
 This Font Software is licensed under the SIL Open Font License, Version 1.1, the license copied below. Both files carry the variable weight axis. The latin one is the subset packaged by inter-ui 4.1.1 (variable-latin/InterVariable-subset.woff2), which keeps the stylistic sets the app turns on; the latin-ext one is the subset packaged by Fontsource (@fontsource-variable/inter 5.3.0).
 
+### Figtree
+
+Copyright 2022 The Figtree Project Authors (https://github.com/erikdkennedy/figtree)
+
+This Font Software is licensed under the SIL Open Font License, Version 1.1, the license copied below. Both files carry the variable weight axis and are the subsets packaged by Fontsource (@fontsource-variable/figtree 5.3.1).
+
 ### SIL Open Font License
 
 The SIL Open Font License, Version 1.1, is copied below, and is also available with a FAQ at:

@@ -1,6 +1,8 @@
 import { For, Show } from "solid-js";
 import { render } from "solid-js/web";
 import { createStore, reconcile } from "solid-js/store";
+import { cellLook } from "./cell-look.js";
+import { Waiting } from "./panels/waiting.jsx";
 
 function Seat(props) {
   return (
@@ -96,6 +98,7 @@ function RaycastSeat(props) {
       aria-selected={props.seat.picked ? "true" : undefined}
       tabindex="-1"
       data-name={props.seat.name}
+      data-where={props.seat.where || undefined}
       data-state={props.seat.state}
       data-said={props.seat.said}
       title={props.seat.hint}
@@ -234,7 +237,7 @@ function RaycastHead(props) {
               </div>
             </Show>
             <button type="button" class="rail-ico" data-rail-search title={props.rail.searchHint} aria-label={props.rail.searchHint}><svg aria-hidden="true"><use href="#i-mag" /></svg></button>
-            <button type="button" class="rail-new" data-rail-new title={props.rail.newHint} aria-label={props.rail.newSaid}><svg aria-hidden="true"><use href="#i-pen" /></svg><span class="lb">{props.rail.newSaid}</span><kbd>{props.rail.newKey}</kbd></button>
+            <button type="button" class="rail-new" data-rail-new title={props.rail.newHint} aria-label={props.rail.newSaid}><svg aria-hidden="true"><use href={props.rail.newMark || "#i-pen"} /></svg><span class="lb">{props.rail.newSaid}</span><kbd>{props.rail.newKey}</kbd></button>
           </>
         }
       >
@@ -310,7 +313,7 @@ function RaycastRail(props) {
       <Show when={props.rail.loading}>
         <div class="rail-blk">
           <div class="group-title"><span>{props.rail.loading}</span></div>
-          <Show when={props.rail.ghosts?.length} fallback={<For each={[150, 110, 132]}>{(width) => <div class="rail-skel"><i></i><i style={{ width: `${width}px` }}></i></div>}</For>}>
+          <Show when={props.rail.ghosts?.length} fallback={cellLook() ? <Waiting shape="list" say={props.rail.loading} /> : <For each={[150, 110, 132]}>{(width) => <div class="rail-skel"><i></i><i style={{ width: `${width}px` }}></i></div>}</For>}>
             <For each={props.rail.ghosts}>{(title) => <div class="rail-skel rail-ghost" aria-hidden="true"><i></i><span>{title}</span></div>}</For>
           </Show>
         </div>

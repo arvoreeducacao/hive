@@ -259,7 +259,7 @@ test("a write during a refresh is not undone by the read that started before it,
 
 test("the watch reads through the same reader: one call with the conversation, and the panel sees it too", async () => {
   const h = hive();
-  const comments = { nodes: [{ author: { login: "kody" }, createdAt: "2026-11-30T12:00:00Z", body: "found something" }] };
+  const comments = { nodes: [{ author: { login: "reviewer" }, createdAt: "2026-11-30T12:00:00Z", body: "found something" }] };
   h.reply(() => prNode({ comments, reviews: { nodes: [] } }));
   const [first] = await Promise.all([h.readForWatch("o/r#1"), h.readForWatch("o/r#2")]);
   assert.equal(h.batches.length, 1);
@@ -355,7 +355,7 @@ test("the old PR still in the cache does not decide whether a newer PR took its 
 test("a PR someone else opened, seen on a chat's screen, does not become that chat's", async () => {
   const h = hive();
   h.onScreen([{ name: "a-chat", prs: ["https://github.com/o/r/pull/1"] }]);
-  h.reply(() => prNode({ author: { login: "renata" } }));
+  h.reply(() => prNode({ author: { login: "renan" } }));
   const list = await h.collectPrs();
   assert.deepEqual(list, []);
   assert.equal(h.registry()[0].retired, true);
@@ -364,7 +364,7 @@ test("a PR someone else opened, seen on a chat's screen, does not become that ch
 test("a PR someone else opened that you pasted yourself stays on the panel", async () => {
   const h = hive();
   h.seed([{ key: "o/r#1", session: "a-chat", chosen: true }]);
-  h.reply(() => prNode({ author: { login: "renata" } }));
+  h.reply(() => prNode({ author: { login: "renan" } }));
   const list = await h.collectPrs();
   assert.equal(list.length, 1);
   assert.ok(!h.registry()[0].retired);
@@ -374,7 +374,7 @@ test("a PR someone else opened, seen by a chat that linked its own PR, does not 
   const h = hive();
   h.seed([{ key: "o/r#1", session: "a-chat" }, { key: "o/r#2", session: "a-chat" }]);
   h.link([{ session: "a-chat", where: "local", key: "o/r#2" }]);
-  h.reply((key) => prNode(key === "o/r#1" ? { author: { login: "rafael" } } : {}));
+  h.reply((key) => prNode(key === "o/r#1" ? { author: { login: "renan" } } : {}));
   const list = await h.collectPrs();
   assert.deepEqual(list.map((pr) => [pr.key, pr.session]), [["o/r#2", "a-chat"]]);
   assert.equal(h.registry().find((pr) => pr.key === "o/r#1").retired, true);
@@ -383,7 +383,7 @@ test("a PR someone else opened, seen by a chat that linked its own PR, does not 
 test("a PR with no chat behind it is left alone, whoever opened it", async () => {
   const h = hive();
   h.seed([{ key: "o/r#1", session: "" }]);
-  h.reply(() => prNode({ author: { login: "renata" } }));
+  h.reply(() => prNode({ author: { login: "renan" } }));
   const list = await h.collectPrs();
   assert.equal(list.length, 1);
   assert.ok(!h.registry()[0].retired);
@@ -393,7 +393,7 @@ test("when GitHub will not say who you are, no PR is taken off the panel", async
   const h = hive();
   h.nameless();
   h.seed([{ key: "o/r#1", session: "a-chat" }]);
-  h.reply(() => prNode({ author: { login: "renata" } }));
+  h.reply(() => prNode({ author: { login: "renan" } }));
   const list = await h.collectPrs();
   assert.equal(list.length, 1);
   assert.ok(!h.registry()[0].retired);
@@ -536,13 +536,13 @@ test("an empty log is not an error, it is just no lines", () => {
 const TALK_OWN = JSON.stringify({
   comments: [{ author: { login: "jonas" }, createdAt: "2026-08-20T12:00:00Z", body: "does it reproduce?", url: "u1" }],
   reviews: [
-    { author: { login: "vitor" }, submittedAt: "2026-08-20T13:00:00Z", body: "", state: "APPROVED" },
+    { author: { login: "vini" }, submittedAt: "2026-08-20T13:00:00Z", body: "", state: "APPROVED" },
     { author: { login: "ana" }, submittedAt: "2026-08-20T14:00:00Z", body: "", state: "COMMENTED" }
   ]
 });
 
 const TALK_INLINE = JSON.stringify([{
-  user: { login: "vitor" },
+  user: { login: "vini" },
   created_at: "2026-08-20T11:00:00Z",
   body: "extract this into a constant",
   path: "app/doctor/doctor-core.mjs",
@@ -573,14 +573,14 @@ test("a commit keeps the short sha, the headline and who wrote it", () => {
     oid: "a3f9c21b8e4d5f6a7b8c9d0e1f2a3b4c5d6e7f80",
     messageHeadline: "fix(cli): doctor stops when Canopy is down",
     messageBody: "why",
-    authors: [{ login: "umaArtemis" }],
+    authors: [{ login: "umaAmanda" }],
     committedDate: "2026-08-20T10:00:00Z"
   });
   assert.deepEqual(c, {
     sha: "a3f9c21",
     title: "fix(cli): doctor stops when Canopy is down",
     body: "why",
-    who: "umaArtemis",
+    who: "umaAmanda",
     when: "2026-08-20T10:00:00Z"
   });
 });

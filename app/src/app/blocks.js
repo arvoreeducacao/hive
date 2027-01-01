@@ -2,6 +2,7 @@ import { render } from "./arrange.js";
 import { phrase, raycastOn, st } from "./core.js";
 import { draftItem, drafts } from "./draft-seat.js";
 import { editors } from "./files-editor.js";
+import { firstWordsOf } from "./cell-opening.js";
 import { jobName, justCreated } from "./leader-key.js";
 import { isShelved, sweepSeatMarks } from "./seat-marks.js";
 import { swapSeats } from "./tiles.js";
@@ -107,7 +108,7 @@ function hideParked() {
       if (from) from.keys.splice(from.keys.indexOf(s.name), 1);
       hidden.set(s.name, { until: "parked", armed: false, from: from?.id || "" });
     }
-    document.dispatchEvent(new CustomEvent("hive:parked", { detail: { name: s.name, title: s.title || s.name, until: s.parked.until } }));
+    document.dispatchEvent(new CustomEvent("hive:parked", { detail: { name: s.name, title: s.title || s.name, until: s.parked.until, reply: s.parked.reply } }));
   }
   for (const key of [...parkSeen.keys()]) {
     if (!st.data.sessions.some((s) => s.name === key && !s.parked)) continue;
@@ -168,7 +169,7 @@ function wakeHidden() {
     }
     const state = s.raw || s.state;
     if (one.until === "parked") {
-      if (s.parked) continue;
+      if (s.parked && state !== "needs") continue;
       Object.assign(one, { until: "ends", armed: state === "working" });
       changed = true;
       continue;
@@ -197,6 +198,7 @@ const saveBlocks = () => {
   if (now === blocksSaved) return;
   blocksSaved = now;
   localStorage.setItem("hive.blocks", now);
+  document.dispatchEvent(new CustomEvent("hive:blocks"));
 };
 
 const saveBlockAt = (i) => { if (!soloSeat) localStorage.setItem("hive.block", String(i)); };
@@ -402,8 +404,9 @@ function bringShelvedIn(key) {
 
 function tidy() {
   if (soloSeat) {
-    const here = st.data.sessions.some((s) => s.name === soloSeat);
-    st.blocks = [{ id: "solo", label: "", manual: true, keys: here ? [soloSeat] : [] }];
+    const keys = st.data.sessions.some((s) => s.name === soloSeat) ? [soloSeat] : [];
+    const [held] = st.blocks;
+    if (st.blocks.length !== 1 || held.id !== "solo" || held.keys.join() !== keys.join()) st.blocks = [{ id: "solo", label: "", manual: true, keys }];
     st.block = 0;
     return;
   }
@@ -495,7 +498,7 @@ function labelOf(b, items) {
   return { txt: `${first} +${sess.length - 1}`, head: first };
 }
 
-const seatName = (s) => (s.kind !== "session" ? s.title || s.name || "" : s.naming ? phrase("new chat") : s.title || s.name);
+const seatName = (s) => (s.kind !== "session" ? s.title || s.name || "" : firstWordsOf(s) || (s.naming ? phrase("new chat") : s.title || s.name));
 
 function blockTitle(b, items) {
   const label = labelOf(b, items);
@@ -509,4 +512,4 @@ function blockTitle(b, items) {
     : phrase("{name} and {n} more seats: {names}", { name: head, n: rest.length, names: rest.join(", ") });
 }
 
-export { activeItems, stripItems, attachSeat, bringSeatIn, subchatOf, subchatOpen, blockMoveTo, blockNumber, blockTitle, blockWithRoom, blocksSaved, canGiveBack, detachSeat, detached, forgetSeat, giveSeatBack, bringShelvedIn, hideSeat, hidden, hiddenUntil, isHidden, shelvedAway, itemOf, labelOf, landOnBlock, mergeWholeBlocks, moveBlock, moveSeatToBlock, moveToNewBlock, newId, ofBlock, openBlock, readBlocks, readDetached, saveBlockAt, saveBlocks, saveDetached, seatGrace, seatsOf, seatsToTradeOn, seq, soloSeat, tidy, unhideSeat, wakeHidden };
+export { activeItems, seatName, stripItems, attachSeat, bringSeatIn, subchatOf, subchatOpen, blockMoveTo, blockNumber, blockTitle, blockWithRoom, blocksSaved, canGiveBack, detachSeat, detached, forgetSeat, giveSeatBack, bringShelvedIn, hideSeat, hidden, hiddenUntil, isHidden, shelvedAway, itemOf, labelOf, landOnBlock, mergeWholeBlocks, moveBlock, moveSeatToBlock, moveToNewBlock, newId, ofBlock, openBlock, readBlocks, readDetached, saveBlockAt, saveBlocks, saveDetached, seatGrace, seatsOf, seatsToTradeOn, seq, soloSeat, tidy, unhideSeat, wakeHidden };

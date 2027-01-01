@@ -144,3 +144,48 @@ export function markUp(text, asked) {
   if (cut < shown.length) parts.push({ text: shown.slice(cut) });
   return parts;
 }
+
+const SUBJECT_CAP = 90;
+const SEAT_NOTE = /^\[hive\] message from seat (\S+)(?: \([^)]*\))?\.\s+Answer it by name with the hive tools(?:[^.]*)\.\s*/i;
+const PERSON_NOTE = /^\[hive\] message from ([^\s,]+), the chat of someone else on the team[\s\S]*?or say nothing if it needs no reply\.\s*/i;
+const HIVE_LINE = /^(?:\[hive\]|\(the hive\b)/i;
+const NOTE_SENDER = /^\[hive\] message from (?:seat )?([^\s,.]+)/i;
+
+const oneLine = (text) => String(text || "").replace(/\s+/g, " ").trim();
+
+export function noteSender(text) {
+  return NOTE_SENDER.exec(String(text || "").trimStart())?.[1] || "";
+}
+
+export function noteBody(text) {
+  return String(text || "").trimStart().replace(SEAT_NOTE, "").replace(PERSON_NOTE, "").trim();
+}
+
+export function subjectOf(text) {
+  const said = oneLine(noteBody(text));
+  return HIVE_LINE.test(said) ? "" : said;
+}
+
+function subjectSource(session, says) {
+  const was = Array.isArray(session?.was) ? [...session.was].reverse() : [];
+  for (const one of [session?.title, ...was, ...says, session?.prompt]) {
+    const said = subjectOf(one);
+    if (said) return { said: one === session?.title ? said : said.slice(0, SUBJECT_CAP), theirs: PERSON_NOTE.test(String(one).trimStart()) };
+  }
+  return { said: "", theirs: false };
+}
+
+export const chatSubject = (session, says = []) => subjectSource(session, says).said;
+
+export const subjectIsTheirs = (session, says = []) => session?.theirs === true || subjectSource(session, says).theirs;
+
+export const chatKey = (session) => `${session.where}/${session.id}`;
+
+export function closeByMeaning(ranked, sessions, close) {
+  if (!close?.size) return [];
+  const held = new Set(ranked.map((one) => chatKey(one.session)));
+  return sessions
+    .map((session, order) => ({ session, order, score: 0, fit: close.get(chatKey(session)) || 0 }))
+    .filter((one) => one.fit && !held.has(chatKey(one.session)))
+    .sort((a, b) => b.fit - a.fit || a.order - b.order);
+}

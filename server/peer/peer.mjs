@@ -334,6 +334,7 @@ function compactSaid(event) {
     const parts = [];
     for (const block of event.message?.content || []) {
       if (block.type === "text" && block.text.trim()) parts.push(clip(block.text));
+      if (block.type === "aside") parts.push(`(note ${clip(block.text)})`);
       if (block.type === "tool_use") parts.push(`>${block.name}`);
     }
     return parts.length ? `it → ${parts.join(" ")}` : "";
@@ -362,6 +363,10 @@ const DEV_NAME = /^[a-z0-9][a-z0-9-]{0,30}$/;
 const ASK_CHARS = 1200;
 
 export const BUZZ_CHARS = 140;
+export const BUZZ_ANSWERS = 4;
+export const BUZZ_ANSWER_CHARS = 30;
+export const CALL_CHARS = 400;
+export const CALL_AHEAD_MS = 60 * 24 * 60 * 60 * 1000;
 
 export const SEAT_NOW_CEILING = 140;
 
@@ -435,8 +440,41 @@ export async function unlinkPr({ pr = "", env = process.env, ask = askTheApp } =
   return { name: self.name, key: String(done.said?.key || "") };
 }
 
-export async function buzzPhone(line, { env = process.env, ask = askTheApp } = {}) {
-  const text = String(line || "").replace(/\s+/g, " ").trim();
+const inOneLine = (text) => String(text || "").replace(/\s+/g, " ").trim();
+
+const answersOffered = (answers) => [...new Set((Array.isArray(answers) ? answers : []).map((one) => inOneLine(one).slice(0, BUZZ_ANSWER_CHARS)).filter(Boolean))].slice(0, BUZZ_ANSWERS);
+
+export function callTime(at, now = Date.now()) {
+  if (!String(at || "").trim()) return { at: 0 };
+  const asked = String(at).trim();
+  const when = Date.parse(asked);
+  if (!Number.isFinite(when)) return { error: "at is a date and time with the person's time zone, like 2026-03-09T14:50-03:00" };
+  if (!/T.*(Z|[+-]\d\d:?\d\d)$/i.test(asked)) return { error: `at needs the person's time zone at the end, like 2026-03-09T14:50-03:00. On this machine it is now ${new Date(now).toString()}` };
+  if (when < now - 60000) return { error: `that time has passed: it is now ${new Date(now).toString()}` };
+  if (when > now + CALL_AHEAD_MS) return { error: "a call is set at most 60 days ahead" };
+  return { at: when > now + 5000 ? when : 0 };
+}
+
+export async function callPhone({ line = "", answers = [], at = "", cancel = "", hang_up: over = false } = {}, { env = process.env, ask = askTheApp, now = Date.now() } = {}) {
+  const off = String(cancel || "").trim();
+  const text = inOneLine(line).slice(0, CALL_CHARS);
+  const rings = !off && !over;
+  if (rings && !text) return { error: "write the line they hear when they pick up" };
+  const when = callTime(at, now);
+  if (rings && when.error) return when;
+  const self = await me(env);
+  if (!self.name) return { error: "this seat has no name in the hive yet" };
+  const door = hiveDoor(self.base);
+  if (!existsSync(door)) return { error: "no hive answering on this machine" };
+  const offered = answersOffered(answers);
+  const rang = await ask(door, "POST", "/api/call", over ? { seat: self.name, over: true } : off ? { seat: self.name, off } : { seat: self.name, text, ...(when.at ? { at: when.at } : {}), ...(offered.length ? { answers: offered } : {}) });
+  if (!rang.ok) return { error: rang.error || "the hive would not call" };
+  return { ok: true, id: String(rang.said?.id || ""), at: when.at };
+}
+
+export async function buzzPhone(line, { answers = [], env = process.env, ask = askTheApp } = {}) {
+  const text = inOneLine(line);
+  const offered = answersOffered(answers);
   if (!text) return { error: "there is nothing to buzz about" };
   const self = await me(env);
   if (!self.name) return { error: "this seat has no name in the hive yet" };
@@ -445,7 +483,8 @@ export async function buzzPhone(line, { env = process.env, ask = askTheApp } = {
   const rang = await ask(door, "POST", "/api/buzz", {
     seat: self.name,
     where: self.where === "cloud" ? "cloud" : "local",
-    text: text.slice(0, BUZZ_CHARS)
+    text: text.slice(0, BUZZ_CHARS),
+    ...(offered.length ? { answers: offered } : {})
   });
   if (!rang.ok) return { error: rang.error || "the hive would not buzz" };
   return { ok: true, seat: self.name };
@@ -471,16 +510,17 @@ export async function setAppTheme(input, { env = process.env, ask = askTheApp } 
 
 export const SLACK_CHARS = 12000;
 
-export async function sayOnSlack(text, { env = process.env, ask = askTheApp } = {}) {
+export async function sayOnSlack(text, { to = "", react = "", env = process.env, ask = askTheApp } = {}) {
   const said = String(text || "").trim();
-  if (!said) return { error: "there is nothing to say on slack" };
+  const reaction = String(react || "").trim();
+  if (!said && !reaction) return { error: "there is nothing to say on slack" };
   const self = await me(env);
   if (!self.name) return { error: "this seat has no name in the hive yet" };
   const door = hiveDoor(self.base);
   if (!existsSync(door)) return { error: "no hive answering on this machine — the app has to be open where the chat is" };
-  const sent = await ask(door, "POST", "/api/slack/reply", { name: self.name, where: self.side, text: said.slice(0, SLACK_CHARS) });
+  const sent = await ask(door, "POST", "/api/slack/reply", { name: self.name, where: self.side, text: said.slice(0, SLACK_CHARS), ...(String(to || "").trim() ? { to: String(to).trim() } : {}), ...(reaction ? { react: reaction } : {}) });
   if (!sent.ok) return { error: sent.error || "the hive would not put it on slack" };
-  return { ok: true, channel: sent.said?.channel || "", thread: sent.said?.thread || "" };
+  return { ok: true, channel: sent.said?.channel || "", thread: sent.said?.thread || "", ...(sent.said?.reacted ? { reacted: sent.said.reacted } : {}), ...(sent.said?.reactionError ? { reactionError: sent.said.reactionError } : {}) };
 }
 
 export async function browserProfile({ profile, env = process.env, ask = askTheApp } = {}) {
@@ -540,12 +580,12 @@ export async function browserConsole({ env = process.env, ask = askTheApp } = {}
   return done && done.ok ? (done.said || {}) : { error: (done && done.error) || "the console read did not come back" };
 }
 
-export async function browserShoot({ env = process.env, ask = askTheApp } = {}) {
+export async function browserShoot({ full = false, ref = "", env = process.env, ask = askTheApp } = {}) {
   const self = await me(env);
   if (!self.name) return { error: "this session has no seat — drive the browser from a chat in the hive" };
   const door = hiveDoor(self.base);
   if (!existsSync(door)) return { error: "no hive answering on this machine — the app has to be open where the pane is" };
-  const done = await ask(door, "POST", "/api/browser/shoot", { name: self.name, where: self.side });
+  const done = await ask(door, "POST", "/api/browser/shoot", { name: self.name, where: self.side, ...(ref ? { ref } : full ? { full: true } : {}) });
   return done && done.ok ? (done.said || {}) : { error: (done && done.error) || "the shot did not come back" };
 }
 
@@ -568,12 +608,12 @@ export async function browserMap({ env = process.env, ask = askTheApp } = {}) {
   return done && done.ok ? (done.said || {}) : { error: (done && done.error) || "the page did not answer with its shape" };
 }
 
-export async function browserClick({ ref, x, y, env = process.env, ask = askTheApp } = {}) {
+export async function browserClick({ ref, x, y, button = "left", double = false, modifiers = [], env = process.env, ask = askTheApp } = {}) {
   const self = await me(env);
   if (!self.name) return { error: "this session has no seat — drive the browser from a chat in the hive" };
   const door = hiveDoor(self.base);
   if (!existsSync(door)) return { error: "no hive answering on this machine — the app has to be open where the pane is" };
-  const done = await ask(door, "POST", "/api/browser/click", { name: self.name, where: self.side, ref, x, y });
+  const done = await ask(door, "POST", "/api/browser/click", { name: self.name, where: self.side, ref, x, y, button, double, modifiers });
   return done && done.ok ? (done.said || {}) : { error: (done && done.error) || "the click did not come back" };
 }
 
@@ -604,7 +644,7 @@ export async function browserKey({ key, env = process.env, ask = askTheApp } = {
   return done && done.ok ? (done.said || {}) : { error: (done && done.error) || "the key did not come back" };
 }
 
-export async function browserWait({ text, gone = false, seconds = 10, env = process.env, ask = askTheApp } = {}) {
+export async function browserWait({ text = "", gone = false, seconds, env = process.env, ask = askTheApp } = {}) {
   const self = await me(env);
   if (!self.name) return { error: "this session has no seat — drive the browser from a chat in the hive" };
   const door = hiveDoor(self.base);
@@ -640,12 +680,12 @@ export async function browserStep({ way, env = process.env, ask = askTheApp } = 
   return done && done.ok ? (done.said || {}) : { error: (done && done.error) || `the ${way} did not come back` };
 }
 
-export async function browserUpload({ ref, files = [], env = process.env, ask = askTheApp } = {}) {
+export async function browserUpload({ ref, files = [], drop = false, env = process.env, ask = askTheApp } = {}) {
   const self = await me(env);
   if (!self.name) return { error: "this session has no seat — drive the browser from a chat in the hive" };
   const door = hiveDoor(self.base);
   if (!existsSync(door)) return { error: "no hive answering on this machine — the app has to be open where the pane is" };
-  const done = await ask(door, "POST", "/api/browser/upload", { name: self.name, where: self.side, ref, files });
+  const done = await ask(door, "POST", "/api/browser/upload", { name: self.name, where: self.side, ref, files, ...(drop ? { drop: true } : {}) });
   return done && done.ok ? (done.said || {}) : { error: (done && done.error) || "the file did not reach the page" };
 }
 
@@ -656,6 +696,15 @@ export async function browserNetwork({ about = "", failedOnly = false, env = pro
   if (!existsSync(door)) return { error: "no hive answering on this machine — the app has to be open where the pane is" };
   const done = await ask(door, "POST", "/api/browser/network", { name: self.name, where: self.side, about, failedOnly });
   return done && done.ok ? (done.said || {}) : { error: (done && done.error) || "the calls did not come back" };
+}
+
+export async function browserAct({ path, payload = {}, missing = "the page did not answer", timeout = 30000, env = process.env, ask = askTheApp } = {}) {
+  const self = await me(env);
+  if (!self.name) return { error: "this session has no seat — drive the browser from a chat in the hive" };
+  const door = hiveDoor(self.base);
+  if (!existsSync(door)) return { error: "no hive answering on this machine — the app has to be open where the pane is" };
+  const done = await ask(door, "POST", `/api/browser/${path}`, { ...payload, name: self.name, where: self.side }, { timeout });
+  return done && done.ok ? (done.said || {}) : { error: (done && done.error) || missing };
 }
 
 export const DEVICE_OPEN_WAIT = 160000;
@@ -711,6 +760,35 @@ export async function askPerson(to, question, { env = process.env } = {}) {
 
 export const hiveDoor = (base) => socketPathFor({ home: base });
 
+export const isPersonChat = (raw) => /^[^\s/]+\/[^\s/]+$/.test(String(raw || "").trim());
+
+export async function bondCall(op, payload = {}, { env = process.env, ask = askTheApp } = {}) {
+  const self = await me(env);
+  if (!self.name) return { error: "only a named chat of the hive can connect to someone else's" };
+  const door = hiveDoor(self.base);
+  if (!existsSync(door)) return { error: "the Hive app is not open on this machine, and it is what carries messages to other people" };
+  const done = await ask(door, "POST", `/api/bonds/${op}`, { ...payload, name: self.name });
+  return done.ok ? done.said : { error: done.error || "the Hive did not take it", unknown: !!done.said?.unknown };
+}
+
+export async function bondsOf({ env = process.env, ask = askTheApp } = {}) {
+  const self = await me(env);
+  const door = self.name ? hiveDoor(self.base) : "";
+  if (!door || !existsSync(door)) return { people: [], bonds: [] };
+  const done = await ask(door, "GET", `/api/bonds?seat=${encodeURIComponent(self.name)}`, undefined, { timeout: 5000 });
+  return done.ok ? { people: done.said?.people || [], bonds: done.said?.bonds || [] } : { people: [], bonds: [] };
+}
+
+export function personRoster({ people = [], bonds = [] } = {}) {
+  const open = bonds.filter((one) => one.state === "open");
+  const asked = bonds.filter((one) => one.state === "asked");
+  const out = [];
+  if (open.length) out.push("", `connected chats of other people (${open.length})`, ...open.map((one) => `· ${one.handle} · message or ask it by that name; you cannot read it`));
+  if (asked.length) out.push("", ...asked.map((one) => `· waiting for ${one.dev} to accept a connection`));
+  if (people.length) out.push("", `people you can ask for a connection with connect_person: ${people.map((one) => one.dev).join(", ")}`);
+  return out;
+}
+
 function askTheApp(door, method, path, payload, { timeout = 120000 } = {}) {
   return new Promise((resolve) => {
     const body = payload === undefined ? "" : JSON.stringify(payload);
@@ -735,12 +813,12 @@ function askTheApp(door, method, path, payload, { timeout = 120000 } = {}) {
 export const SECRET_WAIT_DEFAULT_SECONDS = 600;
 export const SECRET_WAIT_MAX_SECONDS = 1800;
 
-export async function requestSecret({ label, why = "", url = "", envKey = "", waitSeconds = SECRET_WAIT_DEFAULT_SECONDS, env = process.env, ask = askTheApp, pause = (ms) => new Promise((go) => setTimeout(go, ms)) } = {}) {
+export async function requestSecret({ label, why = "", url = "", code = 0, envKey = "", waitSeconds = SECRET_WAIT_DEFAULT_SECONDS, env = process.env, ask = askTheApp, pause = (ms) => new Promise((go) => setTimeout(go, ms)) } = {}) {
   const self = await me(env);
   if (!self.name) return { error: "this session has no seat — ask for a secret from a chat in the hive" };
   const door = hiveDoor(self.base);
   if (!existsSync(door)) return { error: "no hive answering on this machine — the app has to be open to take the secret" };
-  const opened = await ask(door, "POST", "/api/secrets/ask", { seat: self.name, where: self.side, label, why, ...(url ? { url } : {}), ...(envKey ? { envKey } : {}) });
+  const opened = await ask(door, "POST", "/api/secrets/ask", { seat: self.name, where: self.side, label, why, ...(url ? { url } : {}), ...(code ? { code } : {}), ...(envKey ? { envKey } : {}) });
   if (!opened.ok) return { error: opened.error || "the hive would not open the request" };
   const id = opened.said.ask.id;
   const wait = Math.min(SECRET_WAIT_MAX_SECONDS, Math.max(30, Number(waitSeconds) || SECRET_WAIT_DEFAULT_SECONDS)) * 1000;
@@ -758,6 +836,26 @@ export async function requestSecret({ label, why = "", url = "", envKey = "", wa
   return { state: "timeout" };
 }
 
+export async function fillSecret({ fields, item = "", account = "", why = "", waitSeconds = SECRET_WAIT_DEFAULT_SECONDS, env = process.env, ask = askTheApp, pause = (ms) => new Promise((go) => setTimeout(go, ms)) } = {}) {
+  const self = await me(env);
+  if (!self.name) return { error: "this session has no seat — fill a page from a chat in the hive" };
+  const door = hiveDoor(self.base);
+  if (!existsSync(door)) return { error: "no hive answering on this machine — the app has to be open to fill the page" };
+  const opened = await ask(door, "POST", "/api/secrets/fill", { seat: self.name, where: self.side, fields, why, ...(item ? { item } : {}), ...(account ? { account } : {}) });
+  if (!opened.ok) return { error: opened.error || "the hive would not open the request" };
+  const { id, fill } = opened.said.ask;
+  const until = Date.now() + Math.min(SECRET_WAIT_MAX_SECONDS, Math.max(30, Number(waitSeconds) || SECRET_WAIT_DEFAULT_SECONDS)) * 1000;
+  while (Date.now() < until) {
+    await pause(1000);
+    const seen = await ask(door, "GET", `/api/secrets/ask?id=${encodeURIComponent(id)}&seat=${encodeURIComponent(self.name)}`);
+    if (!seen.ok) return { error: seen.error || "the request is gone" };
+    const { state, filled = [], note = "" } = seen.said.ask;
+    if (state !== "pending") return { state, filled, note, fields: fill?.fields || [] };
+  }
+  await ask(door, "POST", "/api/secrets/cancel", { id, seat: self.name });
+  return { state: "timeout", filled: [], note: "", fields: fill?.fields || [] };
+}
+
 export async function noteTask({ text, env = process.env, ask = askTheApp } = {}) {
   const self = await me(env);
   if (!self.name) return { error: "this session has no seat — write tasks from a chat in the hive" };
@@ -770,15 +868,16 @@ export async function noteTask({ text, env = process.env, ask = askTheApp } = {}
   return { task: kept.said?.task || null };
 }
 
-export async function parkSeat({ until, task, why = "", check = "", env = process.env, ask = askTheApp } = {}) {
+export async function parkSeat({ until, task, why = "", check = "", every, reply, watch, env = process.env, ask = askTheApp } = {}) {
   const self = await me(env);
   if (!self.name) return { error: "this session has no seat — park from a chat in the hive" };
   if (self.side && self.side !== "local") return { error: "only a chat on this machine can park for now" };
   const door = hiveDoor(self.base);
   if (!existsSync(door)) return { error: "no hive answering on this machine — the app has to be open to park" };
-  const kept = await ask(door, "POST", "/api/parked", { name: self.name, until, task, why, check });
+  const kept = await ask(door, "POST", "/api/parked", { name: self.name, until, task, why, check, ...(every ? { every } : {}), ...(reply ? { reply } : {}), ...(watch ? { watch } : {}) });
   if (!kept.ok) return { error: kept.error || "the hive would not park this chat" };
-  return { until: kept.said?.park?.until, when: kept.said?.when || "", check: !!kept.said?.park?.check };
+  const park = kept.said?.park || {};
+  return { until: park.until, when: kept.said?.when || "", check: !!park.check, watch: park.watch?.tool || "", waits: kept.said?.waits || [], every: kept.said?.every || 0 };
 }
 
 export async function watchPrs({ on, env = process.env, ask = askTheApp } = {}) {
@@ -792,6 +891,23 @@ export async function watchPrs({ on, env = process.env, ask = askTheApp } = {}) 
   return on === true ? { watch: done.said?.watch || { keys: [], wakes: 0, cap: 0 } } : { stopped: true };
 }
 
+function drivePublished(said, fallbackTitle) {
+  const drive = said?.drive || {};
+  return {
+    on: "drive",
+    title: drive.title || fallbackTitle,
+    label: drive.label || "",
+    status: drive.status || "",
+    tab: drive.tab || "",
+    version: Number(drive.version) || 0,
+    created: drive.created === true,
+    unchanged: drive.unchanged === true,
+    moved: drive.moved === true,
+    url: drive.url || "",
+    ...(drive.document ? { document: drive.document } : {})
+  };
+}
+
 export async function publishProposal({ proposal, page, label = "", reopen = false, env = process.env, ask = askTheApp } = {}) {
   const self = await me(env);
   if (!self.name) return { error: "this session has no seat — publish from a chat in the hive" };
@@ -801,54 +917,61 @@ export async function publishProposal({ proposal, page, label = "", reopen = fal
   if (!existsSync(door)) return { error: "no hive answering on this machine — the app has to be open to publish" };
 
   const named = canonicalLabel(label);
-  const shelved = await ask(door, "POST", "/api/shelf/publish", { name: self.name, where: self.side, proposal: String(proposal || ""), title, label: named, tab: "telas", reopen: Boolean(reopen), at: Date.now() });
-  if (!shelved.ok) return { error: `the shelf refused the proposal: ${shelved.error || "no reason given"}` };
-  const meta = shelved.said?.meta || {};
+  const sent = await ask(door, "POST", "/api/shelf/publish", { name: self.name, where: self.side, proposal: String(proposal || ""), title, label: named, tab: "telas", reopen: Boolean(reopen), at: Date.now() });
+  if (!sent.ok) return { error: `the proposal did not go up: ${sent.error || "no reason given"}` };
+  if (!sent.said?.meta) return { ...drivePublished(sent.said, title), proposal: String(proposal || "") };
+  const meta = sent.said.meta;
   const listed = meta.tabs?.telas?.proposals || [];
-  const added = shelved.said?.proposal || listed[listed.length - 1] || {};
+  const added = sent.said.proposal || listed[listed.length - 1] || {};
   return {
+    on: "shelf",
     title: meta.title || title,
     label: meta.label || "",
     slug: meta.slug || "",
     tab: "telas",
     proposal: added,
     proposals: listed.length,
-    pinned: Object.keys(added.screens || {}).length,
-    pushed: Boolean(shelved.said?.pushed),
+    pushed: Boolean(sent.said.pushed),
     url: shelfDeepLink(meta.slug, "telas", listed.length),
-    held: shelved.said?.held || ""
+    held: sent.said.held || ""
   };
 }
 
-export async function publishPage({ path, label = "", tab = "", reopen = false, env = process.env, ask = askTheApp } = {}) {
+export async function publishPage({ path, page = "", label = "", tab = "", reopen = false, model = "", documentVersion = 0, env = process.env, ask = askTheApp } = {}) {
   const self = await me(env);
   if (!self.name) return { error: "this session has no seat — publish from a chat in the hive" };
-  if (!/\.html?$/i.test(String(path || ""))) return { error: "a page is an html file" };
+  const markdown = /\.md$/i.test(String(path || ""));
+  if (!markdown && !/\.html?$/i.test(String(path || ""))) return { error: "a page is an html file, or a Markdown file given with the page's title" };
+  const title = String(page || "").trim();
+  if (markdown && !title) return { error: "which page is this Markdown for? give the page's title, the same <title> as its RFC and plan" };
+  const version = Number(documentVersion ?? 0);
+  if (markdown && (!Number.isInteger(version) || version < 0)) return { error: "document_version is the whole number the Drive named when it said the document changed" };
   const door = hiveDoor(self.base);
   if (!existsSync(door)) return { error: "no hive answering on this machine — the app has to be open where the page is" };
 
   const at = Date.now();
   const named = canonicalLabel(label);
-  const kept = await ask(door, "POST", "/api/artifact/keep", { name: self.name, where: self.side, path, label: named, tab, url: "", at, shelve: false });
-  if (!kept.ok) return { error: kept.error || "the hive would not keep the page" };
-
-  const shelved = await ask(door, "POST", "/api/shelf/publish", { name: self.name, where: self.side, path, label: named, tab, url: "", reopen: Boolean(reopen), at });
-  if (!shelved.ok) return { error: `the page is kept on this machine, but the shelf refused it: ${shelved.error || "no reason given"}` };
+  const body = { name: self.name, where: self.side, path, label: named, tab, url: "", reopen: Boolean(reopen), model: String(model || ""), at };
+  const sent = await ask(door, "POST", "/api/shelf/publish", markdown ? { ...body, title, ...(version ? { documentVersion: version } : {}) } : body);
+  if (!sent.ok && markdown) return { error: sent.error || "the Markdown did not go up: no reason given" };
+  if (!sent.ok) return { error: `the page is kept on this machine, but it did not go up: ${sent.error || "no reason given"}` };
+  if (!sent.said?.meta) return drivePublished(sent.said, "");
   const shelf = await ask(door, "GET", "/api/shelf");
-  const meta = shelved.said?.meta || {};
-  const kind = shelved.said?.tab || "";
+  const meta = sent.said.meta;
+  const kind = sent.said.tab || "";
   const versions = meta.tabs?.[kind]?.versions || [];
   const head = versions[versions.length - 1];
   return {
+    on: "shelf",
     title: meta.title || "",
     label: meta.label || named,
     slug: meta.slug || "",
     tab: kind,
     version: head?.n || 0,
-    pushed: Boolean(shelved.said?.pushed),
+    pushed: Boolean(sent.said.pushed),
     url: shelfDeepLink(meta.slug, kind, head?.n || 0),
     source: shelfPageUrl(shelf.said?.repo || "", meta.slug, kind, head?.n || 0),
-    held: shelved.said?.held || ""
+    held: sent.said.held || ""
   };
 }
 

@@ -43,7 +43,6 @@ test("the strings the palette, the usage screen and the day screen paint go thro
   assert.match(src("app/usage.js"), /say: say \? phrase\(say\) : ""/);
   assert.match(src("app/usage.js"), /mean: number\(p\.mean_when_active\)/);
   assert.match(src("app/arrange.js"), /phrase\("\{dev\}'s hive", \{ dev: st\.mirrorDev \}\)/);
-  assert.match(src("app/day.js"), /const byHandSay = \(n\) => n === 1 \? phrase\("1 chat you opened by hand"\)/);
 });
 
 test("the row dot and the sync strip of the history no longer share a class, so neither wears the other's size", () => {

@@ -36,6 +36,7 @@ export function keepDraft(name, text, extras) {
   const said = String(text ?? "");
   const held = mine.get(name);
   const kept = extrasOf(extras ?? (held && held.text === said ? held.extras : NO_EXTRAS));
+  if (!held && !said && sameExtras(kept, NO_EXTRAS) && !draftsOnServer()[name]) return;
   if (held && held.text === said && sameExtras(held.extras, kept)) return;
   mine.set(name, { text: said, extras: kept, at: Date.now(), sent: 0 });
   clearTimeout(waiting.get(name));
@@ -68,16 +69,18 @@ export function draftExtrasKept(name) {
 }
 
 export function draftFromElsewhere(name, shown, typing) {
+  if (!st.data?.drafts) return null;
   const onServer = draftsOnServer()[name];
-  if (!onServer) return null;
-  const at = Number(onServer.at) || 0;
   const held = mine.get(name);
-  if (held && at <= held.at) return null;
+  if (!onServer && !(held?.seen && held.text)) return null;
+  const at = Number(onServer?.at) || 0;
+  if (held && at === held.at && onServer?.text === held.text) held.seen = true;
+  if (held && onServer && at <= held.at) return null;
   if (typing && Date.now() - (held?.at || 0) < TYPING_FOR) return null;
-  const said = String(onServer.text || "");
-  if (said === shown) return null;
-  mine.set(name, { text: said, extras: extrasOf(onServer), at, sent: at });
-  return said;
+  const said = String(onServer?.text || "");
+  const when = onServer ? at : held.at;
+  mine.set(name, { text: said, extras: extrasOf(onServer), at: when, sent: when, seen: !!onServer });
+  return said === shown ? null : said;
 }
 
 export function forgetDraft(name) {

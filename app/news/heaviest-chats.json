@@ -1,0 +1,16 @@
+{
+  "order": 0,
+  "title": { "en": "See which chats weigh the most", "pt-BR": "Veja quais chats mais pesaram" },
+  "text": { "en": "The Usage page lists how much each chat took in the last 7 days, and lets you summarize, close or resume it right there.", "pt-BR": "A página Uso mostra quanto cada chat gastou nos últimos 7 dias, e ali mesmo você resume, fecha ou retoma." },
+  "words": {
+    "one": { "en": "Sales by store", "pt-BR": "Vendas por loja" },
+    "two": { "en": "Catalog photos", "pt-BR": "Fotos do catálogo" },
+    "three": { "en": "Site search", "pt-BR": "Busca do site" },
+    "four": { "en": "January coupon", "pt-BR": "Cupom de janeiro" },
+    "size": { "en": "Conversation size", "pt-BR": "Tamanho da conversa" },
+    "before": { "en": "412k", "pt-BR": "412 mil" },
+    "after": { "en": "38k", "pt-BR": "38 mil" },
+    "act": { "en": "Summarize", "pt-BR": "Resumir" },
+    "done": { "en": "Summarized", "pt-BR": "Resumida" }
+  }
+}

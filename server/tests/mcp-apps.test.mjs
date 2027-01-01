@@ -26,22 +26,22 @@ function fakeSession({ statuses, html = APP_HTML, meta = { ui: { prefersBorder: 
 }
 
 const metabase = (tools) => ({ name: "metabase", status: "connected", tools });
-const loans = { name: "sales_by_region", title: "Vendas por região", description: "Sales per region in a month", annotations: { readOnly: true }, _meta: { ui: { resourceUri: "ui://sales/app.html" } } };
+const loans = { name: "loans_by_network", title: "Empréstimos por rede", description: "Loans per network in a month", annotations: { readOnly: true }, _meta: { ui: { resourceUri: "ui://loans/app.html" } } };
 const save = { name: "save_card", annotations: {}, _meta: { ui: { visibility: ["app"] } } };
 const hidden = { name: "drop_table", annotations: {}, _meta: { ui: { visibility: ["model"] } } };
 
 test("a tool call can carry an app only when it is an MCP tool of a server other than the hive's own", () => {
-  assert.equal(mightCarryApp("mcp__metabase__sales_by_region"), true);
+  assert.equal(mightCarryApp("mcp__metabase__loans_by_network"), true);
   assert.equal(mightCarryApp("mcp__hive__html_render"), false);
   assert.equal(mightCarryApp("Bash"), false);
   assert.equal(claudeToolName("my server", "do.it"), "mcp__my_server__do_it");
 });
 
 test("the app's tool is found only when one connected server owns the name and no other server's prefix overlaps it", () => {
-  assert.equal(findAppTool([metabase([loans])], "mcp__metabase__sales_by_region").tool.name, "sales_by_region");
-  assert.equal(findAppTool([{ ...metabase([loans]), status: "pending" }], "mcp__metabase__sales_by_region"), null);
-  assert.equal(findAppTool([metabase([loans]), { name: "metabase__x", status: "connected", tools: [] }], "mcp__metabase__sales_by_region"), null, "a server whose name starts the same could have sent it");
-  assert.equal(findAppTool([metabase([loans, { ...loans }])], "mcp__metabase__sales_by_region"), null, "two tools under one name are ambiguous");
+  assert.equal(findAppTool([metabase([loans])], "mcp__metabase__loans_by_network").tool.name, "loans_by_network");
+  assert.equal(findAppTool([{ ...metabase([loans]), status: "pending" }], "mcp__metabase__loans_by_network"), null);
+  assert.equal(findAppTool([metabase([loans]), { name: "metabase__x", status: "connected", tools: [] }], "mcp__metabase__loans_by_network"), null, "a server whose name starts the same could have sent it");
+  assert.equal(findAppTool([metabase([loans, { ...loans }])], "mcp__metabase__loans_by_network"), null, "two tools under one name are ambiguous");
 });
 
 test("only a ui:// resource is an app, under the current key or the deprecated flat one", () => {
@@ -65,7 +65,7 @@ test("the app document is the HTML content of the resource, within its size, fro
 });
 
 test("without a tool title, the app is named by its own document, and only then by the tool", () => {
-  assert.equal(documentTitleOf("<html><head><title>  Vendas\n por região </title></head>"), "Vendas por região");
+  assert.equal(documentTitleOf("<html><head><title>  Empréstimos\n por rede </title></head>"), "Empréstimos por rede");
   assert.equal(documentTitleOf("<p>no title</p>"), "");
 });
 
@@ -80,17 +80,17 @@ test("an app tool call is captured into the chat's own folder, and the event nam
   const base = await mkdtemp(join(tmpdir(), "hive-mcp-app-"));
   try {
     const session = fakeSession({ statuses: [metabase([loans, save])] });
-    const event = await captureMcpApp({ session, base, seat: "loans-chat", toolUse: { id: "toolu_1", name: "mcp__metabase__sales_by_region", input: { month: "2026-10" } }, result: { content: [], structuredContent: { rows: [] } } });
+    const event = await captureMcpApp({ session, base, seat: "loans-chat", toolUse: { id: "toolu_1", name: "mcp__metabase__loans_by_network", input: { month: "2026-10" } }, result: { content: [], structuredContent: { rows: [] } } });
     assert.equal(event.subtype, "mcp_app");
     assert.equal(event.tool_use_id, "toolu_1");
     assert.deepEqual(Object.keys(event.app).sort(), ["id", "prefersBorder", "server", "title", "tool"]);
-    assert.deepEqual(session.reads, [{ server: "metabase", uri: "ui://sales/app.html" }]);
+    assert.deepEqual(session.reads, [{ server: "metabase", uri: "ui://loans/app.html" }]);
     const kept = await readdir(join(base, "mcp-apps", "loans-chat"));
     assert.deepEqual(kept.sort(), [`${event.app.id}.html`, `${event.app.id}.json`]);
     assert.equal(await readFile(join(base, "mcp-apps", "loans-chat", `${event.app.id}.html`), "utf8"), APP_HTML);
     const meta = JSON.parse(await readFile(join(base, "mcp-apps", "loans-chat", `${event.app.id}.json`), "utf8"));
     assert.equal(meta.server, "metabase");
-    assert.equal(meta.description, "Sales per region in a month");
+    assert.equal(meta.description, "Loans per network in a month");
     assert.deepEqual(meta.input, { month: "2026-10" });
     assert.deepEqual(meta.result.structuredContent, { rows: [] });
     assert.equal(await captureMcpApp({ session, base, seat: "loans-chat", toolUse: { id: "t2", name: "mcp__metabase__save_card", input: {} }, result: {} }), null, "a tool without a ui resource has no app");
@@ -102,14 +102,14 @@ test("an app tool call is captured into the chat's own folder, and the event nam
 
 test("a server that never answers the resource read leaves a plain tool row after the wait", async () => {
   const session = { mcpServerStatus: async () => [metabase([loans])], readMcpResource: () => new Promise(() => {}) };
-  await assert.rejects(captureMcpApp({ session, base: tmpdir(), seat: "x", toolUse: { id: "t", name: "mcp__metabase__sales_by_region" }, result: {}, ms: 30 }), /took too long/);
+  await assert.rejects(captureMcpApp({ session, base: tmpdir(), seat: "x", toolUse: { id: "t", name: "mcp__metabase__loans_by_network" }, result: {}, ms: 30 }), /took too long/);
 });
 
 async function withApp(statuses, run) {
   const base = await mkdtemp(join(tmpdir(), "hive-mcp-app-ops-"));
   try {
     const session = fakeSession({ statuses });
-    const event = await captureMcpApp({ session, base, seat: "loans-chat", toolUse: { id: "toolu_1", name: "mcp__metabase__sales_by_region", input: {} }, result: {} });
+    const event = await captureMcpApp({ session, base, seat: "loans-chat", toolUse: { id: "toolu_1", name: "mcp__metabase__loans_by_network", input: {} }, result: {} });
     await run({ session, base, app: event.app.id });
   } finally {
     await rm(base, { recursive: true, force: true });
@@ -119,15 +119,15 @@ async function withApp(statuses, run) {
 test("the app reaches only tools of its own server that let the app call them, and says which ones change things", async () => {
   await withApp([metabase([loans, save, hidden]), { name: "github", status: "connected", tools: [{ name: "delete_repo" }] }], async ({ session, base, app }) => {
     const ops = mcpAppOps({ session: () => session, base, seat: "loans-chat" });
-    assert.deepEqual(await ops.mcpAppTool({ app, tool: "sales_by_region" }), { server: "metabase", tool: "sales_by_region", title: "Vendas por região", readOnly: true, callable: true });
+    assert.deepEqual(await ops.mcpAppTool({ app, tool: "loans_by_network" }), { server: "metabase", tool: "loans_by_network", title: "Empréstimos por rede", readOnly: true, callable: true });
     assert.deepEqual(await ops.mcpAppTool({ app, tool: "save_card" }), { server: "metabase", tool: "save_card", title: "save_card", readOnly: false, callable: true });
     await assert.rejects(ops.mcpAppTool({ app, tool: "delete_repo" }), /metabase has no tool called delete_repo/, "another server's tool is out of reach");
     await assert.rejects(ops.mcpAppCall({ app, tool: "drop_table", arguments: {} }), /does not let its app call/);
     const saved = await ops.mcpAppCall({ app, tool: "save_card", arguments: { month: "2026-10" } });
     assert.deepEqual(saved, { content: [{ type: "text", text: "saved" }] });
     assert.deepEqual(session.calls, [{ subtype: "mcp_call", tool: "mcp__metabase__save_card", arguments: { month: "2026-10" }, result_not_for_model: true }]);
-    await ops.mcpAppRead({ app, uri: "ui://sales/other.html" });
-    assert.deepEqual(session.reads.at(-1), { server: "metabase", uri: "ui://sales/other.html" });
+    await ops.mcpAppRead({ app, uri: "ui://loans/other.html" });
+    assert.deepEqual(session.reads.at(-1), { server: "metabase", uri: "ui://loans/other.html" });
     await assert.rejects(ops.mcpAppCall({ app: "../../etc", tool: "save_card" }), /not an app of this chat/);
     await assert.rejects(ops.mcpAppCall({ app: "6f1d3c2a-9b8e-4c7d-a6f5-000000000000", tool: "save_card" }), /no longer on disk/);
   });

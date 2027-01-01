@@ -5,7 +5,7 @@ import { lucide } from "./lucide.js";
 import { openShotFrom } from "./picture-preview.js";
 import { kindedTabOn, openKindedTab, registerTabKind, sidePanelMaxed, toggleMax } from "./side-panel.js";
 import { structPool } from "./structured-seats.js";
-import { onSubagentChange, runLabel, subagentRun, subagentRuns } from "./subagent-runs.js";
+import { onSubagentChange, runLabel, showsRun, subagentRun, subagentRuns } from "./subagent-runs.js";
 import { liveFor } from "./timeline-rows.js";
 import { oneLine } from "./tool-face.js";
 
@@ -107,8 +107,8 @@ function canStop(e, run) {
 
 const stopAskedNow = (run) => !!run.stopAsked && Date.now() - run.stopAsked < STOP_PATIENCE;
 
-function placeButton() {
-  return sidePanelMaxed()
+function placeButton(name) {
+  return sidePanelMaxed(name)
     ? `<button type="button" class="sa-btn" data-act="sa-place">${lucide("arrowUpLeft")}<span>${esc(phrase("Open parent"))}</span></button>`
     : `<button type="button" class="sa-btn" data-act="sa-place">${lucide("maximize")}<span>${esc(phrase("Open in the center"))}</span></button>`;
 }
@@ -118,7 +118,7 @@ function paintActs(acts, e, run) {
   const stop = canStop(e, run)
     ? `<button type="button" class="sa-btn sa-stop" data-act="sa-stop" data-run="${esc(run.id)}"${stopping ? " disabled" : ""}>${lucide(stopping ? "working" : "stop")}<span>${esc(stopping ? phrase("Stopping…") : phrase("Stop"))}</span></button>`
     : "";
-  const html = stop + placeButton();
+  const html = stop + placeButton(e.name);
   if (acts.dataset.h !== html) {
     acts.innerHTML = html;
     acts.dataset.h = html;
@@ -153,7 +153,7 @@ function paintMissing(root) {
   root.querySelector(".sa-now").hidden = true;
   root.querySelector(".sa-end").hidden = true;
   const acts = root.querySelector(".sa-acts");
-  acts.innerHTML = placeButton();
+  acts.innerHTML = placeButton(root.closest(".art.sp")?.dataset.name);
   acts.dataset.h = acts.innerHTML;
   root.querySelector(".sa-foot").hidden = true;
   const empty = root.querySelector(".sa-empty");
@@ -224,14 +224,11 @@ const plainWords = (text) => oneLine(String(text || "").replace(/!?\[([^\]]*)\]\
 
 const SCREEN_VERBS = { editing: "Editing {screen}", reading: "Reading {screen}", checking: "Checking {screen}" };
 
-const productSays = (product) => (product ? product.charAt(0).toUpperCase() + product.slice(1) : "");
-
 function screenSays(screen, view) {
   const same = view?.screen?.id === screen.id;
   const label = same && screen.label === screen.id ? view.screen.label : screen.label;
-  const where = [productSays(screen.product), label].filter(Boolean).join(" › ");
   const version = same && view.version ? ` · v${view.version}` : "";
-  return phrase(SCREEN_VERBS[screen.verb] || SCREEN_VERBS.editing, { screen: where }) + version;
+  return phrase(SCREEN_VERBS[screen.verb] || SCREEN_VERBS.editing, { screen: label }) + version;
 }
 
 function cardDetail(run) {
@@ -251,7 +248,7 @@ function viewOf(e, run) {
     src: imageSrc(e, view.path),
     path: view.path,
     alt: view.screen ? screenSays({ ...view.screen, verb: "checking" }, null) : phrase("The last picture this subagent saw"),
-    caption: view.screen ? [productSays(view.screen.product), view.screen.label].filter(Boolean).join(" › ") + (view.version ? ` · v${view.version}` : "") : view.tool
+    caption: view.screen ? view.screen.label + (view.version ? ` · v${view.version}` : "") : view.tool
   };
 }
 
@@ -317,8 +314,9 @@ function acts(act, hit, s, key) {
 registerTabKind({ kind: KIND, prefix: PREFIX, tab: tabFace, paint, acts });
 
 function openSubagent(name, id, { wide = false } = {}) {
+  if (showsRun(name, String(id || ""))) return true;
   if (!openKindedTab(name, KIND, String(id || ""))) return false;
-  if (wide !== sidePanelMaxed()) requestAnimationFrame(() => toggleMax(name));
+  if (wide !== sidePanelMaxed(name)) requestAnimationFrame(() => toggleMax(name));
   return true;
 }
 
@@ -329,4 +327,4 @@ document.addEventListener("hive:open-subagent", (event) => {
 
 const subagentsOf = (name) => subagentRuns(structPool.get(name));
 
-export { canStop, openSubagent, stopAskedNow, stopRun, subagentsOf };
+export { canStop, cardDetail, modelSays, openSubagent, stateSays, stopAskedNow, stopRun, subagentsOf };

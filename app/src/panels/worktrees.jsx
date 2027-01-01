@@ -1,6 +1,7 @@
 import { For, Show } from "solid-js";
 import { mountView } from "../view.jsx";
 import { Empty, Foot, Head, Icon, Loading } from "./window.jsx";
+import { WorktreesPage } from "./worktrees-page.jsx";
 
 function Top(props) {
   return (
@@ -51,6 +52,7 @@ function Worktrees(props) {
         </div>
         <div class="wt-bar">
           <button class="sweep" id="wt-sweep" disabled={props.model.sweep.off}>{props.model.sweep.say}</button>
+          <Show when={props.model.sweep.stale}><button class="sweep" id="wt-stale">{props.model.sweep.stale}</button></Show>
           <span class="says">{props.model.sweep.says}</span>
         </div>
         <For each={props.model.groups}>{(group) => (
@@ -76,7 +78,7 @@ function WtRow(props) {
       <span class="pw-acc">
         <Show when={r().status.badge} fallback={
           <span class="pw-st"><Show when={r().status.dot}><span class={`rc-dot ${r().status.dot}`} aria-hidden="true" /></Show>{r().status.say}</span>
-        }><span class="pw-lab">{r().status.say}</span></Show>
+        }><span class={r().status.old ? "pw-lab old" : "pw-lab"} title={r().status.title || undefined}>{r().status.say}</span></Show>
       </span>
     </button>
   );
@@ -136,7 +138,11 @@ function WorktreesWindow(props) {
 }
 
 function WorktreesPanel(props) {
-  return <Show when={props.model.raycast} fallback={<Worktrees model={props.model} />}><WorktreesWindow model={props.model} actions={props.actions} /></Show>;
+  return (
+    <Show when={!props.model.cell} fallback={<WorktreesPage model={props.model} actions={props.actions} />}>
+      <Show when={props.model.raycast} fallback={<Worktrees model={props.model} />}><WorktreesWindow model={props.model} actions={props.actions} /></Show>
+    </Show>
+  );
 }
 
 export function mountWorktrees(host, extras = {}) {

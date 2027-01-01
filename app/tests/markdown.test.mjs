@@ -61,7 +61,7 @@ test("underscores inside a bare url stay literal", () => {
 
 test("an image with a local path becomes a shot link", () => {
   const out = renderMarkdown("![preview](/Users/dev/acme-hub/.hive/assets/preview-caminho.png)");
-  assert.ok(out.includes('class="md-shot"'));
+  assert.ok(out.includes('class="md-shot md-show" data-show="image"'));
   assert.ok(out.includes('data-path="/Users/dev/acme-hub/.hive/assets/preview-caminho.png"'));
   assert.ok(out.includes(">preview</a>"));
 });
@@ -71,6 +71,24 @@ test("an image with an http url is a plain link, anything else stays text", () =
   assert.ok(out.includes('<a href="https://example.dev/a.png" target="_blank" rel="noreferrer">shot</a>'));
   const not = renderMarkdown("![x](javascript:alert(1))");
   assert.ok(!not.includes("<a"));
+});
+
+test("a link to a file reaches it through a path with spaces", () => {
+  const linked = (text) => /class="md-file" data-path="([^"]+)"[^>]*>([^<]*)</.exec(renderMarkdown(text))?.slice(1);
+  assert.deepEqual(linked("[the notes](</tmp/my notes/part one.docx>)"), ["/tmp/my notes/part one.docx", "the notes"]);
+  assert.deepEqual(linked("![the notes](</tmp/my notes.docx>)"), ["/tmp/my notes.docx", "the notes"]);
+  assert.deepEqual(linked("[the notes](/tmp/my%20notes.docx)"), ["/tmp/my notes.docx", "the notes"]);
+  assert.equal(linked("[x](<not a path>)"), undefined);
+});
+
+test("a video, a sound and a PDF written as an image say what they show, with any path", () => {
+  const shown = (text) => /class="([^"]+)" data-show="([^"]+)" data-path="([^"]+)"[^>]*>([^<]*)</.exec(renderMarkdown(text))?.slice(1);
+  assert.deepEqual(shown("![a tour](/tmp/tour.mov)"), ["md-file md-show", "video", "/tmp/tour.mov", "a tour"]);
+  assert.deepEqual(shown("![the notes](</tmp/my notes.m4a>)"), ["md-file md-show", "audio", "/tmp/my notes.m4a", "the notes"]);
+  assert.deepEqual(shown("![](/tmp/the%20plan.pdf)"), ["md-file md-show", "pdf", "/tmp/the plan.pdf", "the plan.pdf"]);
+  assert.deepEqual(shown("![the screen](file:///tmp/one.png)"), ["md-shot md-show", "image", "/tmp/one.png", "the screen"]);
+  assert.equal(shown("[a tour](/tmp/tour.mov)"), undefined, "a link is only a link");
+  assert.equal(shown("`![a tour](/tmp/tour.mov)`"), undefined);
 });
 
 test("code fences keep their content verbatim and named language", () => {
@@ -161,9 +179,9 @@ test("single newlines inside a paragraph become breaks", () => {
 });
 
 test("a file:// address to a picture is the same link a markdown image gets, named by the file", () => {
-  const out = renderMarkdown("veja file:///Users/mateus/.hive/shots/x/meu%20print.png agora");
+  const out = renderMarkdown("veja file:///Users/milo/.hive/shots/x/meu%20print.png agora");
   assert.ok(out.includes('class="md-shot"'));
-  assert.ok(out.includes('data-path="/Users/mateus/.hive/shots/x/meu print.png"'));
+  assert.ok(out.includes('data-path="/Users/milo/.hive/shots/x/meu print.png"'));
   assert.ok(out.includes(">meu print.png</a>"));
   assert.ok(!out.includes("file:///"));
 });

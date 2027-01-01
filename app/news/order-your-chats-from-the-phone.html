@@ -1,0 +1,26 @@
+<style>
+.phone{position:absolute;left:92px;top:14px;width:180px;height:198px;border-radius:26px 26px 0 0;overflow:hidden;background:var(--paper);color:var(--pen);box-shadow:0 14px 34px rgba(0,0,0,.28)}
+.top{padding:13px 16px 0;font-size:15px;font-weight:650;letter-spacing:-.01em}
+.row,.card{position:absolute;left:8px;width:164px;height:30px;display:flex;align-items:center;gap:8px;padding:0 9px;box-sizing:border-box;border-radius:11px;font-size:11.5px;font-weight:500;white-space:nowrap}
+.row svg,.card svg{flex:none;width:11px;height:11px}
+.a{top:41px}.b{top:72px;animation:stays 6s infinite both}.c{top:103px;animation:up 6s infinite both}
+.slot{position:absolute;left:8px;top:72px;width:164px;height:30px;border-radius:11px;background:rgba(29,26,22,.08);animation:slot 6s infinite both}
+.dock{position:absolute;left:10px;right:8px;bottom:9px;display:flex;gap:6px;align-items:center}
+.dock i{height:28px;border-radius:14px;background:#fff}
+.dock i:first-child{flex:1}
+.dock i:nth-child(2){position:relative;width:28px}
+.dock i:last-child{width:28px;background:var(--pen)}
+.hot{position:absolute;inset:0;border-radius:50%;background:#F05A35;box-shadow:0 0 0 5px rgba(240,90,53,.26);animation:hot 6s infinite both}
+.eye{position:absolute;left:7px;top:7px;width:14px;height:14px}
+.eye+.eye{color:#fff;animation:lit 6s infinite both}
+.card{top:72px;background:#fff;box-shadow:0 10px 24px rgba(0,0,0,.2);transform-origin:76% 100%;animation:card 6s infinite both}
+.finger{position:absolute;left:96px;top:75px;width:26px;height:26px;border-radius:50%;background:var(--pen);animation:finger 6s infinite both}
+@keyframes stays{0%,13%{opacity:1}14%,97%{opacity:0}100%{opacity:1}}
+@keyframes slot{0%,13%{opacity:0}16%,86%{opacity:1}91%,100%{opacity:0}}
+@keyframes up{0%,87%{transform:none;animation-timing-function:var(--out)}93%,97%{transform:translateY(-31px)}100%{transform:none}}
+@keyframes card{0%,12%{opacity:0;transform:none}14%{opacity:1;transform:scale(1.02);animation-timing-function:cubic-bezier(.45,0,.2,1)}46%,86%{opacity:1;transform:translate(0,58px) rotate(-3deg) scale(.95);animation-timing-function:ease-in}92%,100%{opacity:0;transform:translate(-2px,86px) rotate(-3deg) scale(.1)}}
+@keyframes hot{0%,40%{opacity:0;transform:scale(.7);animation-timing-function:var(--out)}48%,90%{opacity:1;transform:scale(1.12)}97%,100%{opacity:0;transform:scale(1)}}
+@keyframes lit{0%,40%{opacity:0}48%,90%{opacity:1}97%,100%{opacity:0}}
+@keyframes finger{0%,3%{opacity:0;transform:scale(1.5)}9%,14%{opacity:.26;transform:scale(1);animation-timing-function:cubic-bezier(.45,0,.2,1)}46%,85%{opacity:.26;transform:translate(15px,87px) scale(1)}91%,100%{opacity:0;transform:translate(15px,87px) scale(1.4)}}
+</style>
+<div class="phone"><div class="top">{{chats}}</div><div class="slot"></div><div class="row a"><svg viewBox="0 0 24 24" fill="none" stroke="#2C8A55" stroke-width="3" stroke-linejoin="round" aria-hidden="true"><path d="M12 2.500l8 4.700v9.600l-8 4.700-8-4.700V7.200z"/><circle cx="12" cy="12" r="2.500" fill="#2C8A55"/></svg><span>{{one}}</span></div><div class="row b"><svg viewBox="0 0 24 24" fill="none" stroke="#2C8A55" stroke-width="3" stroke-linejoin="round" aria-hidden="true"><path d="M12 2.500l8 4.700v9.600l-8 4.700-8-4.700V7.200z"/><circle cx="12" cy="12" r="2.500" fill="#2C8A55"/></svg><span>{{two}}</span></div><div class="row c"><svg viewBox="0 0 24 24" fill="none" stroke="#8E8B84" stroke-width="3" stroke-linejoin="round" aria-hidden="true"><path d="M12 2.500l8 4.700v9.600l-8 4.700-8-4.700V7.200z"/></svg><span>{{three}}</span></div><div class="dock"><i></i><i><b class="hot"></b><svg class="eye" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.200" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.600 5.600A9.600 9.600 0 0 1 12 5.500c5.200 0 8.400 4.300 9.300 6.500a12 12 0 0 1-2.500 3.600M6.600 7.400A12.300 12.300 0 0 0 2.700 12c.9 2.200 4.100 6.500 9.300 6.500a9.300 9.300 0 0 0 4.500-1.200M4 4l16 16"/></svg><svg class="eye" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.200" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.600 5.600A9.600 9.600 0 0 1 12 5.500c5.200 0 8.400 4.300 9.300 6.500a12 12 0 0 1-2.500 3.600M6.600 7.400A12.300 12.300 0 0 0 2.700 12c.9 2.200 4.100 6.500 9.300 6.500a9.300 9.300 0 0 0 4.500-1.200M4 4l16 16"/></svg></i><i></i></div><div class="card"><svg viewBox="0 0 24 24" fill="none" stroke="#2C8A55" stroke-width="3" stroke-linejoin="round" aria-hidden="true"><path d="M12 2.500l8 4.700v9.600l-8 4.700-8-4.700V7.200z"/><circle cx="12" cy="12" r="2.500" fill="#2C8A55"/></svg><span>{{two}}</span></div><div class="finger"></div></div>

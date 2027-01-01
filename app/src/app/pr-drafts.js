@@ -1,4 +1,5 @@
 import { IS_MAC, esc, phrase, renderMarkdown } from "./core.js";
+import { faceHtml } from "./pr-face.js";
 
 const DRAFTS_KEY = "hive.review.drafts";
 
@@ -32,7 +33,7 @@ function draftHtml(one, me) {
   if (ui.open?.id === one.id) return editorHtml(one.id);
   return `<div class="tt tt-draft" data-draft="${esc(one.id)}">
       <div class="tt-c">
-        ${me ? `<img class="tp-av" src="https://github.com/${encodeURIComponent(me)}.png?size=40" alt="" loading="lazy">` : "<span></span>"}
+        ${faceHtml(me) || "<span></span>"}
         <div class="tt-cb">
           <div class="tt-who"><b>${esc(phrase("you"))}</b><span class="tt-badge">${esc(phrase("draft"))}</span><span>${esc(phrase("on line {n}", { n: one.line }))}</span>
             <span class="tt-acts"><button type="button" class="tt-link" data-act="pr-draft-edit" data-id="${esc(one.id)}">${esc(phrase("edit"))}</button><button type="button" class="tt-link" data-act="pr-draft-drop" data-id="${esc(one.id)}">${esc(phrase("delete"))}</button></span></div>

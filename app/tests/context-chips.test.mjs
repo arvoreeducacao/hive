@@ -8,9 +8,9 @@ const { chipSpans, giveImageChipItsPicture, inkChips, paintSaidChips, wireChips 
 
 const sessions = [
   { name: "uma-coisa-que-tem", title: "Chips de contexto", state: "working", where: "local" },
-  { name: "chat-1771", title: "", state: "idle", where: "local" }
+  { name: "ped-1771", title: "", state: "idle", where: "local" }
 ];
-const devs = [{ dev: "rafa", state: "idle" }];
+const devs = [{ dev: "rute", state: "idle" }];
 const PR = "https://github.com/acme/hive/pull/790";
 
 const painted = (text) => {
@@ -20,10 +20,10 @@ const painted = (text) => {
 };
 
 test("each thing the words point at is found once, in order, by its kind", () => {
-  const said = `vê #chips-de-contexto e ~rafa: ${PR}, @app/src/ e @app/server.mjs com [Image #1]`;
+  const said = `vê #chips-de-contexto e ~rute: ${PR}, @app/src/ e @app/server.mjs com [Image #1]`;
   assert.deepEqual(chipSpans(said, { sessions, devs }).map((one) => [one.kind, said.slice(one.start, one.end)]), [
     ["chat", "#chips-de-contexto"],
-    ["person", "~rafa"],
+    ["person", "~rute"],
     ["pr", PR],
     ["folder", "@app/src/"],
     ["file", "@app/server.mjs"],
@@ -37,7 +37,7 @@ test("a # or ~ that names nobody, a half-typed handle and an e-mail stay words",
 });
 
 test("a chat is found by the name it goes by and by the name the machine gave it", () => {
-  assert.equal(chipSpans("#chat-1771", { sessions, devs })[0]?.seat.name, "chat-1771");
+  assert.equal(chipSpans("#ped-1771", { sessions, devs })[0]?.seat.name, "ped-1771");
   assert.equal(chipSpans("#uma-coisa-que-tem", { sessions, devs })[0]?.seat.name, "uma-coisa-que-tem");
 });
 
@@ -106,7 +106,7 @@ test("the box tints the same pieces, with the PR in the color of its state", () 
   st.data = { sessions };
   st.team = { devs, me: "" };
   st.prs = [{ key: "acme/hive#790", state: "closed" }];
-  assert.deepEqual(inkChips(`#chat-1771 ${PR}`).map((one) => one.cls), ["ink-chip ink-chat", "ink-chip ink-pr-closed"]);
+  assert.deepEqual(inkChips(`#ped-1771 ${PR}`).map((one) => one.cls), ["ink-chip ink-chat", "ink-chip ink-pr-closed"]);
   st.prs = [];
 });
 

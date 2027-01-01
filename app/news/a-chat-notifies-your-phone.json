@@ -1,0 +1,37 @@
+{
+  "order": 0,
+  "title": {
+    "en": "A chat can notify your phone",
+    "pt-BR": "O chat manda notificação no celular"
+  },
+  "text": {
+    "en": "It writes one line when something is worth telling you now, and you answer with a tap.",
+    "pt-BR": "Ele escreve uma linha quando algo merece chegar a você na hora, e você responde com um toque."
+  },
+  "words": {
+    "chat": {
+      "en": "Trip in March",
+      "pt-BR": "Viagem de março"
+    },
+    "now": {
+      "en": "now",
+      "pt-BR": "agora"
+    },
+    "line": {
+      "en": "The morning flight dropped in price. Do I book it?",
+      "pt-BR": "O voo da manhã baixou de preço. Reservo?"
+    },
+    "yes": {
+      "en": "Book it",
+      "pt-BR": "Reserva"
+    },
+    "no": {
+      "en": "Wait",
+      "pt-BR": "Espera"
+    },
+    "done": {
+      "en": "Booked. The ticket is in your email.",
+      "pt-BR": "Reservado. A passagem está no seu e-mail."
+    }
+  }
+}

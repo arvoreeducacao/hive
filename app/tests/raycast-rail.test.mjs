@@ -180,7 +180,7 @@ test("a seat living in a window of its own says so, and wears an arrow", () => {
 test("the search keeps the blocks, marks what matched, and puts the cursor on the first hit", () => {
   flag(true);
   const model = world({
-    data: { pod: { up: false, name: "" }, sessions: [seat("a", { title: "grafico share editora" }), seat("b", { title: "Livreiro" }), seat("c", { title: "validar editoras" })], archived: [{ name: "old", title: "editar nota", where: "local", archivedAt: 0 }] },
+    data: { pod: { up: false, name: "" }, sessions: [seat("a", { title: "grafico share editora" }), seat("b", { title: "Checkout" }), seat("c", { title: "validar editoras" })], archived: [{ name: "old", title: "editar nota", where: "local", archivedAt: 0 }] },
     blocks: [{ id: "b1", keys: ["a", "b"] }, { id: "b2", keys: ["c"] }],
     query: "EDIT"
   });
@@ -272,7 +272,7 @@ test("the team rail is a grid of faces with a tally, a search hit list, and a li
 });
 
 test("the worktrees foot carries the keys and the three numbers only with the flag", () => {
-  st.data = { ...st.data, worktrees: { count: 4, idle: 1, sized: false, bytes: 0, idleBytes: 0 } };
+  st.data = { ...st.data, worktrees: { count: 4, idle: 1, sized: false, measuring: true, bytes: 0, idleBytes: 0 } };
   const { worktreeRailViewModel } = worktrees;
   flag(false);
   assert.equal(worktreeRailViewModel().idle, "yes");
@@ -280,6 +280,8 @@ test("the worktrees foot carries the keys and the three numbers only with the fl
   const model = worktreeRailViewModel();
   assert.equal(model.raycast, true);
   assert.deepEqual(model.said, ["4", "1 idle", "measuring…"]);
+  st.data.worktrees.measuring = false;
+  assert.deepEqual(worktreeRailViewModel().said, ["4", "1 idle"], "nothing is being weighed, so nothing says so");
   flag(false);
 });
 
@@ -366,7 +368,7 @@ test("a chat another chat opened sits under its opener, and the caret folds its 
   assert.ok(!model.groups.some((g) => g.key === "loose"), "a subchat whose opener is on the rail is not off screen");
   const opener = model.groups[0].items[0];
   assert.deepEqual(opener.kids.items.map((it) => it.key), ["files", "capas"]);
-  assert.deepEqual(opener.kids.dots, ["working", "needs"]);
+  assert.deepEqual(opener.kids.dots, ["needs", "working"], "the subchat that needs the person comes first, so it is the last dot to give way");
   assert.equal(opener.kids.open, true);
   assert.equal(opener.kids.sumSaid, "2 subchats open");
   assert.deepEqual(opener.kids.items[0].kids.items.map((it) => it.key), ["deep"], "a subchat of a subchat nests one step further");
@@ -494,7 +496,8 @@ test("a parked chat says on the rail until when it is parked", () => {
   const off = mirror.railViewModel().groups.find((g) => g.key === "loose");
   assert.deepEqual(off.items.map((it) => it.key), ["p"]);
   assert.equal(off.items[0].why, `parked till ${mirror.parkWhen(until.getTime())}`);
-  assert.match(mirror.parkWhen(until.getTime(), new Date(until.getTime() - 60000)), /^\d{2}:\d{2}/);
+  const noon = new Date(2026, 10, 30, 12, 0).getTime();
+  assert.match(mirror.parkWhen(noon, new Date(noon - 60000)), /^\d{2}:\d{2}/);
   hidden.clear();
 });
 
@@ -574,6 +577,20 @@ test("a row with a pull request and many subchats never scrolls the rail sideway
   assert.match(dots, /min-width: 6px;/, "one dot always shows");
   assert.match(dots, /flex-wrap: wrap;[^}]*height: 6px;[^}]*overflow: hidden;/, "a dot that does not fit drops whole, never cut in half");
   assert.match(rule(".item .rkids-toggle"), /flex: none;/);
+});
+
+test("the conversation look keeps the subchat marks on one line of the row, whatever its width", () => {
+  const cell = readFileSync(join(HERE, "assets/cell.css"), "utf8");
+  const rules = [...cell.matchAll(/^body\.look-cell #rail \.rkids-sum \{([^}]*)\}/gm)].map((one) => one[1]).join(" ");
+  assert.doesNotMatch(rules, /overflow: visible/, "a mark that does not fit never spills over the row below");
+  assert.match(rules, /overflow: hidden;/);
+  const px = (re) => Number(rules.match(re)[1]);
+  const height = px(/(?:^|\s)height: (\d+)px/);
+  const padding = px(/padding: (\d+)px;/);
+  const rowGap = px(/gap: (\d+)px 2px;/);
+  assert.ok(padding + 12 + rowGap >= height, "the second line starts below the box, so no mark is cut in half");
+  assert.ok(px(/min-width: (\d+)px/) >= 12 + 2 * padding, "one mark always fits whole");
+  assert.match(cell, /\.item:has\(> \.rkids-sum\)[^{]*> \.name \{ min-width: 40px; \}/, "the marks give way before the name of the chat is gone");
 });
 
 const railDrag = (kind, on) => {

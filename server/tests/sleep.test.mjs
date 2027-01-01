@@ -1,9 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { bootsAsleep, comesBackAsleep, restingState, sleepVerdict, sleepAfterMs, SLEEP_AFTER_MS, SLEEP_UNWATCHED_MS, rebornArgs, rebornScript, canBeReborn, childrenGone, restVerdict, REST_REFUSALS } from "../sleep.mjs";
+import { bootsAsleep, comesBackAsleep, restingState, sleepVerdict, sleepAfterMs, SLEEP_AFTER_MS, SLEEP_UNWATCHED_MS, rebornArgs, rebornScript, canBeReborn, childrenGone, restVerdict, REST_REFUSALS, movesWhileAsleep, touchedAt, keepTouchedAt } from "../sleep.mjs";
 
 const base = {
   now: 100000,
@@ -140,6 +140,42 @@ test("a seat keeps its engine when the new one has no driver, or when it was not
     assert.equal(rebornScript(it.old, {}), it.old);
   } finally {
     rmSync(it.root, { recursive: true, force: true });
+  }
+});
+
+test("a sleeping seat moves to the version the app runs now, and an awake, leaving or busy one stays", () => {
+  const it = installedHive();
+  try {
+    const live = rebornScript(it.old, { home: it.home, shipped: it.shipped });
+    const asleep = { sleeping: true, able: true, script: it.old, live };
+    assert.equal(movesWhileAsleep(asleep), true);
+    assert.equal(movesWhileAsleep({ ...asleep, script: it.fresh }), false, "a seat already there does not move again");
+    for (const not of [{ sleeping: false }, { leaving: true }, { answering: 1 }, { queued: 1 }, { able: false }, { live: "" }]) {
+      assert.equal(movesWhileAsleep({ ...asleep, ...not }), false, JSON.stringify(not));
+    }
+  } finally {
+    rmSync(it.root, { recursive: true, force: true });
+  }
+});
+
+test("a move while asleep does not make a quiet chat look used", () => {
+  const root = mkdtempSync(join(tmpdir(), "hive-quiet-"));
+  const diary = join(root, "a.ndjson");
+  try {
+    writeFileSync(diary, "{}\n");
+    const longAgo = new Date("2026-01-02T03:04:05Z");
+    utimesSync(diary, longAgo, longAgo);
+    const before = touchedAt(diary);
+    appendFileSync(diary, "{}\n");
+    assert.notEqual(touchedAt(diary).getTime(), longAgo.getTime());
+    keepTouchedAt(diary, before);
+    assert.equal(touchedAt(diary).getTime(), longAgo.getTime());
+    assert.equal(touchedAt(join(root, "none")), null);
+    keepTouchedAt(join(root, "none"), before);
+    keepTouchedAt(diary, null);
+    assert.equal(touchedAt(diary).getTime(), longAgo.getTime());
+  } finally {
+    rmSync(root, { recursive: true, force: true });
   }
 });
 

@@ -1,5 +1,7 @@
 import { IS_MAC, esc, phrase } from "./core.js";
 import { lucide } from "./lucide.js";
+import { standAbove } from "./above-the-page.js";
+import { fitToPane, viewportHint, viewportSize } from "./web-viewport.js";
 
 const ZOOM_STEPS = [0.5, 0.67, 0.75, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5, 3];
 const ICON_CAP = 2048;
@@ -16,9 +18,11 @@ function recentPages() {
   } catch { return []; }
 }
 
-function noteRecent(url, title) {
+function noteRecent(url, title, icon = "") {
   if (!/^https?:/i.test(String(url || ""))) return;
-  const kept = [{ url, title: String(title || "").slice(0, 80) }, ...recentPages().filter((one) => one.url !== url)].slice(0, RECENT_KEPT);
+  const was = recentPages().find((one) => one.url === url);
+  const face = safeIcon(icon) || was?.icon || "";
+  const kept = [{ url, title: String(title || "").slice(0, 80), ...(face ? { icon: face } : {}) }, ...recentPages().filter((one) => one.url !== url)].slice(0, RECENT_KEPT);
   try { localStorage.setItem(RECENT_KEY, JSON.stringify(kept)); } catch {}
 }
 const finding = new Map();
@@ -42,12 +46,12 @@ function watchFrame(frame, tab, repaint) {
   frame.addEventListener("did-start-loading", () => { tab.loading = true; repaint(); });
   frame.addEventListener("did-stop-loading", () => {
     tab.loading = false;
-    if (tab.kind !== "artifact") noteRecent(tab.url, tab.title);
+    if (tab.kind !== "artifact") noteRecent(tab.url, tab.title, tab.icon);
     repaint();
   });
   frame.addEventListener("page-favicon-updated", (event) => {
     const icon = safeIcon((event.favicons || [])[0]);
-    if (icon !== tab.icon) { tab.icon = icon; repaint(); }
+    if (icon !== tab.icon) { tab.icon = icon; if (icon && tab.kind !== "artifact") noteRecent(tab.url, tab.title, icon); repaint(); }
   });
   frame.addEventListener("found-in-page", (event) => {
     const said = event.result || {};
@@ -76,7 +80,7 @@ function stepZoom(frame, tab, way) {
   zoomTo(frame, tab, next);
 }
 
-function dressWebPane(pane, { frameNow, tabNow, repaint, newTab }) {
+function dressWebPane(pane, { frameNow, tabNow, repaint, newTab, downloads, savePdf }) {
   const form = pane.querySelector(".web-url");
   const field = form?.querySelector("input");
   if (!form || !field || pane.querySelector(".web-more")) return;
@@ -87,6 +91,13 @@ function dressWebPane(pane, { frameNow, tabNow, repaint, newTab }) {
   }
   const pick = form.querySelector(".web-pick");
   if (pick) pick.setAttribute("aria-label", pick.title);
+  const size = document.createElement("button");
+  size.type = "button";
+  size.className = "web-size";
+  size.hidden = true;
+  size.innerHTML = `<span></span>${lucide("x")}`;
+  size.addEventListener("click", (event) => { event.stopPropagation(); fitToPane(frameNow(), tabNow()); });
+  field.after(size);
   const more = document.createElement("span");
   more.className = "web-more";
   more.innerHTML = `<button type="button" class="web-step web-menu" aria-haspopup="menu" aria-expanded="false" title="${esc(phrase("More"))}" aria-label="${esc(phrase("More"))}">${lucide("ellipsis")}</button><div class="web-menu-list" role="menu" hidden></div>`;
@@ -98,7 +109,7 @@ function dressWebPane(pane, { frameNow, tabNow, repaint, newTab }) {
   pane.querySelector(".art-stage")?.before(find);
   const list = more.querySelector(".web-menu-list");
   const menuButton = more.querySelector(".web-menu");
-  const closeMenu = () => { list.hidden = true; menuButton.setAttribute("aria-expanded", "false"); };
+  const closeMenu = () => { standAbove(list, menuButton, false); menuButton.setAttribute("aria-expanded", "false"); };
   menuButton.addEventListener("click", (event) => {
     event.stopPropagation();
     const tab = tabNow();
@@ -109,9 +120,11 @@ function dressWebPane(pane, { frameNow, tabNow, repaint, newTab }) {
       ["zoom-out", phrase("Zoom out"), IS_MAC ? "⌘−" : "Ctrl+−"],
       ["zoom-reset", phrase("Actual size ({n}%)", { n: zoom }), IS_MAC ? "⌘0" : "Ctrl+0"],
       ["hard-reload", phrase("Reload without cache"), IS_MAC ? "⇧⌘R" : "Ctrl+Shift+R"],
-      ["find", phrase("Find in page"), IS_MAC ? "⌘F" : "Ctrl+F"]
+      ["find", phrase("Find in page"), IS_MAC ? "⌘F" : "Ctrl+F"],
+      ["save-pdf", phrase("Save the page as PDF"), ""],
+      ["downloads", phrase("Downloads"), ""]
     ].map(([act, label, keys]) => `<button type="button" role="menuitem" class="web-menu-i" data-web="${act}"><span>${esc(label)}</span>${keys ? `<kbd>${esc(keys)}</kbd>` : ""}</button>`).join("");
-    list.hidden = !list.hidden;
+    standAbove(list, menuButton, list.hidden);
     menuButton.setAttribute("aria-expanded", String(!list.hidden));
     if (!list.hidden) list.querySelector("button")?.focus();
   });
@@ -120,7 +133,7 @@ function dressWebPane(pane, { frameNow, tabNow, repaint, newTab }) {
     const hit = event.target.closest("[data-web]");
     if (!hit) return;
     closeMenu();
-    webAct(hit.dataset.web, { pane, frameNow, tabNow, repaint, newTab });
+    webAct(hit.dataset.web, { pane, frameNow, tabNow, repaint, newTab, downloads, savePdf });
   });
   more.menuKeys = (event) => {
     if (list.hidden) return false;
@@ -186,8 +199,10 @@ function closeFind(pane, frame, tab, repaint) {
   repaint();
 }
 
-function webAct(act, { pane, frameNow, tabNow, repaint, newTab }) {
+function webAct(act, { pane, frameNow, tabNow, repaint, newTab, downloads, savePdf }) {
   if (act === "new-tab") return newTab?.();
+  if (act === "save-pdf") return savePdf?.();
+  if (act === "downloads") return downloads?.(pane);
   const frame = frameNow();
   const tab = tabNow();
   if (act === "zoom-in") stepZoom(frame, tab, 1);
@@ -216,6 +231,17 @@ function paintWebExtras(pane, tab) {
       const said = loading ? phrase("Stop loading") : phrase("reload this page");
       again.title = said;
       again.setAttribute("aria-label", said);
+    }
+  }
+  const size = pane.querySelector(".web-size");
+  if (size) {
+    const said = viewportSize(tab?.viewport);
+    size.hidden = !said;
+    const hint = said ? viewportHint(tab.viewport) : "";
+    if (said && size.title !== hint) {
+      size.firstElementChild.textContent = said;
+      size.title = hint;
+      size.setAttribute("aria-label", hint);
     }
   }
   const count = pane.querySelector(".web-find-count");

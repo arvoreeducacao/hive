@@ -1,5 +1,6 @@
 import { render } from "./arrange.js";
 import { saveConfig } from "./brand-face.js";
+import { cellOn } from "./cell-on.js";
 import { $, phrase, st } from "./core.js";
 import { paintBrandAvatar } from "./welcome.js";
 
@@ -15,6 +16,16 @@ function palAt(runnable, id, at) {
 const MENTION = /(^|[\s([{'"])#([\w.-]{1,64})/g;
 
 const IMAGE_MARK = /\[Image #\d+\]/g;
+
+const PHONE_PICTURES = /(?:(?:^|\s+)\/\S+\/shots\/\S+\/celular-\d+(?:-\d+)?\.(?:jpe?g|png|webp))+$/;
+
+function phonePicturesIn(text) {
+  const said = String(text || "");
+  const at = said.search(PHONE_PICTURES);
+  if (at < 0) return { text: said, images: [] };
+  const images = said.slice(at).trim().split(/\s+/);
+  return { text: [said.slice(0, at), ...images.map((_, i) => `[Image #${i + 1}]`)].filter(Boolean).join(" "), images };
+}
 
 /* #1287 is a card, #4 is an issue, #2 is the second item of a list the person is writing:
    a handle made only of digits is never a seat, and it must not be weighed against titles. */
@@ -258,20 +269,28 @@ function expandPeople(text, rows, me, seat, oneLine = false) {
   return { text: woven, people: named.map((r) => r.dev) };
 }
 
-const calmly = () => st.calmOn || st.away || matchMedia("(prefers-reduced-motion: reduce)").matches;
+const restful = () => st.calmOn && (st.calmPicked || !cellOn());
+
+const STILL = "(prefers-reduced-motion: reduce)";
+
+const askedStill = () => matchMedia(STILL).matches;
+
+const calmly = () => restful() || st.away || askedStill();
 
 st.calmOn = true;
+
+st.calmPicked = false;
 
 st.away = false;
 
 const CALM_KEY = "hive.visual";
 
-const visualWorn = () => (st.calmOn ? "lean" : "full");
+const visualWorn = () => (restful() ? "lean" : "full");
 
 const whenMotionChanges = [];
 
 function paintCalm() {
-  document.body.classList.toggle("no-motion", st.calmOn || st.away);
+  document.body.classList.toggle("no-motion", restful() || st.away || (cellOn() && askedStill()));
   document.body.classList.toggle("lean", st.calmOn);
   document.body.classList.toggle("unwatched", st.away);
   const pick = $("f-visual");
@@ -280,6 +299,7 @@ function paintCalm() {
 
 function setCalm(on, quiet) {
   st.calmOn = !!on;
+  st.calmPicked = true;
   try { localStorage.setItem(CALM_KEY, visualWorn()); } catch {}
   paintCalm();
   if (st.calmOn && st.mugPlayer) paintBrandAvatar();
@@ -301,10 +321,25 @@ function setAway(away) {
 window.hiveAway?.hear(setAway);
 
 function adoptCalm(r) {
-  if (!r.has?.visual) return;
+  if (!r.has?.visual) return void forgetCalmPick();
   const lean = r.config.visual !== "full";
-  if (lean !== st.calmOn) setCalm(lean, true);
+  if (lean !== st.calmOn || !st.calmPicked) setCalm(lean, true);
 }
+
+function forgetCalmPick() {
+  if (!st.calmPicked) return;
+  st.calmPicked = false;
+  repaintCalm();
+}
+
+function repaintCalm() {
+  paintCalm();
+  for (const hear of whenMotionChanges) hear();
+}
+
+document.addEventListener("hive:look", repaintCalm);
+
+matchMedia(STILL).addEventListener?.("change", repaintCalm);
 
 st.dimOn = true;
 
@@ -586,26 +621,26 @@ function setQuietDays(raw) {
   saveConfig({ closeQuietAfterDays: quietDays(raw) }).then((r) => adoptQuietDays(r)).catch(() => {});
 }
 
-const DIARY_DAYS_DEFAULT = 30;
-const DIARY_DAYS_RANGE = [1, 365];
+const CLEANUP_DAYS_DEFAULT = 7;
+const CLEANUP_DAYS_RANGE = [1, 365];
 
-function diaryDays(said) {
+function cleanupDays(said) {
   const shape = /^\s*(\d+)\s*$/.exec(String(said ?? ""));
-  if (!shape) return DIARY_DAYS_DEFAULT;
+  if (!shape) return CLEANUP_DAYS_DEFAULT;
   const days = Number(shape[1]);
   if (days === 0) return 0;
-  const [low, high] = DIARY_DAYS_RANGE;
-  return days >= low && days <= high ? days : DIARY_DAYS_DEFAULT;
+  const [low, high] = CLEANUP_DAYS_RANGE;
+  return days >= low && days <= high ? days : CLEANUP_DAYS_DEFAULT;
 }
 
-function adoptDiaryDays(r) {
-  const field = $("f-diary-days");
+function adoptCleanupDays(r) {
+  const field = $("f-cleanup-days");
   if (!field || field === document.activeElement) return;
-  field.value = String(r.config?.pruneDiariesAfterDays ?? DIARY_DAYS_DEFAULT);
+  field.value = String(r.config?.cleanupAfterDays ?? CLEANUP_DAYS_DEFAULT);
 }
 
-function setDiaryDays(raw) {
-  saveConfig({ pruneDiariesAfterDays: diaryDays(raw) }).then((r) => adoptDiaryDays(r)).catch(() => {});
+function setCleanupDays(raw) {
+  saveConfig({ cleanupAfterDays: cleanupDays(raw) }).then((r) => adoptCleanupDays(r)).catch(() => {});
 }
 
-export { START_OVER_DEFAULT_K, adoptStartOver, setStartOver, startOverK, adoptContinueRestart, paintContinueRestart, setContinueRestart, QUIET_DAYS_DEFAULT, QUIET_DAYS_RANGE, adoptAutoUpdateAgents, paintAutoUpdateAgents, setAutoUpdateAgents, adoptKeepAwake, paintKeepAwake, setKeepAwake, adoptContextUsage, paintContextUsage, setContextUsage, adoptCodeMode, paintCodeMode, setCodeMode, adoptRex, paintRex, rexNote, setRex, adoptQuietDays, quietDays, setQuietDays, DIARY_DAYS_DEFAULT, adoptDiaryDays, diaryDays, setDiaryDays, AUTOCOMPACT_AUTO, AUTOCOMPACT_RANGE_K, CALM_KEY, visualWorn, whenMotionChanges, DIM_KEY, MENTION, PERSON, SEAT_STATE, adoptAutocompact, adoptCalm, adoptPrefs, autocompactK, calmly, ceilingReachesASeat, nameSlug, hostOf, expandMentions, expandPeople, paintAutocompactReach, paintCalm, paintMachines, paintPhone, paintPrefs, paintShare, palAt, peerChoices, peerHandle, personAwake, personChoices, personHandle, personSays, pickPerson, pickSeat, roomTakesKey, seatHandle, seatLabel, seatSays, seatTakesCeiling, setAutocompact, setAway, setCalm, setPref, shellLineOf, shellModeOf, splitPeerHandle };
+export { phonePicturesIn, restful, START_OVER_DEFAULT_K, adoptStartOver, setStartOver, startOverK, adoptContinueRestart, paintContinueRestart, setContinueRestart, QUIET_DAYS_DEFAULT, QUIET_DAYS_RANGE, adoptAutoUpdateAgents, paintAutoUpdateAgents, setAutoUpdateAgents, adoptKeepAwake, paintKeepAwake, setKeepAwake, adoptContextUsage, paintContextUsage, setContextUsage, adoptCodeMode, paintCodeMode, setCodeMode, adoptRex, paintRex, rexNote, setRex, adoptQuietDays, quietDays, setQuietDays, CLEANUP_DAYS_DEFAULT, adoptCleanupDays, cleanupDays, setCleanupDays, AUTOCOMPACT_AUTO, AUTOCOMPACT_RANGE_K, CALM_KEY, visualWorn, whenMotionChanges, DIM_KEY, MENTION, PERSON, SEAT_STATE, adoptAutocompact, adoptCalm, adoptPrefs, autocompactK, calmly, ceilingReachesASeat, nameSlug, hostOf, expandMentions, expandPeople, paintAutocompactReach, paintCalm, paintMachines, paintPhone, paintPrefs, paintShare, palAt, peerChoices, peerHandle, personAwake, personChoices, personHandle, personSays, pickPerson, pickSeat, roomTakesKey, seatHandle, seatLabel, seatSays, seatTakesCeiling, setAutocompact, setAway, setCalm, setPref, shellLineOf, shellModeOf, splitPeerHandle };

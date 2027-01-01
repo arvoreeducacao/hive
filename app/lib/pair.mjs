@@ -29,6 +29,7 @@ function serverModule(name) {
 
 const { Device } = await import(serverModule("sync/device.mjs"));
 const { fileStore } = await import(serverModule("sync/store.mjs"));
+const { createTrust } = await import(serverModule("sync/trust.mjs"));
 
 function readConfigLines() {
   const file = join(process.env.HIVE_HOME || join(homedir(), ".hive"), "config");
@@ -61,7 +62,9 @@ function whereTheServerIs() {
 
 const url = whereTheServerIs().replace(/\/+$/, "");
 const me = identity();
-const device = await Device.fromIdentity({ name: "this machine", secret: me.secret, publicSsh: me.publicSsh, store: fileStore(join(stateDir(), "phone")), lean: true });
+const store = fileStore(join(stateDir(), "phone"));
+const trust = createTrust({ store });
+const device = await Device.fromIdentity({ name: "this machine", secret: me.secret, publicSsh: me.publicSsh, store, trust, lean: true });
 try {
   await device.enroll(`${url}/sync`, { kind: "mac" });
 } catch (wrong) {
@@ -69,7 +72,7 @@ try {
   process.exit(1);
 }
 
-const [command, argument] = process.argv.slice(2);
+const [command, argument, ...typed] = process.argv.slice(2);
 
 const ago = (ms) => {
   if (!ms) return "never";
@@ -90,14 +93,28 @@ if (command === "open") {
   const left = Math.round((Number(said.expiresAt) - Date.now()) / 60000);
   console.log(said.code);
   console.log(`open ${url}/phone/ on the phone and type it — lasts ${left} minutes, works once, and five wrong tries close it`);
+  console.log("then let the phone read your chats: pair.mjs list shows it waiting, pair.mjs allow <name> <code on the phone> lets it in");
 } else if (command === "list") {
   const said = await device.call("GET", "/roster").catch(refuse);
   const devices = said.devices || [];
+  await device.refreshPeople().catch(refuse);
+  const asking = new Map((await trust.waiting()).map((one) => [one.fingerprint, one.check]));
   if (!devices.length) console.log("no device is paired");
   for (const one of devices) {
-    const state = one.revokedAt ? "revoked" : one.online ? "reading now" : `seen ${ago(one.lastSeen)}`;
+    const state = one.revokedAt ? "revoked" : asking.has(one.fingerprint) ? `waiting for you, its code is ${asking.get(one.fingerprint)}` : one.online ? "reading now" : `seen ${ago(one.lastSeen)}`;
     console.log(`${one.fingerprint}\t${one.name}\t${one.kind}\t${state}`);
   }
+} else if (command === "allow") {
+  await device.refreshPeople().catch(refuse);
+  const asking = await trust.waiting();
+  const target = asking.find((one) => one.fingerprint === argument || one.name === argument);
+  if (!target) {
+    console.error(`pair: no device called "${argument}" is waiting — pair.mjs list shows the ones that are`);
+    process.exit(1);
+  }
+  const said = await trust.allow(target.fingerprint, (typed.join("").toUpperCase().match(/.{1,4}/g) || []).join(" "));
+  if (said.error) refuse(said.error);
+  console.log(`${target.name} reads your chats from now on`);
 } else if (command === "revoke") {
   const said = await device.call("GET", "/roster").catch(refuse);
   const target = (said.devices || []).find((one) => !one.revokedAt && (one.fingerprint === argument || one.name === argument));
@@ -108,6 +125,6 @@ if (command === "open") {
   await device.call("POST", "/roster/revoke", { fingerprint: target.fingerprint }).catch(refuse);
   console.log(`${target.name} does not come in any more`);
 } else {
-  console.error("usage: pair.mjs open | list | revoke <key|name>");
+  console.error("usage: pair.mjs open | list | allow <key|name> <code> | revoke <key|name>");
   process.exit(1);
 }

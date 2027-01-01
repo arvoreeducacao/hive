@@ -1,0 +1,25 @@
+<style>
+.list{position:absolute;left:24px;top:52px;width:146px;padding:8px;border-radius:16px;background:#232425;color:#fff;box-shadow:0 14px 34px rgba(0,0,0,.36)}
+.row{display:grid;grid-template-columns:13px minmax(0,1fr);align-items:center;gap:0 8px;min-height:32px;padding:6px 9px;border-radius:10px;font-size:11px;font-weight:500;white-space:nowrap}
+.row svg{width:13px;height:13px}
+.row.on{animation:lit 6s infinite both}
+.row em{position:relative;width:13px;height:13px;font-style:normal}
+.row em::after{content:"";position:absolute;right:-1px;bottom:0;width:5px;height:5px;border-radius:50%;background:var(--dot);animation:dot 6s infinite both var(--spring)}
+.state{position:relative;grid-column:2;height:13px;font-size:9.5px;font-weight:400;color:#B9BABC}
+.state span{position:absolute;inset:0;animation:goes 6s infinite both}
+.state span+span{color:#fff;animation-name:comes}
+.msg{position:absolute;left:186px;top:38px;width:154px;display:grid;grid-template-columns:26px minmax(0,1fr);gap:0 8px;padding:10px;border-radius:14px;background:var(--paper);color:var(--pen);box-shadow:0 16px 34px rgba(0,0,0,.36);animation:msg 6s infinite both var(--spring)}
+.msg i{grid-row:1/3;display:grid;place-items:center;width:26px;height:26px;border-radius:8px;background:#C9D9C0;font-size:12px;font-weight:700;font-style:normal;color:#2F4A2A}
+.msg b{font-size:10.5px;font-weight:700;line-height:1.3}
+.msg span{font-size:10px;line-height:1.35}
+.chat{position:absolute;left:186px;top:112px;width:154px;padding:11px 12px;border-radius:14px;background:#232425;color:#fff;font-size:10.5px;line-height:1.4;box-shadow:0 16px 34px rgba(0,0,0,.36);animation:chat 6s infinite both var(--spring)}
+@keyframes msg{0%,16%{opacity:0;transform:translateY(-14px) scale(.94)}26%,93%{opacity:1;transform:none}98%,100%{opacity:0;transform:none}}
+@keyframes goes{0%,34%{opacity:1;transform:none}40%,96%{opacity:0;transform:translateY(-5px)}100%{opacity:1;transform:none}}
+@keyframes comes{0%,36%{opacity:0;transform:translateY(5px)}42%,94%{opacity:1;transform:none}99%,100%{opacity:0;transform:none}}
+@keyframes dot{0%,36%{transform:scale(0)}44%,94%{transform:none}99%,100%{transform:scale(0)}}
+@keyframes lit{0%,36%{background:transparent}42%,94%{background:rgba(255,255,255,.13)}99%,100%{background:transparent}}
+@keyframes chat{0%,50%{opacity:0;transform:translateY(12px) scale(.96)}60%,93%{opacity:1;transform:none}98%,100%{opacity:0;transform:none}}
+</style>
+<div class="list"><div class="row"><svg viewBox="0 0 100 100"><path d="M83.8 40.5V59.5Q83.8 69.5 75.1 74.5L58.7 84Q50 89 41.3 84L24.9 74.5Q16.2 69.5 16.2 59.5V40.5Q16.2 30.5 24.9 25.5L41.3 16Q50 11 58.7 16L75.1 25.5Q83.8 30.5 83.8 40.5Z" fill="none" stroke="currentColor" stroke-width="10" opacity=".7"/></svg>{{one}}</div><div class="row on"><em><svg viewBox="0 0 100 100"><path d="M83.8 45V39.9Q83.8 30.5 75.1 25.5L58.7 16Q50 11 41.3 16L24.9 25.5Q16.2 30.5 16.2 40.5V59.5Q16.2 69.5 24.9 74.5L41.3 84Q50 89 58.2 84.3L62 82" fill="none" stroke="currentColor" stroke-width="10" stroke-linecap="round"/></svg></em>{{two}}<div class="state"><span>{{waiting}}</span><span>{{answered}}</span></div></div></div>
+<div class="msg"><i>T</i><b>Theo</b><span>{{wrote}}</span></div>
+<div class="chat">{{back}}</div>

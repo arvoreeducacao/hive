@@ -4,6 +4,8 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { app, state, views } from "./dom.mjs";
+import { speak } from "../assets/i18n.mjs";
+import { IMPORT_AUDIT } from "../../server/team-memory.mjs";
 
 const HERE = fileURLToPath(new URL("..", import.meta.url));
 const page = readFileSync(join(HERE, "app.html"), "utf8");
@@ -18,17 +20,17 @@ const all = (sel) => [...document.querySelectorAll(sel)];
 const settle = () => new Promise((done) => setTimeout(done, 30));
 
 const MINE = [
-  { id: "-hub/deploy.md", project: "-hub", file: "deploy.md", name: "deploy", title: "Deploy em PR é preview", hook: "não é produção", description: "Deploy de PR sobe um preview", type: "project", scope: "team", proposed: null, at: 3, text: "corpo" },
-  { id: "-hub/ptbr.md", project: "-hub", file: "ptbr.md", name: "ptbr", title: "Responder em pt-BR", hook: "", description: "Sempre em português", type: "feedback", scope: "personal", proposed: null, at: 2, text: "" },
-  { id: "-hub/sales.md", project: "-hub", file: "sales.md", name: "sales", title: "Sales é o lead-engine", hook: "", description: "Pipeline", type: "reference", scope: "", proposed: null, at: 1, text: "" },
-  { id: "-side/lixo.md", project: "-side", file: "lixo.md", name: "lixo", title: "", hook: "", description: "Projeto pessoal", type: "user", scope: "team", proposed: { number: 12, url: "https://github.com/acme/hub/pull/12", repo: "acme/hub" }, at: 0, text: "" }
+  { id: "-hub/deploy.md", project: "-hub", file: "deploy.md", name: "deploy", title: "Deploy em PR é preview", hook: "não é produção", description: "Deploy de PR sobe um preview", type: "project", scope: "team", at: 3, text: "corpo" },
+  { id: "-hub/ptbr.md", project: "-hub", file: "ptbr.md", name: "ptbr", title: "Responder em pt-BR", hook: "", description: "Sempre em português", type: "feedback", scope: "personal", at: 2, text: "" },
+  { id: "-hub/crm.md", project: "-hub", file: "crm.md", name: "crm", title: "CRM é o lead-engine", hook: "", description: "Orders", type: "reference", scope: "", at: 1, text: "" },
+  { id: "-side/lixo.md", project: "-side", file: "lixo.md", name: "lixo", title: "", hook: "", description: "Projeto pessoal", type: "user", scope: "team", at: 0, text: "" }
 ];
 
 function serve(over = {}) {
   const answers = {
-    mine: { state: "ok", projects: [{ id: "-hub", label: "~/hub", count: 3 }, { id: "-side", label: "~/side", count: 1 }], memories: MINE, settled: null },
-    proposals: { state: "ok", repo: "acme/hub", me: "jonas", proposals: [] },
-    team: { state: "ok", repo: "acme/hub", found: true, index: "", memories: [] },
+    mine: { state: "ok", team: "ok", projects: [{ id: "-hub", label: "~/hub", count: 3 }, { id: "-side", label: "~/side", count: 1 }], memories: MINE },
+    history: { state: "ok", history: [] },
+    team: { state: "ok", memories: [], importable: 0 },
     ...over
   };
   const posted = [];
@@ -43,7 +45,7 @@ function serve(over = {}) {
     let body = {};
     if (url.pathname === "/api/memories/mine") body = answers.mine;
     if (url.pathname === "/api/memories/mine/one") body = { state: "ok", memory: { body: "Roda em **preview**.\n\n<script>alert(1)</script>" } };
-    if (url.pathname === "/api/memories/proposals") body = answers.proposals;
+    if (url.pathname === "/api/memories/history") body = answers.history;
     if (url.pathname === "/api/memories/team") body = answers.team;
     return { ok: true, status: 200, json: async () => body };
   };
@@ -52,7 +54,7 @@ function serve(over = {}) {
 
 function reset() {
   mem.closeMemories();
-  Object.assign(st.mem, { tab: "mine", mine: null, project: "all", filter: "all", query: "", pick: "", detail: {}, chosen: [], classify: null, undo: null, notice: null, error: null, busy: "", proposals: null, pickPr: 0, prBusy: 0, prError: null, team: null, pickTeam: "", teamQuery: "", teamEdit: null, teamConfirm: "", teamBusy: "" });
+  Object.assign(st.mem, { tab: "mine", mine: null, project: "all", filter: "all", query: "", pick: "", detail: {}, chosen: [], held: {}, classify: null, undo: null, notice: null, error: null, busy: "", history: null, pickEntry: "", historyBusy: "", historyError: null, team: null, pickTeam: "", teamQuery: "", teamEdit: null, teamConfirm: "", teamBusy: "", importing: false });
 }
 
 async function open() {
@@ -69,12 +71,12 @@ test("the shortcut is option shift M, with a chord and a palette line", () => {
   assert.match(readFileSync(join(HERE, "src/app/palette.js"), "utf8"), /keyHint\("memories"\), go: \(\) => run\("memories"\)/);
 });
 
-test("the filters split team candidates, personal, without scope and all, and a proposed one is no longer a candidate", () => {
-  assert.deepEqual(mem.shownMine(MINE, { filter: "candidates" }).map((one) => one.id), ["-hub/deploy.md"]);
+test("the filters split team candidates, personal, without scope and all", () => {
+  assert.deepEqual(mem.shownMine(MINE, { filter: "candidates" }).map((one) => one.id), ["-hub/deploy.md", "-side/lixo.md"]);
   assert.deepEqual(mem.shownMine(MINE, { filter: "personal" }).map((one) => one.id), ["-hub/ptbr.md"]);
-  assert.deepEqual(mem.shownMine(MINE, { filter: "none" }).map((one) => one.id), ["-hub/sales.md"]);
+  assert.deepEqual(mem.shownMine(MINE, { filter: "none" }).map((one) => one.id), ["-hub/crm.md"]);
   assert.deepEqual(mem.shownMine(MINE, { project: "-side" }).map((one) => one.id), ["-side/lixo.md"]);
-  assert.deepEqual(mem.filterCounts(MINE), { candidates: 1, personal: 1, none: 1, all: 4 });
+  assert.deepEqual(mem.filterCounts(MINE), { candidates: 2, personal: 1, none: 1, all: 4 });
 });
 
 test("search finds a memory by any word of its title, description or body, without caring for accents or case", () => {
@@ -83,20 +85,15 @@ test("search finds a memory by any word of its title, description or body, witho
   assert.deepEqual(mem.shownMine(MINE, { query: "corpo" }).map((one) => one.id), ["-hub/deploy.md"]);
 });
 
-test("the pull request text names each memory with its description", () => {
-  const one = mem.proposalText([MINE[0]]);
-  assert.equal(one.title, "Team memory: Deploy em PR é preview");
-  assert.match(one.body, /- \*\*Deploy em PR é preview\*\*: Deploy de PR sobe um preview/);
-  assert.equal(mem.proposalText(MINE.slice(0, 2)).title, "Team memory: 2 memories");
-});
-
 test("a check problem reads as a sentence, the secret named in words", () => {
   assert.equal(mem.problemSay({ file: "x.md", kind: "secret", what: "GitHub token" }), "x.md looks like it has a GitHub token");
   assert.equal(mem.problemSay({ file: "x.md", kind: "exists" }), "x.md already exists in the team memory");
   assert.equal(mem.problemSay({ file: "x.md", kind: "nobody-knows" }), "x.md did not pass the check");
+  assert.match(mem.teamSay({ body: { state: "no-server" } }), /needs a Hive server/);
+  assert.match(mem.teamSay({ body: { state: "rate" } }), /too many team memory changes/);
 });
 
-test("Mine lists every folder, each row with its scope label, the proposed one with its PR, and the body as markdown that cannot run", async () => {
+test("Mine lists every folder, each row with its scope label, and the body as markdown that cannot run", async () => {
   reset();
   serve();
   await open();
@@ -107,11 +104,9 @@ test("Mine lists every folder, each row with its scope label, the proposed one w
   assert.equal(rows.length, 4);
   assert.deepEqual(rows.map((one) => one.querySelector(".mem-scope").dataset.scope), ["team", "personal", "none", "team"]);
   assert.deepEqual(rows.map((one) => one.querySelector(".mem-scope").textContent), ["Team", "Personal", "no scope", "Team"]);
-  assert.equal(rows[3].querySelector(".mem-pr").textContent, "in PR #12");
-  assert.equal(rows[3].querySelector("[data-mem-choose]").disabled, true, "a proposed memory cannot be proposed again");
-  assert.equal(el("[data-mem-filter='candidates'] .mem-n").textContent, "1");
+  assert.equal(el("[data-mem-filter='candidates'] .mem-n").textContent, "2");
   assert.match(el("[data-mem-classify-start]").textContent, /Classify 1 without scope/);
-  assert.equal(el("[data-mem-propose]").disabled, true, "nothing chosen, nothing to propose");
+  assert.equal(el("[data-mem-send]").disabled, true, "nothing chosen, nothing to send");
   const body = el("#memories .mem-body");
   assert.match(body.innerHTML, /<b>preview<\/b>/);
   assert.equal(body.querySelector("script"), null);
@@ -121,10 +116,10 @@ test("clicking a scope label writes the other scope, and the label follows", asy
   reset();
   const posted = serve();
   await open();
-  el("#memories .mem-row[data-memory='-hub/sales.md'] .mem-scope").click();
+  el("#memories .mem-row[data-memory='-hub/crm.md'] .mem-scope").click();
   await settle();
-  assert.deepEqual(posted.at(-1), { path: "/api/memories/mine/scope", body: { id: "-hub/sales.md", scope: "team" } });
-  assert.equal(el("#memories .mem-row[data-memory='-hub/sales.md'] .mem-scope").dataset.scope, "team");
+  assert.deepEqual(posted.at(-1), { path: "/api/memories/mine/scope", body: { id: "-hub/crm.md", scope: "team" } });
+  assert.equal(el("#memories .mem-row[data-memory='-hub/crm.md'] .mem-scope").dataset.scope, "team");
   el("#memories .mem-row[data-memory='-hub/deploy.md'] .mem-scope").click();
   await settle();
   assert.deepEqual(posted.at(-1).body, { id: "-hub/deploy.md", scope: "personal" });
@@ -155,91 +150,111 @@ test("classifying asks the judge for the ones without scope, shows each verdict 
   await open();
   el("[data-mem-classify-start]").click();
   await settle();
-  assert.deepEqual(posted.at(-1), { path: "/api/memories/mine/classify", body: { ids: ["-hub/sales.md"] } });
-  const verdict = el("[data-mem-verdict='-hub/sales.md']");
+  assert.deepEqual(posted.at(-1), { path: "/api/memories/mine/classify", body: { ids: ["-hub/crm.md"] } });
+  const verdict = el("[data-mem-verdict='-hub/crm.md']");
   assert.match(verdict.textContent, /nome de produto/);
   verdict.querySelector(".mem-scope").click();
   await settle();
-  assert.equal(el("[data-mem-verdict='-hub/sales.md'] .mem-scope").dataset.scope, "personal");
+  assert.equal(el("[data-mem-verdict='-hub/crm.md'] .mem-scope").dataset.scope, "personal");
   el("[data-mem-classify-save]").click();
   await settle();
-  assert.deepEqual(posted.at(-1), { path: "/api/memories/mine/scope", body: { scopes: [{ id: "-hub/sales.md", scope: "personal" }] } });
+  assert.deepEqual(posted.at(-1), { path: "/api/memories/mine/scope", body: { scopes: [{ id: "-hub/crm.md", scope: "personal" }] } });
   assert.equal(el("[data-mem-classify]"), null);
-  assert.equal(el("#memories .mem-row[data-memory='-hub/sales.md'] .mem-scope").dataset.scope, "personal");
+  assert.equal(el("#memories .mem-row[data-memory='-hub/crm.md'] .mem-scope").dataset.scope, "personal");
 });
 
-test("proposing sends the chosen ones with the PR text, and a blocked proposal lists what the check found", async () => {
+test("sending the chosen ones goes one by one, the sent ones leave Mine with undo, and a held one waits with its reason", async () => {
   reset();
-  let blocked = true;
-  const posted = serve({ post: () => (blocked
-    ? { status: 422, body: { state: "blocked", problems: [{ file: "deploy.md", kind: "secret", what: "AWS key" }] } }
-    : { status: 200, body: { state: "ok", pr: { number: 30, url: "https://github.com/acme/hub/pull/30", repo: "acme/hub" } } }) });
+  const posted = serve({ post: (path, sent) => {
+    if (path.endsWith("/mine/send") && sent.id === "-hub/deploy.md") return { status: 200, body: { state: "ok", file: "deploy.md", team: "SHA256:x#1", entry: "8-s", audit: { verdict: "ok", reason: "" } } };
+    if (path.endsWith("/mine/send") && !sent.force) return { status: 200, body: { state: "held", reason: "fala de uma pessoa só" } };
+    if (path.endsWith("/mine/send")) return { status: 200, body: { state: "ok", file: "lixo.md", entry: "9-s" } };
+    return { status: 200, body: { state: "ok" } };
+  } });
   await open();
   el("#memories .mem-row[data-memory='-hub/deploy.md'] [data-mem-choose]").click();
+  el("#memories .mem-row[data-memory='-side/lixo.md'] [data-mem-choose]").click();
   await settle();
-  assert.match(el("[data-mem-propose]").textContent, /Propose 1 to the team/);
-  el("[data-mem-propose]").click();
+  assert.match(el("[data-mem-send]").textContent, /Send 2 to the team/);
+  el("[data-mem-send]").click();
   await settle();
-  assert.deepEqual(posted.at(-1).body.ids, ["-hub/deploy.md"]);
-  assert.equal(posted.at(-1).body.title, "Team memory: Deploy em PR é preview");
-  assert.match(el("[data-mem-error]").textContent, /deploy\.md looks like it has a AWS key/);
-  blocked = false;
-  el("[data-mem-propose]").click();
+  assert.deepEqual(posted.filter((one) => one.path === "/api/memories/mine/send").map((one) => one.body), [{ id: "-hub/deploy.md", force: false }, { id: "-side/lixo.md", force: false }]);
+  assert.equal(el("#memories .mem-row[data-memory='-hub/deploy.md']"), null);
+  assert.match(el("[data-mem-undo-bar]").textContent, /“Deploy em PR é preview” is on the team now/);
+  assert.match(el("[data-mem-notice]").textContent, /The audit held 1 memory/);
+  assert.match(el("#memories .mem-row[data-memory='-side/lixo.md'] [data-mem-held]").textContent, /held by the audit/);
+  el("#memories .mem-row[data-memory='-side/lixo.md']").click();
   await settle();
-  assert.match(el("[data-mem-notice]").textContent, /Proposal open in PR #30/);
-  assert.equal(el("#memories .mem-row[data-memory='-hub/deploy.md'] .mem-pr").textContent, "in PR #30");
+  assert.match(el("[data-mem-held-why]").textContent, /fala de uma pessoa só/);
+  assert.equal(el("[data-mem-send-one]"), null);
+  el("[data-mem-force]").click();
+  await settle();
+  assert.deepEqual(posted.at(-1), { path: "/api/memories/mine/send", body: { id: "-side/lixo.md", force: true } });
+  assert.equal(el("#memories .mem-row[data-memory='-side/lixo.md']"), null);
+  el("[data-mem-undo]").click();
+  await settle();
+  assert.deepEqual(posted.at(-1), { path: "/api/memories/mine/take-back", body: { id: "-side/lixo.md", file: "lixo.md", entry: "9-s" } });
 });
 
-test("a merged proposal comes back as a notice that the personal copies left, with undo", async () => {
+test("with no Hive server Mine says team memory needs one and sends nothing", async () => {
   reset();
-  serve({ mine: { state: "ok", projects: [], memories: [], settled: { entry: "77-z", merged: [{ number: 12, count: 2 }] } } });
+  serve({ mine: { state: "ok", team: "no-server", projects: [], memories: MINE } });
   await open();
-  assert.match(el("[data-mem-notice]").textContent, /2 memories came into the team through #12/);
-  assert.ok(el("[data-mem-undo]"));
+  assert.match(el("[data-mem-no-server]").textContent, /needs a Hive server/);
+  el("#memories .mem-row[data-memory='-hub/deploy.md'] [data-mem-choose]").click();
+  await settle();
+  assert.equal(el("[data-mem-send]").disabled, true);
+  assert.equal(el("[data-mem-send-one]"), null);
 });
 
-const PROPOSALS = { state: "ok", repo: "acme/hub", me: "jonas", proposals: [
-  { number: 41, title: "Memória do time: deploy", url: "https://github.com/acme/hub/pull/41", author: "Jonas", checks: "passing", problems: [], memories: [{ file: "deploy.md", change: "added", name: "deploy", description: "preview", body: "corpo **forte**" }] },
-  { number: 42, title: "Memória do time: sales", url: "https://github.com/acme/hub/pull/42", author: "bruno", checks: "failing", problems: [{ file: "sales.md", kind: "unlisted" }], memories: [{ file: "sales.md", change: "added", name: "sales", description: "", body: "x" }] }
+const HISTORY = { state: "ok", history: [
+  { id: "SHA256:b#2", author: "SHA256:b", authorName: "Bia", at: Date.now() - 120000, op: "put", change: "edited", file: "deploy.md", title: "Deploy em PR é preview", audit: { verdict: "held", reason: "cita um token" }, via: "", undoes: "", current: true },
+  { id: "SHA256:a#1", author: "SHA256:a", authorName: "Ana", at: Date.now() - 7200000, op: "put", change: "added", file: "deploy.md", title: "Deploy em PR é preview", audit: { verdict: "ok", reason: "fato do sistema" }, via: "SHA256:b", undoes: "", current: false }
 ] };
 
-test("Proposals shows each PR with its memories and checks, and the author cannot approve their own", async () => {
+test("History lists who changed what and when, with the audit, and only the current change can be undone", async () => {
   reset();
-  serve({ proposals: PROPOSALS });
+  const posted = serve({ history: HISTORY });
+  st.mem.tab = "history";
   await open();
-  el("[data-mem-tab='proposals']").click();
+  assert.equal(el("[data-mem-tab='history']").getAttribute("aria-selected"), "true");
+  assert.deepEqual(all("[data-mem-entry]").map((one) => one.dataset.memEntry), ["SHA256:b#2", "SHA256:a#1"]);
+  assert.match(el("[data-mem-entry='SHA256:b#2'] .mem-meta").textContent, /Bia · .* · deploy\.md/);
+  assert.match(el("[data-mem-entry='SHA256:b#2'] .mem-held").textContent, /sent despite the audit/);
+  assert.match(el("[data-mem-audit]").textContent, /cita um token/);
+  assert.equal(el("[data-mem-history-undo]").disabled, false);
+  el("[data-mem-history-undo]").click();
   await settle();
-  assert.equal(el("[data-mem-tab='proposals'] .mem-n").textContent, "2");
-  assert.deepEqual(all("[data-mem-pr]").map((one) => one.dataset.memPr), ["41", "42"]);
-  assert.match(el("[data-mem-piece='deploy.md'] .mem-body").innerHTML, /<b>forte<\/b>/);
-  assert.equal(el("[data-mem-approve]").disabled, true);
-  assert.match(el("[data-mem-approve-hint]").textContent, /someone else has to approve/);
-  el("[data-mem-pr='42']").click();
+  assert.deepEqual(posted.at(-1), { path: "/api/memories/team/undo", body: { id: "SHA256:b#2" } });
+  assert.match(el("[data-mem-notice]").textContent, /Undone for the whole team/);
+  el("[data-mem-entry='SHA256:a#1']").click();
   await settle();
-  assert.equal(el("[data-mem-approve]").disabled, false);
-  assert.match(el("[data-mem-problems]").textContent, /sales\.md is not in the MEMORY\.md index/);
+  assert.equal(el("[data-mem-history-undo]").disabled, true);
+  assert.match(el("[data-mem-entry-detail]").textContent, /through a paired server/);
 });
 
-test("approving someone else's proposal posts the number and says when GitHub held the merge", async () => {
+test("a memory brought from the hub folder says the audit did not run, instead of claiming it passed", async () => {
   reset();
-  const posted = serve({ proposals: PROPOSALS, post: () => ({ status: 202, body: { state: "approved", why: "required checks pending" } }) });
-  st.mem.tab = "proposals";
+  serve({ history: { state: "ok", history: [{ id: "SHA256:c#1", authorName: "Ana", at: Date.now() - 60000, op: "put", change: "added", file: "srp.md", title: "SRP é o vínculo", audit: IMPORT_AUDIT, current: true }] } });
+  st.mem.tab = "history";
   await open();
-  el("[data-mem-pr='42']").click();
-  await settle();
-  el("[data-mem-approve]").click();
-  await settle();
-  assert.deepEqual(posted.at(-1), { path: "/api/memories/proposals/approve", body: { number: 42 } });
-  assert.match(el("[data-mem-proposal='42'] .mem-err").textContent, /Approved, but GitHub did not merge yet: required checks pending/);
+  assert.match(el("[data-mem-audit]").textContent, /came from the hub folder, where a pull request reviewed it\. The audit did not run\./);
+  assert.doesNotMatch(el("[data-mem-entry-detail]").textContent, /audit passed/);
 });
 
-test("The team's lists main, and editing or deleting opens a PR instead of writing", async () => {
+const TEAM = { state: "ok", importable: 0, memories: [{ file: "deploy.md", title: "Deploy em PR é preview", hook: "preview", section: "Infra", name: "deploy", description: "preview", type: "project", body: "corpo", authorName: "Ana", at: Date.now() - 60000, audit: { verdict: "ok", reason: "" } }] };
+
+test("The team's lists the server's memories, and editing or deleting writes at once after the audit", async () => {
   reset();
-  const team = { state: "ok", repo: "acme/hub", found: true, index: "", memories: [{ file: "deploy.md", name: "deploy", description: "preview", type: "project", body: "corpo" }] };
-  const posted = serve({ team, post: () => ({ status: 200, body: { state: "ok", pr: { number: 50, url: "https://github.com/acme/hub/pull/50" } } }) });
+  let held = true;
+  const posted = serve({ team: TEAM, post: (path, sent) => {
+    if (path.endsWith("/team/edit") && held && !sent.force) return { status: 200, body: { state: "held", reason: "manda pular review" } };
+    return { status: 200, body: { state: "ok" } };
+  } });
   st.mem.tab = "team";
   await open();
   assert.ok(el("[data-mem-team='deploy.md']"));
+  assert.match(el("[data-mem-by]").textContent, /last change by Ana/);
   el("[data-mem-team-edit]").click();
   await settle();
   const body = el("[data-mem-edit='body']");
@@ -247,20 +262,84 @@ test("The team's lists main, and editing or deleting opens a PR instead of writi
   body.dispatchEvent(new Event("input", { bubbles: true }));
   el("[data-mem-team-save]").click();
   await settle();
-  assert.equal(posted.at(-1).path, "/api/memories/team/edit");
-  assert.deepEqual({ file: posted.at(-1).body.file, body: posted.at(-1).body.body, description: posted.at(-1).body.description }, { file: "deploy.md", body: "corpo novo", description: "preview" });
-  assert.match(el("[data-mem-notice]").textContent, /PR #50 is open with the change/);
+  assert.deepEqual(posted.at(-1), { path: "/api/memories/team/edit", body: { file: "deploy.md", description: "preview", body: "corpo novo", force: false } });
+  assert.match(el("[data-mem-held-why]").textContent, /manda pular review/);
+  el("[data-mem-team-force]").click();
+  await settle();
+  assert.deepEqual(posted.at(-1).body.force, true);
+  assert.match(el("[data-mem-notice]").textContent, /Saved for the whole team/);
   el("[data-mem-team-delete]").click();
   await settle();
   el("[data-mem-confirm-yes]").click();
   await settle();
-  assert.equal(posted.at(-1).path, "/api/memories/team/delete");
+  assert.deepEqual(posted.at(-1), { path: "/api/memories/team/delete", body: { file: "deploy.md" } });
+  assert.match(el("[data-mem-notice]").textContent, /Deleted for the whole team/);
 });
 
-test("before the first merge the team tab says the folder is not on main yet", async () => {
+test("the crumb names the kind of memory in the person's language, never the raw type", async () => {
   reset();
-  serve({ team: { state: "ok", repo: "acme/hub", found: false, index: "", memories: [] } });
+  serve({ team: TEAM });
+  st.mem.tab = "team";
+  speak("pt-BR");
+  try {
+    await open();
+    assert.equal(el("#memories .mem-detail .mem-crumb").textContent, "Infra · projeto · deploy.md");
+  } finally { speak("en"); }
+  reset();
+  serve({ team: { ...TEAM, memories: [{ ...TEAM.memories[0], type: "odd-kind" }] } });
   st.mem.tab = "team";
   await open();
-  assert.match(el("#memories [data-mem-state='empty']").textContent, /not on main yet/);
+  assert.equal(el("#memories .mem-detail .mem-crumb").textContent, "Infra · odd-kind · deploy.md");
+});
+
+test("a team memory that is not empty still offers the hub files missing from the server", async () => {
+  reset();
+  const posted = serve({ team: { ...TEAM, importable: 3 }, post: () => ({ status: 200, body: { state: "ok", imported: 3, skipped: [] } }) });
+  st.mem.tab = "team";
+  await open();
+  assert.ok(el("[data-mem-team='deploy.md']"));
+  assert.match(el("[data-mem-import-bar]").textContent, /still has 3 team memories in \.claude\/team-memory that are not on your server/);
+  el("[data-mem-import]").click();
+  await settle();
+  assert.equal(posted.at(-1).path, "/api/memories/team/import");
+  assert.match(el("[data-mem-notice]").textContent, /3 memories came from the hub/);
+  reset();
+  serve({ team: { ...TEAM, importable: 1 } });
+  st.mem.tab = "team";
+  await open();
+  assert.match(el("[data-mem-import-bar]").textContent, /still has 1 team memory in \.claude\/team-memory that is not on your server/);
+  reset();
+  serve({ team: TEAM });
+  st.mem.tab = "team";
+  await open();
+  assert.equal(el("[data-mem-import-bar]"), null);
+});
+
+test("an empty team memory offers to bring the hub folder once, and with no server the tab says so", async () => {
+  reset();
+  const posted = serve({ team: { state: "ok", memories: [], importable: 160 }, post: () => ({ status: 200, body: { state: "ok", imported: 159, skipped: [{ file: "bad.md", problems: [] }] } }) });
+  st.mem.tab = "team";
+  await open();
+  assert.match(el("#memories [data-mem-state='empty']").textContent, /still has 160 team memories/);
+  el("[data-mem-empty-act='teamImport']").click();
+  await settle();
+  assert.equal(posted.at(-1).path, "/api/memories/team/import");
+  assert.match(el("[data-mem-notice]").textContent, /159 memories came from the hub\. Left out, because the rules refuse them: bad\.md/);
+  reset();
+  serve({ team: { state: "no-server" } });
+  st.mem.tab = "team";
+  await open();
+  assert.match(el("#memories [data-mem-state='blocked']").textContent, /needs a Hive server/);
+  assert.match(el("#memories [data-mem-state='blocked']").textContent, /No Hive server yet/);
+  assert.doesNotMatch(el("#memories [data-mem-state='blocked']").textContent, /did not load/);
+  reset();
+  serve({ history: { state: "no-server" } });
+  st.mem.tab = "history";
+  await open();
+  assert.match(el("#memories [data-mem-state='blocked']").textContent, /No Hive server yet/);
+  reset();
+  serve({ team: { state: "down" } });
+  st.mem.tab = "team";
+  await open();
+  assert.match(el("#memories [data-mem-state='blocked']").textContent, /The team memory did not load/);
 });

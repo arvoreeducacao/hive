@@ -1,3 +1,4 @@
+import { cellOn } from "./cell-on.js";
 import { render } from "./arrange.js";
 import { mugPlay } from "./avatars.js";
 import { saveConfig } from "./brand-face.js";
@@ -215,7 +216,7 @@ function paintKnocksSwitch() {
   const flip = $("t-knocks");
   flip.textContent = on ? "on" : "off";
   flip.classList.toggle("on", on);
-  flip.title = on ? phrase("the team can knock") : phrase("the door is closed to the team");
+  flip.title = on ? phrase("teammates can call you") : phrase("nobody on the team can call you");
 }
 
 function setKnocks(v, quiet) {
@@ -291,6 +292,7 @@ function presentNotice({ name, kind, look }, chimes) {
   else if (st.sound) chimes.add("needs");
   const focused = appFocused();
   if (focused && lookingAt(name)) return;
+  if (focused && cellOn()) return;
   if (focused && raycastOn()) return pinSeatNotice(s, kind, look);
   if (mainNotifies(look.status)) return;
   const notice = showNotice(phrase(titleOf(kind, look.status)), s.title || s.name, name, () => openChatFromNotice(name));
@@ -418,6 +420,8 @@ function settleSeatNotices() {
   }
 }
 
+st.pagesToSee = new Map();
+
 const previousTabs = new Map();
 
 const CANOPY_NOTICES_AT_ONCE = 3;
@@ -478,7 +482,8 @@ function announceCanopy() {
   if (!opened.length) return;
   const stack = $("canopyNotices");
   for (const s of opened) {
-    stack.appendChild(canopyNoticeOf(s));
+    if (cellOn()) st.pagesToSee.set(s.name, () => openCockpit(s.name));
+    else stack.appendChild(canopyNoticeOf(s));
     while (stack.children.length > CANOPY_NOTICES_AT_ONCE) stack.firstElementChild.remove();
     showNotice(`${s.title || s.name} ${phrase("is testing in the browser")}`, s.canopy.title || s.canopy.url || tabsSaid(s.canopy.tabs), s.name, () => openCockpit(s.name));
   }
@@ -525,6 +530,7 @@ function seatPageNoticeOf(s, url) {
 
 function announceSeatPages(firstPages) {
   if (!firstPages?.length) return;
+  if (cellOn()) return firstPages.forEach(({ name }) => st.pagesToSee.set(name, () => showBrowser(name)));
   const stack = $("canopyNotices");
   for (const { name, url } of firstPages) {
     const s = (st.data?.sessions || []).find((one) => one.name === name) || { name };
@@ -534,4 +540,4 @@ function announceSeatPages(firstPages) {
   }
 }
 
-export { announceSeatPages, hostOfPage, seatPageNoticeOf, openNewestSeatNotice, pinSeatNotice, seatNoticeModel, seatNoticeOf, settleSeatNotices, ACTION_OF_NOTICE, WORKING_EXIT_GRACE_MS, lookingAt, openChatFromNotice, paintBadge, waitingCount, CANOPY_NOTICES_AT_ONCE, CANOPY_NOTICE_STAYS, DEFAULT_SOUNDS, LOUDEST, NOTICES_AT_ONCE, NOTICE_KINDS, SOUNDS, SOUND_IDS, SWITCHED, VOLUME_DEFAULT, adoptNotices, announceCanopy, announceChange, askForNotices, canopyNoticeOf, dropCanopyNotice, earcon, ensureAudio, flipNotice, levelOf, noticeIsOn, noticesAllowed, openedTabs, paintNotices, pickedSounds, playSample, playSound, previousTabs, sampleOf, samples, setAnswered, setKnocks, setSound, setSounds, setVolume, showNotice, soundOf };
+export { appFocused, archivedNow, lookOf, unreadSeat, announceSeatPages, hostOfPage, seatPageNoticeOf, openNewestSeatNotice, pinSeatNotice, seatNoticeModel, seatNoticeOf, settleSeatNotices, ACTION_OF_NOTICE, WORKING_EXIT_GRACE_MS, lookingAt, openChatFromNotice, paintBadge, waitingCount, CANOPY_NOTICES_AT_ONCE, CANOPY_NOTICE_STAYS, DEFAULT_SOUNDS, LOUDEST, NOTICES_AT_ONCE, NOTICE_KINDS, SOUNDS, SOUND_IDS, SWITCHED, VOLUME_DEFAULT, adoptNotices, announceCanopy, announceChange, askForNotices, canopyNoticeOf, dropCanopyNotice, earcon, ensureAudio, flipNotice, levelOf, noticeIsOn, noticesAllowed, openedTabs, paintNotices, pickedSounds, playSample, playSound, previousTabs, sampleOf, samples, setAnswered, setKnocks, setSound, setSounds, setVolume, showNotice, soundOf };

@@ -1,3 +1,5 @@
+import { voiceLight } from "./cell-light.js";
+import { cellOn } from "./cell-on.js";
 import { phrase, st } from "./core.js";
 import { composerIcon } from "./composer-icons.js";
 import { onComposerMode, onComposerSend, paintComposer } from "./composer-modes.js";
@@ -5,6 +7,10 @@ import { structPool } from "./structured-seats.js";
 import { cancelTalking, composerInFocus, dictationAt, onDictation, onMicLevel, stopTalking, talkButtonFor } from "./stt.js";
 
 const WAVE_BARS = 24;
+
+const WIDE_WAVE_BARS = 96;
+
+const waveBars = () => (cellOn() ? WIDE_WAVE_BARS : WAVE_BARS);
 
 const WAVE_REST = 0.2;
 
@@ -30,11 +36,12 @@ function pillOf(e, form) {
   const btns = form.querySelector(".sv-btns");
   if (!btns) return null;
   let pill = btns.querySelector(":scope > .cp-voice");
-  if (pill) return pill;
+  if (pill?.querySelectorAll(".cp-voice-wave > i").length === waveBars()) return pill;
+  pill?.remove();
   pill = document.createElement("span");
   pill.className = "cp-voice";
   pill.innerHTML = `<button type="button" class="cp-voice-x" data-act="voice-cancel">${composerIcon("x")}</button>`
-    + `<span class="cp-voice-mid"><i class="cp-voice-dot" aria-hidden="true"></i><time class="cp-voice-clock">0:00</time><span class="cp-voice-wave" aria-hidden="true">${"<i></i>".repeat(WAVE_BARS)}</span></span>`
+    + `<span class="cp-voice-mid"><i class="cp-voice-dot" aria-hidden="true"></i><time class="cp-voice-clock">0:00</time><span class="cp-voice-wave" aria-hidden="true">${"<i></i>".repeat(waveBars())}</span></span>`
     + `<span class="cp-voice-busy"><span class="cp-spin" aria-hidden="true"></span><span class="cp-voice-said"></span></span>`
     + `<button type="button" class="cp-voice-ok" data-act="voice-finish">${composerIcon("check")}</button>`;
   pill.addEventListener("pointerdown", (ev) => { if (ev.target.closest("button")) ev.preventDefault(); });
@@ -137,7 +144,7 @@ function dictationMoved(sound) {
     const at = dictationOf(e, sound);
     if (sound.said && sound.saidBy === talkOf(e)) e.sendAfterDictation = null;
     if (!at && !e.dictating && !e.sendAfterDictation) continue;
-    if (at === "hearing" && e.dictating !== "hearing") e.voiceWave = Array(WAVE_BARS).fill(0);
+    if (at === "hearing" && e.dictating !== "hearing") e.voiceWave = Array(waveBars()).fill(0);
     e.dictating = at;
     paintComposer(e);
     if (!at) sendWhatWasSaid(e);
@@ -147,7 +154,8 @@ function dictationMoved(sound) {
 function heardLevel(level) {
   const e = recordingSeat();
   if (!e) return;
-  const wave = (e.voiceWave ||= Array(WAVE_BARS).fill(0));
+  voiceLight(e.host, level);
+  const wave = (e.voiceWave ||= Array(waveBars()).fill(0));
   wave.shift();
   wave.push(level);
   const pill = e.host.querySelector(".sv-btns > .cp-voice");

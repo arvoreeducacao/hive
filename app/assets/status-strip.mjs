@@ -1,3 +1,4 @@
+import { doctorCell, plainTitle } from "/assets/doctor-cell.mjs";
 import { bySeverity, shortTime, worstState } from "/assets/doctor-core.mjs";
 import { phrase } from "/assets/i18n.mjs";
 
@@ -395,6 +396,8 @@ const FOCUS_GUARD = 60000;
 
 const esc = (t) => String(t).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 
+const inCell = () => !!document.body?.classList.contains("look-cell");
+
 const raycastOn = () => !!document.body?.classList.contains("experience-raycast");
 
 let strip = null;
@@ -411,6 +414,11 @@ let footClock = null;
 let pressedOutside = false;
 let lastPull = 0;
 let lastCheck = "";
+let copied = "";
+let toldOn = false;
+let leaving = null;
+const COPIED_FOR = 1600;
+const LEAVE_MS = 240;
 const busy = new Set();
 
 const SILENCE_KEY = "hive.doctor.silenced";
@@ -658,15 +666,72 @@ function cardOf() {
   card.className = "dr-card";
   card.tabIndex = -1;
   card.setAttribute("role", "dialog");
-  card.setAttribute("aria-modal", "true");
   card.setAttribute("aria-labelledby", "dr-title");
   panel.appendChild(card);
+  if (inCell()) return card;
+  card.setAttribute("aria-modal", "true");
   queueMicrotask(() => card.focus({ preventScroll: true }));
   return card;
 }
 
+function cellContext() {
+  const items = report?.items || [];
+  return {
+    items, open: findings(report), settled: settledOf(report), failed: !!report?.error, checking, fixingAll, busy, openId, copied,
+    seeAll: seeAllOk, still: !!lastCheck, canIgnore: !!report?.ignored,
+    resultOf: (id) => resultFor({ ids: [id] }),
+    isMuted: (item) => silencedOf(report).some((m) => m.ids.includes(item.id))
+  };
+}
+
+const whereIn = (card) => {
+  const at = document.activeElement && card.contains(document.activeElement) ? document.activeElement : null;
+  return at?.dataset?.doctor ? `[data-doctor="${at.dataset.doctor}"]${at.dataset.id ? `[data-id="${CSS.escape(at.dataset.id)}"]` : ""}` : "";
+};
+
+function letCardGo() {
+  const card = panel.querySelector(".dr-card");
+  if (!card || leaving) return;
+  if (document.body.classList.contains("no-motion")) {
+    panel.innerHTML = "";
+    return;
+  }
+  card.classList.add("leaving");
+  card.inert = true;
+  leaving = setTimeout(() => {
+    leaving = null;
+    if (!panelOn) panel.innerHTML = "";
+  }, LEAVE_MS);
+}
+
+function keepCard(card) {
+  clearTimeout(leaving);
+  leaving = null;
+  card.classList.remove("leaving");
+  card.inert = false;
+}
+
+function drawCellPanel() {
+  if (!panelOn) return letCardGo();
+  const card = cardOf();
+  keepCard(card);
+  const back = whereIn(card);
+  const scrolled = card.scrollTop;
+  const next = doctorCell(cellContext());
+  if (card.dataset.drawn === next) return;
+  card.dataset.drawn = next;
+  card.innerHTML = next;
+  card.scrollTop = scrolled;
+  if (back) (card.querySelector(back) || card).focus({ preventScroll: true });
+}
+
 function drawPanel() {
   if (!panel) return;
+  if (toldOn !== panelOn) {
+    toldOn = panelOn;
+    document.dispatchEvent(new CustomEvent("hive:alerts-card"));
+  }
+  if (inCell()) return drawCellPanel();
   if (!panelOn || !report || report.error) {
     panel.innerHTML = "";
     return;
@@ -826,8 +891,12 @@ async function chat(models) {
   const one = models.length === 1 ? models[0] : null;
   const at = one ? one.ids[0] : "__report__";
   const name = seatNameOf(one || { ids: ["all"] }, new Date().toISOString());
-  const title = one ? phrase("environment: {what}", { what: headlineOf(one) }) : phrase("environment: {n} findings", { n: models.length });
-  keepResult(at, { kind: "chat", ok: true, text: phrase("opening a local chat on this…") });
+  const cell = inCell();
+  const title = cell && new Set(models.map((m) => m.fix?.command || m.ids[0])).size === 1 ? plainTitle(models[0])
+    : one ? phrase("environment: {what}", { what: headlineOf(one) })
+      : cell ? phrase("Fix this computer") : phrase("environment: {n} findings", { n: models.length });
+  const keep = (result) => { for (const id of cell ? models.flatMap((m) => m.ids) : [at]) keepResult(id, result); };
+  keep({ kind: "chat", ok: true, text: phrase("opening a local chat on this…") });
   draw();
   let answer = null;
   try {
@@ -847,8 +916,8 @@ async function chat(models) {
   } catch (err) {
     answer = { error: err.message };
   }
-  if (answer?.ok) keepResult(at, { kind: "chat", ok: true, text: phrase("a local chat is on it: {name}", { name }) });
-  else keepResult(at, { kind: "chat", ok: false, text: phrase("could not open the chat: {why}", { why: answer?.error || "unknown" }) });
+  if (answer?.ok) keep({ kind: "chat", ok: true, name, text: phrase("a local chat is on it: {name}", { name }) });
+  else keep({ kind: "chat", ok: false, text: phrase("could not open the chat: {why}", { why: answer?.error || "unknown" }) });
   draw();
 }
 
@@ -862,10 +931,30 @@ function openPanel(id) {
 function show(id) {
   panelOn = true;
   const wanted = findings(report).find((m) => m.ids.includes(id));
-  if (wanted) openId = keyOf(wanted);
+  if (wanted && !inCell()) openId = keyOf(wanted);
   drawPanel();
   const found = panel?.querySelector(`[data-ids~="${CSS.escape(id)}"]`);
   found?.scrollIntoView({ block: "nearest" });
+}
+
+async function copyFor(id) {
+  const model = cardsOf(report).find((m) => m.ids.includes(id));
+  if (!model?.fix) return;
+  const done = await navigator.clipboard.writeText(model.fix.command).then(() => true, () => false);
+  if (!done) return;
+  copied = id;
+  drawPanel();
+  setTimeout(() => { copied = ""; drawPanel(); }, COPIED_FOR);
+}
+
+async function solveAll() {
+  await fixAll();
+  await chat(findings(report).filter((m) => m.fix?.kind !== "fix" || resultFor(m)?.ok === false).filter((m) => !resultFor(m)?.name));
+}
+
+async function ignoreThese(ids) {
+  openId = "";
+  for (const model of findings(report).filter((m) => m.ids.some((id) => ids.includes(id)))) await setIgnored(model, false);
 }
 
 function onClick(event) {
@@ -942,6 +1031,38 @@ function onClick(event) {
     chat(findings(report));
     return;
   }
+  if (what === "solve-all") {
+    solveAll();
+    return;
+  }
+  if (what === "chat-these") {
+    const ids = target.dataset.id.split(" ");
+    chat(findings(report).filter((m) => m.ids.some((id) => ids.includes(id))));
+    return;
+  }
+  if (what === "go-chat") {
+    panelOn = false;
+    drawPanel();
+    window.hiveGoTo?.(target.dataset.name);
+    return;
+  }
+  if (what === "copy-cell") {
+    copyFor(target.dataset.id);
+    return;
+  }
+  if (what === "ignore-these") {
+    ignoreThese(target.dataset.id.split(" "));
+    return;
+  }
+  if (what === "bring-back") {
+    const model = cardsOf(report).find((m) => m.ids.includes(target.dataset.id));
+    if (!model) return;
+    unsilence(model);
+    rememberSilenced();
+    if (ignored(model)) setIgnored(model, true);
+    else draw();
+    return;
+  }
   if (what === "chat") {
     const model = cardsOf(report).find((m) => m.ids.includes(target.dataset.id));
     if (model) chat([model]);
@@ -988,6 +1109,11 @@ if (typeof document !== "undefined") {
   document.addEventListener("hive:experience", () => {
     drawLine();
     tell();
+  });
+  document.addEventListener("hive:look", () => {
+    panel?.replaceChildren();
+    toldOn = null;
+    draw();
   });
   document.addEventListener("hive:machine-changed", () => pull(false));
   pull(false);

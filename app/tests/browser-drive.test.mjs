@@ -10,6 +10,8 @@ const here = dirname(fileURLToPath(import.meta.url));
 const server = readFileSync(join(here, "..", "server.mjs"), "utf8");
 const browserRoutes = readFileSync(join(here, "..", "routes", "browser.mjs"), "utf8");
 const panes = readFileSync(join(here, "..", "src", "app", "chat-and-panes.js"), "utf8");
+const ops = readFileSync(join(here, "..", "src", "app", "browser-ops.js"), "utf8");
+const hands = readFileSync(join(here, "..", "main", "seat-hands.js"), "utf8");
 const core = readFileSync(join(here, "..", "src", "app", "core.js"), "utf8");
 const main = readFileSync(join(here, "..", "main.js"), "utf8");
 const preload = readFileSync(join(here, "..", "main", "preload.js"), "utf8");
@@ -42,7 +44,7 @@ test("the page is read as roles, names and values — the shape a form can be fi
 
 test("the app can actually load the module it maps pages with", () => {
   assert.match(server, /"\/assets\/page-map\.mjs": \["assets\/page-map\.mjs", "text\/javascript"\]/, "an import the server does not serve takes the whole page down");
-  assert.match(core, /import \{ readPage, sayPage, reachRef, chooseOption, lookFor, markUpload, forgetUpload \} from "\/assets\/page-map\.mjs";/);
+  assert.match(core, /import \{ readPage, sayPage, reachRef, glideToRef, boxesOfRefs, chooseOption, lookFor, markUpload, forgetUpload \} from "\/assets\/page-map\.mjs";/);
 });
 
 test("the map is taken in the page and the refs are kept there, not in the app", () => {
@@ -55,32 +57,30 @@ test("the map is taken in the page and the refs are kept there, not in the app",
 
 test("the seat acts through a real mouse and a real keyboard, never a javascript call", () => {
   const click = cut(panes, "async function runBrowserClick(name, id, job) {", "\n}\n", "chat-and-panes.js");
-  assert.match(click, /window\.seatBrowser\.input\(found\.wcId, \{ kind: "click", x: found\.at\.x, y: found\.at\.y \}\)/);
+  assert.match(click, /window\.seatBrowser\.input\(found\.wcId, \{ kind: "click", x: found\.at\.x, y: found\.at\.y, button: job\.button \|\| "left"/);
   assert.ok(!click.includes(".click()"), "el.click() is not what a person does");
-  const input = cut(main, 'ipcMain.handle("seat-browser:input"', "\n  });\n", "main.js");
-  assert.match(input, /Input\.dispatchMouseEvent/);
-  assert.match(input, /wc\.sendInputEvent\(\{ type: "char", keyCode: letter \}\)/);
-  assert.match(input, /if \(pressed\) wc\.sendInputEvent\(\{ type: "keyDown", keyCode: pressed \}\);\n\s+wc\.sendInputEvent\(\{ type: "char", keyCode: letter \}\);\n\s+if \(pressed\) wc\.sendInputEvent\(\{ type: "keyUp", keyCode: pressed \}\);/, "a search field that listens to the keyboard only opens its list on a key press, not on a bare letter");
-  assert.match(input, /wc\.sendInputEvent\(\{ type: "keyDown", keyCode: stroke\.keyCode \}\)/);
-  assert.match(input, /if \(!wc\) return \{ error: "not a seat browser tab" \}/, "input only ever reaches a seat tab");
+  assert.match(hands, /Input\.dispatchMouseEvent/);
+  assert.match(main, /onThePage\("seat-browser:input", \(wc, act\) => seatHands\.act\(wc, act \|\| \{\}\)\)/);
+  const reached = cut(main, "const onThePage = (channel, run) =>", "\n  });\n", "main.js");
+  assert.match(reached, /if \(!isHiveWindow\(event\.sender\)\) return \{ error/, "only a window of the hive drives a page");
+  assert.match(reached, /if \(!wc\) return \{ error: "not a seat browser tab" \}/, "input only ever reaches a seat tab");
   assert.match(preload, /input: \(wcId, act\) => ipcRenderer\.invoke\("seat-browser:input", wcId, act\)/);
 });
 
 test("the seat's keys never go through the devtools keyboard, which lands them in the person's composer", () => {
-  const input = cut(main, 'ipcMain.handle("seat-browser:input"', "\n  });\n", "main.js");
-  assert.ok(!input.includes("Input.insertText"), "a hidden tab's text went to whatever the hive had focused");
-  assert.ok(!input.includes("Input.dispatchKeyEvent"), "a hidden tab's Enter sent the chat the person was writing");
+  assert.ok(!hands.includes("Input.insertText"), "a hidden tab's text went to whatever the hive had focused");
+  assert.ok(!hands.includes("Input.dispatchKeyEvent"), "a hidden tab's Enter sent the chat the person was writing");
 });
 
 test("a seat's click gives the focus back to what the person was typing in", () => {
   const born = cut(panes, "function bornWebFrame(yard, name, t) {", "\n}\n", "chat-and-panes.js");
-  assert.match(born, /frame\.addEventListener\("focus", \(\) => \{\n\s+if \(pageMayHoldFocus\(name\) && frameIsUpFront\(name, frame\)\) return;\n\s+const back = pageThePersonWasIn\(frame\) \|\| personsFocus;\n\s+if \(back\?\.isConnected\) back\.focus\(\{ preventScroll: true \}\);/);
+  assert.match(born, /frame\.addEventListener\("focus", \(\) => \{\n\s+if \(pageMayHoldFocus\(name\) && frameIsUpFront\(name, frame\)\) return letTabSound\(t, frame\);\n\s+const back = pageThePersonWasIn\(frame\) \|\| personsFocus;\n\s+if \(back\?\.isConnected\) back\.focus\(\{ preventScroll: true \}\);/);
   assert.match(panes, /if \(!ev\.target\.closest\?\.\("#webyard"\)\) personsFocus = ev\.target;/, "the page's own focus is never what the person was on");
   assert.match(panes, /const pageMayHoldFocus = \(name\) => webYards\.get\(name\)\?\.classList\.contains\("onstage"\) && !seatHandsOnThePage\(name\);/, "only a page the person can see, and the seat is not clicking or typing on, keeps the focus");
 });
 
 test("a seat looking at the page never pulls the person out of the field they are typing in", () => {
-  assert.match(panes, /const SEAT_HAND_OPS = new Set\(\["click", "hover", "type", "key", "step", "choose", "upload"\]\);/, "a shot, an eval or a navigation is not the seat's hands on the page");
+  assert.match(panes, /const SEAT_HAND_OPS = new Set\(\["click", "hover", "type", "key", "step", "choose", "upload", "aim", "fill", "drag", "form"\]\);/, "a shot, an eval or a navigation is not the seat's hands on the page");
   const drive = cut(panes, "function driveBrowsers() {", "\n}\n", "chat-and-panes.js");
   assert.match(drive, /if \(SEAT_HAND_OPS\.has\(job\.op\)\) \{\n\s+handJobs\.add\(job\.id\);\n\s+markSeatHands\(s\.name, 1\);/);
   assert.match(panes, /if \(name && handJobs\.delete\(id\)\) markSeatHands\(name, -1\);/);
@@ -88,38 +88,23 @@ test("a seat looking at the page never pulls the person out of the field they ar
 });
 
 test("typing replaces what the field had, and only presses Enter when asked", () => {
-  const fn = cut(panes, "async function runBrowserType(name, id, job) {", "\n}\n", "chat-and-panes.js");
-  assert.match(fn, /document\.execCommand\("selectAll"\)/);
+  const fn = cut(ops, "async function runBrowserType(name, id, job) {", "\n}\n", "browser-ops.js");
   assert.match(fn, /if \(job\.submit\)/);
-  assert.match(fn, /kind: "text", text: job\.text/);
-});
-
-test("only the keys the browser knows how to send are sent, and it says which", () => {
-  const keys = cut(main, "const TYPED_KEYS = {", "\n  };", "main.js");
-  for (const key of ["Enter", "Tab", "Escape", "Backspace", "Delete", "ArrowUp", "ArrowDown", "Home", "End"]) {
-    assert.ok(keys.includes(`${key}:`), `${key} is missing`);
-  }
-  assert.match(main, /is not a key this browser sends — \$\{Object\.keys\(TYPED_KEYS\)\.join\(", "\)\}/);
-});
-
-test("each typed letter is a press, the letter and a release, and a letter with no key of its own still arrives", () => {
-  const letters = cut(main, "const KEY_OF_LETTER = (letter) => {", "\n  };", "main.js");
-  assert.match(letters, /if \(letter === " "\) return "Space";/);
-  const keyOf = new Function(`${letters}\n  }; return KEY_OF_LETTER;`)();
-  assert.equal(keyOf("a"), "a");
-  assert.equal(keyOf("Z"), "Z");
-  assert.equal(keyOf("7"), "7");
-  assert.equal(keyOf(" "), "Space");
-  assert.equal(keyOf("á"), "", "an accented letter goes as the letter alone");
-  assert.equal(keyOf("@"), "", "a shifted symbol goes as the letter alone");
+  const write = cut(ops, "async function writeInField(name, frame, ref, text) {", "\n}\n", "browser-ops.js");
+  assert.match(write, /inThePage\(frame, selectField, ref\)/);
+  assert.match(write, /typeAsAHand\(name, found\.wcId, text, saying\)/);
+  assert.match(cut(map, "export function selectField(ref) {", "\n}\n", "page-map.mjs"), /ownerDocument \|\| document\)\.execCommand\("selectAll"\)/, "a field inside a frame is selected in the frame's own document");
+  const hand = cut(panes, "async function typeAsAHand(name, wcId, text, saying) {", "\n}\n", "chat-and-panes.js");
+  assert.match(hand, /typingPieces\(text\) : \[\{ text, pause: 0 \}\]/, "nobody watching means the whole text at once");
+  assert.match(hand, /input\(wcId, \{ kind: "text", text: piece\.text \}\)/, "the letters still go through a real keyboard");
 });
 
 test("typing waits for the click to land the focus before the first letter", () => {
-  const fn = cut(panes, "async function runBrowserType(name, id, job) {", "\n}\n", "chat-and-panes.js");
-  const click = fn.indexOf('kind: "click"');
-  const settle = fn.indexOf("setTimeout(settle, FOCUS_SETTLE)");
-  const typed = fn.indexOf('kind: "text"');
-  assert.ok(click > 0 && settle > click && typed > settle, "the first letter of a name went nowhere");
+  const fn = cut(ops, "async function writeInField(name, frame, ref, text) {", "\n}\n", "browser-ops.js");
+  const click = fn.indexOf("clickOnField(");
+  const settle = fn.indexOf("pause(FOCUS_SETTLE)");
+  const typed = fn.indexOf("typeAsAHand(");
+  assert.ok(click > 0 && settle > click && typed > settle, "the first letter of Natália went nowhere");
 });
 
 test("a point off the screenshot is clicked where the screenshot shows it, at the page's own scale", () => {
@@ -130,17 +115,8 @@ test("a point off the screenshot is clicked where the screenshot shows it, at th
   assert.match(click, /reachOrPoint\(name, frame, job\)/);
   const hover = cut(panes, "async function runBrowserHover(name, id, job) {", "\n}\n", "chat-and-panes.js");
   assert.match(hover, /kind: "hover", x: found\.at\.x, y: found\.at\.y/);
-  const input = cut(main, 'ipcMain.handle("seat-browser:input"', "\n  });\n", "main.js");
-  assert.match(input, /if \(act\.kind === "hover"\) \{\n\s+await wc\.debugger\.sendCommand\("Input\.dispatchMouseEvent", \{ type: "mouseMoved"/);
   const drive = cut(panes, "function driveBrowsers() {", "\n}\n", "chat-and-panes.js");
   assert.match(drive, /else if \(job\.op === "hover"\) runBrowserHover\(s\.name, job\.id, job\);/);
-});
-
-test("a download from a seat's page lands in Downloads without a dialog, never over another file", () => {
-  const saved = cut(main, 'seatBrowser.on("will-download"', "\n  });", "main.js");
-  assert.match(saved, /app\.getPath\("downloads"\)/);
-  assert.match(saved, /for \(let n = 2; existsSync\(path\); n \+= 1\)/);
-  assert.match(saved, /item\.setSavePath\(path\)/);
 });
 
 test("click and hover take a ref or a point, and turn away anything else", async () => {
@@ -175,9 +151,9 @@ test("click and hover take a ref or a point, and turn away anything else", async
 test("the routes check the ref before it reaches the page, and hold the job like the others", () => {
   const click = cut(browserRoutes, '"/api/browser/click"', '"/api/browser/type"', "routes/browser.mjs");
   assert.match(click, /REF_SHAPE\.test\(ref\)/);
-  assert.match(click, /return \{ op: "click", ref \}/);
+  assert.match(click, /return \{ op: "click", ref, \.\.\.how \}/);
   const type = cut(browserRoutes, '"/api/browser/type"', '"/api/browser/key"', "routes/browser.mjs");
-  assert.match(type, /text\.length > 4000/, "a field is not a file upload");
+  assert.match(type, /text\.length > TEXT_CEILING/, "a field is not a file upload");
   const wait = cut(browserRoutes, '"/api/browser/wait"', '"/api/browser/choose"', "routes/browser.mjs");
   assert.match(wait, /Math\.min\(60, Math\.max\(1, Number\(asked\.seconds\) \|\| 10\)\)/);
   assert.match(wait, /\(seconds \+ 5\) \* 1000/, "the wait outlives what it is waiting for");
@@ -279,8 +255,8 @@ test("a file only reaches a page if it is a real file and not a secret", () => {
   for (const dir of ["ssh", "aws", "gnupg", "hive", "claude", "codex", "kimi", "kiro", "cursor", "opencode", "env", "credentials"]) {
     assert.ok(kept.includes(dir), `${dir} is not on the refused list — every agent's home holds a token`);
   }
-  const route = cut(browserRoutes, '"/api/browser/upload"', '"/api/browser/network"', "routes/browser.mjs");
-  assert.match(route, /files\.length > 5/);
+  const route = cut(browserRoutes, '"/api/browser/upload"', '"/api/browser/drag"', "routes/browser.mjs");
+  assert.match(route, /files\.length > UPLOAD_MOST/);
   assert.match(route, /const no = refuseFile\(file\)/);
 });
 
@@ -290,14 +266,14 @@ test("a file field the page hides is still on the map — that is how uploads ar
   assert.match(read, /if \(fileField\(el\)\) return false;/, "display:none on the real input is the normal way to style an upload");
 });
 
-test("the file field is found and released, and a field inside a frame says so", () => {
-  const mark = cut(map, "export function markUpload(ref) {", "\n}\n", "page-map.mjs");
-  assert.match(mark, /input\[type="file"\]/, "a styled upload hides the real field inside a wrapper");
-  assert.match(mark, /if \(found\.host\) return \{ error/);
+test("the file field is held only while the upload lasts, whatever root it lives in", () => {
+  const mark = cut(map, "export function markUpload(ref, many = false) {", "\n}\n", "page-map.mjs");
+  assert.match(mark, /one\.shadowRoot && within\(one\.shadowRoot\)/, "a field inside an open shadow root is still a field");
+  assert.doesNotMatch(mark, /found\.host/, "a field inside a frame of the same page takes files too");
   const fn = cut(panes, "async function runBrowserUpload(name, id, job) {", "\n}\n", "chat-and-panes.js");
+  assert.match(fn, /const files = \[\.\.\.job\.files\]\.map\(String\)/, "the list of the job is a live proxy, and a proxy cannot be cloned on its way to the shell");
   assert.match(fn, /inThePage\(frame, forgetUpload\)/, "the mark never outlives the upload");
-  assert.match(main, /DOM\.setFileInputFiles/);
-  assert.match(main, /\[data-hive-upload\]/);
+  assert.match(hands, /DOM\.setFileInputFiles/);
 });
 
 test("the calls a page makes are kept per tab, and start over on each new page", () => {
@@ -308,6 +284,7 @@ test("the calls a page makes are kept per tab, and start over on each new page",
   assert.match(watch, /params\.type === "Document"[^\n]*kept\.length = 0/, "a new page starts a new list");
   assert.match(watch, /kept\.splice\(0, kept\.length - NET_KEEP\)/, "the list never grows without end");
   assert.match(main, /guest\.once\("destroyed", \(\) => seatNet\.delete\(guest\.id\)\)/);
+  assert.match(watch, /Network\.enable[^\n]*\.catch\(\(\) => \{\}\)/, "a window that closes at once leaves no unhandled rejection behind");
   const fn = cut(panes, "async function runBrowserNetwork(name, id, job) {", "\n}\n", "chat-and-panes.js");
   assert.match(fn, /c\.failed \|\| c\.status >= 400/);
   assert.match(fn, /no call on this page failed/);

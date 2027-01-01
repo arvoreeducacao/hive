@@ -1,0 +1,20 @@
+<style>
+.chat{position:absolute;left:32px;top:24px;width:300px;height:164px;padding:16px 18px;border-radius:18px;background:#1B1C1D;color:#E9E8E4;font-size:11px;line-height:1.5;box-shadow:0 18px 40px rgba(0,0,0,.4)}
+.me{width:max-content;max-width:210px;margin-left:auto;padding:6px 11px;border-radius:13px;background:#303132}
+.was{margin-top:12px;animation:was 6s infinite both}
+.mend{display:flex;align-items:center;gap:9px;margin:13px 0;font-size:9.5px;color:#B9BABC;white-space:nowrap;animation:here 6s infinite both}
+.mend::before,.mend::after{content:"";flex:1;height:1px;background:rgba(255,255,255,.18);animation:open 6s infinite both var(--spring)}
+.mend::before{transform-origin:right}
+.mend::after{transform-origin:left}
+.mend svg{flex:none;width:15px;height:15px;overflow:visible}
+.mend path{fill:none;stroke:#B9BABC;stroke-width:9;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:1.2 2;animation:draw 6s infinite both}
+.mend circle{fill:var(--dot);transform-origin:50px 50px;animation:round 6s infinite both}
+.next{animation:next 6s infinite both}
+@keyframes was{0%{opacity:0}8%,22%{opacity:1}30%,94%{opacity:.45}100%{opacity:0}}
+@keyframes here{0%,24%{opacity:0}28%,94%{opacity:1}100%{opacity:0}}
+@keyframes draw{0%,26%{stroke-dashoffset:1.31;animation-timing-function:cubic-bezier(.5,0,.2,1)}50%,100%{stroke-dashoffset:.11}}
+@keyframes round{0%,26%{transform:rotate(360deg);animation-timing-function:cubic-bezier(.5,0,.2,1)}50%,100%{transform:none}}
+@keyframes open{0%,40%{transform:scaleX(0)}56%,100%{transform:none}}
+@keyframes next{0%,56%{opacity:0;transform:translateY(5px)}66%,94%{opacity:1;transform:none}100%{opacity:0;transform:none}}
+</style>
+<div class="chat"><div class="me">{{asked}}</div><div class="was">{{before}}</div><div class="mend"><svg viewBox="8 6 88 88"><path pathLength="1" d="M83.8 49.3L83.8 39.9Q83.8 30.5 75.1 25.5L58.7 16Q50 11 41.3 16L24.9 25.5Q16.2 30.5 16.2 40.5L16.2 59.5Q16.2 69.5 24.9 74.5L41.3 84Q50 89 58.2 84.3L66.3 79.6"/><circle cx="81.6" cy="70.6" r="9.5"/></svg>{{back}}</div><div class="next">{{after}}</div></div>

@@ -38,6 +38,14 @@ test("hop-by-hop headers never cross the bridge", () => {
   assert.equal(relay.headersToAnswer({ "Content-Type": "text/html" })["content-type"], "text/html");
 });
 
+test("a file sent by pieces keeps its length, so a video can be moved to any point", () => {
+  const piece = { "Accept-Ranges": "bytes", "Content-Length": "120", "Content-Range": "bytes 80-199/200", "Content-Type": "video/mp4" };
+  assert.equal(relay.headersToAnswer(piece)["content-length"], "120", "without the length Chromium sees a stream with no end, and every move goes back to the start");
+  assert.equal(relay.headersToAnswer(piece)["content-range"], "bytes 80-199/200");
+  assert.equal(relay.headersToAnswer({ ...piece, "Content-Encoding": "gzip" })["content-length"], undefined, "the length of a compressed body is not the length of the file");
+  assert.equal(relay.headersToAnswer({ "Content-Length": "120", "Content-Type": "text/html" })["content-length"], undefined);
+});
+
 test("a header the server repeats arrives as one value", () => {
   assert.equal(relay.headersToAnswer({ "set-cookie": ["a=1", "b=2"] })["set-cookie"], "a=1, b=2");
 });

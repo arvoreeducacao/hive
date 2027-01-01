@@ -130,3 +130,18 @@ test("a reply sent with a comment comes back as a plain card for the whole answe
   assert.equal(sent.querySelector(".sv-said-body").textContent, "e o caso de borda?");
   shut(e);
 });
+
+test("in the conversation look each message has its own reply, and it quotes only that message", () => {
+  document.body.classList.add("look-cell");
+  const e = pane();
+  svConvLine(e, "sv-user", "what changed?");
+  answered(e, "<p>The sum changed.</p>", 2);
+  answered(e, "<p>And the test passed.</p>", 3);
+  const [first] = shown(e).querySelectorAll(".sv-msg");
+  hover(first);
+  assert.ok(first.classList.contains("lit"));
+  assert.equal(replyTo(e, first), true);
+  assert.deepEqual(e.quotes.all(), ["The sum changed."]);
+  shut(e);
+  document.body.classList.remove("look-cell");
+});

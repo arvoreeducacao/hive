@@ -173,9 +173,10 @@ dialog.bgw::backdrop { background: rgb(0 0 0 / .35); }
 .sv .tl-cmd .ansi-italic { font-style: italic; }
 .sv .tl-cmd .ansi-underline { text-decoration: underline; }
 .sv .sv-jump .tl-i { width: 14px; height: 14px; }
-.sv .sv-jump[data-tl] { display: inline-flex; align-items: center; gap: 4px; }
+.sv .sv-jump[data-tl] { display: inline-flex; align-items: center; gap: 4px; box-sizing: border-box; width: max-content; max-width: calc(100% - 32px); white-space: nowrap; }
+.sv .sv-jump[data-tl] > :not(.tl-jsum) { flex: none; }
 .sv .sv-jump[data-tl][hidden] { display: none; }
-.sv .sv-jump .tl-jsum { color: var(--tl-muted-fg); }
+.sv .sv-jump .tl-jsum { min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--tl-muted-fg); }
 .sv .sv-forked { display: flex; align-items: center; gap: 8px; min-width: 0; margin: 0; padding: 8px 0; font-family: var(--tl-font); font-size: .786em; line-height: 1.45; letter-spacing: 0; color: var(--tl-muted-fg); }
 .sv .sv-forked .fk-line { flex: 1; height: 1px; background: color-mix(in srgb, var(--tl-border) 70%, transparent); }
 .sv .sv-forked .fk-pill { all: unset; box-sizing: border-box; display: inline-flex; align-items: center; gap: 6px; min-width: 0; padding: 4px 10px; border-radius: 999px; border: 1px solid color-mix(in srgb, var(--tl-border) 70%, transparent); background: var(--tl-bg); cursor: pointer; transition: background-color .15s, color .15s; }
@@ -254,7 +255,15 @@ dialog.bgw::backdrop { background: rgb(0 0 0 / .35); }
 .sv .sv-mcp-signin .auth:disabled { order: 8; flex: 1 0 100%; min-height: 0; padding: 0 0 0 20px; border: 0; text-align: start; }
 .sv .sv-mcp-signin .auth-paste { display: flex; gap: 6px; padding-left: 20px; }
 .sv .sv-mcp-signin .auth-paste input { flex: 1; min-width: 0; box-sizing: border-box; min-height: 24px; padding: 2px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--well); font: inherit; font-size: .93em; color: var(--tl-fg); }
+.sv .sv-meta.sv-linked { --lk-tone: var(--green); display: flex; align-items: flex-start; gap: 6px; padding: 2px; font-family: var(--tl-font); font-size: 1em; letter-spacing: 0; line-height: 1.625; color: var(--tl-muted-fg); }
+.sv .sv-meta.sv-linked.warn { --lk-tone: var(--yellow); }
+.sv .sv-linked .lk-mark { flex: none; width: 16px; height: 16px; margin-top: calc((1lh - 16px) / 2); overflow: visible; }
+.sv .sv-linked .lk-mark path { fill: none; stroke: var(--lk-tone); stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; }
+.sv .sv-linked .lk-mark .f { fill: color-mix(in srgb, var(--lk-tone) 16%, transparent); stroke: color-mix(in srgb, var(--lk-tone) 55%, transparent); }
+.sv .sv-linked .lk-words { min-width: 0; overflow-wrap: anywhere; }
+.sv .sv-linked b { font-weight: 500; color: var(--tl-fg); }
 .sv .tl-wakes { display: grid; gap: 6px; margin: 4px 0; font-family: var(--tl-font); }
+.sv .tl-wakes[hidden] { display: none; }
 .sv .tl-wake { display: grid; grid-template-columns: 16px minmax(0, 1fr) auto; align-items: center; gap: 10px; padding: 9px 14px; border: 1px solid var(--tl-border); border-radius: 10px; background: color-mix(in srgb, var(--tl-fg) 2%, transparent); font-size: .929em; line-height: 1.4; color: var(--tl-muted-fg); }
 .sv .tl-wake .tl-wake-i { width: 16px; height: 16px; }
 .sv .tl-wake.bad { border-color: color-mix(in srgb, var(--tl-error) 45%, var(--tl-border)); }

@@ -270,6 +270,11 @@ function ResPop(props) {
         <span class="top"><span class="name">{props.model.title}</span><span class="pct">{props.model.said}</span></span>
         <span class="track"><i class="fill" style={{ width: props.model.width }}></i></span>
       </div>
+      <Show when={props.model.wait}>
+        <div class="rs-wait kp-wait" aria-busy="true">
+          <i class="kp-sk" style={{ width: "62%" }}></i><i class="kp-sk" style={{ width: "84%" }}></i><i class="kp-sk" style={{ width: "46%" }}></i>
+        </div>
+      </Show>
       <Show when={props.model.notes.length}>
         <ul class="rs-notes"><For each={props.model.notes}>{(note) => <li>{note}</li>}</For></ul>
       </Show>

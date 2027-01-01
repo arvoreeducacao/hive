@@ -56,6 +56,7 @@ test("a session file that writes fine never warns", async () => {
     await store.persist({ session_id: "s1" });
     assert.deepEqual(said, []);
     assert.equal(JSON.parse(await readFile(join(home, "seat.json"), "utf8")).session_id, "s1");
+    assert.deepEqual(await readdir(home), ["seat.json"]);
   } finally {
     await rm(home, { recursive: true, force: true });
   }
@@ -134,7 +135,7 @@ function emitOfDriver({ appendFile, eventsFile, trouble }) {
   const source = driverSource.slice(driverSource.indexOf("function emit("), driverSource.indexOf("\nfor (const key"));
   return new Function(
     "appendFile", "eventsFile", "eventsTrouble", "unpackShots", "eventLine", "compactLine", "keepShots", "shotsDir",
-    `let seq = 0; let appendChain = Promise.resolve(); ${source}; return { emit, flush: () => appendChain };`
+    `let seq = 0; let appendChain = Promise.resolve(); const messages = null; ${source}; return { emit, flush: () => appendChain };`
   )(appendFile, eventsFile, trouble, unpackShots, eventLine, () => null, async () => {}, "/x/shots");
 }
 

@@ -1,0 +1,13 @@
+{
+  "order": 0,
+  "title": { "en": "Peek at a chat without opening it", "pt-BR": "Espie um chat sem abrir" },
+  "text": { "en": "Rest the mouse on a chat in the list to read where it stands.", "pt-BR": "Pare o mouse num chat da lista e leia em que pé ele está." },
+  "words": {
+    "one": { "en": "Weekly check-in", "pt-BR": "Check-in da semana" },
+    "two": { "en": "January flights", "pt-BR": "Voos de janeiro" },
+    "three": { "en": "App in the store", "pt-BR": "App na loja" },
+    "waiting": { "en": "Waiting for you · 11m", "pt-BR": "Esperando você · 11m" },
+    "asked": { "en": "Only the ones before 9, nonstop", "pt-BR": "Só os que saem antes das 9h, sem escala" },
+    "said": { "en": "I found three. Can I book the earliest one?", "pt-BR": "Achei três. Posso reservar o mais cedo?" }
+  }
+}

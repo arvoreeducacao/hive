@@ -69,7 +69,7 @@ export const seat = (name, title, extra = {}) => ({ name, where: "local", kind: 
 export function lay() {
   st.LIMIT = 4;
   st.calmOn = false;
-  st.team = { me: "jonas", machine: "Mac mini", devs: [] };
+  st.team = { me: "juno", machine: "Mac mini", devs: [] };
   st.data = { sessions: [seat("ada", "com terminal"), seat("bea", "sem terminal"), seat("cid", "na nuvem", { where: "cloud" })], spawning: [], archived: [], pod: { up: false, name: "" } };
   st.spaces = [{ id: "w0", name: "" }];
   st.space = "w0";

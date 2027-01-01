@@ -195,6 +195,22 @@ test("a replay drops the letter-by-letter stream, a live turn still streams", as
   assert.equal(seen.at(-1).seq, 4, "but a live one has to arrive, or the text stops appearing as it is written");
 });
 
+test("a replay in the middle of an answer brings the words already said in one piece", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "bridge-"));
+  const file = join(dir, "middle.ndjson");
+  const piece = (seq, text) => JSON.stringify({ seq, type: "stream_event", event: { type: "content_block_delta", delta: { type: "text_delta", text } } });
+  await writeFile(file, [turn(1), closed(2), piece(3, "The "), piece(4, "beginning"), JSON.stringify({ seq: 5, type: "driver", subtype: "interrupted" })].join("\n") + "\n");
+  const seen = [];
+  const follower = followEvents(file, 0, (l) => seen.push(JSON.parse(l)), { intervalMs: 60, window: "tail" });
+  await collectUntil(seen, 4);
+  assert.deepEqual(seen.map((e) => e.seq), [1, 2, 4, 5]);
+  assert.equal(seen[2].event.delta.text, "The beginning");
+  await appendFile(file, piece(6, " and the rest") + "\n");
+  await collectUntil(seen, 5);
+  follower.stop();
+  assert.equal(seen.at(-1).event.delta.text, " and the rest");
+});
+
 test("a reconnect resumes where it stopped instead of opening at the end again", async () => {
   const dir = await mkdtemp(join(tmpdir(), "bridge-"));
   const file = join(dir, "back.ndjson");

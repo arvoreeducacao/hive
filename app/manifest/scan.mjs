@@ -1,5 +1,5 @@
-import { existsSync, readdirSync, readFileSync } from "node:fs";
-import { join } from "node:path";
+import { existsSync, readdirSync, readFileSync, realpathSync } from "node:fs";
+import { basename, dirname, join } from "node:path";
 
 /** @typedef {"elixir"|"python"|"nextjs"|"nestjs"|"react-native"|"react"|"node"|"unknown"} Stack */
 
@@ -42,8 +42,17 @@ export function stackOf(dir) {
  * @returns {{ name: string, stack: Stack }[]}
  */
 export function scan(root) {
-  return readdirSync(root, { withFileTypes: true })
-    .filter((entry) => entry.isDirectory() && existsSync(join(root, entry.name, ".git")))
+  const home = realpathSync(root);
+  const entries = readdirSync(root, { withFileTypes: true })
+    .filter((entry) => (entry.isDirectory() || entry.isSymbolicLink()) && existsSync(join(root, entry.name, ".git")));
+  const renamed = new Set(entries
+    .filter((entry) => entry.isSymbolicLink())
+    .map((entry) => realpathSync(join(root, entry.name)))
+    .filter((path) => dirname(path) === home)
+    .map((path) => basename(path)));
+
+  return entries
+    .filter((entry) => !renamed.has(entry.name))
     .map((entry) => ({ name: entry.name, stack: stackOf(join(root, entry.name)) }))
     .sort((a, b) => a.name.localeCompare(b.name));
 }

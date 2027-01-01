@@ -1,1 +1,1 @@
-export { SHOT_CEILING, SHOT_KINDS, keepShot, readShot, sayWithShot } from "../../server/shot.mjs";
+export { SHOT_CEILING, SHOT_KINDS, keepShot, readShot, sayWithShots } from "../../server/shot.mjs";

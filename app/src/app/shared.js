@@ -1,3 +1,4 @@
+import { cellOn } from "./cell-on.js";
 import * as views from "../views.js";
 import { paintStrip, render } from "./arrange.js";
 import { activeItems } from "./blocks.js";
@@ -28,6 +29,7 @@ import { paintPrList, paintPrMid } from "./thread.js";
 import { paintRelnotes, paintTour } from "./tour.js";
 import { paintBrandAvatar, paintSettingsFace } from "./welcome.js";
 import { adoptTuning, applyThemeCss, paintAppearanceMarks, paintContrast, paintFontAreas } from "./appearance.js";
+import { adoptSky, paintBackdrop } from "./cell-backdrop.js";
 import { paintAppearancePanel } from "./appearance-panel.js";
 import { hexIsLight } from "/assets/theme-css.mjs";
 import { paintWorktreeRail, paintWorktrees } from "./worktrees.js";
@@ -92,6 +94,7 @@ function applyTheme() {
   paintAppearanceMarks(hexIsLight(full.ui.bg));
   applyThemeCss(def?.css);
   paintContrast();
+  paintBackdrop(true);
   const t = raycast && bare ? RAYCAST_TERMINAL : { ...THEME, ...full.terminal, cursorAccent: full.terminal.background };
   TERM_LOOK.theme = t;
   for (const e of pool.values()) {
@@ -100,15 +103,51 @@ function applyTheme() {
   }
 }
 
-function adoptTheme(r) {
-  st.customThemes = r.config.themes || {};
-  st.themeName = r.config.theme || HIVE_THEME.name;
-  st.appearance = r.config.appearance || "fixed";
-  st.themeLight = r.config.themeLight || st.themeLight;
-  adoptTuning(r.config);
+function takeTheme(config) {
+  st.customThemes = config.themes || {};
+  st.themeName = config.theme || HIVE_THEME.name;
+  st.appearance = config.appearance || "fixed";
+  st.themeLight = config.themeLight || st.themeLight;
+  adoptTuning(config);
+  adoptSky(config);
   applyTheme();
+}
+
+function adoptTheme(r) {
+  takeTheme(r.config);
   paintThemes();
   paintAppearancePanel();
+}
+
+const WORN_KEY = "hive.worn";
+
+const wornNow = () => ({
+  themes: st.customThemes,
+  theme: st.themeName,
+  appearance: st.appearance,
+  themeLight: st.themeLight,
+  contrast: st.contrast,
+  glass: st.glass,
+  panelMotion: st.panelMotion,
+  chatWidth: st.chatWidth,
+  font: st.fontPrefs,
+  fontDefaults: st.fontDefaults
+});
+
+function keepWorn() {
+  if (!st.fontPrefs || !st.fontDefaults) return;
+  try { localStorage.setItem(WORN_KEY, JSON.stringify(wornNow())); } catch {}
+}
+
+function wearKept() {
+  if (!cellOn()) return;
+  try {
+    const kept = JSON.parse(localStorage.getItem(WORN_KEY) || "null");
+    if (!kept?.font || !kept.fontDefaults) return;
+    st.fontDefaults = kept.fontDefaults;
+    applyFonts(kept.font);
+    takeTheme({ ...kept, sky: st.sky });
+  } catch {}
 }
 
 function toggleFold(name) {
@@ -243,11 +282,14 @@ function applyBindings(raw) {
   return bad;
 }
 
+const CELL_SANS = "Figtree";
+
 function raycastFonts(font) {
   if (!raycastOn() || !st.fontDefaults) return font;
+  const sans = cellOn() ? CELL_SANS : RAYCAST_FONT.sans;
   return {
     ...font,
-    sans: font.sans === st.fontDefaults.sans ? RAYCAST_FONT.sans : font.sans,
+    sans: font.sans === st.fontDefaults.sans ? sans : font.sans,
     mono: font.mono === st.fontDefaults.mono ? RAYCAST_FONT.mono : font.mono
   };
 }
@@ -271,6 +313,8 @@ function applyFonts(font) {
   }
 }
 
+document.addEventListener("hive:look", () => { if (st.fontPrefs) applyFonts(st.fontPrefs); });
+
 function migrateStoredSound(r) {
   const stored = localStorage.getItem("hive.sound");
   if (stored === null) return;
@@ -291,7 +335,7 @@ function adoptAvatar(r) {
   offerFace();
 }
 
-export { REACTIVE_PAINTERS, adoptAvatar, adoptTheme, applyBindings, applyFonts, applyTheme, bootSolid, migrateStoredSound, paintSlim, reactViews, renderQueued, toggleFold };
+export { REACTIVE_PAINTERS, adoptAvatar, adoptTheme, applyBindings, applyFonts, applyTheme, bootSolid, migrateStoredSound, paintSlim, reactViews, renderQueued, toggleFold, keepWorn, wearKept };
 
 document.addEventListener("hive:experience", (event) => {
   const { experience, was } = event.detail || {};

@@ -1,6 +1,6 @@
 import { loadTransferContext } from "./transfer-context.mjs";
-import { writeFile, open, stat, rm } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
+import { writeFile, open, stat, rm } from "node:fs/promises";
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { createServer } from "node:net";
 import * as nodePath from "node:path";
@@ -88,7 +88,8 @@ export function makeSessionStore(sessionFile, initial = {}, tell = () => {}, wri
   };
 }
 
-export function createSeatServer({ sockFile, handleCommand, emit, leave, store, flush = async () => {}, shellEnvFile, keeper = shellEnvFile ? makeSecretKeeper(shellEnvFile) : null }) {
+export function createSeatServer({ sockFile, handleCommand, emit, leave, store, flush = async () => {}, shellEnvFile, keeper = shellEnvFile ? makeSecretKeeper(shellEnvFile) : null, desk = null }) {
+  const handle = desk ? desk(handleCommand) : handleCommand;
   let transferring = !!store?.meta.provider_switching;
   const receive = (cmd, reply) => {
     if (cmd.type === "control" && cmd.op === "releaseTransfer") {
@@ -131,16 +132,18 @@ export function createSeatServer({ sockFile, handleCommand, emit, leave, store, 
       keeper.command(cmd).then(
         (kept) => {
           const replyShowing = kept.shown === undefined ? reply : (answer) => reply(answer?.ok ? { ...answer, shown: kept.shown } : answer);
-          try { handleCommand(kept.cmd, replyShowing); } catch (e) { reply({ ok: false, error: String(e?.message || e) }); }
+          try { handle(kept.cmd, replyShowing); } catch (e) { reply({ ok: false, error: String(e?.message || e) }); }
         },
         (e) => reply({ ok: false, error: `a secret in this message could not be kept out of the conversation, so it was not sent: ${String(e?.message || e)}` }),
       );
       return;
     }
-    return handleCommand(cmd, reply);
+    return handle(cmd, reply);
   };
+  const unanswered = new Set();
   const server = createServer((conn) => {
     let buf = "";
+    const ofThisConn = new Set();
     conn.on("data", (data) => {
       buf += data;
       let nl;
@@ -148,14 +151,23 @@ export function createSeatServer({ sockFile, handleCommand, emit, leave, store, 
         const line = buf.slice(0, nl).trim();
         buf = buf.slice(nl + 1);
         if (!line) continue;
-        const reply = (obj) => { try { conn.write(JSON.stringify(obj) + "\n"); } catch {} };
+        const asked = {};
+        unanswered.add(asked);
+        ofThisConn.add(asked);
+        const reply = (obj) => {
+          unanswered.delete(asked);
+          ofThisConn.delete(asked);
+          try { conn.write(JSON.stringify(obj) + "\n"); } catch {}
+        };
         const cmd = parseCommand(line);
         if (!cmd) { reply({ ok: false, error: "unparseable command" }); continue; }
         try { receive(cmd, reply); } catch (e) { reply({ ok: false, error: String(e?.message || e) }); }
       }
     });
     conn.on("error", () => {});
+    conn.on("close", () => { for (const asked of ofThisConn) unanswered.delete(asked); });
   });
+  server.answering = () => unanswered.size;
   server.on("error", (e) => {
     emit({ type: "driver", subtype: "error", error: `socket ${sockFile}: ${String(e?.message || e)}` });
     process.exit(1);

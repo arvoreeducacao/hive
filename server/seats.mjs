@@ -10,6 +10,7 @@ import { prepareWorktree } from "./worktree.mjs";
 import { driverFileFor } from "./sessions.mjs";
 import { comesBackAsleep } from "./sleep.mjs";
 import { inlineImageMarks, missionImagesFile } from "./engine/protocol.mjs";
+import { CONTINUE_ENV } from "./engine/restart-continuation.mjs";
 import { renameOverSync } from "./engine/rename-over.mjs";
 
 const ENGINE = join(dirname(fileURLToPath(import.meta.url)), "engine");
@@ -375,7 +376,7 @@ export function createSeats({
     }
   }
 
-  async function place({ name, kind, cwd, model, effort, agent, structured, sessionId, resumeId, promptFile, accountDir, compactAt, remoteControl, continueLast = false, asleep = false }) {
+  async function place({ name, kind, cwd, model, effort, agent, structured, sessionId, resumeId, promptFile, accountDir, compactAt, remoteControl, continueLast = false, asleep = false, still = false }) {
     const command = seatCommand({
       hub: cwd,
       fallback: (resumeId || kind === "shell") ? hub : "",
@@ -396,7 +397,7 @@ export function createSeats({
       continueLast,
       asleep,
       side: sideOf(base, env),
-      carry: carry(),
+      carry: { ...carry(), ...(still ? { [CONTINUE_ENV]: "0" } : {}) },
       addDir: base
     });
     const made = await tmux([
@@ -497,7 +498,7 @@ export function createSeats({
         promptFile,
         accountDir: String(asked?.accountDir || ""),
         compactAt: String(asked?.compactAt || ""),
-        remoteControl: asked?.remoteControl !== false
+        remoteControl: asked?.remoteControl !== false && env.HIVE_REMOTE_CONTROL !== "0"
       });
       if (placed.error) return placed;
 
@@ -601,7 +602,8 @@ export function createSeats({
           continueLast: terminalOnAnother,
           compactAt: String(compactAt || ""),
           remoteControl: env.HIVE_REMOTE_CONTROL !== "0",
-          asleep: comesBackAsleep(seat, { stateDir: base, env })
+          asleep: comesBackAsleep(seat, { stateDir: base, env }),
+          still: seat.still === true
         });
         if (placed.error) { skipped.push({ name: seat.name, why: placed.error }); continue; }
         if (seat.kind !== "shell") await holdDeadWindow(seat.name, false);

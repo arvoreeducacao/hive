@@ -28,17 +28,6 @@ test("a page that would not load is still answered, so the queue lets go of it",
   assert.deepEqual(sent, [["broken", ""]]);
 });
 
-test("a proposal job is shrunk from its picture, not shot as a page", async () => {
-  const sent = [];
-  await takeShelfThumbs([{ id: "p", kind: "proposal", slug: "x", tab: "telas" }], {
-    shoot: async () => { throw new Error("a proposal is not a page to load"); },
-    picture: async (job) => `data:image/webp;base64,${job.id}`,
-    send: async (id, data) => { sent.push([id, data]); },
-    here
-  });
-  assert.deepEqual(sent, [["p", "data:image/webp;base64,p"]]);
-});
-
 test("a tall phone screen keeps its top and is not squashed into the card", () => {
   assert.deepEqual(coverFromTop(390, 844), { x: 0, y: 0, width: 480, height: 844 * (480 / 390) });
   assert.deepEqual(coverFromTop(1280, 800), { x: 0, y: 0, width: 480, height: 300 }, "a page capture fills the card exactly as before");

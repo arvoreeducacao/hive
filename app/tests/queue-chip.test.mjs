@@ -113,12 +113,12 @@ test("what the panel remembers has a floor to stand on — old cids fall off", (
 });
 
 test("take back on a message already in the turn puts it in the chat instead of leaving the chip dead", () => {
-  const buttons = slice(stretches, "const takeBack = (item)", "const resay = (item, out)", "chat-stretches.js");
+  const buttons = slice(stretches, "const takeBack = (item)", "const resay = (item, out,", "chat-stretches.js");
   assert.equal((buttons.match(/if \(r\?\.gone\) svDequeue\(e, item\);/g) || []).length, 2, "take back and remove both let a message already in the turn go");
 });
 
 test("every queue button hands a refusal to the chat instead of dropping it", () => {
-  const buttons = slice(stretches, "const sendNow = (item)", "const resay = (item, out)", "chat-stretches.js");
+  const buttons = slice(stretches, "const sendNow = (item)", "const resay = (item, out,", "chat-stretches.js");
   assert.equal((buttons.match(/svQueueRefused\(e, r\)/g) || []).length, 3, "send now, take back and remove all answer");
   assert.equal(/if \(!r\?\.ok\) return;/.test(buttons), false, "a silent return is a button that reads as broken");
 });

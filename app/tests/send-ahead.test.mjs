@@ -113,7 +113,7 @@ test("a failed message never overwrites what the person typed since, and its wor
   assert.ok(box.value.startsWith("second one, still typing"), "what the person typed since was overwritten");
   assert.ok(box.value.includes("first one"), "the failed words exist only in the bubble");
   assert.ok(said(e, "first one")[0].classList.contains("sv-failed"));
-  assert.deepEqual(warnings(e), ["the message did not reach this chat — it is still in the box"]);
+  assert.deepEqual(warnings(e), ["The message did not reach the chat. It is still in the field"]);
 });
 
 test("a message that fails from the line during a turn comes back to the box, even with new words in it", async () => {
@@ -234,7 +234,7 @@ test("a message that fails during a turn stays inside that turn instead of openi
   const { e, sent, answer, box } = seat({ busy: true });
   typed(box, "and the changelog");
   press(box, "Enter");
-  await answer(sent[0], { ok: false, error: "the driver refused it" });
+  await answer(sent[0], { ok: false, error: "The chat did not take the message" });
   svConvFlushAll();
   const keys = e.convRows.map((row) => row.key);
   const ask = e.convRows.findIndex((row) => row.block?.text === "close batch 812");

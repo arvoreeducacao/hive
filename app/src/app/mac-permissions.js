@@ -1,4 +1,6 @@
+import { cellOn } from "./cell-on.js";
 import { $, IS_MAC, esc, phrase, svgIcon } from "./core.js";
+import { sentence } from "./sentence.js";
 
 const PERMISSION_ROWS = [
   { kind: "microphone", icon: "i-mic", name: "Microphone", why: "for dictation", pane: "Microphone" },
@@ -19,7 +21,7 @@ function rowHtml(row) {
   const right = status === "granted"
     ? `<span class="mp-ok" role="img" aria-label="${esc(phrase("allowed"))}" title="${esc(phrase("allowed"))}">${svgIcon("i-check")}</span>`
     : waiting
-      ? `<span class="mp-wait" role="status"><i aria-hidden="true"></i>${esc(phrase("waiting for you to turn it on"))}</span>`
+      ? `<span class="mp-wait" role="status"><i aria-hidden="true"></i>${esc(cellOn() ? sentence(phrase("waiting for you to turn it on")) : phrase("waiting for you to turn it on"))}</span>`
       : `<button type="button" class="ghost mp-allow" data-kind="${row.kind}">${esc(phrase("Allow"))}</button>`;
   const how = waiting
     ? `<p class="mp-how">${esc(phrase("In System Settings, turn the Hive on under Privacy & Security › {pane}. If it is not on the list, drag the app there.", { pane: phrase(row.pane) }))}</p>`

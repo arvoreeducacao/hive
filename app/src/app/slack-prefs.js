@@ -1,9 +1,30 @@
 import { api, apiGet, apiPost } from "/assets/api.mjs";
-import { $, esc, phrase } from "./core.js";
+import { cellOn } from "./cell-on.js";
+import { $, esc, phrase, solidMounts } from "./core.js";
+import { goTo } from "./focus-navigation.js";
+import { ask } from "./pod.js";
+import { slackIcons, slackPlaceModel } from "./slack-place.js";
+import { toClipboard } from "./terminal-history.js";
+import { closeHelp } from "./themes.js";
 
 const LOOK_AGAIN = 2500;
 
+const COPIED_FOR = 1600;
+
+const MISSES_BEFORE_SAYING = 3;
+
+let missed = 0;
+
 let watching = null;
+
+let place = null;
+
+const held = { state: null, failed: false, busy: false, copied: false, unreached: false };
+
+function paintPlace(next) {
+  Object.assign(held, next);
+  if (cellOn()) place?.show(slackPlaceModel(held));
+}
 
 export function slackStateSaid(state) {
   const link = state?.link || {};
@@ -29,8 +50,16 @@ function paint(state) {
 }
 
 async function look() {
-  try { paint(await apiGet("/api/slack")); }
-  catch { $("slack-state").innerHTML = `<span class="worry">${phrase("the hive did not answer")}</span>`; }
+  try {
+    const state = await apiGet("/api/slack");
+    missed = 0;
+    paint(state);
+    paintPlace({ state, failed: false });
+  } catch {
+    $("slack-state").innerHTML = `<span class="worry">${phrase("the hive did not answer")}</span>`;
+    missed += 1;
+    paintPlace({ failed: !held.state || missed >= MISSES_BEFORE_SAYING });
+  }
 }
 
 function keepLooking() {
@@ -41,26 +70,54 @@ function keepLooking() {
   }, LOOK_AGAIN);
 }
 
-$("pref-nav").addEventListener("click", (e) => {
-  if (e.target.closest("button[data-pane]")?.dataset.pane !== "slack") return;
+document.addEventListener("hive:pref-pane", (e) => {
+  if (e.detail !== "slack") return;
   look();
   keepLooking();
 });
 
-$("slack-connect").addEventListener("click", async () => {
+async function connect() {
   $("slack-connect").disabled = true;
+  paintPlace({ busy: true, unreached: false });
   try {
     await apiPost("/api/slack/link", {});
   } catch {
     $("slack-state").innerHTML = `<span class="worry">${phrase("the team's bot did not answer — try again in a moment")}</span>`;
+    paintPlace({ unreached: true });
   } finally {
     $("slack-connect").disabled = false;
+    paintPlace({ busy: false });
   }
   await look();
   keepLooking();
-});
+}
 
-$("slack-forget").addEventListener("click", async () => {
+async function forget() {
   try { await api("/api/slack/link", { method: "DELETE" }); } catch {}
   await look();
+}
+
+$("slack-connect").addEventListener("click", connect);
+
+$("slack-forget").addEventListener("click", forget);
+
+document.addEventListener("hive:look", () => paintPlace());
+
+solidMounts.push((hive) => {
+  place = hive.mountSlack($("slack-place"), {
+    icons: slackIcons(),
+    act: {
+      connect,
+      cancel: forget,
+      again: look,
+      forget: async () => { if (await ask(phrase("Disconnect from Slack?"), phrase("What you write to the bot stops opening chats here."), phrase("Disconnect"))) await forget(); },
+      copy: async (code) => {
+        await toClipboard(code);
+        paintPlace({ copied: true });
+        setTimeout(() => paintPlace({ copied: false }), COPIED_FOR);
+      },
+      open: (name) => { closeHelp(); goTo(name); }
+    }
+  });
+  paintPlace();
 });

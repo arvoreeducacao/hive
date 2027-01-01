@@ -1,0 +1,29 @@
+{
+  "order": 0,
+  "title": {
+    "en": "Drag a chat off the screen, from the phone",
+    "pt-BR": "Do celular, arraste um chat para fora da tela"
+  },
+  "text": {
+    "en": "Hold a chat in the list and drag it to the eye, or let go to archive or close it. The computer follows.",
+    "pt-BR": "Segure um chat da lista e arraste até o olho, ou solte para arquivar ou fechar. O computador acompanha."
+  },
+  "words": {
+    "chats": {
+      "en": "Chats",
+      "pt-BR": "Chats"
+    },
+    "one": {
+      "en": "Trip in March",
+      "pt-BR": "Viagem de março"
+    },
+    "two": {
+      "en": "Shopping list",
+      "pt-BR": "Lista de compras"
+    },
+    "three": {
+      "en": "Garden plan",
+      "pt-BR": "Plano do jardim"
+    }
+  }
+}

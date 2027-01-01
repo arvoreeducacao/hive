@@ -21,6 +21,7 @@ const web = await app("chat-and-panes");
 
 const fresh = (name) => {
   for (const key of [...web.webOfSeat.keys()]) web.webOfSeat.delete(name);
+  localStorage.removeItem("hive.web.tabs");
   web.webOfSeat.delete(name);
   st.webChat = null;
   st.shelfWanted = false;
@@ -155,7 +156,7 @@ test("the page keeps the last, stretching row of the browser when the shelf rail
 test("the shelf rail really leaves the screen on a tab that is not from the shelf", () => {
   const pane = document.createElement("section");
   pane.className = "art web";
-  pane.innerHTML = '<div class="web-rail sh-tabs"></div><button class="web-link"></button><button class="web-ask"></button><button class="web-out"></button>';
+  pane.innerHTML = '<div class="web-rail sh-tabs"></div>';
   document.body.appendChild(pane);
   web.paintArtifactChrome(pane, { kind: "web", url: "https://github.com/acme/hive/pull/1114" });
   assert.equal(getComputedStyle(pane.querySelector(".web-rail")).display, "none");
@@ -164,36 +165,34 @@ test("the shelf rail really leaves the screen on a tab that is not from the shel
 
 test("the artifact chrome only shows on an artifact tab", () => {
   const pane = document.createElement("section");
-  pane.innerHTML = '<div class="web-rail"></div><button class="web-link"></button><button class="web-ask"></button><button class="web-out"></button>';
+  pane.innerHTML = '<div class="web-rail"></div>';
   web.paintArtifactChrome(pane, { kind: "web", url: "https://example.com" });
-  assert.equal(pane.querySelector(".web-link").hidden, true);
-  assert.equal(pane.querySelector(".web-ask").hidden, true);
-  assert.equal(pane.querySelector(".web-out").textContent, "browser");
   assert.equal(pane.querySelector(".web-rail").hidden, true);
+  const had = st.shelf;
+  st.shelf = { pages: [{ slug: "a-page", label: "decided", tabs: { documento: { versions: [{ n: 1, label: "decided", at: 1 }] } } }] };
   web.paintArtifactChrome(pane, { kind: "artifact", slug: "a-page", tab: "documento", version: 0 });
-  assert.equal(pane.querySelector(".web-link").hidden, false);
-  assert.equal(pane.querySelector(".web-ask").hidden, false);
-  assert.equal(pane.querySelector(".web-out").textContent, "the shelf");
+  assert.equal(pane.querySelector(".web-rail").hidden, false);
+  st.shelf = had;
 });
 
-test("the telas tab in the chat's browser opens the screenbook proposal itself, and a chip picks another", () => {
+test("the telas tab in the chat's browser opens the proposal in the Drive itself, and a chip picks another", () => {
   const had = st.shelf;
   st.shelf = { pages: [{ slug: "missao-com-telas", label: "decided", tabs: {
     documento: { versions: [{ n: 1, label: "decided", at: 1 }] },
     telas: { kind: "link", proposals: [
-      { url: "https://screenbook.example.com/reader/?proposal=antes", product: "reader", id: "antes", screens: {}, at: 1 },
-      { url: "https://screenbook.example.com/reader/?proposal=etapas", product: "reader", id: "etapas", screens: {}, at: 2 }
+      { url: "https://desk.example.com/drive/i/prop_antes01", product: "drive", id: "prop_antes01", at: 1 },
+      { url: "https://desk.example.com/drive/i/prop_etapas01", product: "drive", id: "prop_etapas01", at: 2 }
     ] }
   } }] };
   const pane = document.createElement("section");
-  pane.innerHTML = '<div class="web-rail"></div><button class="web-link"></button><button class="web-ask"></button><button class="web-out"></button>';
+  pane.innerHTML = '<div class="web-rail"></div>';
   const tab = { kind: "artifact", slug: "missao-com-telas", tab: "telas", version: 0 };
   web.paintArtifactChrome(pane, tab);
-  assert.equal(tab.url, "https://screenbook.example.com/reader/?proposal=etapas");
-  assert.deepEqual([...pane.querySelectorAll(".sh-ver")].map((one) => one.textContent), ["reader/etapas", "reader/antes"]);
+  assert.equal(tab.url, "https://desk.example.com/drive/i/prop_etapas01");
+  assert.deepEqual([...pane.querySelectorAll(".sh-ver")].map((one) => one.textContent), ["drive/prop_etapas01", "drive/prop_antes01"]);
   tab.version = 1;
   web.paintArtifactChrome(pane, tab);
-  assert.equal(tab.url, "https://screenbook.example.com/reader/?proposal=antes");
+  assert.equal(tab.url, "https://desk.example.com/drive/i/prop_antes01");
   tab.tab = "documento";
   tab.version = 0;
   web.paintArtifactChrome(pane, tab);
@@ -204,8 +203,6 @@ test("the telas tab in the chat's browser opens the screenbook proposal itself, 
 test("the address handed to someone else names the page, never the version", () => {
   assert.equal(web.shelfLinkOf("a-page", "documento"), "hive://shelf/a-page?tab=documento");
   assert.equal(web.shelfLinkOf("a-page", ""), "hive://shelf/a-page");
-  const wired = cut(panes, 'pane.querySelector(".web-link").addEventListener', "web-ask", "chat-and-panes.js");
-  assert.match(wired, /toClipboard\(shelfLinkOf\(t\.slug, t\.tab\)\)/);
   assert.ok(!/shelfLinkOf\([^)]*version/.test(panes), "no version ever reaches the copied link");
 });
 
@@ -299,7 +296,7 @@ test("reloading an artifact tab means the newest version, not the one a link fro
   assert.match(step, /if \(way === "reload" && catchUpArtifact\(name\)\) return;/,
     "the reload button refetches the same frozen address instead of catching up");
   const driven = cut(panes, "async function runBrowserStep(name, id, job) {", "\n}\n", "chat-and-panes.js");
-  assert.match(driven, /else if \(!catchUpArtifact\(name\)\) frame\.reload\(\);/,
+  assert.match(driven, /else if \(frame\.window \|\| !catchUpArtifact\(name\)\) frame\.reload\(\);/,
     "the agent's reload and the person's must mean the same thing");
 });
 

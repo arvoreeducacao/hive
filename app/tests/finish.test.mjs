@@ -111,3 +111,18 @@ test("a seat that never ended a turn has nothing to mark", () => {
   assert.equal(markFinishSeen("resolver-ped-214"), false);
   assert.equal("resolver-ped-214" in finishSeen, false);
 });
+
+test("a turn that ended in silence keeps what the seat left before it", () => {
+  const info = parseStructuredTail(log(result(), result({ seq: 140, ts: "2026-08-20T14:00:00.000Z", result: "", quiet: true })));
+  assert.equal(info.finish.seq, 140);
+  assert.equal(info.finish.said, 100);
+  assert.equal(info.finish.at, "2026-08-20T13:30:34.564Z");
+  assert.equal(info.finish.text, "the cover job is fixed");
+  assert.equal(info.finish.quiet, true);
+  assert.equal(info.working, false);
+});
+
+test("a question carries the time it was asked", () => {
+  const asked = parseStructuredTail(log({ type: "driver", subtype: "question", id: "q1", ts: "2026-07-11T10:00:00Z", questions: [{ question: "Now?" }] }));
+  assert.deepEqual(asked.asks, [{ id: "q1", questions: [{ question: "Now?" }], at: "2026-07-11T10:00:00Z" }]);
+});

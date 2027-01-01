@@ -32,7 +32,9 @@ const seats = (names) => {
 const clear = () => {
   for (const [name, yard] of [...web.webYards]) { yard.remove(); web.webYards.delete(name); }
   for (const name of [...web.webOfSeat.keys()]) web.webOfSeat.delete(name);
+  localStorage.removeItem("hive.web.tabs");
   web.webTouch.clear();
+  web.webSeen.clear();
   $("webyard").innerHTML = "";
 };
 
@@ -173,6 +175,48 @@ test("a page nobody is watching dozes off on the same clock the seat does", () =
   assert.equal(own.asleep, true);
   assert.equal(yard.querySelectorAll("webview").length, 0, "dozing frees the page, the tab stays");
   assert.deepEqual(own.tabs.map((t) => t.id), [tab.id]);
+  clear();
+});
+
+const untouchedFor = (name, ms) => web.webTouch.set(name, Date.now() - ms);
+
+test("a page nobody uses is let go five minutes after the chat rests", () => {
+  clear();
+  seats(["ada"]);
+  assert.equal(web.PAGE_REST_AFTER, 5 * 60 * 1000);
+  const { own, tab } = withPage("ada", "https://example.com/one");
+  untouchedFor("ada", web.PAGE_REST_AFTER - 1000);
+  web.paintYards();
+  assert.equal($("webyard").querySelectorAll("webview").length, 1, "under five minutes the page stays");
+  untouchedFor("ada", web.PAGE_REST_AFTER + 1000);
+  web.paintYards();
+  assert.equal(own.asleep, true);
+  assert.equal($("webyard").querySelectorAll("webview").length, 0);
+  assert.deepEqual(own.tabs.map((t) => t.url), [tab.url], "the tab and its address stay");
+  web.touchWeb("ada");
+  web.paintYards();
+  assert.equal($("webyard").querySelector("webview").dataset.here, "https://example.com/one", "the next use brings the page back");
+  clear();
+});
+
+test("a page in the middle of something keeps the half hour", () => {
+  clear();
+  seats(["ada"]);
+  withPage("ada", "https://example.com/one");
+  for (const raw of ["working", "needs"]) {
+    st.data.sessions[0].raw = raw;
+    untouchedFor("ada", web.PAGE_REST_AFTER + 1000);
+    assert.equal(web.pageDozing("ada", false), false, `a chat that is ${raw} keeps its page`);
+    untouchedFor("ada", web.PAGE_SLEEP_AFTER + 1000);
+    assert.equal(web.pageDozing("ada", false), true, "half an hour lets go of it all the same");
+  }
+  delete st.data.sessions[0].raw;
+  untouchedFor("ada", web.PAGE_REST_AFTER + 1000);
+  assert.equal(web.pageDozing("ada", false), true);
+  web.webSeen.set("ada", Date.now() - web.PAGE_REST_AFTER - 1000);
+  assert.equal(web.pageDozing("ada", false), false, "a page the person had on screen keeps what they wrote in it");
+  web.webSeen.set("ada", Date.now() - web.PAGE_SLEEP_AFTER - 1000);
+  assert.equal(web.pageDozing("ada", false), true);
   clear();
 });
 

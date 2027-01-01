@@ -12,13 +12,22 @@ const VAULT_CHECK_WAIT_MS = 150 * 1000;
 const SYNC_WALK = [
   'for root in "$1" "$1/.worktrees"; do',
   '  [ -d "$root" ] || continue',
+  '  home=$(cd -P "$root" && pwd)',
+  '  renamed="/"',
+  '  for link in "$root"/*; do',
+  '    [ -L "$link" ] && [ -e "$link/.git" ] || continue',
+  '    real=$(cd -P "$link" && pwd)',
+  '    [ "${real%/*}" = "$home" ] && renamed="$renamed${real##*/}/"',
+  '  done',
   '  for dir in "$root"/*/ "$root"/*/*/; do',
   '    [ -e "$dir.git" ] || continue',
+  '    rel=${dir#"$root/"}',
+  '    case "$renamed" in *"/${rel%%/*}/"*) continue ;; esac',
   '    branch=$(git -C "$dir" symbolic-ref --quiet --short HEAD 2>/dev/null) || continue',
   '    loose=$(git -C "$dir" status --porcelain 2>/dev/null | grep -cv " \\.worktrees/\\{0,1\\}$" | tr -d " ")',
   '    ahead=0',
-  '    git -C "$dir" rev-parse --quiet --verify "@{u}" >/dev/null 2>&1 && ahead=$(git -C "$dir" log --oneline "@{u}..HEAD" 2>/dev/null | wc -l | tr -d " ")',
-  '    rel=${dir#"$root/"}',
+  '    if git -C "$dir" rev-parse --quiet --verify "@{u}" >/dev/null 2>&1; then ahead=$(git -C "$dir" rev-list --count "@{u}..HEAD" 2>/dev/null)',
+  '    elif [ -n "$(git -C "$dir" remote 2>/dev/null)" ] && ! git -C "$dir" config "branch.$branch.merge" >/dev/null 2>&1; then ahead=$(git -C "$dir" rev-list --count HEAD --not --remotes 2>/dev/null); fi',
   '    top=0; [ "$root" = "$1" ] && case "$rel" in */*/) ;; *) top=1 ;; esac',
   '    printf "%s\\t%s\\t%s\\t%s\\t%s\\n" "$(basename "${dir%/}")" "$branch" "$loose" "$ahead" "$top"',
   '  done',
@@ -547,4 +556,4 @@ export function registerWorkspaceRoutes(on, context) {
   return domain;
 }
 
-export { readSyncWalk, sideOf };
+export { SYNC_WALK, readSyncWalk, sideOf };

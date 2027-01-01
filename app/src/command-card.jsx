@@ -7,9 +7,11 @@ function McpRows(props) {
       {(row) => (
         <div class="mcp-row">
           <span class="dot" style={{ background: row.dot }}></span>
-          <span class="nm">{row.name}</span>
-          <span class="st">{row.status}</span>
-          <span class="er">{row.error}</span>
+          <span class="mt">
+            <span class="nm" title={row.name}>{row.name}</span>
+            <span class="st">{row.status}</span>
+            <span class="er">{row.error}</span>
+          </span>
           <Show when={row.auth}>
             <button class="auth" type="button" on:click={(ev) => props.actions.authenticate(row.name, ev.currentTarget.closest(".mcp-row"))}>{row.auth}</button>
           </Show>
@@ -55,7 +57,7 @@ function ConfigRows(props) {
             <div class="ck"><span class="nm">{row.name}</span><span class="ds">{row.about}</span></div>
             <div class="cv">
               <Show when={row.opts} fallback={
-                <input class="ci" placeholder="value" on:keydown={(kev) => {
+                <input class="ci" placeholder={c().value || "value"} aria-label={row.about} on:keydown={(kev) => {
                   keepKeys(kev);
                   const value = kev.currentTarget.value.trim();
                   if (kev.key === "Enter" && value) {
@@ -66,7 +68,7 @@ function ConfigRows(props) {
               }>
                 <For each={row.opts}>
                   {(opt) => (
-                    <button class="co" classList={{ sel: opt.sel }} type="button" data-v={opt.value} on:click={() => props.actions.configSet(row.name, opt.value)}>{opt.value}</button>
+                    <button class="co" classList={{ sel: opt.sel }} type="button" data-v={opt.value} aria-pressed={opt.sel ? "true" : "false"} on:click={() => props.actions.configSet(row.name, opt.value)}>{opt.label ?? opt.value}</button>
                   )}
                 </For>
               </Show>
@@ -93,14 +95,15 @@ function ContextBody(props) {
   const c = () => props.context;
   return (
     <>
+      <Show when={c().full}><p class="ctx-full"><b>{c().full}</b><span>{c().meta}</span></p></Show>
       <div class="bar">
         <For each={c().segments}>{(seg) => <i style={{ width: seg.width, background: seg.tone }} title={seg.title}></i>}</For>
       </div>
       <div class="legend">
-        <For each={c().legend}>{(item) => <span><span class="dot" style={{ background: item.tone }}></span>{item.text}</span>}</For>
+        <For each={c().legend}>{(item) => <span><span class="dot" style={{ background: item.tone }}></span>{item.text}<Show when={item.much}><b>{item.much}</b></Show></span>}</For>
         <Show when={c().free}><span class="free">{c().free}</span></Show>
       </div>
-      <span class="sv-meta">{c().meta}</span>
+      <Show when={!c().full}><span class="sv-meta">{c().meta}</span></Show>
       <Show when={c().done}><span class="sv-meta ctx-done">{c().done}</span></Show>
       <Show when={c().warn}><span class="sv-meta warn">{c().warn}</span></Show>
       <button type="button" class="ctx-go" disabled={c().go.busy} on:click={() => props.actions.compact()}>{c().go.label}</button>

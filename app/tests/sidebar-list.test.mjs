@@ -34,7 +34,7 @@ const seat = (name, extra = {}) => ({ name, title: `chat ${name}`, where: "local
 function lay(rules = {}) {
   st.LIMIT = 4;
   st.calmOn = false;
-  st.team = { me: "jonas", devs: [] };
+  st.team = { me: "juno", devs: [] };
   st.data = {
     sessions: [
       seat("a", { trees: [{ repo: "api-acme", branch: "jonas/lote" }] }),

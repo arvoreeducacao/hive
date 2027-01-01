@@ -1,7 +1,8 @@
 import { render } from "./arrange.js";
 import { saveAvatar } from "./avatars.js";
 import { adoptNotices, setAnswered, setKnocks, setSound } from "./chimes-and-notices.js";
-import { $, BLOB_FACE, CODE_NAME, chordKeys, IS_MAC, WEAR, nearestFree, overrides, paintFonts, parseWear, phrase, solidMounts, st } from "./core.js";
+import { $, BLOB_FACE, CODE_NAME, actionHidden, chordKeys, IS_MAC, WEAR, nearestFree, overrides, paintFonts, parseWear, phrase, solidMounts, st } from "./core.js";
+import { adoptDesk } from "./desk.js";
 import { literalOf, paintKeys } from "./leader-key.js";
 import { adoptLimitsFoot } from "./limit-chip.js";
 import { paintRail } from "./mirror.js";
@@ -10,7 +11,8 @@ import { adoptBrandFace, adoptGaze, adoptLanguage, adoptLook, adoptPet, adoptScr
 import { adoptComposerPrefs } from "./composer-prefs.js";
 import { adoptQuitShortcut } from "./quit-hint.js";
 import { adoptBehavior } from "./behavior-settings.js";
-import { adoptAutoUpdateAgents, adoptAutocompact, adoptStartOver, adoptContinueRestart, adoptKeepAwake, adoptCalm, adoptCodeMode, adoptRex, adoptContextUsage, adoptDiaryDays, adoptPrefs, adoptQuietDays } from "./pure-helpers.js";
+import { adoptChannel } from "./tour.js";
+import { adoptAutoUpdateAgents, adoptAutocompact, adoptStartOver, adoptContinueRestart, adoptKeepAwake, adoptCalm, adoptCodeMode, adoptRex, adoptContextUsage, adoptCleanupDays, adoptPrefs, adoptQuietDays } from "./pure-helpers.js";
 import { adoptPromptSuggestions } from "./composer-next-prompt.js";
 import { adoptBlockSize, adoptLayout } from "./seat-layout.js";
 import { adoptTerminalEngine } from "./terminal-pool.js";
@@ -139,6 +141,10 @@ async function onGateClick(e) {
   paintRail();
 }
 
+let configRead;
+
+const configSeen = new Promise((done) => { configRead = done; });
+
 async function reloadConfig() {
   try {
     const r = await (await fetch("/api/config")).json();
@@ -157,6 +163,7 @@ async function reloadConfig() {
     migrateStoredSound(r);
     adoptLayout(r);
     adoptTerminalEngine(r);
+    adoptChannel(r);
     adoptBlockSize(r);
     adoptPrefs(r);
     adoptCalm(r);
@@ -164,6 +171,7 @@ async function reloadConfig() {
     adoptStartOver(r);
     adoptContextUsage(r);
     adoptCodeMode(r);
+    adoptDesk(r);
     adoptContinueRestart(r);
     adoptRex(r);
     adoptLimitsFoot(r);
@@ -177,7 +185,7 @@ async function reloadConfig() {
     adoptKeepAwake(r);
     adoptBehavior(r);
     adoptQuietDays(r);
-    adoptDiaryDays(r);
+    adoptCleanupDays(r);
     adoptTheme(r);
     adoptLanguage(r);
     adoptThreadSettings(r);
@@ -191,6 +199,7 @@ async function reloadConfig() {
     paintKeys();
     paintFonts();
     render();
+    configRead();
   } catch {}
 }
 
@@ -245,7 +254,7 @@ function keyHit(b, e) {
    chords that still go on. layer carries how deep it is and which chords are still open. */
 function chordStep(e, layer) {
   const depth = layer?.depth || 0;
-  const open = layer?.open || Object.entries(st.chords).filter(([, b]) => b);
+  const open = layer?.open || Object.entries(st.chords).filter(([action, b]) => b && !actionHidden(action));
   const hits = open.flatMap(([action, b]) => {
     const key = chordKeys(b)[depth];
     const hit = key && keyHit(key, e);
@@ -272,7 +281,7 @@ function whichChord(e) {
 
 function whichAction(e) {
   for (const [a, b] of Object.entries(st.keys)) {
-    if (!b || silenced(a)) continue;
+    if (!b || silenced(a) || actionHidden(a)) continue;
     if (b.code === "Digit") {
       const m = codeOf(e).match(/^Digit([1-9])$/);
       if (m && modsMatch(b, e)) return { action: a, digit: Number(m[1]) };
@@ -281,4 +290,4 @@ function whichAction(e) {
   return null;
 }
 
-export { chordMods, chordStep, codeOf, faceIsSettled, gateClicks, gateSolid, gateViewModel, hasMod, isLeader, keyLabel, modsMatch, offerFace, onGateClick, paintGate, pickFace, pickWear, reloadConfig, saveBindings, saveConfig, shiftPicksCase, silenced, stripWear, whichAction, whichChord };
+export { chordMods, chordStep, codeOf, configSeen, faceIsSettled, gateClicks, gateSolid, gateViewModel, hasMod, isLeader, keyLabel, modsMatch, offerFace, onGateClick, paintGate, pickFace, pickWear, reloadConfig, saveBindings, saveConfig, shiftPicksCase, silenced, stripWear, whichAction, whichChord };

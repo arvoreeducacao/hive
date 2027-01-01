@@ -153,7 +153,7 @@ test("o gateway mora no hive; a lista de ferramentas e a instalacao moram no hub
   assert.equal(p.script, "/hive/server/gateway/gateway.mjs");
   assert.equal(p.servers, "/hub/.mcp-servers/servers.json");
   assert.equal(p.modules, "/hub/.mcp-servers/node_modules");
-  assert.equal(hubOf("/a/b/dev-workspaces", {}), "/a/b");
+  assert.equal(hubOf("/a/b/hive", {}), "/a/b");
   assert.equal(hubOf("/qualquer", { HIVE_MCP_HUB: "/outro/hub" }), "/outro/hub");
 });
 
@@ -193,7 +193,7 @@ test("o assento acha o hub subindo do proprio cwd ate as ferramentas declaradas"
   mkdirSync(join(hub, ".mcp-servers"), { recursive: true });
   writeFileSync(join(hub, ".mcp-servers", "servers.json"), '{"servers":{}}');
   writeFileSync(join(hub, ".mcp-servers", ".token"), "segredo\n");
-  const cwd = join(hub, "dev-workspaces", ".worktrees", "fundo");
+  const cwd = join(hub, "hive", ".worktrees", "fundo");
   mkdirSync(cwd, { recursive: true });
   assert.equal(hubFor(cwd, {}), hub);
   rmSync(hub, { recursive: true, force: true });
@@ -203,7 +203,7 @@ test("hub que nunca subiu o gateway tambem e achado — senao a credencial nunca
   const hub = mkdtempSync(join(tmpdir(), "hub-"));
   mkdirSync(join(hub, ".mcp-servers"), { recursive: true });
   writeFileSync(join(hub, ".mcp-servers", "servers.json"), '{"servers":{}}');
-  const cwd = join(hub, "dev-workspaces");
+  const cwd = join(hub, "hive");
   mkdirSync(cwd, { recursive: true });
   assert.equal(hubFor(cwd, {}), hub, "procurar pelo .token e ovo antes da galinha: quem escreve o .token e o gateway");
   rmSync(hub, { recursive: true, force: true });
@@ -234,6 +234,33 @@ test("a instalacao sem gateway.mjs adota o que estiver de pe, mesmo sem a rota h
     assert.equal((await ensureGateway({ ...opts, fetchImpl: vivo })).hub, true);
   } finally { b.limpar(); }
 });
+
+for (const [missing, bench] of [["no servers.json", { declaraFerramentas: false }], ["no installed modules", { instalado: false }]]) {
+  test(`a chat whose hub has ${missing} never stops the gateway of another Hive, because it cannot start one in its place`, async () => {
+    const opts = {
+      env: {},
+      fetchImpl: async () => ({ ok: true, json: async () => ({ ok: true, hub: "/mcp/hub", pid: 4242, script: "/another/hive/gateway.mjs", scriptMtimeMs: 1 }) }),
+      spawnImpl: () => { throw new Error("must not spawn"); },
+      steps: 1,
+      everyMs: 1,
+    };
+    const withToken = bancada({ ...bench, comToken: "test" });
+    const withoutToken = bancada(bench);
+    let killed = 0;
+    const killImpl = () => { killed++; };
+    try {
+      const adopted = await ensureGateway({ ...opts, killImpl, hub: withToken.hub, driverDir: withToken.hive });
+      assert.deepEqual({ ok: adopted.ok, adopted: adopted.adopted, started: adopted.started }, { ok: true, adopted: true, started: false });
+      const refused = await ensureGateway({ ...opts, killImpl, env: {}, hub: withoutToken.hub, driverDir: withoutToken.hive });
+      assert.equal(refused.ok, false);
+      assert.match(refused.reason, /HIVE_HUB/);
+      assert.equal(killed, 0);
+    } finally {
+      withToken.limpar();
+      withoutToken.limpar();
+    }
+  });
+}
 
 function saudeDe(extra) {
   return async () => ({ ok: true, json: async () => ({ ok: true, hub: "/mcp/hub", ...extra }) });

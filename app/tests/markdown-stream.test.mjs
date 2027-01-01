@@ -7,7 +7,7 @@ const { renderMarkdownBlocks } = await app("core");
 const hive = await app("conversation-model");
 
 const seat = () => ({
-  name: "bruno", tag: "t", where: "local", at: Date.now(), atBottom: false,
+  name: "rute", tag: "t", where: "local", at: Date.now(), atBottom: false,
   scroll: { scrollTop: 0, scrollHeight: 0 }, host: document.createElement("div"),
   tools: new Map(), subs: new Map(), conv: hive.svConvSeed(), convView: null, subsView: null
 });

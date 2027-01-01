@@ -25,7 +25,7 @@ const view = (over = {}) => ({
 
 const thread = (id, isResolved) => ({
   id, path: "src/a.js", line: 4, isResolved, isOutdated: false,
-  comments: { pageInfo: { hasNextPage: false }, nodes: [{ author: { login: "kody" }, body: `about ${id}`, createdAt: "2026-11-23T10:00:00Z" }] }
+  comments: { pageInfo: { hasNextPage: false }, nodes: [{ author: { login: "reviewer" }, body: `about ${id}`, createdAt: "2026-11-23T10:00:00Z" }] }
 });
 
 function github({ branch = "feat-x", branchPr = true, threads = [], checks = rollup(), state = () => "OPEN" } = {}) {
@@ -92,7 +92,7 @@ test("pull_request_read reads this chat's branch PR: head, mergeability, check c
 
 test("pull_request_read include adds the body, every check, the open threads and the comments", async () => {
   const talk = [
-    { who: "kody", when: "2026-11-23T10:00:00Z", body: "rename this", kind: "inline", path: "src/a.js", line: 3, url: "https://github.com/o/r/pull/12#r1" },
+    { who: "reviewer", when: "2026-11-23T10:00:00Z", body: "rename this", kind: "inline", path: "src/a.js", line: 3, url: "https://github.com/o/r/pull/12#r1" },
     { who: "ana", when: "2026-11-23T11:00:00Z", body: "", kind: "review", verdict: "approved" }
   ];
   const hive = harness(github({ threads: [thread("t1", false), thread("t2", true)] }), { talk });
@@ -101,8 +101,8 @@ test("pull_request_read include adds the body, every check, the open threads and
   assert.deepEqual(result.checkRuns[0], { name: "test", status: "failure", description: null, url: "https://github.com/o/r/actions/runs/100/job/200", workflow: "ci" });
   assert.deepEqual(result.checkRuns.map((one) => one.status), ["failure", "success", "pending", "failure"]);
   assert.deepEqual(result.conversation.reviewThreads.map((one) => one.id), ["t1"], "resolved threads stay out unless asked");
-  assert.deepEqual(result.conversation.reviewThreads[0].comments, [{ author: "kody", body: "about t1", createdAt: "2026-11-23T10:00:00Z" }]);
-  assert.deepEqual(result.conversation.comments.map((one) => [one.kind, one.author, one.reviewState, one.path]), [["review-comment", "kody", null, "src/a.js"], ["review", "ana", "approved", null]]);
+  assert.deepEqual(result.conversation.reviewThreads[0].comments, [{ author: "reviewer", body: "about t1", createdAt: "2026-11-23T10:00:00Z" }]);
+  assert.deepEqual(result.conversation.comments.map((one) => [one.kind, one.author, one.reviewState, one.path]), [["review-comment", "reviewer", null, "src/a.js"], ["review", "ana", "approved", null]]);
   assert.equal(result.conversation.nextCursor, null);
   const all = await hive.call("pull_request_read", { include: ["threads"], includeResolved: true });
   assert.deepEqual(all.result.conversation.reviewThreads.map((one) => one.id), ["t1", "t2"]);

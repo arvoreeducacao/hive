@@ -54,7 +54,7 @@ test("the settings file keeps text, drops empty projects and says what it could 
 });
 
 test("a panel write of the instructions passes the patch check", () => {
-  const { clean, problems } = cleanPatch({ titleInstructions: { all: "a", projects: { sales: "b" } } });
+  const { clean, problems } = cleanPatch({ titleInstructions: { all: "a", projects: { crm: "b" } } });
   assert.deepEqual(problems, []);
-  assert.deepEqual(clean, { titleInstructions: { all: "a", projects: { sales: "b" } } });
+  assert.deepEqual(clean, { titleInstructions: { all: "a", projects: { crm: "b" } } });
 });

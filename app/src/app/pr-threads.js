@@ -1,4 +1,6 @@
-import { IS_MAC, esc, phrase, renderMarkdown } from "./core.js";
+import { IS_MAC, esc, phrase } from "./core.js";
+import { faceHtml } from "./pr-face.js";
+import { prMarkdown } from "./pr-markdown.js";
 import { ago } from "./pod.js";
 import { adoptSeen, onSeenFlip } from "./seen-files.js";
 
@@ -87,8 +89,6 @@ function placed(key, path, lines) {
   return { at: (l) => byLine.get(`${sideOfLine(l)}:${numberOfLine(l)}`) || [], loose };
 }
 
-const avatar = (who) => (who ? `<img class="tp-av" src="https://github.com/${encodeURIComponent(who)}.png?size=40" alt="" loading="lazy">` : "");
-
 function reactionsHtml(comment) {
   const chips = (comment.reactions || []).map((one) => `<button type="button" class="tt-react${one.mine ? " mine" : ""}" data-act="pr-react" data-subject="${esc(comment.id)}" data-content="${esc(one.content)}" data-on="${!one.mine}" aria-pressed="${!!one.mine}">${EMOJI.get(one.content) || ""}<span>${Number(one.count) || 0}</span></button>`).join("");
   const picking = ui.picker === comment.id;
@@ -98,10 +98,10 @@ function reactionsHtml(comment) {
 
 function commentHtml(comment) {
   return `<div class="tt-c">
-      ${avatar(comment.author)}
+      ${faceHtml(comment.author)}
       <div class="tt-cb">
         <div class="tt-who"><b>${esc(comment.author || phrase("someone"))}</b><span>${esc(comment.createdAt ? phrase("{when} ago", { when: ago(comment.createdAt) }) : "")}</span>${reactionsHtml(comment)}</div>
-        <div class="tt-md md">${renderMarkdown(String(comment.body || ""))}</div>
+        <div class="tt-md md">${prMarkdown(comment.body)}</div>
       </div>
     </div>`;
 }

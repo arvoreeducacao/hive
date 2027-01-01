@@ -31,6 +31,7 @@ the commit messages. Write those messages for the person who updates.
 
 Only the ten newest releases are kept. An older one stays while it still holds
 the newest build of some platform.
+To keep one for good, name its tag in `KEEP_RELEASES` when the release script runs.
 
 ## Signing
 

@@ -1,0 +1,30 @@
+<style>
+.list{position:absolute;left:22px;top:24px;width:170px;padding:7px;border-radius:16px;background:#232425;color:#fff;box-shadow:0 14px 34px rgba(0,0,0,.36)}
+.row{display:grid;grid-template-columns:12px minmax(0,1fr) auto;align-items:center;gap:3px 8px;height:37px;padding:5px 9px;border-radius:10px;font-size:11px;font-weight:500;white-space:nowrap}
+.row svg{width:12px;height:12px}
+.row b{font-weight:500;font-variant-numeric:tabular-nums}
+.row i{grid-column:2/4;height:4px;width:var(--w);border-radius:2px;background:rgba(255,255,255,.34);transform-origin:0 50%;animation:grow 6s infinite both var(--out)}
+.row.on{animation:lit 6s infinite both}
+.row.on i{animation-name:grow,pale}
+.sheet{position:absolute;left:204px;top:38px;width:138px;padding:12px;border-radius:16px;background:var(--paper);color:var(--pen);box-shadow:0 16px 34px rgba(0,0,0,.36);transform-origin:0 40px;animation:sheet 6s infinite both var(--spring)}
+.sheet strong{display:block;font-size:12px;font-weight:700;white-space:nowrap}
+.sheet small{display:block;margin-top:9px;font-size:9.5px;color:#6B655C;white-space:nowrap}
+.size{position:relative;height:25px;font-size:18px;font-weight:700;line-height:25px;font-variant-numeric:tabular-nums}
+.size span{position:absolute;inset:0;animation:goes 6s infinite both}
+.size span+span{animation-name:comes}
+.act{position:relative;height:26px;margin-top:11px;border-radius:13px;background:var(--pen);color:#fff;font-size:10.5px;font-weight:600;line-height:26px;text-align:center;animation:act 6s infinite both}
+.act span{position:absolute;inset:0;animation:goes 6s infinite both}
+.act span+span{animation-name:comes}
+.ptr{position:absolute;left:314px;top:139px;width:20px;filter:drop-shadow(0 2px 3px rgba(0,0,0,.5));animation:ptr 6s infinite both var(--out)}
+@keyframes grow{0%,5%{transform:scaleX(0)}18%,95%{transform:none}100%{transform:scaleX(0)}}
+@keyframes pale{0%,29%{background:rgba(255,255,255,.34)}33%,94%{background:#fff}100%{background:rgba(255,255,255,.34)}}
+@keyframes lit{0%,29%{background:transparent}33%,94%{background:rgba(255,255,255,.13)}99%,100%{background:transparent}}
+@keyframes sheet{0%,33%{opacity:0;transform:translateX(-12px) scale(.92)}42%,94%{opacity:1;transform:none}99%,100%{opacity:0;transform:none}}
+@keyframes ptr{0%,16%{opacity:0;transform:translate(-118px,-48px)}26%,34%{opacity:1;transform:translate(-200px,-92px)}50%,62%{opacity:1;transform:none}72%,100%{opacity:0;transform:translate(26px,34px)}}
+@keyframes act{0%,53%{transform:none}56%{transform:scale(.94)}60%,100%{transform:none}}
+@keyframes goes{0%,58%{opacity:1;transform:none}63%,98%{opacity:0;transform:translateY(-5px)}100%{opacity:1;transform:none}}
+@keyframes comes{0%,60%{opacity:0;transform:translateY(5px)}66%,97%{opacity:1;transform:none}100%{opacity:0;transform:none}}
+</style>
+<div class="list"><div class="row on"><svg viewBox="0 0 100 100"><path d="M83.8 40.5V59.5Q83.8 69.5 75.1 74.5L58.7 84Q50 89 41.3 84L24.9 74.5Q16.2 69.5 16.2 59.5V40.5Q16.2 30.5 24.9 25.5L41.3 16Q50 11 58.7 16L75.1 25.5Q83.8 30.5 83.8 40.5Z" fill="none" stroke="currentColor" stroke-width="10" opacity=".7"/></svg><span>{{one}}</span><b>12%</b><i style="--w:100%"></i></div><div class="row"><svg viewBox="0 0 100 100"><path d="M83.8 40.5V59.5Q83.8 69.5 75.1 74.5L58.7 84Q50 89 41.3 84L24.9 74.5Q16.2 69.5 16.2 59.5V40.5Q16.2 30.5 24.9 25.5L41.3 16Q50 11 58.7 16L75.1 25.5Q83.8 30.5 83.8 40.5Z" fill="none" stroke="currentColor" stroke-width="10" opacity=".7"/></svg><span>{{two}}</span><b>7%</b><i style="--w:60%"></i></div><div class="row"><svg viewBox="0 0 100 100"><path d="M83.8 40.5V59.5Q83.8 69.5 75.1 74.5L58.7 84Q50 89 41.3 84L24.9 74.5Q16.2 69.5 16.2 59.5V40.5Q16.2 30.5 24.9 25.5L41.3 16Q50 11 58.7 16L75.1 25.5Q83.8 30.5 83.8 40.5Z" fill="none" stroke="currentColor" stroke-width="10" opacity=".7"/></svg><span>{{three}}</span><b>6%</b><i style="--w:51%"></i></div><div class="row"><svg viewBox="0 0 100 100"><path d="M83.8 40.5V59.5Q83.8 69.5 75.1 74.5L58.7 84Q50 89 41.3 84L24.9 74.5Q16.2 69.5 16.2 59.5V40.5Q16.2 30.5 24.9 25.5L41.3 16Q50 11 58.7 16L75.1 25.5Q83.8 30.5 83.8 40.5Z" fill="none" stroke="currentColor" stroke-width="10" opacity=".7"/></svg><span>{{four}}</span><b>5%</b><i style="--w:42%"></i></div></div>
+<div class="sheet"><strong>{{one}}</strong><small>{{size}}</small><div class="size"><span>{{before}}</span><span>{{after}}</span></div><div class="act"><span>{{act}}</span><span>{{done}}</span></div></div>
+<svg class="ptr" viewBox="0 0 24 24"><path d="M5 2.5 19.5 12l-6.6 1.3L9.4 19.6z" fill="#fff" stroke="#111" stroke-width="1.6" stroke-linejoin="round"/></svg>

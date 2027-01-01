@@ -3,15 +3,14 @@ import assert from "node:assert/strict";
 import { existsSync, mkdtempSync, mkdirSync, readFileSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { DIARY_DAYS_DEFAULT, cleanDiaryDays, diariesToPrune, pruneDiary, readDiaries, syncedSessionIds } from "../lib/diary-prune.mjs";
-import { cleanPatch } from "../lib/config.mjs";
+import { diariesToPrune, pruneDiary, readDiaries, syncedSessionIds } from "../lib/diary-prune.mjs";
 import { hiveSessionRow } from "../lib/own-history.mjs";
 import { app, state, views } from "./dom.mjs";
 
 await state();
 await views();
 const { $ } = await app("core");
-const { adoptDiaryDays, diaryDays, setDiaryDays } = await app("pure-helpers");
+const { adoptCleanupDays, cleanupDays, setCleanupDays } = await app("pure-helpers");
 await app("themes");
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -74,17 +73,6 @@ test("the sessions on github are read from the repo listing, whole or in parts",
   assert.deepEqual([...syncedSessionIds(listing)].sort(), [OTHER_CLAUDE_ID, CLAUDE_ID].sort());
 });
 
-test("the setting defaults to 30 days, 0 turns it off, and a bad value falls back to the default", () => {
-  const problems = [];
-  assert.equal(cleanDiaryDays(undefined, "config", problems), DIARY_DAYS_DEFAULT);
-  assert.equal(cleanDiaryDays(0, "config", problems), 0);
-  assert.equal(cleanDiaryDays(45, "config", problems), 45);
-  assert.deepEqual(problems, []);
-  assert.equal(cleanDiaryDays(1000, "config", problems), DIARY_DAYS_DEFAULT);
-  assert.equal(problems.length, 1);
-  assert.equal(cleanPatch({ pruneDiariesAfterDays: 0 }).clean.pruneDiariesAfterDays, 0);
-});
-
 test("clearing a Codex chat keeps it in the archive with its date and first message", async () => {
   const home = mkdtempSync(join(tmpdir(), "diary-prune-"));
   const eventsDir = join(home, "events");
@@ -141,35 +129,36 @@ test("clearing a Claude chat leaves its record untouched, since the archive read
   assert.equal(readFileSync(join(sessionsDir, "claude-synced.json"), "utf8"), record);
 });
 
-test("the conversation settings have a field for it, showing 30 until the person changes it", () => {
-  const field = $("f-diary-days");
+test("the conversation settings have one field for every clean-up, showing 7 until the person changes it", () => {
+  const field = $("f-cleanup-days");
   assert.ok(field, "there is no field for the days");
-  assert.equal(field.getAttribute("placeholder"), "30");
-  adoptDiaryDays({ config: {} });
-  assert.equal(field.value, "30");
-  adoptDiaryDays({ config: { pruneDiariesAfterDays: 0 } });
+  assert.equal(field.getAttribute("placeholder"), "7");
+  assert.equal($("f-diary-days"), null, "the old screen-history field is gone");
+  adoptCleanupDays({ config: {} });
+  assert.equal(field.value, "7");
+  adoptCleanupDays({ config: { cleanupAfterDays: 0 } });
   assert.equal(field.value, "0");
-  adoptDiaryDays({ config: { pruneDiariesAfterDays: 60 } });
+  adoptCleanupDays({ config: { cleanupAfterDays: 60 } });
   assert.equal(field.value, "60");
 });
 
-test("what the person types is saved as days: 0 turns it off, and empty or out of range goes back to 30", async () => {
-  assert.equal(diaryDays(" 45 "), 45);
-  assert.equal(diaryDays("0"), 0);
-  assert.equal(diaryDays(""), 30);
-  assert.equal(diaryDays("900"), 30);
+test("what the person types is saved as days: 0 turns it off, and empty or out of range goes back to 7", async () => {
+  assert.equal(cleanupDays(" 45 "), 45);
+  assert.equal(cleanupDays("0"), 0);
+  assert.equal(cleanupDays(""), 7);
+  assert.equal(cleanupDays("900"), 7);
   sent.length = 0;
-  setDiaryDays("0");
-  setDiaryDays("14");
+  setCleanupDays("0");
+  setCleanupDays("14");
   await new Promise((done) => setTimeout(done, 0));
-  assert.deepEqual(sent.map((one) => one.body), [{ config: { pruneDiariesAfterDays: 0 } }, { config: { pruneDiariesAfterDays: 14 } }]);
+  assert.deepEqual(sent.map((one) => one.body), [{ config: { cleanupAfterDays: 0 } }, { config: { cleanupAfterDays: 14 } }]);
 });
 
 test("changing the field saves it", async () => {
   sent.length = 0;
-  const field = $("f-diary-days");
-  field.value = "7";
+  const field = $("f-cleanup-days");
+  field.value = "3";
   field.dispatchEvent(new Event("change"));
   await new Promise((done) => setTimeout(done, 0));
-  assert.deepEqual(sent.at(-1)?.body, { config: { pruneDiariesAfterDays: 7 } });
+  assert.deepEqual(sent.at(-1)?.body, { config: { cleanupAfterDays: 3 } });
 });

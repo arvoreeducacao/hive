@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { CONTINUE_ENV, RESTART_RECOVERIES_MAX, continueWanted, cutWork, restartPlan, shelved } from "../engine/restart-continuation.mjs";
+import { CONTINUE_ENV, RESTART_RECOVERIES_MAX, continueWanted, cutWork, endsOnlyATaskNote, restartPlan, shelved } from "../engine/restart-continuation.mjs";
 
 const HERE = dirname(dirname(fileURLToPath(import.meta.url)));
 const driver = readFileSync(join(HERE, "engine/driver.mjs"), "utf8");
@@ -65,6 +65,25 @@ test("the driver reads its own history before it says it started, and picks the 
   assert.ok(picked > 0 && picked < consumed);
   assert.match(driver, /persistSession\(\{ restart_recoveries: 0 \}\)/, "a turn that ends resets the count");
   assert.match(driver, /resumeAtLimitReset: logins\.resumeAt > 0/, "a chat that waits for the limit reset is left to it");
+});
+
+test("the note about a task the restart stopped does not end the turn that goes on", () => {
+  const note = { type: "result", subtype: "success", is_error: false, num_turns: 0, result: "", origin: { kind: "task-notification" } };
+  assert.equal(endsOnlyATaskNote(note), true);
+  assert.equal(endsOnlyATaskNote({ ...note, num_turns: 3 }), false, "a turn the agent took because of a task ends like any other");
+  assert.equal(endsOnlyATaskNote({ ...note, origin: undefined }), false);
+  assert.equal(endsOnlyATaskNote({ type: "assistant", origin: note.origin }), false);
+  const consume = driver.slice(driver.indexOf("async function runConsume"), driver.indexOf("let startedOver"));
+  const skipped = consume.indexOf("if (gate.busy && endsOnlyATaskNote(message)) continue;");
+  assert.ok(skipped > 0 && skipped < consume.indexOf("await theTurnEnded(message)") && skipped < consume.indexOf("restart_recoveries: 0"));
+});
+
+test("a chat says it is working in a turn it opened by itself, so a pane that connects shows it", () => {
+  assert.match(driver, /working: gate\.busy \|\| turnRuns, asleep/);
+  assert.match(driver, /turnRuns = !idleCompactTurn;/);
+  assert.match(driver, /if \(message\.type === "result"\) turnRuns = false;/);
+  const open = driver.slice(driver.indexOf("function openSession("), driver.indexOf("generation += 1;", driver.indexOf("function openSession(")));
+  assert.match(open, /turnRuns = false;/, "a session that opens again starts with no turn");
 });
 
 test("a new message from the person starts the recovery count over", () => {

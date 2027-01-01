@@ -1,5 +1,6 @@
 import { render } from "./arrange.js";
 import { openWebPage } from "./chat-and-panes.js";
+import { cellOn } from "./cell-on.js";
 import { registerChatControl } from "./chat-bar.js";
 import { keyLabel } from "./brand-face.js";
 import { confirmBefore } from "./confirmations.js";
@@ -10,6 +11,7 @@ import { pool, tiles } from "./leader-key.js";
 import { lucide } from "./lucide.js";
 import { ask } from "./pod.js";
 import { runningTerminalSay, runningTerminalsOf } from "./running-terminals.js";
+import { closeTab, openSurface, registerSurface, toggleSurface } from "./side-panel.js";
 import { getTerminal, routeTerminalLinks } from "./terminal-pool.js";
 import { dropTerminal, mount, observer, onWheel, refit } from "./terminal-history.js";
 import { keepTerminalKeys, terminalNavKey } from "./terminal-keys.js";
@@ -19,6 +21,8 @@ import { chordOf, cycleText, shortcutText, withShortcut } from "./chat-terminal-
 import { MAX_PER_GROUP, SIDE_BY_SIDE, STACKED, activateTerminal, activeGroup, groupHeadersShown, groupWord, neighbourTerminal, nextNumber, normalizeGroups, placeTerminal, removeTerminal, renameTerminal, splitFull, terminalNamed, visibleNames } from "./chat-terminal-groups.js";
 
 const STATE_KEY = "hive.chatTerminal";
+const TERMINAL_TAB = "terminal";
+const TAB_SETTLES = 140;
 const HEIGHT_DEFAULT = 280;
 const HEIGHT_MIN = 180;
 const HEIGHT_STEP = 24;
@@ -331,7 +335,7 @@ function focusShell(chat) {
 }
 
 function focusComposer(chat) {
-  tiles.get(chat)?.querySelector(".sv-composer textarea")?.focus();
+  tiles.get(chat)?.querySelector(".sv-composer textarea")?.focus({ preventScroll: true });
 }
 
 function newPane(chat, name) {
@@ -478,21 +482,25 @@ function heightCap(well) {
 
 const clampHeight = (well, height) => Math.round(Math.max(HEIGHT_MIN, Math.min(heightCap(well), height)));
 
+function refitShown(s) {
+  for (const name of visibleNames(s)) {
+    const one = terminalNamed(s, name);
+    const e = one && !one.pending ? pool.get(name) : null;
+    if (e) requestAnimationFrame(() => refit(e));
+  }
+}
+
 function applyHeight(node, s) {
   const well = node.parentElement;
   if (!well) return;
+  if (cellOn()) return refitShown(s);
   const height = clampHeight(well, s.height);
   well.style.setProperty("--ct-height", `${height}px`);
   const grip = node.querySelector(".ct-grip");
   grip.setAttribute("aria-valuenow", String(height));
   grip.setAttribute("aria-valuemin", String(HEIGHT_MIN));
   grip.setAttribute("aria-valuemax", String(Math.round(heightCap(well))));
-  for (const name of visibleNames(s)) {
-    const one = terminalNamed(s, name);
-    if (!one || one.pending) continue;
-    const e = pool.get(name);
-    if (e) requestAnimationFrame(() => refit(e));
-  }
+  refitShown(s);
 }
 
 function chooseHeight(chat, height) {
@@ -577,6 +585,7 @@ function mountDrawer(well, chat) {
 function paintChatTerminalOfChat(el, s) {
   const well = el.querySelector(":scope > .well");
   if (!well) return;
+  if (cellOn()) return void well.classList.remove("ct-on");
   const chat = s.name;
   const state = ownsTerminal(s) ? stateOf(chat) : null;
   let node = drawer.nodes.get(chat);
@@ -591,6 +600,11 @@ function paintChatTerminalOfChat(el, s) {
     if (ended === "closed" && wasHere) focusComposer(chat);
     return;
   }
+  paintInside(node, chat, state);
+  if (ended === "moved" && wasHere && !node.contains(document.activeElement)) focusShell(chat);
+}
+
+function paintInside(node, chat, state) {
   if (!state.terminals.length && !state.error) startShell(chat, state);
   paintBar(node, chat, state);
   applyHeight(node, state);
@@ -599,7 +613,26 @@ function paintChatTerminalOfChat(el, s) {
   const say = node.querySelector(".ct-say");
   say.hidden = !!state.terminals.length;
   say.textContent = state.terminals.length ? "" : phrase(state.error || "the terminal could not be opened");
-  if (ended === "moved" && wasHere && !node.contains(document.activeElement)) focusShell(chat);
+}
+
+function paintTerminalTab(pane, s) {
+  const chat = s.name;
+  if (!cellOn()) return void queueMicrotask(() => closeTab(chat, TERMINAL_TAB));
+  const state = stateOf(chat, true);
+  const held = drawer.nodes.get(chat);
+  const wasHere = !!held?.contains(document.activeElement);
+  const ended = reconcileChat(chat);
+  if (held?.parentElement === pane && !state.open && !state.terminals.length) {
+    held.remove();
+    return void queueMicrotask(() => closeTab(chat, TERMINAL_TAB));
+  }
+  const fresh = held?.parentElement !== pane;
+  state.open = true;
+  const node = mountDrawer(pane, chat);
+  node.hidden = false;
+  paintInside(node, chat, state);
+  if (fresh) setTimeout(() => focusShell(chat), TAB_SETTLES);
+  else if (ended === "moved" && wasHere && !node.contains(document.activeElement)) focusShell(chat);
 }
 
 function pickTerminal(chat, name, focus) {
@@ -614,6 +647,11 @@ function pickTerminal(chat, name, focus) {
 }
 
 function toggleChatTerminal(chat) {
+  if (cellOn()) {
+    if (!ownsTerminal(seatOf(chat))) return false;
+    toggleSurface(TERMINAL_TAB, chat);
+    return true;
+  }
   if (!ownsTerminal(seatOf(chat)) || sheetOpen()) return false;
   const s = stateOf(chat, true);
   reconcileChat(chat);
@@ -713,6 +751,11 @@ function clearTerminal(chat) {
 }
 
 function openChatTerminal(chat) {
+  if (cellOn()) {
+    if (!ownsTerminal(seatOf(chat))) return false;
+    openSurface(chat, TERMINAL_TAB);
+    return true;
+  }
   if (stateOf(chat)?.open && drawerShown(chat) && readNow(chat)) return true;
   return toggleChatTerminal(chat);
 }
@@ -728,12 +771,13 @@ function openRunningTerminal(chat) {
 
 function runInChatTerminal(chat, command) {
   const text = String(command || "").trim();
-  if (!text || !ownsTerminal(seatOf(chat)) || sheetOpen()) return false;
+  if (!text || !ownsTerminal(seatOf(chat)) || (!cellOn() && sheetOpen())) return false;
   const s = stateOf(chat, true);
   reconcileChat(chat);
   s.open = true;
   s.error = "";
-  if (!readNow(chat)) openTile(chat, false);
+  if (cellOn()) openSurface(chat, TERMINAL_TAB);
+  else if (!readNow(chat)) openTile(chat, false);
   const ready = terminalNamed(s, s.active);
   const target = ready && !ready.killing ? ready : startShell(chat, s);
   if (!target) return false;
@@ -895,5 +939,7 @@ function paintRunningTerminalOfChat(el, s) {
 }
 
 paintWithTiles(paintRunningTerminalOfChat);
+
+registerSurface({ id: TERMINAL_TAB, label: "Terminal", icon: "terminal", letter: "t", order: 15, launcher: cellOn, ready: (s) => cellOn() && ownsTerminal(s), whyNot: () => phrase("Only chats on this machine or on an ssh host have a terminal"), paint: paintTerminalTab });
 
 export { openChatTerminal, paintChatTerminalOfChat, runInChatTerminal, toggleChatTerminal };

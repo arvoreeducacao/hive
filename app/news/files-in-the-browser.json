@@ -1,0 +1,11 @@
+{
+  "order": 5,
+  "title": { "en": "Files come and go in the browser", "pt-BR": "Baixe e envie arquivos no navegador" },
+  "text": { "en": "A download shows how far it is and opens with a click, and the chat can send files to a page.", "pt-BR": "O download mostra o andamento e abre com um clique, e o chat envia arquivos para a página." },
+  "words": {
+    "downloads": { "en": "Downloads", "pt-BR": "Downloads" },
+    "first": { "en": "timetable.pdf", "pt-BR": "horarios.pdf" },
+    "second": { "en": "recipes.zip", "pt-BR": "receitas.zip" },
+    "open": { "en": "Open", "pt-BR": "Abrir" }
+  }
+}

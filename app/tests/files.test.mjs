@@ -17,7 +17,7 @@ function slice(from, to) {
 const STUBS = `
   const HUB = "/hub";
   const POD = "";
-  const NS = "dev-workspaces";
+  const NS = "hive";
   const BASH = "bash";
   const spawn = () => { throw new Error("no child processes in this test"); };
   const sh = async () => "";

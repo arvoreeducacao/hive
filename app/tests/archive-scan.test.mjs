@@ -101,9 +101,9 @@ test("a transcript that grew is read for titles only from where the last look st
   const before = statSync(path).size;
   assert.equal(first.index[`${folder}/${ID}.jsonl`].tu, before);
   writeFileSync(path, `${[...transcript(), named("primeiro nome"), named("segundo nome")].join("\n")}\n`);
-  first.index[`${folder}/${ID}.jsonl`].tw = ["um nome que so a primeira passada viu"];
+  first.index[`${folder}/${ID}.jsonl`].tw = ["um nome que so a primeira leitura viu"];
   const again = await scanTranscripts({ projectsDir: projects, known: first.index });
-  assert.deepEqual(again.rows[0].was, ["um nome que so a primeira passada viu", "primeiro nome"]);
+  assert.deepEqual(again.rows[0].was, ["um nome que so a primeira leitura viu", "primeiro nome"]);
 });
 
 test("an index written before titles were kept is read again once", async () => {
@@ -177,6 +177,12 @@ test("a claude seat lends its name to the transcript it holds", async () => {
   const { seatOf, rows } = await readSeatRecords(where);
   assert.equal(seatOf.get(ID), "minha-missao");
   assert.deepEqual(rows, []);
+});
+
+test("a seat whose board holds the id of something else is still known by its own chat", async () => {
+  const where = seats({ "minha-missao": { agent: "claude", board: { items: [{ id: 1, proof: OTHER }] }, session_id: ID, cwd: "/Users/me/hub" } });
+  const { seatOf } = await readSeatRecords(where);
+  assert.deepEqual([...seatOf], [[ID, "minha-missao"]]);
 });
 
 test("a kimi seat becomes a row of its own, dated by its events file", async () => {

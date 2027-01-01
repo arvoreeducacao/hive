@@ -33,7 +33,9 @@ function seatProject(e) {
 }
 
 function dressCatalog(e, models) {
-  const raw = Array.isArray(models) ? models.filter((row) => !row.custom) : [];
+  const all = Array.isArray(models) ? models : [];
+  e.catalogUpdates = all.filter((row) => row.needsVersion);
+  const raw = all.filter((row) => !row.custom && !row.needsVersion);
   e.catalogRaw = raw;
   return withCustomModels(raw, customModelsOf(seatAgent(e)));
 }
@@ -66,7 +68,7 @@ function setSeatFast(e, on) {
   paintPills(e);
   e.menu?.repaint?.();
   if (e.draft) return;
-  svLine(e, "sv-meta", `fast mode → ${wanted ? "on" : "off"}`);
+  svLine(e, "sv-meta", wanted ? phrase("Fast mode is on") : phrase("Fast mode is off"));
   svCmd(e, { type: "control", op: "setFast", on: wanted }).then((r) => {
     if (r?.ok) {
       e.fast = r.data?.fast === true;
@@ -77,7 +79,7 @@ function setSeatFast(e, on) {
     e.fast = was;
     paintPills(e);
     e.menu?.repaint?.();
-    svLine(e, "sv-meta warn", r?.error || phrase("the session did not take it"));
+    svLine(e, "sv-meta warn", r?.error || phrase("The chat did not take the change"));
   });
 }
 

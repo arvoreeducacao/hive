@@ -1,3 +1,5 @@
+import { cellOn } from "./cell-on.js";
+import { firstWordsOf } from "./cell-opening.js";
 import { arrangeOn, canArrange, closeArrange, paintArrange, render } from "./arrange.js";
 import { runningTerminalSay } from "./running-terminals.js";
 import { activeItems, blockMoveTo, blockNumber, blockTitle, detached, hiddenUntil, isHidden, itemOf, labelOf, landOnBlock, moveBlock, ofBlock, seatsToTradeOn, shelvedAway, soloSeat } from "./blocks.js";
@@ -5,7 +7,7 @@ import { keyLabel } from "./brand-face.js";
 import { svEvent } from "./chat-and-panes.js";
 import { svReset } from "./chat-stretches.js";
 import { svConvShow } from "./conversation-model.js";
-import { $, GLYPH, LABEL, esc, every, phrase, raycastOn, saveUnfolded, solidMounts, st, stateColor, stopBeat, unfolded } from "./core.js";
+import { $, GLYPH, LABEL, ORDER, esc, every, phrase, raycastOn, saveUnfolded, solidMounts, st, stateColor, stopBeat, unfolded } from "./core.js";
 import { retitlingNow } from "./chat-name.js";
 import { closeTile, goTo, goToBlock, openFromList, pull } from "./focus-navigation.js";
 import { askNewChat, drafts } from "./draft-seat.js";
@@ -14,7 +16,7 @@ import { ago, ask } from "./pod.js";
 import { openBlockMenu, openSeatMenu, openTeamMenu } from "./seat-menu.js";
 import { asksBefore, backSaid, seatMark, seatSection, snoozedSaid, togglePinSeat, unsettleSeats, wakeSeats } from "./seat-marks.js";
 import { quotedPhrase } from "/assets/exact-phrase.mjs";
-import { hudUndo } from "./hud.js";
+import { dismissHud, hud, hudUndo } from "./hud.js";
 import { isPicked, pickClick, selectionModel } from "./seat-selection.js";
 import { discardDraft, hasDraft } from "./draft-marks.js";
 import { findInChats, hitSays, messageHit } from "./seat-find.js";
@@ -24,6 +26,8 @@ import { avatar, goToTeam, leaveMirror, mirrorRow, paintKnocks, paintNudge, pull
 import { paintWorktreeRail } from "./worktrees.js";
 import { closeSeat } from "./tiles.js";
 import { clockOptions } from "./clock-format.js";
+import { spokenNow } from "/assets/i18n.mjs";
+import { whenBack } from "./when-back.js";
 import { railSnapshotStore } from "./rail-snapshot.js";
 
 const MIRROR_LIVE_TICK = 2000;
@@ -106,7 +110,7 @@ async function pullMirrorLive() {
     return;
   }
   const cold = !e.lastSeq && !e.mirrorNote;
-  if (cold) mirrorWait(e, phrase("reading this conversation off {dev}'s server…", { dev: st.mirrorDev }));
+  if (cold && !cellOn()) mirrorWait(e, phrase("reading this conversation off {dev}'s server…", { dev: st.mirrorDev }));
   mirrorReading = true;
   const r = await fetch(`/api/team/live?dev=${encodeURIComponent(st.mirrorDev)}&seat=${encodeURIComponent(st.mirrorOpen)}&at=${e.mirrorAt || 0}`)
     .then((x) => x.json()).catch(() => null)
@@ -153,7 +157,8 @@ st.archNote = "";
 
 let archNoteTimer = null;
 
-function sayOnRail(text) {
+function sayOnRail(text, { icon = "i-warn", tone = "warn" } = {}) {
+  if (cellOn()) return void hud({ icon, tone, text });
   st.archNote = text || "";
   clearTimeout(archNoteTimer);
   if (st.archNote) archNoteTimer = setTimeout(() => { st.archNote = ""; paintRail(); }, 9000);
@@ -172,13 +177,22 @@ function setHiddenOpen(on) {
   paintRail();
 }
 
+const dayInWords = (at, how) => at.toLocaleDateString(spokenNow(), how).replace(/\.$/, "");
+
 function parkWhen(ms, now = new Date()) {
   const at = new Date(ms);
   if (!Number.isFinite(at.getTime())) return "";
   const time = at.toLocaleTimeString([], clockOptions({ hour: "2-digit", minute: "2-digit" }));
   if (at.toDateString() === now.toDateString()) return time;
-  if (at - now < 6 * 24 * 60 * 60 * 1000) return `${at.toLocaleDateString([], { weekday: "short" })} ${time}`;
-  return `${at.toLocaleDateString([], { day: "numeric", month: "short" })} ${time}`;
+  if (at - now < 6 * 24 * 60 * 60 * 1000) return `${dayInWords(at, { weekday: "short" })} ${time}`;
+  return `${dayInWords(at, { day: "numeric", month: "short" })} ${time}`;
+}
+
+const waitsFor = (parked) => (parked?.reply || []).join(", ");
+
+function parkSaid(parked) {
+  const who = waitsFor(parked);
+  return who ? phrase("waiting for {who}", { who }) : phrase("parked till {when}", { when: parkWhen(parked.until) });
 }
 
 function offScreenWhy(name) {
@@ -187,7 +201,7 @@ function offScreenWhy(name) {
   if (section === "settled") return phrase("settled");
   const until = hiddenUntil(name);
   const parked = st.data.sessions.find((one) => one.name === name)?.parked;
-  if (until === "parked" && parked) return phrase("parked till {when}", { when: parkWhen(parked.until) });
+  if (until === "parked" && parked) return parkSaid(parked);
   if (until) return phrase(until === "works" ? "back when it works" : "back when it finishes");
   if (detached.has(name)) return phrase("in a window of its own");
   const by = st.data.sessions.find((one) => one.name === name)?.by;
@@ -230,11 +244,12 @@ async function reviveArchived(name, where) {
       body: JSON.stringify({ name, where })
     })).json();
     if (r.error) throw new Error(r.error);
-    sayOnRail(r.renamed ? phrase("a seat already answered to “{old}” — it came back as {name}, same conversation", { old: r.renamed, name: r.name }) : "");
+    sayOnRail(r.renamed ? phrase("a seat already answered to “{old}” — it came back as {name}, same conversation", { old: r.renamed, name: r.name }) : "", { icon: "i-check", tone: "said" });
     await pull();
     if (r.name) goTo(r.name);
   } catch (wrong) {
     sayOnRail(phrase("could not bring it back") + (wrong?.message ? ` — ${wrong.message}` : ""));
+    return wrong?.message || "?";
   } finally {
     reviving.delete(key);
     paintRail();
@@ -251,9 +266,11 @@ async function parkingCall(path, s) {
 
 async function wakeParkedNow(s) {
   if (!s) return;
+  const waiting = cellOn() ? hud({ busy: true, text: phrase("Waking this chat"), mono: s.title || s.name }) : null;
   try { await parkingCall("/api/parked/wake", s); } catch (wrong) {
     return void sayOnRail(phrase("could not wake it") + (wrong?.message ? ` — ${wrong.message}` : ""));
   }
+  if (waiting) dismissHud();
   pull();
 }
 
@@ -267,8 +284,14 @@ async function cancelParking(s) {
 }
 
 document.addEventListener("hive:parked", (ev) => {
-  const { title, until } = ev.detail || {};
-  sayOnRail(phrase("{title} parked itself till {when}", { title, when: parkWhen(until) }));
+  const { name, title, until } = ev.detail || {};
+  const when = parkWhen(until);
+  const who = waitsFor(ev.detail);
+  if (!cellOn()) return sayOnRail(who ? phrase("{title} waits for {who}", { title, who }) : phrase("{title} parked itself till {when}", { title, when }));
+  hud({
+    icon: "i-clock", text: who ? phrase("Waiting for {who}", { who }) : phrase("Back {when}", { when }), mono: title,
+    act: { label: phrase("Wake"), run: () => queueMicrotask(() => wakeParkedNow(st.data.sessions.find((one) => one.name === name))) }
+  });
 });
 
 async function archiveSeatNow(s, { confirmed = false } = {}) {
@@ -286,7 +309,8 @@ async function archiveSeatNow(s, { confirmed = false } = {}) {
     return void sayOnRail(phrase("could not archive it") + (wrong?.message ? ` — ${wrong.message}` : ""));
   }
   if (st.open === s.name) closeTile();
-  hudUndo({ icon: "i-clock", text: phrase("Archived “{title}”", { title: s.title || s.name }), run: () => { reviveArchived(s.name, s.where === "cloud" ? "cloud" : "local"); } });
+  const said = s.title || s.name;
+  hudUndo({ icon: "i-clock", ...(cellOn() ? { text: phrase("Chat archived"), mono: said } : { text: phrase("Archived “{title}”", { title: said }) }), run: () => { reviveArchived(s.name, s.where === "cloud" ? "cloud" : "local"); } });
   pull();
 }
 
@@ -367,8 +391,8 @@ function raycastDraftItems() {
 
 function resumeTag(s, now) {
   if (!(s.resumeAt > now) || WORKING_STATES.has(s.state)) return null;
-  const when = new Date(s.resumeAt).toTimeString().slice(0, 5);
-  return { say: when, hint: phrase("out of usage — resumes by itself at {when}", { when }) };
+  const say = new Date(s.resumeAt).toTimeString().slice(0, 5);
+  return { say, hint: phrase("out of usage — resumes by itself at {when}", { when: whenBack(s.resumeAt) }) };
 }
 
 function seatRailItem(s, now) {
@@ -376,8 +400,8 @@ function seatRailItem(s, now) {
   const said = stateSaid(s, now);
   const live = liveTitle(s);
   return {
-    key: s.name, name: s.name, where: s.where, state: s.state, title: s.anon ? phrase("anonymous") : s.title || s.name, naming: !!s.naming, anon: !!s.anon, regenerating: retitlingNow(s),
-    hint: `${s.anon ? phrase("anonymous") : s.title || s.name} — ${away ? phrase("in a window of its own — click to bring it back") : said}${live ? ` · ${live}` : ""}`,
+    key: s.name, name: s.name, where: s.where, state: s.state, title: s.anon ? phrase("anonymous") : firstWordsOf(s) || s.title || s.name, naming: !!s.naming && !firstWordsOf(s), anon: !!s.anon, regenerating: retitlingNow(s),
+    hint: cellOn() ? "" : `${s.anon ? phrase("anonymous") : s.title || s.name} — ${away ? phrase("in a window of its own — click to bring it back") : said}${live ? ` · ${live}` : ""}`,
     said, meta: workingFor(s, now), away, resume: resumeTag(s, now)
   };
 }
@@ -572,7 +596,7 @@ function nestSubchats(rows, picked, settled = [], openers = openersNow()) {
     return {
       ...row,
       kids: {
-        open, items: kids, dots: kids.map((kid) => kid.state),
+        open, items: kids, dots: kids.map((kid) => kid.state).sort((a, b) => ORDER[a] - ORDER[b]),
         settled: done.length ? { open: doneOpen, say: phrase(done.length === 1 ? "1 settled" : "{n} settled", { n: done.length }), items: doneOpen ? done.map((one) => settledSubchatRow(one, picked)) : [] } : null,
         sumSaid: subchatsSum(kids.length, done.length),
         toggleSay: phrase(open ? "Hide its subchats" : "Show its subchats"),
@@ -756,9 +780,9 @@ function raycastRailViewModel() {
       .map((one) => ({ ...one, hint: phrase(one.count === 1 ? "{n} chat" : "{n} chats", { n: one.count }) })),
     showsSaid: phrase("which machine"),
     searching: st.railSearching || !!q, query: st.railQuery,
-    searchSaid: phrase("search a seat"), searchHint: phrase("search a seat ({k})", { k: "/" }), clearSaid: phrase("Clear the search"),
-    newSaid: phrase("New chat"), newKey: keyHint("new"), newHint: phrase("New chat ({k}) — shift-click starts it in the project you are in", { k: keyHint("new") || "⌘N" }),
-    loading: loading ? `${phrase("block {n}", { n: 1 })} · ${phrase("loading…")}` : "",
+    searchSaid: phrase("search a seat"), searchHint: cellOn() ? phrase("Search chats ({k})", { k: "/" }) : phrase("search a seat ({k})", { k: "/" }), clearSaid: phrase("Clear the search"),
+    newSaid: phrase("New chat"), newMark: cellOn() ? "#i-plus" : "#i-pen", newKey: keyHint("new"), newHint: phrase("New chat ({k}) — shift-click starts it in the project you are in", { k: keyHint("new") || "⌘N" }),
+    loading: !loading ? "" : cellOn() ? phrase("block {n}", { n: 1 }) : `${phrase("block {n}", { n: 1 })} · ${phrase("loading…")}`,
     ghosts: loading ? railSnapshot.ghosts() : [],
     groups,
     empty: !loading && !found.length && !(q && (parked || teamFound(q))) ? railEmpty(q, showing) : null,
@@ -901,7 +925,7 @@ function railViewModel() {
         const bi = st.blocks.findIndex((b) => b.keys.includes(s.name));
         const away = detached.has(s.name);
         return {
-          key: s.name, name: s.name, state: s.state, title: s.anon ? phrase("anonymous") : s.title || s.name, naming: !!s.naming, anon: !!s.anon, regenerating: retitlingNow(s),
+          key: s.name, name: s.name, state: s.state, title: s.anon ? phrase("anonymous") : firstWordsOf(s) || s.title || s.name, naming: !!s.naming && !firstWordsOf(s), anon: !!s.anon, regenerating: retitlingNow(s),
           hint: `${s.anon ? phrase("anonymous") : s.title || s.name} — ${away ? phrase("in a window of its own — click to bring it back") : phrase(LABEL[s.state])}`,
           colour: stateColor(s.state), glyph: s.anon ? "i-anon" : GLYPH[s.state], here: bi === st.block,
           live: liveOf(s).length, liveTitle: liveTitle(s), tag: away ? "↗" : bi >= 0 ? "b" + (bi + 1) : ""
@@ -932,6 +956,8 @@ solidMounts.push((hive) => {
   railSolid = hive.mountRail($("rail-sessions"));
   if (raycastOn() && !st.seatsKnown) railSolid.show(railViewModel());
 });
+
+document.addEventListener("hive:look", () => { if (raycastOn() && !st.seatsKnown) railSolid?.show(railViewModel()); });
 
 $("rail-sessions").addEventListener("contextmenu", (ev) => {
   const item = ev.target.closest(".item");
@@ -1492,4 +1518,4 @@ function openTrade(i, tab, { beside = false } = {}) {
   });
 }
 
-export { resumeTag, ARCH_OPEN_KEY, ARCH_SHOWN, HIDDEN_OPEN_KEY, MIRROR_LIVE_TICK, RAIL_SHOWS, RAIL_SHOWS_KEY, archKey, archNoteTimer, archiveSeatNow, cancelParking, parkWhen, wakeParkedNow, armMirrorLive, blockKey, blockTab, blocksSolid, blocksViewModel, closeMirrorChat, closeRailSearch, closeTrade, focusedSeat, forgetMirrorChats, mirrorChat, mirrorChatKey, mirrorReading, mirrorWait, openMirrorChat, openRailCursor, openRailSearch, openTrade, paintBlocks, paintRail, paintTeamRail, pullMirrorLive, railKeys, railSolid, railViewModel, reviveArchived, reviving, sayOnRail, searchRail, setArchOpen, setHiddenOpen, toggleSubchats, showOnRail, spanOf, stepRailCursor, sweepMirrorChats, teamChatPrefix, teamRailSolid, teamRailViewModel, teamSeatKey, tradeBox, seatsSaid };
+export { resumeTag, ARCH_OPEN_KEY, ARCH_SHOWN, HIDDEN_OPEN_KEY, MIRROR_LIVE_TICK, RAIL_SHOWS, RAIL_SHOWS_KEY, archKey, archNoteTimer, archiveSeatNow, cancelParking, offScreenWhy, parkSaid, parkWhen, waitsFor, wakeParkedNow, armMirrorLive, blockKey, blockTab, blocksSolid, blocksViewModel, closeMirrorChat, closeRailSearch, closeTrade, focusedSeat, forgetMirrorChats, mirrorChat, mirrorChatKey, mirrorReading, mirrorWait, openMirrorChat, openRailCursor, openRailSearch, openTrade, paintBlocks, paintRail, paintTeamRail, pullMirrorLive, railKeys, railSolid, railViewModel, reviveArchived, reviving, sayOnRail, searchRail, stateSaid, workingFor, setArchOpen, setHiddenOpen, toggleSubchats, showOnRail, spanOf, stepRailCursor, sweepMirrorChats, teamChatPrefix, teamRailSolid, teamRailViewModel, teamSeatKey, tradeBox, seatsSaid };

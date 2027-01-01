@@ -127,7 +127,7 @@ test("answers heard while following never stack a second timer", () => {
 
 const flushed = () => new Promise((resolve) => setImmediate(resolve));
 
-const task = (id, text) => ({ id, text, owner: "jonasc", who: "me", at: 1, comments: [] });
+const task = (id, text) => ({ id, text, owner: "juno", who: "me", at: 1, comments: [] });
 
 function fakeServer(t, first) {
   const server = { ...first };
@@ -135,7 +135,7 @@ function fakeServer(t, first) {
   const real = globalThis.fetch;
   globalThis.fetch = async (url) => {
     asked.push(String(url));
-    const said = { me: "jonasc", tasks: server.tasks, groups: [], shelf: "ok", refreshing: server.refreshing, pulledAt: server.pulledAt };
+    const said = { me: "juno", tasks: server.tasks, groups: [], shelf: "ok", refreshing: server.refreshing, pulledAt: server.pulledAt };
     return { ok: true, json: async () => said };
   };
   t.after(() => {

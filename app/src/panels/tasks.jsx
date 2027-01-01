@@ -1,6 +1,7 @@
 import { For, Show } from "solid-js";
 import { Raw } from "../raw.jsx";
 import { mountView } from "../view.jsx";
+import { TasksPage } from "./tasks-page.jsx";
 import { Head, Icon, Keys } from "./window.jsx";
 
 function Face(props) {
@@ -678,7 +679,11 @@ function TasksWindow(props) {
 }
 
 function TasksPanel(props) {
-  return <Show when={props.model.raycast} fallback={<Tasks model={props.model} actions={props.actions} />}><TasksWindow model={props.model} actions={props.actions} /></Show>;
+  return (
+    <Show when={!props.model.cell} fallback={<TasksPage model={props.model} actions={props.actions} />}>
+      <Show when={props.model.raycast} fallback={<Tasks model={props.model} actions={props.actions} />}><TasksWindow model={props.model} actions={props.actions} /></Show>
+    </Show>
+  );
 }
 
 export function mountTasks(host, extras) {

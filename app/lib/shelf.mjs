@@ -5,7 +5,6 @@ import { join } from "node:path";
 export const SHELF_KEPT = 12;
 export const THUMB_WAIT_MS = 10 * 60 * 1000;
 export const THUMB_MAX_BYTES = 2 * 1024 * 1024;
-const PNG_SIGNATURE = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
 export const WEBP_DATA_URL = /^data:image\/webp;base64,/;
 export const PUSH_TRIES = 3;
 export const TABS = ["documento", "telas", "plano", "lente", "prints"];
@@ -54,21 +53,18 @@ export function pageLabel(was, asked, { reopen = false } = {}) {
   return { label: named };
 }
 
-export const TELAS_TAKE_PROPOSALS = "the telas tab keeps Screenbook proposals, not html: open a proposal in the Screenbook and publish its link as proposal";
+export const TELAS_TAKE_PROPOSALS = "the telas tab keeps a design or a Screens proposal from the company Drive, not html: open it in the Drive and publish its link as proposal";
 
-const PRODUCT_NAME = /^[a-z0-9][a-z0-9-]{0,59}$/;
-const PROPOSAL_ID = /^[a-z0-9][a-z0-9-]{0,99}$/;
+const PROPOSAL_LINK = "a proposal is the link of a design or a Screens proposal in the company Drive, like https://<drive>/drive/i/<id>";
+const DRIVE_ITEM_ID = /^[A-Za-z0-9_-]{6,64}$/;
 
 export function proposalOf(address) {
   let parsed;
-  try { parsed = new URL(String(address || "").trim()); } catch { return { error: "a proposal is a link like https://<screenbook>/<product>/?proposal=<id>" }; }
+  try { parsed = new URL(String(address || "").trim()); } catch { return { error: PROPOSAL_LINK }; }
   if (parsed.protocol !== "https:") return { error: "a proposal link is https" };
   const parts = parsed.pathname.split("/").filter(Boolean);
-  const id = parsed.searchParams.get("proposal") || "";
-  if (parts.length !== 1 || !PRODUCT_NAME.test(parts[0]) || !PROPOSAL_ID.test(id)) {
-    return { error: "a proposal is a link like https://<screenbook>/<product>/?proposal=<id>" };
-  }
-  return { url: `${parsed.origin}/${parts[0]}/?proposal=${id}`, product: parts[0], id };
+  if (parts.length !== 3 || parts[0] !== "drive" || parts[1] !== "i" || !DRIVE_ITEM_ID.test(parts[2])) return { error: PROPOSAL_LINK };
+  return { url: `${parsed.origin}/drive/i/${parts[2]}`, product: "drive", id: parts[2] };
 }
 
 export function canonicalLabel(label) {
@@ -188,7 +184,7 @@ export function shelve({ home, slug, tab, html, title, kind, description, owner,
   return { meta, wrote, tab, dropped: dropped.map((v) => v.n), ...(status.held ? { held: status.held } : {}) };
 }
 
-export function shelveProposal({ home, slug, title, kind, owner, seat, label, reopen = false, proposal, screens, at }) {
+export function shelveProposal({ home, slug, title, kind, owner, seat, label, reopen = false, proposal, at }) {
   if (!home) return { error: "the shelf has no repo on this machine yet" };
   if (!slug) return { error: "a page needs a slug" };
   const named = proposalOf(proposal);
@@ -197,8 +193,7 @@ export function shelveProposal({ home, slug, title, kind, owner, seat, label, re
   const was = readMeta(home, slug) || {};
   const tabs = keptTabs(was);
   const listed = tabs.telas?.kind === "link" ? tabs.telas.proposals : [];
-  const before = listed.find((one) => one.product === named.product && one.id === named.id);
-  const entry = { url: named.url, product: named.product, id: named.id, screens: { ...(screens || before?.screens || {}) }, at: at || 0 };
+  const entry = { url: named.url, product: named.product, id: named.id, at: at || 0 };
   const proposals = listed.filter((one) => one.product !== entry.product || one.id !== entry.id).concat([entry]);
   tabs.telas = { kind: "link", proposals };
 
@@ -229,22 +224,11 @@ export function proposalsPage({ title, proposals = [] }) {
     const said = screens ? `${screens} tela${screens === 1 ? "" : "s"}` : "telas da proposta";
     return `<li><a href="${escapeHtml(one.url)}" target="_blank" rel="noopener">${escapeHtml(`${one.product} / ${one.id}`)}</a>: ${said}</li>`;
   }).join("");
-  return `<!doctype html><meta charset="utf-8"><title>${escapeHtml(title)}</title><h1>${escapeHtml(title)}: telas</h1><p>As telas desta missão moram no Screenbook. A mais recente vem primeiro.</p><ul>${rows}</ul>`;
+  return `<!doctype html><meta charset="utf-8"><title>${escapeHtml(title)}</title><h1>${escapeHtml(title)}: telas</h1><p>As telas desta missão moram no Drive. A mais recente vem primeiro.</p><ul>${rows}</ul>`;
 }
 
 export const proposalCommitLine = (meta, proposal) =>
   `estante: ${meta.slug} · telas · ${proposal.product}/${proposal.id}${meta.label ? ` · ${meta.label}` : ""}`;
-
-export function keepProposalThumb(home, slug, product, id, bytes) {
-  const meta = readMeta(home, slug);
-  const listed = meta?.tabs?.telas?.kind === "link" ? meta.tabs.telas.proposals : [];
-  if (!listed.some((one) => one.product === product && one.id === id)) return { error: "that proposal is not on this page" };
-  if (!isWebp(bytes)) return { error: "a proposal thumbnail is a webp" };
-  if (bytes.length > THUMB_MAX_BYTES) return { error: "that thumbnail is too big" };
-  const file = proposalThumbFile(home, slug, product, id);
-  writeFileSync(file, bytes);
-  return { file };
-}
 
 export function readProposalThumb(home, slug) {
   const meta = readMeta(home, slug);
@@ -285,8 +269,6 @@ export function thumbsOf(home, meta) {
 
 const isWebp = (bytes) => Buffer.isBuffer(bytes) && bytes.length > 12 && bytes.toString("latin1", 0, 4) === "RIFF" && bytes.toString("latin1", 8, 12) === "WEBP";
 
-const isPng = (bytes) => Buffer.isBuffer(bytes) && bytes.length > PNG_SIGNATURE.length && bytes.subarray(0, PNG_SIGNATURE.length).equals(PNG_SIGNATURE);
-
 function versionOf(home, slug, tab, n) {
   if (!TABS.includes(tab)) return null;
   const meta = readMeta(home, slug);
@@ -324,23 +306,9 @@ export function thumbQueue({ now = Date.now, wait = THUMB_WAIT_MS, newId = rando
       jobs.push(job);
       return job.id;
     },
-    wantPicture({ slug, product, id, picture }) {
-      if (!slug || !product || !id || !isPng(picture)) return null;
-      const known = jobs.find((job) => job.kind === "proposal" && job.slug === slug && job.product === product && job.proposal === id);
-      if (known) {
-        Object.assign(known, { picture, at: now() });
-        return known.id;
-      }
-      const job = { id: newId(), kind: "proposal", slug, tab: "telas", product, proposal: id, picture, at: now() };
-      jobs.push(job);
-      return job.id;
-    },
     next() {
       forget();
-      return jobs.slice(0, 1).map(({ id, kind, slug, tab, v }) => (kind === "proposal" ? { id, kind, slug, tab } : { id, slug, tab, v }));
-    },
-    picture(id) {
-      return jobs.find((job) => job.id === id && job.kind === "proposal")?.picture || null;
+      return jobs.slice(0, 1).map(({ id, slug, tab, v }) => ({ id, slug, tab, v }));
     },
     take(id) {
       const at = jobs.findIndex((job) => job.id === id);
@@ -396,7 +364,7 @@ export async function catchUp({ git, branch = "main" }) {
   return { ok: false, error: short(rebased.error) || "this clone and the shelf have gone different ways" };
 }
 
-export async function sendToShelf({ git, message, branch = "main", tries = PUSH_TRIES, paths = ["a"] }) {
+export async function sendToShelf({ git, message, branch = "main", tries = PUSH_TRIES, paths = ["a"], whyNot = async () => "" }) {
   const added = await git(["add", "-A", ...paths]);
   if (!added.ok) return { error: `git add refused: ${short(added.error)}` };
   const staged = await git(["diff", "--cached", "--quiet"]);
@@ -405,6 +373,8 @@ export async function sendToShelf({ git, message, branch = "main", tries = PUSH_
   if (!made.ok) return { error: `git commit refused: ${short(made.error)}` };
 
   for (let round = 1; round <= tries; round += 1) {
+    const reason = await whyNot();
+    if (reason) return { committed: true, pushed: false, rounds: round - 1, error: reason };
     const sent = await git(["push", "origin", "HEAD"]);
     if (sent.ok) return { committed: true, pushed: true, rounds: round };
     if (round === tries) return { committed: true, pushed: false, rounds: round, error: short(sent.error) || "the shelf refused the push" };

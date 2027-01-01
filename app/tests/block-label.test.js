@@ -17,11 +17,11 @@ const labelFor = (keys, sessions, spawning = []) => {
 test("a seat keeps its own driver kind without stealing the tab's label", () => {
   const seats = [
     { name: "remover-toasts", title: "remover os toasts", kind: "chat" },
-    { name: "area-pedidos-tech", title: "área de pedidos", kind: "structured" }
+    { name: "area-orders", title: "área de pedidos", kind: "structured" }
   ];
   const one = labelFor(["remover-toasts"], seats);
   assert.equal(one.txt, "remover os toasts");
-  const two = labelFor(["remover-toasts", "area-pedidos-tech"], seats);
+  const two = labelFor(["remover-toasts", "area-orders"], seats);
   assert.equal(two.txt, "remover os toasts +1");
 });
 

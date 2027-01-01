@@ -1,5 +1,6 @@
 import { For, Show } from "solid-js";
 import { mountView } from "../view.jsx";
+import { MemoriesPage } from "./memories-page.jsx";
 
 function SearchIcon() {
   return <svg class="mem-ic" viewBox="0 0 16 16" fill="none" stroke="currentColor" aria-hidden="true"><circle cx="7" cy="7" r="4.5" /><path d="M10.5 10.5 14 14" /></svg>;
@@ -51,7 +52,7 @@ function Empty(props) {
     <div class="mem-card mem-empty" data-mem-state="empty">
       <div class="mem-ct">{props.empty.head}</div>
       <p class="mem-p">{props.empty.say}</p>
-      <Show when={props.empty.button}><button type="button" class="mem-btn" onClick={() => props.actions.all()}>{props.empty.button}</button></Show>
+      <Show when={props.empty.button}><button type="button" class="mem-btn" data-mem-empty-act={props.empty.act || "all"} onClick={() => props.actions[props.empty.act || "all"]()}>{props.empty.button}</button></Show>
     </div>
   );
 }
@@ -69,7 +70,6 @@ function Notices(props) {
       <Show when={props.notice}>
         <div class="mem-notice-bar" role="status" data-mem-notice>
           <span>{props.notice.say}</span>
-          <Show when={props.notice.url}><button type="button" class="mem-link" onClick={() => props.actions.open(props.notice.url)}>{props.notice.urlSay}</button></Show>
           <button type="button" class="mem-link" onClick={() => props.actions.dismiss()}>×</button>
         </div>
       </Show>
@@ -94,11 +94,11 @@ function MineRow(props) {
   const r = () => props.row;
   return (
     <div class="mem-row" role="option" data-memory={r().id} aria-selected={r().here ? "true" : "false"} classList={{ chosen: r().chosen }} onClick={() => props.actions.pick(r().id)}>
-      <input type="checkbox" class="mem-check" data-mem-choose aria-label={props.chooseSay} checked={r().chosen} disabled={!r().canChoose}
+      <input type="checkbox" class="mem-check" data-mem-choose aria-label={props.chooseSay} checked={r().chosen}
         onClick={(ev) => ev.stopPropagation()} onChange={() => props.actions.choose(r().id)} />
       <span class="mem-t">{r().name}</span>
       <span class="mem-side-tags">
-        <Show when={r().proposed}><button type="button" class="mem-pr" onClick={(ev) => { ev.stopPropagation(); props.actions.open(r().proposedUrl); }}>{r().proposed}</button></Show>
+        <Show when={r().held}><span class="mem-held" data-mem-held>{r().held}</span></Show>
         <ScopeChip scope={r().scope} say={r().scopeSay} hint={r().scopeHint} busy={r().busy} onClick={() => props.actions.flipScope(r().id)} />
       </span>
       <span class="mem-sn">{r().description}</span>
@@ -120,14 +120,17 @@ function MineDetail(props) {
           <button type="button" class="mem-chip" data-mem-set-scope={one.key} aria-pressed={one.on ? "true" : "false"} disabled={d().busy} onClick={() => props.actions.scope(d().id, one.key)}>{one.say}</button>
         )}</For>
       </div>
-      <Show when={d().proposed}>
-        <p class="mem-p mem-proposed">{d().proposed} <button type="button" class="mem-link" onClick={() => props.actions.open(d().proposedUrl)}>{d().openPrSay}</button></p>
-      </Show>
+      <Show when={d().noServer}><p class="mem-p mem-hint" data-mem-no-server>{d().noServer}</p></Show>
+      <Show when={d().held}><p class="mem-err" role="alert" data-mem-held-why>{d().held}</p></Show>
       <Show when={d().html} fallback={<div class="mem-body"><div class="mem-sk" /></div>}>
         <div class="mem-body md" innerHTML={d().html} />
       </Show>
       <div class="mem-act">
-        <Show when={d().canPropose}><button type="button" class="mem-btn pri" data-mem-propose-one disabled={d().busy} onClick={() => props.actions.propose([d().id])}>{d().proposeSay}</button></Show>
+        <Show when={d().canSend}>
+          <Show when={d().held} fallback={<button type="button" class="mem-btn pri" data-mem-send-one disabled={d().busy} onClick={() => props.actions.send([d().id])}>{d().sendSay}</button>}>
+            <button type="button" class="mem-btn pri" data-mem-force disabled={d().busy} onClick={() => props.actions.force(d().id)}>{d().forceSay}</button>
+          </Show>
+        </Show>
         <button type="button" class="mem-btn warn" data-mem-delete disabled={d().busy} onClick={() => props.actions.remove(d().id)}>{d().deleteSay}</button>
       </div>
     </article>
@@ -182,8 +185,9 @@ function MineTab(props) {
           <div class="mem-bar">
             <Search search={m().search} onInput={(text) => props.actions.search(text)} />
             <Show when={m().classifySay}><button type="button" class="mem-btn" data-mem-classify-start onClick={() => props.actions.classify()}>{m().classifySay}</button></Show>
-            <button type="button" class="mem-btn pri" data-mem-propose disabled={!m().canPropose} onClick={() => props.actions.propose()}>{m().proposing ? m().proposingSay : m().proposeSay}</button>
+            <button type="button" class="mem-btn pri" data-mem-send disabled={!m().canSend} onClick={() => props.actions.send()}>{m().sending ? m().sendingSay : m().sendSay}</button>
           </div>
+          <Show when={m().serverNote}><p class="mem-p mem-warn" data-mem-no-server>{m().serverNote}</p></Show>
           <div class="mem-bar mem-filters">
             <For each={m().filters}>{(one) => (
               <button type="button" class="mem-chip" data-mem-filter={one.key} aria-pressed={one.on ? "true" : "false"} onClick={() => props.actions.filter(one.key)}>{one.say} <span class="mem-n">{one.n}</span></button>
@@ -201,51 +205,46 @@ function MineTab(props) {
   );
 }
 
-function ProposalDetail(props) {
+function HistoryDetail(props) {
   const d = () => props.detail;
   return (
-    <article class="mem-detail" data-mem-proposal={d().number}>
-      <div class="mem-crumb"><span class="mem-checks" data-checks={d().checks} />{d().crumb}</div>
+    <article class="mem-detail" data-mem-entry-detail={d().id}>
+      <div class="mem-crumb"><span class="mem-change" data-change={d().change}>{d().changeSay}</span>{d().crumb}</div>
       <h3 class="mem-dt">{d().title}</h3>
+      <p class="mem-desc">{d().who}</p>
+      <Show when={d().audit}><p class="mem-p" classList={{ "mem-held-line": d().held }} data-mem-audit>{d().audit}</p></Show>
+      <Show when={d().via}><p class="mem-p mem-hint">{d().via}</p></Show>
+      <Show when={d().undoes}><p class="mem-p mem-hint">{d().undoes}</p></Show>
       <div class="mem-act">
-        <button type="button" class="mem-btn solid" data-mem-approve disabled={!d().canApprove} title={d().approveHint} onClick={() => props.actions.approve(d().number)}>{d().approveSay}</button>
-        <button type="button" class="mem-btn" onClick={() => props.actions.open(d().url)}>{d().openSay}</button>
+        <button type="button" class="mem-btn" data-mem-history-undo disabled={!d().canUndo} onClick={() => props.actions.undoEntry(d().id)}>{d().undoSay}</button>
       </div>
-      <Show when={d().approveHint}><p class="mem-p mem-hint" data-mem-approve-hint>{d().approveHint}</p></Show>
+      <p class="mem-p mem-hint">{d().undoHint}</p>
       <Show when={d().error}><p class="mem-err" role="alert">{d().error}</p></Show>
-      <Show when={d().problems.length}>
-        <div class="mem-err" data-mem-problems><b>{d().problemsHead}</b><ul><For each={d().problems}>{(one) => <li>{one.say}</li>}</For></ul></div>
-      </Show>
-      <For each={d().memories}>{(one) => (
-        <section class="mem-piece" data-mem-piece={one.file}>
-          <div class="mem-crumb"><span class="mem-change" data-change={one.change}>{one.changeSay}</span>{one.file}</div>
-          <h4 class="mem-pt">{one.name}</h4>
-          <Show when={one.description}><p class="mem-desc">{one.description}</p></Show>
-          <Show when={one.html}><div class="mem-body md" innerHTML={one.html} /></Show>
-        </section>
-      )}</For>
     </article>
   );
 }
 
-function ProposalsTab(props) {
-  const p = () => props.proposals;
+function HistoryTab(props) {
+  const h = () => props.history;
   return (
     <div class="mem-wrap two">
       <section class="mem-list">
-        <Notices notice={p().notice} actions={props.actions} />
+        <Notices notice={h().notice} actions={props.actions} />
         <div class="mem-rows" role="listbox">
-          <For each={p().rows}>{(row) => (
-            <button type="button" class="mem-row" role="option" data-mem-pr={row.number} aria-selected={row.here ? "true" : "false"} onClick={() => props.actions.pickPr(row.number)}>
+          <For each={h().rows}>{(row) => (
+            <button type="button" class="mem-row" role="option" data-mem-entry={row.id} aria-selected={row.here ? "true" : "false"} onClick={() => props.actions.pickEntry(row.id)}>
               <span class="mem-t">{row.title}</span>
-              <span class="mem-side-tags"><span class="mem-checks" data-checks={row.checks}>{row.checksSay}</span></span>
+              <span class="mem-side-tags">
+                <Show when={row.held}><span class="mem-held">{row.held}</span></Show>
+                <span class="mem-change" data-change={row.change}>{row.changeSay}</span>
+              </span>
               <span class="mem-meta"><span>{row.meta}</span></span>
             </button>
           )}</For>
-          <Show when={p().empty}><Empty empty={p().empty} actions={props.actions} /></Show>
+          <Show when={h().empty}><Empty empty={h().empty} actions={props.actions} /></Show>
         </div>
       </section>
-      <Show when={p().detail} fallback={<article class="mem-detail" />}><ProposalDetail detail={p().detail} actions={props.actions} /></Show>
+      <Show when={h().detail} fallback={<article class="mem-detail" />}><HistoryDetail detail={h().detail} actions={props.actions} /></Show>
     </div>
   );
 }
@@ -264,8 +263,11 @@ function TeamEditor(props) {
         <textarea class="mem-in mem-area" data-mem-edit="body" spellcheck="false" value={e().body} onInput={(ev) => props.actions.teamField("body", ev.currentTarget.value)} />
       </label>
       <Show when={e().error}><p class="mem-err" role="alert">{e().error}</p></Show>
+      <Show when={e().held}><p class="mem-err" role="alert" data-mem-held-why>{e().held}</p></Show>
       <div class="mem-act">
-        <button type="button" class="mem-btn solid" data-mem-team-save disabled={e().busy} onClick={() => props.actions.teamSave()}>{e().saveSay}</button>
+        <Show when={e().held} fallback={<button type="button" class="mem-btn solid" data-mem-team-save disabled={e().busy} onClick={() => props.actions.teamSave()}>{e().saveSay}</button>}>
+          <button type="button" class="mem-btn solid" data-mem-team-force disabled={e().busy} onClick={() => props.actions.teamForce()}>{e().forceSay}</button>
+        </Show>
         <button type="button" class="mem-btn" disabled={e().busy} onClick={() => props.actions.teamCancel()}>{e().cancelSay}</button>
       </div>
     </article>
@@ -279,6 +281,8 @@ function TeamDetail(props) {
       <div class="mem-crumb">{d().crumb}</div>
       <h3 class="mem-dt">{d().name}</h3>
       <Show when={d().description}><p class="mem-desc">{d().description}</p></Show>
+      <Show when={d().by}><p class="mem-p mem-hint" data-mem-by>{d().by}</p></Show>
+      <Show when={d().held}><p class="mem-p mem-held-line">{d().held}</p></Show>
       <div class="mem-body md" innerHTML={d().html} />
       <Show when={d().confirm} fallback={
         <div class="mem-act">
@@ -309,6 +313,12 @@ function TeamTab(props) {
           <span class="mem-source">{t().source}</span>
         </div>
         <Notices error={t().error} notice={t().notice} actions={props.actions} />
+        <Show when={t().importBar}>
+          <div class="mem-notice-bar" role="status" data-mem-import-bar>
+            <span>{t().importBar.say}</span>
+            <button type="button" class="mem-btn" data-mem-import disabled={t().importBar.busy} onClick={() => props.actions.teamImport()}>{t().importBar.button}</button>
+          </div>
+        </Show>
         <div class="mem-rows" role="listbox">
           <For each={t().rows}>{(row) => (
             <button type="button" class="mem-row" role="option" data-mem-team={row.file} aria-selected={row.here ? "true" : "false"} onClick={() => props.actions.pickTeam(row.file)}>
@@ -337,12 +347,12 @@ function Loading(props) {
 
 function Body(props) {
   const m = () => props.model;
-  const blocked = () => m().mine?.blocked || m().proposals?.blocked || m().team?.blocked;
+  const blocked = () => m().mine?.blocked || m().history?.blocked || m().team?.blocked;
   return (
     <Show when={!m().loading} fallback={<Loading say={m().loadingSay} />}>
       <Show when={!blocked()} fallback={<Blocked blocked={blocked()} actions={props.actions} />}>
         <Show when={m().tab === "mine" && m().mine}><MineTab mine={m().mine} actions={props.actions} /></Show>
-        <Show when={m().tab === "proposals" && m().proposals}><ProposalsTab proposals={m().proposals} actions={props.actions} /></Show>
+        <Show when={m().tab === "history" && m().history}><HistoryTab history={m().history} actions={props.actions} /></Show>
         <Show when={m().tab === "team" && m().team}><TeamTab team={m().team} actions={props.actions} /></Show>
       </Show>
     </Show>
@@ -351,13 +361,13 @@ function Body(props) {
 
 function MemoriesPanel(props) {
   return (
-    <>
+    <Show when={!props.model.cell} fallback={<MemoriesPage model={props.model} actions={props.actions} />}>
       <Top head={props.model.head} actions={props.actions} />
       <div class="mem-main"><Body model={props.model} actions={props.actions} /></div>
-    </>
+    </Show>
   );
 }
 
 export function mountMemories(host, extras) {
-  return mountView(host, MemoriesPanel, { head: { title: "", tabs: [], key: "", closeSay: "" }, tab: "mine", loading: true, loadingSay: "", mine: null, proposals: null, team: null }, extras, { lazy: true });
+  return mountView(host, MemoriesPanel, { head: { title: "", tabs: [], key: "", closeSay: "" }, tab: "mine", loading: true, loadingSay: "", mine: null, history: null, team: null }, extras, { lazy: true });
 }

@@ -144,7 +144,7 @@ test("a stop that is not confirmed in time offers force stop, and force stop goe
   paintComposer(e);
   const banner = drawer(e).querySelector(".cp-stop-stuck");
   assert.ok(banner !== null);
-  assert.match(banner.textContent, /Agent not responding to Stop/);
+  assert.match(banner.textContent, /The chat is slow to stop/);
   assert.equal(drawer(e).querySelector(".cp-stop-clock").textContent, "12s");
   drawer(e).querySelector('[data-act="force-stop"]').click();
   await settle();
@@ -242,7 +242,7 @@ test("/clear alone arms a fresh session without sending anything, and the x keep
   assert.equal(box(e).value, "");
   const banner = drawer(e).querySelector(".cp-fresh");
   assert.ok(banner !== null);
-  assert.match(banner.textContent, /Your next message starts a fresh session/);
+  assert.match(banner.textContent, /Your next message starts the chat over/);
   drawer(e).querySelector('[data-act="fresh-keep"]').click();
   assert.equal(e.freshArmed, 0);
   assert.equal(drawer(e).querySelector(".cp-fresh"), null);
@@ -269,14 +269,14 @@ test("a clean fresh session marks the chat with a new session divider", () => {
   const { e } = seat();
   svEvent(e, { type: "driver", subtype: "started_fresh", history: "", clean: true });
   const lines = [...(svConvFlushAll(), e.scroll).querySelectorAll(".sv-meta")].map((el) => el.textContent);
-  assert.ok(lines.includes("New session"));
+  assert.ok(lines.includes("The chat starts over from here"));
 });
 
 test("a chat that started over because the context was full says how much of the history went along", () => {
   const { e } = seat();
   svEvent(e, { type: "driver", subtype: "started_fresh", history: "/tmp/conversation.md", auto: true, carried: 42 });
   const line = (svConvFlushAll(), e.scroll).querySelector(".sv-meta.sv-started-over");
-  assert.equal(line?.textContent, "New session: the context did not fit. It took 42 messages of the history and your whole message");
+  assert.equal(line?.textContent, "The chat was full and started over. It took 42 messages and your whole message along");
 });
 
 test("a signed out provider puts a banner over the composer that leads to its setup", () => {
@@ -288,7 +288,7 @@ test("a signed out provider puts a banner over the composer that leads to its se
     paintComposer(e);
     const banner = drawer(e).querySelector(".cp-provider");
     assert.ok(banner !== null);
-    assert.match(banner.textContent, /Claude is unauthenticated/);
+    assert.match(banner.textContent, /Claude has no account signed in/);
     assert.ok(banner.querySelector('[data-act="provider-setup"]') !== null);
     banner.querySelector('[data-act="provider-dismiss"]').click();
     assert.equal(drawer(e).querySelector(".cp-provider"), null);
@@ -303,7 +303,7 @@ test("a provider with no models says so", () => {
     e.agent = "codex";
     e.catalog = [];
     paintComposer(e);
-    assert.match(drawer(e).querySelector(".cp-provider").textContent, /No models are available for this provider\./);
+    assert.match(drawer(e).querySelector(".cp-provider").textContent, /Codex has no model to offer/);
   } finally { st.providers = was; }
 });
 

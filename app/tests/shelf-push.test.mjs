@@ -67,6 +67,23 @@ test("a page that cannot be reconciled stops there instead of pushing over the t
   assert.equal(ran(seen, "push"), 1, "no second push after giving up");
 });
 
+test("a page is kept on this machine, and not sent, while its repository is public or cannot be checked", async () => {
+  for (const reason of ["the repository is public", "nobody could tell"]) {
+    const { git, seen } = fakeGit({ "diff --cached": { ok: false } });
+    const sent = await sendToShelf({ git, message: "estante: uma-pagina", whyNot: async () => reason });
+    assert.deepEqual(sent, { committed: true, pushed: false, rounds: 0, error: reason });
+    assert.equal(ran(seen, "push"), 0);
+  }
+});
+
+test("a repository that opens between two tries does not get the second one", async () => {
+  const { git, seen } = fakeGit({ "diff --cached": { ok: false }, push: [{ ok: false, error: "rejected" }, { ok: true }] });
+  const answers = ["", "the repository is public"];
+  const sent = await sendToShelf({ git, message: "estante: uma-pagina", whyNot: async () => answers.shift() });
+  assert.deepEqual(sent, { committed: true, pushed: false, rounds: 1, error: "the repository is public" });
+  assert.equal(ran(seen, "push"), 1);
+});
+
 test("nothing to commit is not a failure", async () => {
   const { git, seen } = fakeGit({ "diff --cached": { ok: true } });
   const sent = await sendToShelf({ git, message: "estante: uma-pagina" });

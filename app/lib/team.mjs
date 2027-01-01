@@ -363,6 +363,11 @@ function liveBlocks(blocks, who, said) {
   return kept;
 }
 
+function toldOf(e) {
+  const id = Number(e.told?.id) || 0;
+  return id ? { told: { id, ...(e.told.edits ? { edits: true } : {}), ...(e.told.gone ? { gone: true } : {}) } } : {};
+}
+
 export function liveOf(event) {
   const e = event && typeof event === "object" ? event : null;
   if (!e || e.hive_ping || e.type === "stream_event") return null;
@@ -387,8 +392,8 @@ export function liveOf(event) {
   }
   if (e.type === "assistant") {
     const content = liveBlocks(e.message?.content, "assistant", true);
-    if (!content.length) return null;
-    return { ...head, type: "assistant", parent_tool_use_id: e.parent_tool_use_id ?? null, message: { content }, ...mark };
+    if (!content.length && !e.told?.gone) return null;
+    return { ...head, type: "assistant", ...toldOf(e), parent_tool_use_id: e.parent_tool_use_id ?? null, message: { content }, ...mark };
   }
   if (e.type === "user") {
     /* the harness sometimes writes a plain string where the blocks go; it is still what was said */
@@ -514,7 +519,7 @@ export function owedText(entries) {
   const rows = [...(entries || [])]
     .map(([seat, owed]) => ({ seat: String(seat || owed?.seat || ""), ...owed }))
     .filter((row) => SEAT_NAME.test(row.seat) && DEV_NAME.test(String(row.to || "")) && Number(row.at) > 0)
-    .map((row) => ({ seat: row.seat, to: row.to, agent: row.agent, id: String(row.id || ""), at: Number(row.at), mark: Number(row.mark) || 0 }));
+    .map((row) => ({ seat: row.seat, to: row.to, agent: row.agent, id: String(row.id || ""), at: Number(row.at), mark: Number(row.mark) || 0, ...(row.key ? { key: String(row.key) } : {}) }));
   return JSON.stringify({ v: PANEL_VERSION, owed: rows });
 }
 
@@ -524,12 +529,19 @@ export function owedFrom(text, now = Date.now(), life = OWED_LIFE) {
   if (!raw || raw.v !== PANEL_VERSION || !Array.isArray(raw.owed)) return [];
   return raw.owed
     .filter((row) => row && SEAT_NAME.test(String(row.seat || "")) && owedLive(row, now, life))
-    .map((row) => [String(row.seat), { seat: String(row.seat), to: String(row.to), agent: String(row.agent || ""), id: String(row.id || ""), at: Number(row.at), mark: Number(row.mark) || 0 }]);
+    .map((row) => [String(row.seat), { seat: String(row.seat), to: String(row.to), agent: String(row.agent || ""), id: String(row.id || ""), at: Number(row.at), mark: Number(row.mark) || 0, ...(row.key ? { key: String(row.key) } : {}) }]);
 }
 
-export function peerOfTheBoard(devs, dev) {
-  const row = (devs || []).find((one) => one.dev === dev && !one.mine && one.key);
+export function peerOfTheBoard(devs, dev, pairedName = () => "", someonePairedAsIt = false) {
+  const rows = (devs || []).filter((one) => one.dev === dev && !one.mine && one.key);
+  const row = rows.find((one) => pairedName(one.key) === dev) || (someonePairedAsIt ? null : rows[0]);
   return row ? row.key : "";
+}
+
+export function nameOfSigner({ said, paired = "", board = "", others = [] }) {
+  if (said && said === paired) return said;
+  if (said && said === board && !others.includes(said)) return said;
+  return paired || (others.includes(board) ? "" : board);
 }
 
 export function teamFromBoard(rows, me, now = Date.now()) {

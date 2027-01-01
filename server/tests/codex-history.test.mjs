@@ -62,7 +62,7 @@ function driverOpening({ sessionId = "old-thread", replayNeeded = true, fail = "
     const gatewayLink = null, remoteLink = [], autocompactAt = "", childEnv = {};
     const spawnProgram = () => ({}), appServerArgs = () => [], createRpcClient = () => rpc, stdioServersTheGatewayServes = () => [];
     const onNotification = () => {}, onRequest = () => {}, onExit = () => {}, onStderr = () => {};
-    const seatPreamble = () => "", emit = (event) => events.push(event);
+    const seatPreamble = () => "", threadPreamble = () => seatPreamble(name, side), emit = (event) => events.push(event);
     const persistSession = (data) => saved.push(data);
     const initEvent = () => ({ type: "system", model, effort, session_id: sessionId });
     ${source.slice(start, end)}

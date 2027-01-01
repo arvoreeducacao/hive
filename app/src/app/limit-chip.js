@@ -1,6 +1,7 @@
 import { spokenNow } from "/assets/i18n.mjs";
 import { saveConfig } from "./brand-face.js";
 import { $, apiGet, phrase, raycastOn, solidMounts, st } from "./core.js";
+import { cellOn } from "./cell-on.js";
 import { evenPacePercent, paceOf, paceRemainingPercent, resetOf, spanSaid } from "./limit-pace.js";
 import { openProviders } from "./providers.js";
 import { openUsageAt, paintUsage, usageOnScreen } from "./usage.js";
@@ -593,10 +594,15 @@ async function pullLimits(force) {
     const said = await apiGet(`/api/limits${force ? "?force=1" : ""}`);
     st.limits = { accounts: said?.accounts || [], tightest: said?.tightest || "", seen: Date.now() };
     st.limitsAt = Date.now();
-  } catch { return; }
+    st.limitsFailed = false;
+  } catch {
+    st.limitsFailed = true;
+    if (usageOnScreen() && cellOn()) paintUsage({});
+    return;
+  }
   paintLimitChip();
-  if (usageOnScreen() && st.usage) paintUsage({});
+  if (usageOnScreen() && (st.usage || cellOn())) paintUsage({});
   document.dispatchEvent(new CustomEvent("hive:limits"));
 }
 
-export { LIMIT_BEAT, SOON, accountMeterModel, accountSaid, accountTag, accountsOnTheBar, closeLimPop, insideTheWeek, limPopOpen, limPopOpenGroups, limPopSolid, limPopViewModel, limitChipSolid, limitAge, limitChipTitle, limitChipViewModel, limitHeat, limitLabel, limitPace, limitResets, limitWhen, limitsShown, limitsThatCount, openLimPop, openProviderFromPop, openUsageFromPop, otherSignedProviders, paintLimPop, paintLimitChip, placeLimPop, pullLimits, renewsAt, toggleLimPop, toggleLimPopGroup, windowWord, adoptLimitsFoot, limPopAnchor, limitsAlertModel, markHiveReach, paintLimitsFootChoice, setLimitsFoot };
+export { LIMIT_BEAT, PROVIDER_COLORS, SOON, accountMeterModel, accountSaid, accountTag, accountsOnTheBar, closeLimPop, insideTheWeek, limPopOpen, limPopOpenGroups, limPopSolid, limPopViewModel, limitChipSolid, limitAge, limitChipTitle, limitChipViewModel, limitHeat, limitLabel, limitPace, limitResets, limitWhen, limitsShown, limitsThatCount, openLimPop, openProviderFromPop, openUsageFromPop, otherSignedProviders, paintLimPop, paintLimitChip, placeLimPop, pullLimits, renewsAt, toggleLimPop, toggleLimPopGroup, windowWord, adoptLimitsFoot, limPopAnchor, limitsAlertModel, markHiveReach, paintLimitsFootChoice, setLimitsFoot };

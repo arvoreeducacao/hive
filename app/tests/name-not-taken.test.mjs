@@ -22,7 +22,7 @@ function slice(src, from, to) {
 test("a job carries its name unsettled until the live listing agrees with it", () => {
   const open = slice(server, "function openJob(body) {", "async function pushMissionAssets");
   assert.match(open, /settled: false/);
-  const run = slice(server, "async function runJob(job, body) {", "\n}\n");
+  const run = slice(server, "async function runJob(job, body, ", "\n}\n");
   assert.match(run, /job\.name = await freeName\(job\.name, job\.where, job\.id\);\n\s*job\.settled = true;/,
     "the stamp has to come from freeName's answer, never from the name the mission asked for");
 });

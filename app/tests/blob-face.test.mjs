@@ -87,11 +87,11 @@ test("a mate who chose the blobatar is drawn as one, the others keep their robot
   fresh();
   st.team.devs = [
     { dev: "renata", key: "renata@a", up: true, at: 1, avatar: "blobatar" },
-    { dev: "pedro", key: "pedro@a", up: true, at: 1, avatar: "tv/dark/blue" }
+    { dev: "paulo", key: "paulo@a", up: true, at: 1, avatar: "tv/dark/blue" }
   ];
   assert.equal(mirrorFace("renata"), personFace("renata"));
   assert.equal(lentFace("renata"), `<span class="team-av face av-alive">${personFace("renata")}</span>`);
-  assert.equal(mirrorFace("pedro"), avatarSvg(devFace("pedro"), { salt: "team-pedro", title: "pedro" }));
+  assert.equal(mirrorFace("paulo"), avatarSvg(devFace("paulo"), { salt: "team-paulo", title: "paulo" }));
 });
 
 test("the config and the panel carry the blobatar as the face", () => {

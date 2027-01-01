@@ -1,0 +1,29 @@
+{
+  "order": 0,
+  "title": {
+    "en": "A chat can call you",
+    "pt-BR": "Um chat pode ligar para você"
+  },
+  "text": {
+    "en": "Ask for a reminder, like \"call me at 9:50\". The phone rings with the computer off, and you answer by voice.",
+    "pt-BR": "Peça um lembrete, como \"me liga às 9h50\". O celular toca com o computador desligado, e você responde falando."
+  },
+  "words": {
+    "chat": {
+      "en": "Trip in March",
+      "pt-BR": "Viagem de março"
+    },
+    "calls": {
+      "en": "is calling",
+      "pt-BR": "está ligando"
+    },
+    "time": {
+      "en": "0:03",
+      "pt-BR": "0:03"
+    },
+    "line": {
+      "en": "Time to leave for the airport.",
+      "pt-BR": "Hora de sair para o aeroporto."
+    }
+  }
+}

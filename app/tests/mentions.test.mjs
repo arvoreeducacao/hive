@@ -184,7 +184,7 @@ const team = [
   ] },
   { dev: "rosa", up: true, sharing: true, seats: [{ name: "d" }] },
   { dev: "renato", up: true, sharing: false, seats: [] },
-  { dev: "art", up: false, sharing: false, seats: [] },
+  { dev: "ari", up: false, sharing: false, seats: [] },
   { dev: "jonas", up: true, sharing: true, seats: [{ name: "e" }] },
 ];
 
@@ -192,7 +192,7 @@ test("the people menu puts whoever can be reached first, and never yourself", ()
   const devs = personChoices(team, "", "jonas").map((r) => r.dev);
   assert.ok(!devs.includes("jonas"));
   assert.deepEqual(devs.slice(0, 2), ["rosa", "vini"]);
-  assert.deepEqual(devs.slice(2), ["art", "renato"]);
+  assert.deepEqual(devs.slice(2), ["ari", "renato"]);
 });
 
 test("the people menu matches on the start of the name", () => {
@@ -256,7 +256,7 @@ test("a person mention works at the start of the line, because the name is what 
 });
 
 test("mentioning someone with the hive closed is refused where it can still be changed", () => {
-  for (const dev of ["renato", "art"]) {
+  for (const dev of ["renato", "ari"]) {
     const out = expandPeople(`pergunta pro ~${dev}`, team, "jonas", "checkout");
     assert.match(out.error, new RegExp(dev));
     assert.match(out.error, /hive closed/);
@@ -284,6 +284,6 @@ test("a handle going to a tui is flattened to one line", () => {
 
 test("what the menu says about someone it cannot reach", () => {
   assert.match(personSays({ dev: "renato", up: true, sharing: false, seats: [] }).state, /hive closed/);
-  assert.match(personSays({ dev: "art", up: false, sharing: false, seats: [] }).state, /server asleep/);
-  assert.match(personSays({ dev: "rafa", up: true, sharing: true, seats: [{ name: "x" }] }).meta, /1 seat awake/);
+  assert.match(personSays({ dev: "ari", up: false, sharing: false, seats: [] }).state, /server asleep/);
+  assert.match(personSays({ dev: "rute", up: true, sharing: true, seats: [{ name: "x" }] }).meta, /1 seat awake/);
 });

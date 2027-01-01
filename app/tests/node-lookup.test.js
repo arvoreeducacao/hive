@@ -126,6 +126,7 @@ test("the app reads the Windows PATH at boot and hands the node folder to the se
   const shellPath = main.slice(main.indexOf("async function loginShellPath"), main.indexOf("async function loginShellGithubToken"));
   assert.match(shellPath, /if \(IS_WINDOWS\) return nodeLookup\.windowsSavedPath\(\);/);
   const bootServer = main.slice(main.indexOf("async function bootServer"), main.indexOf("server = spawn(node"));
-  assert.match(bootServer, /path = nodeLookup\.withNodeDir\(path, node\);/);
+  assert.match(bootServer, /nodeInUse = node;/);
+  assert.match(main.slice(main.indexOf("function wholePath")), /nodeLookup\.withNodeDir\(bundledTools\.withTools\(\{ path, lent \}\), nodeInUse\)/);
   assert.match(main.slice(main.indexOf("async function findNode")), /nodeLookup\.versionManagerNodes\(\{ home: HOME \}\)/);
 });

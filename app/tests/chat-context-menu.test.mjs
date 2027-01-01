@@ -234,7 +234,7 @@ test("opening the link menu closes the table's copy menu, so only one menu is ev
 const PR_2633 = "https://github.com/o/lead-engine/pull/2633";
 
 test("a pull request link offers to link it to the chat in place of the one the hive found, and unlinking waits for a hand-made link", () => {
-  st.data = { hub: "/h", sessions: [{ name: "retry", where: "local", cwd: "/h/sales" }] };
+  st.data = { hub: "/h", sessions: [{ name: "retry", where: "local", cwd: "/h/crm" }] };
   st.prs = [{ key: "o/lead-engine#2648", number: 2648, session: "retry", state: "open" }];
   const host = chat("retry", `<p>o <a href="${PR_2633}">lead-engine#2633</a> é o da autenticação</p>`);
   try {
@@ -253,7 +253,7 @@ test("a pull request link offers to link it to the chat in place of the one the 
 });
 
 test("on the pull request linked by hand, only unlinking is offered, and the arrows skip what cannot be picked", () => {
-  st.data = { hub: "/h", sessions: [{ name: "retry", where: "local", cwd: "/h/sales" }] };
+  st.data = { hub: "/h", sessions: [{ name: "retry", where: "local", cwd: "/h/crm" }] };
   st.prs = [{ key: "o/lead-engine#2633", number: 2633, session: "retry", state: "merged", linked: true }];
   const host = chat("retry", `<p><a href="${PR_2633}/files">o PR</a></p>`);
   try {
@@ -277,7 +277,7 @@ test("on the pull request linked by hand, only unlinking is offered, and the arr
 });
 
 test("linking and unlinking post the chat and the link to the same routes the agent uses, then read the pull requests again", async () => {
-  st.data = { hub: "/h", sessions: [{ name: "retry", where: "local", cwd: "/h/sales" }] };
+  st.data = { hub: "/h", sessions: [{ name: "retry", where: "local", cwd: "/h/crm" }] };
   st.prs = [];
   const host = chat("retry", `<p><a href="${PR_2633}">o PR</a></p>`);
   const before = globalThis.fetch;
@@ -355,5 +355,54 @@ test("opening a second menu replaces the first, so only one is ever in the page"
     assert.equal(shown().getAttribute("aria-label"), "segundo");
   } finally {
     menus.closeContextMenu();
+  }
+});
+
+test("in the conversation look a right click on a message offers what its buttons do", () => {
+  const host = chat("api", "<p>the price is ten</p>");
+  const message = host.querySelector(".sv-msg");
+  const pressed = [];
+  message.insertAdjacentHTML("beforeend", '<div class="sv-stamp"><button class="st-copy" title="copy this block"></button><button class="st-fork" title="Fork from this response"></button><button class="st-reply" title="Reply" disabled></button></div>');
+  for (const button of message.querySelectorAll("button")) button.addEventListener("click", () => pressed.push(button.className));
+  try {
+    assert.equal(rightClick(message.querySelector("p")).defaultPrevented, false, "the classic looks keep the browser's menu");
+    document.body.classList.add("look-cell");
+    assert.equal(rightClick(message.querySelector("p")).defaultPrevented, true);
+    assert.deepEqual(labels(), ["Copy message", "Fork from this response", "Reply"]);
+    assert.equal([...shown().querySelectorAll("button")][2].disabled, true, "what the chat cannot take now cannot be picked");
+    shown().querySelector("button").click();
+    assert.deepEqual(pressed, ["st-copy"]);
+  } finally {
+    document.body.classList.remove("look-cell");
+    drop("api", host);
+  }
+});
+
+test("in the conversation look a link or a picture inside a message keeps its own menu", () => {
+  const host = chat("api", '<p><a href="https://example.com/doc">doc</a> <img src="/x.png" alt="a chart"></p>');
+  host.querySelector(".sv-msg").insertAdjacentHTML("beforeend", '<div class="sv-stamp"><button class="st-copy" title="copy this block"></button></div>');
+  document.body.classList.add("look-cell");
+  try {
+    rightClick(host.querySelector("a"));
+    assert.deepEqual(labels(), ["Open in system browser", "Copy link"]);
+    menus.closeContextMenu();
+    assert.equal(menus.menuTargetOf(host.querySelector("img")), null);
+  } finally {
+    document.body.classList.remove("look-cell");
+    drop("api", host);
+  }
+});
+
+test("in the conversation look the person's own message offers its actions on the right click too", () => {
+  const host = chat("api", "<p>answer</p>");
+  host.querySelector(".sv-scroll").insertAdjacentHTML("afterbegin", '<div class="sv-user"><p>close the week</p><div class="sv-stamp"><button class="st-copy" title="copy this block"></button><button class="st-link" title="Copy prompt link"></button><button class="st-edit off" title="this message is from before the conversation was compacted, so the chat can no longer pick it up from there"></button></div></div>');
+  document.body.classList.add("look-cell");
+  try {
+    rightClick(host.querySelector(".sv-user p"));
+    assert.deepEqual(labels(), ["Copy message", "Copy prompt link", "Edit and redo from here"]);
+    assert.equal([...shown().querySelectorAll("button")][2].disabled, true, "a message the chat forgot cannot be edited, and the row keeps its short name");
+  } finally {
+    document.body.classList.remove("look-cell");
+    drop("api", host);
   }
 });

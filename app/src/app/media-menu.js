@@ -1,5 +1,6 @@
 import { esc, phrase, st } from "./core.js";
 import { toast } from "./composer-toast.js";
+import { mediaItem, mediaSrc } from "./media-face.js";
 
 const SAVE_URL_KEPT_MS = 30_000;
 
@@ -9,9 +10,29 @@ const MEDIA_AREAS = ".sv-scroll, #shot, .cp-preview .cp-pv-body";
 
 const MEDIA_SKIPPED = ".sv-attach, .sv-composer, .ctx-chip";
 
+const FILE_CARD = "button.mc[data-path], button.ms-open[data-path]";
+
+const SAYS = {
+  video: () => ({ save: phrase("Save video"), preparing: phrase("Preparing video download…"), failed: phrase("Could not save video") }),
+  image: () => ({ save: phrase("Save image"), preparing: phrase("Preparing image download…"), failed: phrase("Could not save image") }),
+  file: () => ({ save: phrase("Save file"), preparing: phrase("Preparing file…"), failed: phrase("Could not save file") })
+};
+
 let menu = null;
 
+const underFolder = (path, seat) => {
+  const cwd = String(seat?.cwd || "").replace(/\/+$/, "");
+  return cwd && path.startsWith(`${cwd}/`) ? path.slice(cwd.length + 1) : "";
+};
+
+function cardReference(card, sessions) {
+  const item = mediaItem(card.dataset.path, { seat: card.dataset.seat, where: card.dataset.where, name: card.dataset.name });
+  const kind = item.kind === "video" || item.kind === "image" ? item.kind : "file";
+  return { kind, src: mediaSrc(item), url: "", path: item.path, relative: underFolder(item.path, sessions.find((one) => one.name === item.seat)), name: item.name };
+}
+
 function mediaReference(el, { origin = location.origin, sessions = st.data?.sessions || [] } = {}) {
+  if (el.matches(FILE_CARD)) return cardReference(el, sessions);
   const raw = el.currentSrc || el.getAttribute("src") || "";
   const kind = el.tagName === "VIDEO" ? "video" : "image";
   let url = null;
@@ -19,11 +40,9 @@ function mediaReference(el, { origin = location.origin, sessions = st.data?.sess
   const reference = { kind, src: raw, url: "", path: "", relative: "", name: "" };
   if (url && url.origin === origin && /^\/api\/(image|attachment)$/.test(url.pathname)) {
     reference.path = url.searchParams.get("path") || "";
-    const seat = sessions.find((one) => one.name === url.searchParams.get("name"));
-    const cwd = String(seat?.cwd || "").replace(/\/+$/, "");
-    if (cwd && reference.path.startsWith(`${cwd}/`)) reference.relative = reference.path.slice(cwd.length + 1);
+    reference.relative = underFolder(reference.path, sessions.find((one) => one.name === url.searchParams.get("name")));
   } else if (url && /^https?:$/.test(url.protocol) && url.origin !== origin) reference.url = raw.startsWith("//") ? raw : url.href;
-  if (!reference.path && el.id === "shot-img") reference.path = document.getElementById("shot-name")?.textContent?.trim() || "";
+  if (!reference.path && el.id === "shot-img") reference.path = document.getElementById("shot-name")?.dataset.path || "";
   const fromPath = reference.path.split(/[\\/]/).pop();
   let fromUrl = "";
   try { fromUrl = decodeURIComponent((reference.url ? new URL(reference.url, origin).pathname : "").split("/").pop() || ""); } catch {}
@@ -36,7 +55,7 @@ function mediaItems(reference, { canCopyImage = typeof ClipboardItem === "functi
   if (reference.path) items.push({ act: "copy-path", label: phrase("Copy full path") });
   if (reference.relative) items.push({ act: "copy-relative", label: phrase("Copy relative path") });
   if (reference.url) items.push({ act: "copy-url", label: phrase("Copy URL") });
-  items.push({ act: "save", label: reference.kind === "video" ? phrase("Save video") : phrase("Save image"), disabled: !reference.src });
+  items.push({ act: "save", label: SAYS[reference.kind]().save, disabled: !reference.src });
   if (reference.kind === "image") items.push({ act: "copy-image", label: phrase("Copy image"), disabled: !reference.src || !canCopyImage });
   return items;
 }
@@ -91,14 +110,14 @@ async function runMediaAction(act, reference) {
   if (act === "copy-path") return copyText(reference.path, phrase("Could not copy full path"));
   if (act === "copy-relative") return copyText(reference.relative, phrase("Could not copy relative path"));
   if (act === "copy-url") return copyText(reference.url, phrase("Could not copy url"));
-  const video = reference.kind === "video";
+  const says = SAYS[reference.kind]();
   if (act === "save") {
-    const note = toast({ title: video ? phrase("Preparing video download…") : phrase("Preparing image download…"), tone: "info", stays: 0 });
+    const note = toast({ title: says.preparing, tone: "info", stays: 0 });
     try {
       download(await mediaBlob(reference), reference.name);
       note.close();
     } catch (wrong) {
-      note.update({ tone: "error", title: video ? phrase("Could not save video") : phrase("Could not save image"), description: wrong?.message || phrase("The media action failed.") });
+      note.update({ tone: "error", title: says.failed, description: wrong?.message || phrase("The media action failed.") });
     }
     return;
   }
@@ -163,7 +182,7 @@ function openMediaMenu(target, x, y) {
 }
 
 const mediaTarget = (node) => {
-  const el = node?.closest?.("img, video");
+  const el = node?.closest?.(FILE_CARD) || node?.closest?.("img, video");
   if (!el || !el.closest(MEDIA_AREAS) || el.closest(MEDIA_SKIPPED)) return null;
   return el;
 };
@@ -190,4 +209,4 @@ if (typeof document !== "undefined") {
   document.addEventListener("keydown", onMediaKey, true);
 }
 
-export { closeMediaMenu, download, mediaItems, mediaReference, openMediaMenu };
+export { closeMediaMenu, download, mediaItems, mediaReference, mediaTarget, openMediaMenu };

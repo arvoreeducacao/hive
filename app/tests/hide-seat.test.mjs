@@ -5,7 +5,7 @@ import { app, state, views } from "./dom.mjs";
 const st = await state();
 await views();
 const { bringSeatIn, hideSeat, hidden, hiddenUntil, tidy } = await app("blocks");
-const { railViewModel, setHiddenOpen } = await app("mirror");
+const { offScreenWhy, railViewModel, setHiddenOpen } = await app("mirror");
 
 st.LIMIT = 4;
 
@@ -196,7 +196,7 @@ test("a chat that parks itself leaves the grid, stays away while parked, and com
   hidden.clear();
   localStorage.removeItem("hive.parkSeen");
   lay(["a", "b"]);
-  const park = { until: Date.now() + 3600000, task: "measure", at: 111 };
+  const park = { until: Date.now() + 3600000, task: "measure", at: 111, reply: ["Theo"] };
   let told = null;
   const listen = (ev) => { told = ev.detail; };
   document.addEventListener("hive:parked", listen);
@@ -206,6 +206,8 @@ test("a chat that parks itself leaves the grid, stays away while parked, and com
   assert.deepEqual(onGrid(), ["a"]);
   assert.equal(hiddenUntil("b"), "parked");
   assert.equal(told?.name, "b");
+  assert.equal(told?.reply?.join(), "Theo");
+  assert.equal(offScreenWhy("b"), "waiting for Theo");
   parkedLive([["a", "idle"], ["b", "working", park]]);
   tidy();
   assert.deepEqual(onGrid(), ["a"], "a turn while parked does not bring it back");
@@ -216,6 +218,24 @@ test("a chat that parks itself leaves the grid, stays away while parked, and com
   parkedLive([["a", "idle"], ["b", "done"]]);
   tidy();
   assert.deepEqual(onGrid(), ["a", "b"]);
+});
+
+test("a parked chat that asks the person something comes back to the screen", () => {
+  hidden.clear();
+  localStorage.removeItem("hive.parkSeen");
+  lay(["a", "b"]);
+  const park = { until: Date.now() + 3600000, task: "measure", at: 444 };
+  parkedLive([["a", "idle"], ["b", "idle", park]]);
+  tidy();
+  assert.deepEqual(onGrid(), ["a"]);
+  parkedLive([["a", "idle"], ["b", "needs", park]]);
+  tidy();
+  tidy();
+  assert.deepEqual(onGrid(), ["a", "b"]);
+  parkedLive([["a", "idle"], ["b", "idle", park]]);
+  tidy();
+  assert.deepEqual(onGrid(), ["a", "b"], "answered, it stays where the person saw it");
+  hidden.clear();
 });
 
 test("a parked chat the person brings back stays on the grid, and one open alone is not taken away", () => {

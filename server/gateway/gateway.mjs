@@ -58,6 +58,12 @@ export function loadDotEnv(path, into, { override = false } = {}) {
 
 const ENV_REF = /\$\{([A-Za-z_][A-Za-z0-9_]*)\}/g;
 
+export function serverUrl(name, url, source = process.env) {
+  const key = `HIVE_MCP_URL_${String(name || "").toUpperCase().replace(/[^A-Z0-9]/g, "_")}`;
+  const over = String(source?.[key] || "").trim();
+  return name && /^https?:\/\//.test(over) ? over : url;
+}
+
 export function expandEnv(spec, source) {
   const out = {};
   for (const [key, value] of Object.entries(spec || {})) {
@@ -264,9 +270,9 @@ export function createGateway(options = {}) {
     writeFileSync(manifestPath(name), JSON.stringify(manifest, null, 2) + "\n");
   }
 
-  function transportFor(definition, resolved) {
+  function transportFor(definition, resolved, name = "") {
     if (definition.url) {
-      return new StreamableHTTPClientTransport(new URL(definition.url), {
+      return new StreamableHTTPClientTransport(new URL(serverUrl(name, definition.url, env)), {
         requestInit: { headers: resolved.headers },
       });
     }
@@ -302,7 +308,7 @@ export function createGateway(options = {}) {
     return [...new Set([...envVaultRefs(loadDotEnv(envFile, {}, { override: true })), ...vaultRefsOf(definitions, env)])];
   }
 
-  async function connectUpstream(name, { quiet = false } = {}) {
+  async function connectUpstream(name, { quiet = false, asks = true } = {}) {
     refreshEnv();
     const definition = definitions[name];
     const faltando = missingEnvKeys(definition, env);
@@ -315,12 +321,12 @@ export function createGateway(options = {}) {
     const vaulted = [...envRefs(definition.env), ...envRefs(definition.headers)].filter((key) => isVaultRef(source[key]));
     if (vaulted.length) {
       const refs = vaulted.map((key) => String(source[key]).trim());
-      const values = await vault.read(refs, { also: hubRefs(), quiet });
+      const values = await vault.read(refs, { also: hubRefs(), quiet, asks });
       vaulted.forEach((key, at) => { source[key] = values.get(refs[at]); });
     }
     const resolved = { env: expandEnv(definition.env, source), headers: expandEnv(definition.headers, source) };
     const client = new Client({ name: "hive-gateway", version: "1.0.0" }, { capabilities: {} });
-    await client.connect(transportFor(definition, resolved));
+    await client.connect(transportFor(definition, resolved, name));
     return client;
   }
 
@@ -547,7 +553,7 @@ export function createGateway(options = {}) {
     reapTimer.unref?.();
   }
 
-  function buildFacade(name, manifest) {
+  function buildFacade(name, manifest, options) {
     const declared = {};
     if (manifest.capabilities.tools || manifest.tools.length) declared.tools = {};
     if (manifest.capabilities.prompts) declared.prompts = {};
@@ -558,7 +564,7 @@ export function createGateway(options = {}) {
     );
     server.setRequestHandler(ListToolsRequestSchema, async () => ({ tools: manifest.tools }));
     server.setRequestHandler(CallToolRequestSchema, async (request) => {
-      const client = await ensureUpstream(name);
+      const client = await ensureUpstream(name, options);
       return client.callTool(request.params);
     });
     if (declared.prompts) {
@@ -680,9 +686,10 @@ export function createGateway(options = {}) {
     if (!viaHub && !viaPeer && !definitions[name]) return reply(res, 404, { error: `servidor ${name} nao existe` });
     const seat = viaPeer ? seatEnvFrom(req.headers, env) : null;
     if (seat?.error) return reply(res, 400, { error: seat.error });
+    const unattended = req.headers["x-hive-unattended"] ? { asks: false } : undefined;
     try {
       const body = req.method === "POST" ? await readBody(req) : undefined;
-      const facade = viaHub ? buildHubFacade() : viaPeer ? buildPeerFacade(seat.env) : buildFacade(name, await harvest(name));
+      const facade = viaHub ? buildHubFacade() : viaPeer ? buildPeerFacade(seat.env) : buildFacade(name, await harvest(name, unattended), unattended);
       const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined });
       res.on("close", () => {
         transport.close().catch(() => {});

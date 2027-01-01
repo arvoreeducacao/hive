@@ -107,9 +107,9 @@ test("a seat can be opened on another chat program, with the login the person pi
   const app = await fakeApp(base);
   t.after(async () => { await app.close(); await rm(base, { recursive: true, force: true }); });
 
-  await openSeat({ mission: "olha o frontend", agent: "codex", account: "rafael", where: "local", env: envOf(base) });
+  await openSeat({ mission: "olha o frontend", agent: "codex", account: "renan", where: "local", env: envOf(base) });
   assert.equal(app.seen[0].body.agent, "codex");
-  assert.equal(app.seen[0].body.account, "rafael");
+  assert.equal(app.seen[0].body.account, "renan");
 });
 
 test("the account stays behind when the seat runs on the server, because the server picks its own", async (t) => {
@@ -117,7 +117,7 @@ test("the account stays behind when the seat runs on the server, because the ser
   const app = await fakeApp(base);
   t.after(async () => { await app.close(); await rm(base, { recursive: true, force: true }); });
 
-  await openSeat({ mission: "olha o acervo", agent: "codex", account: "rafael", where: "cloud", env: envOf(base) });
+  await openSeat({ mission: "olha o acervo", agent: "codex", account: "renan", where: "cloud", env: envOf(base) });
   assert.equal(app.seen[0].body.agent, "codex");
   assert.equal("account" in app.seen[0].body, false);
 });

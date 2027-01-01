@@ -2,6 +2,9 @@ import { timingSafeEqual } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { slug } from "./naming.mjs";
+import { cleanTime, parseCron } from "../../server/cron.mjs";
+
+export { cleanTime, parseCron };
 
 export const TRIGGERS = ["once", "hourly", "daily", "weekdays", "weekly", "cron", "webhook"];
 export const CHAT_MODES = ["new", "continue", "fresh"];
@@ -35,15 +38,6 @@ export function writeRoutines(home, list) {
 
 const oneLine = (text, max) => String(text || "").replace(/\s+/g, " ").trim().slice(0, max);
 
-export function cleanTime(text) {
-  const m = String(text || "").trim().match(/^(\d{1,2}):(\d{2})$/);
-  if (!m) return "";
-  const h = Number(m[1]);
-  const min = Number(m[2]);
-  if (h > 23 || min > 59) return "";
-  return `${String(h).padStart(2, "0")}:${String(min).padStart(2, "0")}`;
-}
-
 export function cleanDate(text) {
   const m = String(text || "").trim().match(/^(\d{4})-(\d{2})-(\d{2})$/);
   if (!m) return "";
@@ -56,34 +50,6 @@ const cleanSeat = (text) => {
   const name = String(text || "").trim();
   return /^[\w][\w.-]{0,79}$/.test(name) ? name : "";
 };
-
-function cronField(text, low, high) {
-  const out = new Set();
-  for (const part of String(text).split(",")) {
-    const m = part.match(/^(\*|\d+)(?:-(\d+))?(?:\/(\d+))?$/);
-    if (!m) return null;
-    const step = m[3] ? Number(m[3]) : 1;
-    if (!step) return null;
-    let from = m[1] === "*" ? low : Number(m[1]);
-    let to = m[1] === "*" ? high : (m[2] !== undefined ? Number(m[2]) : from);
-    if (m[1] === "*" && m[2] !== undefined) return null;
-    if (from < low || to > high || from > to) return null;
-    for (let n = from; n <= to; n += step) out.add(n);
-  }
-  return out;
-}
-
-export function parseCron(text) {
-  const parts = String(text || "").trim().split(/\s+/);
-  if (parts.length !== 5) return null;
-  const minute = cronField(parts[0], 0, 59);
-  const hour = cronField(parts[1], 0, 23);
-  const day = cronField(parts[2], 1, 31);
-  const month = cronField(parts[3], 1, 12);
-  const weekday = cronField(parts[4].replace(/\b7\b/g, "0"), 0, 6);
-  if (!minute || !hour || !day || !month || !weekday) return null;
-  return { minute, hour, day, month, weekday, dayStar: parts[2] === "*", weekdayStar: parts[4] === "*" };
-}
 
 export const ROUTINE_AGENTS = ["claude", "codex", "kimi", "kiro", "cursor", "gemini", "antigravity", "opencode"];
 

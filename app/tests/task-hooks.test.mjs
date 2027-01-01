@@ -16,7 +16,7 @@ function harness({ read = async () => {} } = {}) {
   registerTaskRoutes((method, path, handler) => routes.set(`${method} ${path}`, handler), {
     bodyOf: async (req) => req.body || {},
     home,
-    me: () => "mateus",
+    me: () => "milo",
     shelf: { home: () => "", turn: (job) => job(), pull: async () => ({ error: "no shelf repo" }), push: async () => ({ committed: true }) },
     now: () => (clock += 1),
     taskHooks: {

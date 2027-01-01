@@ -39,7 +39,7 @@ Everything lives on one volume, mounted at `/workspace`:
 | Path | What |
 |---|---|
 | `/workspace/hive` | sessions, events, sockets, the server's own state and key |
-| `/workspace/hive/server/sync` | the sealed logs the phone reads: one per chat, ciphertext only, plus the phones on the roster |
+| `/workspace/hive/server/sync` | the sealed logs the phone reads: one per chat, ciphertext only, plus the phones on the roster and the keys of the chats that run on this server |
 | `/workspace/repos` | the repositories you work in |
 | `/workspace/home` | the home directory of the user inside the box |
 
@@ -154,15 +154,31 @@ it.
 
 The server serves the phone page itself, at `/phone/` under the same address.
 Open it on the phone, add it to the home screen, and type the code the desktop
-app shows under **who gets in**. Nothing is installed, nothing is signed, and
-nothing about the phone lives on the server but its public keys.
+app shows under **who gets in**. The phone then shows a check code: compare it
+with the one on the computer and press **allow** there. Nothing is installed,
+nothing is signed, and nothing about the phone lives on the server but its name
+and its public keys.
 
 What the phone reads is a sealed log, one per chat, under `/sync/`. The machine
 that runs a chat seals every line with a key it made for that chat, wraps the
-key for each of your devices, and appends to the log in order; the server keeps
-the order and hands out what each device has not read yet, and cannot open any
-of it. The desktop app's **my phone** switch is what makes a machine's chats
-travel there. Pairing a phone turns it on.
+key for each device you allowed on that machine, and appends to the log in order;
+the server keeps the order and hands out what each device has not read yet. It
+cannot open a chat that runs on your computer. A chat that runs in the cloud runs
+on the server, so the server can. The desktop app's **my phone** switch is what
+makes a machine's chats travel there. Pairing a phone turns it on.
+
+An earlier version of the server also held the keys of the computer's chats. The
+first time the new app meets the new server, it seals those chats again with new
+keys and the old ones leave the volume. A snapshot of the volume from before that
+still holds them: delete the ones you do not need.
+
+The T3 Code app from the App Store can pair with the same code. It cannot open
+the sealed log, so the server holds that one device's keys, in `sync/apps/` of
+its state folder, and opens the chats for it. If a proxy sits in front of the
+server, let `/.well-known/t3/environment`, `/oauth/token`, `/api/auth/`,
+`/api/assets/hive/`, `/api/attachments/upload/` and the `/ws` upgrade through,
+with room for a 10 MB body, and set `HIVE_SERVER_URL` to the public address: the
+app signs the address it dialled.
 
 A chat asked for from the phone goes the same way in reverse: the mission is
 sealed for the computer's key and left at `/sync/births`, the computer opens the chat as
@@ -170,7 +186,8 @@ the desktop would and answers, sealed for the phone, with the chat's name. The
 server holds the two envelopes for half an hour and reads neither.
 
 The same envelope carries every question the phone has for the computer: a page on
-the shelf, the files in a chat's directory, who is on the team. They go through
+the shelf (or, when the computer knows a company Drive, the page's address on the
+Drive), the files in a chat's directory, who is on the team. They go through
 `/sync/asks`; the answer can be as big as a page and is fetched, sealed, by the
 device that asked. Nothing in it is readable on the server.
 

@@ -7,7 +7,7 @@ const STOP_PENDING_MAX_MS = 10_000;
 
 const STOP_LANDED_GUARD_MS = 500;
 
-const COMPACTING = "compacting the conversation…";
+const COMPACTING = "summarizing the conversation…";
 
 const MOD = IS_MAC ? "⌘" : "Ctrl";
 

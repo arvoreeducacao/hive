@@ -152,43 +152,43 @@ test("the subagent card in the conversation opens the subagent, and shows its an
   structPool.delete(NAME);
 });
 
-const screenLanded = (parent, id, path, version) => ({ type: "user", parent_tool_use_id: parent, message: { role: "user", content: [{ type: "tool_result", tool_use_id: id, content: [{ type: "text", text: `{"screen":"star-map","version":${version}}` }, { type: "image", media_type: "image/jpeg", path }] }] } });
+const screenLanded = (parent, id, path, version) => ({ type: "user", parent_tool_use_id: parent, message: { role: "user", content: [{ type: "tool_result", tool_use_id: id, content: [{ type: "text", text: `{"screen":"boco-constelacao","version":${version}}` }, { type: "image", media_type: "image/jpeg", path }] }] } });
 
 function screenDrawer(e, id = "toolu_s1", path = "/shots/toolu_s1-a-1.jpg") {
   noteSubagentEvent(e, call(id, { subagent_type: "general-purpose", description: "Constellation drawer", prompt: "Draw the drawer." }));
-  noteSubagentEvent(e, childTool(id, `${id}-a`, "mcp__screenbook__write_screen", { product: "reader", screen: "star-map", name: "8 · Edit the part · Star map", html: "<div></div>" }));
+  noteSubagentEvent(e, childTool(id, `${id}-a`, "mcp__desk-drive__screens_write_screen", { fileId: "prop_leitura01", screen: "boco-constelacao", name: "8 · Editar a parte · Constelação", html: "<div></div>" }));
   noteSubagentEvent(e, screenLanded(id, `${id}-a`, path, 2));
 }
 
-test("a subagent that draws a screen says which screen, and the card shows the picture the screenbook sent back", () => {
+test("a subagent that draws a screen says which screen, and the card shows the picture the Drive sent back", () => {
   const e = seatChat();
   e.conv = svConvSeed();
   e.convView = mountConversation(e.scroll, svConvActions(e));
   const block = { id: "toolu_s1", name: "Agent", input: { subagent_type: "general-purpose", description: "Constellation drawer", prompt: "Draw the drawer." } };
   svConvTool(e, block, true);
   screenDrawer(e);
-  noteSubagentEvent(e, childTool("toolu_s1", "toolu_s1-b", "mcp__screenbook__screenshot", { product: "reader", screen: "star-map", mobile: true }));
+  noteSubagentEvent(e, childTool("toolu_s1", "toolu_s1-b", "mcp__desk-drive__screens_screenshot", { fileId: "prop_leitura01", screen: "boco-constelacao", version: 2 }));
   svConvFlushAll();
   const card = e.scroll.querySelector(".tl-sub");
-  assert.equal(card.querySelector(".tl-sub-detail").textContent, "Checking Reader › 8 · Edit the part · Star map · v2");
+  assert.equal(card.querySelector(".tl-sub-detail").textContent, "Checking 8 · Editar a parte · Constelação · v2");
   const shot = card.querySelector(".tl-sub-shot");
   assert.ok(shot, "the card shows the last picture of the screen");
   assert.equal(shot.getAttribute("src"), `/api/image?path=${encodeURIComponent("/shots/toolu_s1-a-1.jpg")}&where=local&name=${NAME}`);
   const run = subagentRun(e, "toolu_s1");
-  assert.deepEqual(run.view, { path: "/shots/toolu_s1-a-1.jpg", screen: { verb: "editing", product: "reader", id: "star-map", label: "8 · Edit the part · Star map" }, version: 2, tool: "screenbook write_screen" });
+  assert.deepEqual(run.view, { path: "/shots/toolu_s1-a-1.jpg", screen: { verb: "editing", id: "boco-constelacao", label: "8 · Editar a parte · Constelação" }, version: 2, tool: "desk-drive screens_write_screen" });
   e.convView.dispose();
   structPool.delete(NAME);
 });
 
-test("the card names the screen being written with the version the screenbook saved", () => {
+test("the card names the screen being written with the version the Drive saved", () => {
   const e = seatChat();
   e.conv = svConvSeed();
   e.convView = mountConversation(e.scroll, svConvActions(e));
   svConvTool(e, { id: "toolu_s2", name: "Agent", input: { description: "Constellation drawer" } }, true);
   screenDrawer(e, "toolu_s2", "/shots/one.jpg");
-  noteSubagentEvent(e, childTool("toolu_s2", "toolu_s2-b", "mcp__screenbook__write_screen", { product: "reader", screen: "star-map", name: "8 · Edit the part · Star map", amend: true }));
+  noteSubagentEvent(e, childTool("toolu_s2", "toolu_s2-b", "mcp__desk-drive__screens_write_screen", { fileId: "prop_leitura01", screen: "boco-constelacao", name: "8 · Editar a parte · Constelação", edits: [] }));
   svConvFlushAll();
-  assert.equal(e.scroll.querySelector(".tl-sub-detail").textContent, "Editing Reader › 8 · Edit the part · Star map · v2");
+  assert.equal(e.scroll.querySelector(".tl-sub-detail").textContent, "Editing 8 · Editar a parte · Constelação · v2");
   e.convView.dispose();
   structPool.delete(NAME);
 });
@@ -210,7 +210,7 @@ test("a picture path from Windows reaches the image route whole", () => {
 test("a failed screen write keeps the picture the subagent had, and a step without a picture changes nothing", () => {
   const e = seatChat();
   screenDrawer(e, "toolu_s4", "/shots/first.jpg");
-  noteSubagentEvent(e, childTool("toolu_s4", "toolu_s4-b", "mcp__screenbook__write_screen", { product: "reader", screen: "star-map", html: "<p>" }));
+  noteSubagentEvent(e, childTool("toolu_s4", "toolu_s4-b", "mcp__desk-drive__screens_write_screen", { fileId: "prop_leitura01", screen: "boco-constelacao", html: "<p>" }));
   noteSubagentEvent(e, { type: "user", parent_tool_use_id: "toolu_s4", message: { role: "user", content: [{ type: "tool_result", tool_use_id: "toolu_s4-b", content: [{ type: "image", media_type: "image/png", path: "/shots/broken.png" }], is_error: true }] } });
   noteSubagentEvent(e, childTool("toolu_s4", "toolu_s4-c", "Grep", { pattern: "x" }));
   noteSubagentEvent(e, childLanded("toolu_s4", "toolu_s4-c"));
@@ -228,7 +228,7 @@ test("the subagent tab shows the screen big above its steps, and a click opens t
   const figure = root.querySelector(".sa-view");
   assert.equal(figure.hidden, false);
   assert.equal(figure.querySelector("img").getAttribute("src"), `/api/image?path=${encodeURIComponent("/shots/drawer.jpg")}&where=local&name=${NAME}`);
-  assert.equal(figure.querySelector("figcaption").textContent, "Reader › 8 · Edit the part · Star map · v2");
+  assert.equal(figure.querySelector("figcaption").textContent, "8 · Editar a parte · Constelação · v2");
   assert.ok(figure.compareDocumentPosition(root.querySelector(".sa-log")) & Node.DOCUMENT_POSITION_FOLLOWING, "the picture comes before the steps");
   panel.closeTabs(NAME, "all");
   structPool.delete(NAME);

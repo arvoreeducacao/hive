@@ -67,6 +67,8 @@ test("the first words of the mission name the seat on the spot", async () => {
   assert.equal(nameFromMission("Irmão, queria fazer uma alteração no hive"), "irmao-queria-fazer-uma");
   assert.equal(nameFromMission("https://github.com/acme/hive/pull/711"), "hive-pr-711");
   assert.equal(nameFromMission(""), "");
+  assert.equal(nameFromMission('@"/home/ana/.hive/assets/files/screen tour.mov" veja a tela do painel novo'), "veja-a-tela-do");
+  assert.equal(nameFromMission("@/home/ana/.hive/assets/files/screen-tour.mov"), "screen-tour");
 });
 
 test("the names that lived on this machine are read off the leftovers each chat leaves behind", async () => {

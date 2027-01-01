@@ -1,6 +1,9 @@
 import { esc, phrase } from "./core.js";
+import { cellOn } from "./cell-on.js";
 import { ask } from "./pod.js";
+import { faceHtml } from "./pr-face.js";
 import { pullPrs } from "./thread.js";
+import { waitHtml } from "./waiting.js";
 
 const work = { busy: "", trouble: "", edit: null, closing: null, picker: null, behind: new Map(), sub: false, options: new Map() };
 
@@ -77,12 +80,12 @@ function pickerHtml(p, kind, current) {
   if (!picker || picker.key !== p.key || picker.kind !== kind) return "";
   const said = work.options.get(`${kind} ${p.key}`);
   const options = said?.[kind] || [];
-  const rows = !said ? `<p class="tp-none tp-pad">${esc(phrase("Reading…"))}</p>`
+  const rows = !said ? cellOn() ? waitHtml("few", phrase("Reading…")) : `<p class="tp-none tp-pad">${esc(phrase("Reading…"))}</p>`
     : said.error ? `<p class="tp-trouble tp-pad">${esc(said.error)}</p>`
       : options.map((one) => {
         const on = picker.chosen.has(one.name);
         const locked = kind === "reviewers" && picker.current.has(one.name);
-        const swatch = kind === "labels" ? `<i class="tp-swatch" style="--lc:#${esc(String(one.color || "888").replace(/[^0-9a-f]/gi, ""))}"></i>` : `<img class="tp-av" src="https://github.com/${encodeURIComponent(one.name)}.png?size=40" alt="" loading="lazy">`;
+        const swatch = kind === "labels" ? `<i class="tp-swatch" style="--lc:#${esc(String(one.color || "888").replace(/[^0-9a-f]/gi, ""))}"></i>` : faceHtml(one.name);
         return `<button type="button" role="menuitemcheckbox" aria-checked="${on}" class="tp-opt${on ? " on" : ""}" data-act="pr-pick-option" data-name="${esc(one.name)}"${locked ? ` aria-disabled="true" title="${esc(phrase("Already asked to review"))}"` : ""}>${swatch}<span>${esc(one.name)}</span></button>`;
       }).join("") || `<p class="tp-none tp-pad">${esc(phrase("Nothing matches"))}</p>`;
   const changed = [...picker.chosen].sort().join("\n") !== [...current].sort().join("\n");

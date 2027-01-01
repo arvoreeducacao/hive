@@ -89,6 +89,25 @@ test("a kept queue comes back held after a restart, and every change is kept", (
   assert.deepEqual(changes.at(-1), { items: [], held: false, flipped: true });
 });
 
+test("a turn cut by a restart goes on ahead of the kept queue, and the queue flows after it", () => {
+  const changes = [];
+  const gate = sayGate({ kept: [{ text: "go on", cid: null }, { text: "sent while it worked", cid: "c2" }, { text: "go on", cid: "c3", uuid: "u3" }], onChange: (change) => changes.push(change) });
+  assert.equal(gate.goesOn({ text: "go on", images: [], cid: null }).text, "go on");
+  assert.equal(gate.busy, true);
+  assert.equal(gate.held, false);
+  assert.deepEqual(gate.items().map((one) => one.cid), ["c2", "c3"], "a restart message left from before does not run twice, and what the person said stays");
+  assert.equal(changes.at(-1).flipped, true, "the chat stops offering to resume the queue");
+  assert.equal(gate.turnEnded().cid, "c2");
+});
+
+test("a queue the person had stopped stays stopped when the cut turn goes on", () => {
+  const gate = sayGate({ kept: [{ text: "waits for me", cid: "c2" }], keptHeld: true });
+  assert.equal(gate.goesOn({ text: "go on", images: [], cid: null }).text, "go on");
+  assert.equal(gate.held, true);
+  assert.equal(gate.turnEnded(), null);
+  assert.equal(gate.release().cid, "c2");
+});
+
 test("the kept queue has a ceiling", () => {
   const kept = Array.from({ length: KEPT_QUEUE_CEILING + 5 }, (_, at) => ({ text: `m${at}`, cid: `c${at}` }));
   assert.equal(sayGate({ kept }).queued, KEPT_QUEUE_CEILING);
@@ -110,7 +129,7 @@ test("the keeper persists the queue and announces only when the hold flips", () 
   keep({ items: [{ text: "a", images: [], cid: "c1" }], held: false, flipped: false });
   keep({ items: [{ text: "a", images: [], cid: "c1" }], held: true, flipped: true });
   keep({ items: [], held: false, flipped: true });
-  assert.equal(persisted.length, 3);
+  assert.deepEqual(persisted.map((patch) => [patch.queue.length, patch.queue_held]), [[1, false], [1, true], [0, false]]);
   assert.deepEqual(emitted, [
     { type: "driver", subtype: "queue_held", count: 1 },
     { type: "driver", subtype: "queue_released", count: 0 }

@@ -1,3 +1,10 @@
+import { sentence } from "./sentence.js";
+import { enrichMarkdown } from "./markdown-rich.js";
+import { keepReading, prMarkdown } from "./pr-markdown.js";
+import { cellOn } from "./cell-on.js";
+import { waitHtml } from "./waiting.js";
+import { threadFootCell, threadMetaCell, threadNameCell, threadWallCell } from "./thread-cell.js";
+import { structPool } from "./structured-seats.js";
 import { anchorNotes, lineOf, openNotes, plainOf, sideOf } from "/assets/review-notes.mjs";
 import { render } from "./arrange.js";
 import { blockWithRoom, itemOf, openBlock, saveBlockAt, saveBlocks } from "./blocks.js";
@@ -17,6 +24,7 @@ import { firstToRead, flipSeen, lastSeenOf, readSeen, saveSeen, seen, seenOf, se
 import { run } from "./themes.js";
 import { closePrViews, onPrViews, paintPrViewsTrigger, togglePrViews } from "./pr-views.js";
 import { closeWorktrees, worktreesOnScreen } from "./worktrees.js";
+import { besideFits } from "./beside.js";
 import { MOVED_BEFORE_MERGE, MOVED_BEFORE_REVIEW, STILL_ON, forgetHead, headMoved, headOf, holdHead, releaseHead, shortHead } from "./seen-head.js";
 
 st.threadChat = null;
@@ -126,9 +134,10 @@ function paintThread() {
   const t = st.threadChat ? threadOfChat(st.threadChat) : null;
   if (!t) return;
   st.openThread = t.key;
-  $("th-chan").innerHTML = CHANNEL_GLYPH(t);
+  const cell = cellOn();
+  $("th-chan").innerHTML = cell ? threadNameCell(t) : CHANNEL_GLYPH(t);
   const fresh = freshOf(t);
-  $("th-meta").innerHTML = [
+  $("th-meta").innerHTML = cell ? threadMetaCell(t, fresh) : [
     t.opener ? `<span class="asked">${esc(t.opener)} asked · ${CLOCK(t.said?.[0]?.at || new Date().toISOString())}</span>` : "",
     `<span>${(t.said || []).length} message${(t.said || []).length === 1 ? "" : "s"}</span>`,
     fresh.length ? `<span style="color:var(--accent)">${phrase("{length} new", { length: fresh.length })}</span>` : "",
@@ -136,17 +145,21 @@ function paintThread() {
     `<a href="${esc(t.link)}" target="_blank" rel="noopener noreferrer">${phrase("open in Slack")}</a>`,
     t.stale ? `<span>${phrase("showing what was read before — {n}", { n: esc(t.stale) })}</span>` : ""
   ].filter(Boolean).join("<span>·</span>");
+  wireRead(t);
 
   const wall = $("th-msgs");
   const wasAtEnd = wall.scrollHeight - wall.scrollTop - wall.clientHeight < 60;
-  const shape = [t.key, t.error || "", fresh[0]?.ts || "", st.picking || "",
+  const replies = !!t.can?.post && !(cell && t.error);
+  const footFor = `${t.key}:${replies ? "post" : cell && t.error ? "none" : "read"}:${cell ? "cell" : "classic"}`;
+  const shape = [footFor, t.error || "", fresh[0]?.ts || "", st.picking || "",
     (t.said || []).map((m) => `${m.ts}${m.edited ? "e" : ""}${(m.reactions || []).map((r) => `${r.name}${r.count}${r.mine ? "m" : ""}`).join("")}`).join("|")].join("~");
   if (wall.dataset.shape === shape) {
-    const footSame = $("th-foot").dataset.for === `${t.key}:${t.can?.post ? "post" : "read"}`;
-    if (footSame) return;
+    if ($("th-foot").dataset.for === footFor) return;
   }
   wall.dataset.shape = shape;
-  if (t.error) {
+  if (cell) {
+    wall.innerHTML = threadWallCell(t, fresh, (ts) => (st.picking === ts ? pickerHtml(ts) : ""));
+  } else if (t.error) {
     wall.innerHTML = `<p class="th-empty">${phrase("Slack did not hand this thread over:")} <code>${esc(t.error)}</code></p>`;
   } else {
     const said = t.said || [];
@@ -163,15 +176,14 @@ function paintThread() {
   wireLinks(st.threadChat, wall);
 
   const foot = $("th-foot");
-  const footFor = `${t.key}:${t.can?.post ? "post" : "read"}`;
   if (foot.dataset.for === footFor) {
     paintThreadActions(t, wall);
     if (wasAtEnd) pinToEnd(wall);
     return;
   }
   foot.dataset.for = footFor;
-  if (t.can?.post) {
-    foot.innerHTML = `<div class="to">${phrase("reply in the thread as")} <b>${phrase("you")}</b></div>
+  if (replies) {
+    foot.innerHTML = cell ? threadFootCell(t) : `<div class="to">${phrase("reply in the thread as")} <b>${phrase("you")}</b></div>
       <div class="th-box">
         <textarea id="th-say" rows="1" spellcheck="false" placeholder="${phrase("reply here — it lands in the thread")}"></textarea>
         <div class="bar"><span class="hint">${phrase("enter sends · shift+enter breaks the line")}</span><button class="send" id="th-send">${phrase("reply")}</button></div>
@@ -190,7 +202,7 @@ function paintThread() {
     });
     $("th-send").addEventListener("click", sendToThread);
   } else {
-    foot.innerHTML = `<p class="locked">${phrase("To reply from here the Slack token needs")} <code>${phrase("chat:write")}</code>${t.can?.why ? ` — ${esc(t.can.why)}` : ""}. The thread still reads fine.</p>`;
+    foot.innerHTML = cell ? threadFootCell(t) : `<p class="locked">${phrase("To reply from here the Slack token needs")} <code>${phrase("chat:write")}</code>${t.can?.why ? ` — ${esc(t.can.why)}` : ""}. The thread still reads fine.</p>`;
   }
 
   paintThreadActions(t, wall);
@@ -223,12 +235,19 @@ function paintThreadActions(t, wall) {
     ev.stopPropagation();
     window.open(img.dataset.whole, "_blank", "noopener,noreferrer");
   }));
+}
+
+function wireRead(t) {
   $("th-read")?.addEventListener("click", async (ev) => {
     ev.stopPropagation();
     const d = await tellHive("/api/threads/read", { key: t.key, ts: t.newest });
-    if (!d.ok) return;
+    if (!d.ok) return slackRefused(d);
     pullThreads(true);
   });
+}
+
+function slackRefused(d) {
+  if (cellOn()) hud({ icon: "i-warn", tone: "warn", text: phrase("Slack did not accept it"), mono: String(d.error || "") });
 }
 
 async function tellHive(where, said) {
@@ -248,7 +267,7 @@ async function sendToThread() {
   button.disabled = true;
   const d = await tellHive("/api/threads/reply", { key: t.key, text });
   button.disabled = false;
-  if (!d.ok) return;
+  if (!d.ok) return slackRefused(d);
   threadDrafts.delete(t.key);
   box.value = "";
   box.style.height = "auto";
@@ -258,17 +277,27 @@ async function sendToThread() {
 
 async function react(key, ts, name, on) {
   st.picking = null;
-  await tellHive("/api/threads/react", { key, ts, name, on });
+  const d = await tellHive("/api/threads/react", { key, ts, name, on });
+  if (!d.ok) slackRefused(d);
   pullThreads(true);
+}
+
+function writeAtEnd(box, line) {
+  const at = box.value.length;
+  box.setRangeText(at && !/\s$/.test(box.value) ? `\n${line}` : line, at, at, "end");
+  box.focus();
+  box.dispatchEvent(new Event("input"));
 }
 
 function passToChat(t, ts) {
   const m = (t.said || []).find((x) => x.ts === ts);
   if (!m) return;
+  const channel = String(t.channel || "").replace(/^#/, "");
+  const box = structPool.get(t.session)?.host?.querySelector(".sv-composer textarea");
+  if (box) return writeAtEnd(box, phrase("{who} in #{channel}: {said}", { who: m.who, channel, said: previewOf(m, t.names) }));
   const e = pool.get(t.session);
   if (!e || e.ws?.readyState !== 1) return;
-  const line = `${m.who} in #${String(t.channel || "").replace(/^#/, "")}: ${previewOf(m, t.names)}`;
-  e.ws.send(line);
+  e.ws.send(`${m.who} in #${channel}: ${previewOf(m, t.names)}`);
   takeKeyboard(t.session);
 }
 
@@ -299,6 +328,8 @@ const reviewTrouble = new Map();
 const prsOnScreen = () => !$("prs").hidden;
 
 const prVisible = () => prsOnScreen() || !!st.reviewChat;
+
+const codeBeside = () => prsOnScreen() && besideFits() && !!$("pr-code");
 
 let prMidPanel = null, prDetailPanel = null;
 
@@ -617,7 +648,7 @@ function prRowModel(p) {
   const where = `${p.repo.split("/").pop()}#${p.number}`;
   return {
     key: p.key, here: p.key === st.openPr,
-    title: p.title || p.error || p.key,
+    title: p.title || (cellOn() ? p.repo.split("/").pop() : p.error) || p.key,
     where,
     ...(raycastOn() ? { number: `#${p.number}`, section: prSection(p), status: prStatus(p), hint: [where, p.title, p.stale].filter(Boolean).join(" · ") } : {}),
     chips, seat: prSeatModel(p)
@@ -739,15 +770,6 @@ solidMounts.push((hive) => {
   });
 });
 
-function markMd(text) {
-  return esc(text)
-    .replace(/`([^`\n]+)`/g, "<code>$1</code>")
-    .replace(/\*\*([^*\n]+)\*\*/g, "<b>$1</b>")
-    .replace(/\[([^\]\n]+)\]\((https?:\/\/[^)\s]+)\)/g, '<a href="$2" target="_blank" rel="noreferrer">$1</a>')
-    .replace(/^#{1,6}\s+(.+)$/gm, '<b class="md-h">$1</b>')
-    .replace(/^&gt;\s?(.*)$/gm, '<span class="md-q">$1</span>');
-}
-
 function paintPrMid() {
   prMidSolid.show(raycastOn() ? prMidWindowModel() : prMidViewModel());
   const p = st.prs.find((x) => x.key === st.openPr);
@@ -775,7 +797,7 @@ function prQueueModel(p) {
   const files = filesOfPr();
   const alreadySeen = files ? seenTally(p.key, files) : 0;
   return {
-    caption: `files ${files ? `· ${alreadySeen} of ${files.length} seen` : ""}`,
+    caption: files ? phrase("files · {n} of {total} seen", { n: alreadySeen, total: files.length }) : phrase("files"),
     reading: phrase("reading the diff…"),
     files: files ? files.map((f) => prFileModel(p, f)) : null
   };
@@ -830,10 +852,10 @@ function prMidViewModel() {
     },
     body: {
       open: !!p.body, summary: phrase("what the author said"),
-      html: p.body ? markMd(p.body) : `<span style='color:var(--txt-3)'>${phrase("PR with no description")}</span>`
+      html: p.body ? prMarkdown(p.body) : `<span style='color:var(--txt-3)'>${phrase("PR with no description")}</span>`
     },
     queue: {
-      caption: `files ${files ? `· ${alreadySeen} of ${files.length} seen` : ""}`,
+      caption: files ? phrase("files · {n} of {total} seen", { n: alreadySeen, total: files.length }) : phrase("files"),
       reading: phrase("reading the diff…"),
       files: files ? files.map((f) => prFileModel(p, f)) : null
     },
@@ -853,33 +875,39 @@ function prEmptyModel() {
     return {
       icon: "i-warn", warn: true, head: phrase("GitHub did not answer"),
       say: st.prsReadAt ? phrase("The list is the last one read, {when} ago.", { when: ago(new Date(st.prsReadAt).toISOString()) }) : phrase("Nothing was read yet."),
-      detail: st.prsTrouble, copySay: phrase("copy"), tips: []
+      ...(cellOn() ? { again: phrase("Try again") } : { detail: st.prsTrouble, copySay: phrase("copy") }), tips: []
     };
   }
   if (st.prs.length || !st.prsRead) return null;
   return {
     icon: "i-pr", head: phrase("No open PRs"),
-    say: phrase("A session that opens a PR lands here on its own. To follow a PR from outside, paste its url."),
-    paste: { placeholder: "github.com/owner/repo/pull/…", keys: capsOf({ meta: true, code: "KeyV" }) },
-    tips: [
+    say: cellOn() ? phrase("The PR a chat opens comes here. To follow another one, paste its link.") : phrase("A session that opens a PR lands here on its own. To follow a PR from outside, paste its url."),
+    paste: { placeholder: "github.com/owner/repo/pull/…", keys: cellOn() ? [] : capsOf({ meta: true, code: "KeyV" }) },
+    tips: cellOn() ? [] : [
       { key: "prs", keys: capsOf(st.keys.prs), say: phrase("opens and closes this panel") },
       { key: "esc", keys: ["esc"], say: phrase("back to the wall") }
     ]
   };
 }
 
+const prsWaiting = () => cellOn() && !st.prsRead && !st.prs.length;
+
+const prsUncounted = () => prsWaiting() || (cellOn() && !!st.prsTrouble && !st.prs.length);
+
+const tellOrShape = (shape, say) => (cellOn() ? waitHtml(shape, say) : `<div class="pr-blank">${say}</div>`);
+
 function prMidWindowModel() {
   const p = st.prs.find((x) => x.key === st.openPr);
   if (!p) {
-    return { raycast: true, head: null, empty: prEmptyModel(), blank: `${phrase("Nothing in the queue.")}<br>${phrase("A session that opens a PR lands here on its own.")}` };
+    return { raycast: true, waiting: prsWaiting() ? phrase("reading the pull requests from GitHub…") : "", head: null, empty: prEmptyModel(), blank: `${phrase("Nothing in the queue.")}<br>${phrase("A session that opens a PR lands here on its own.")}` };
   }
   const where = `${p.repo.split("/").pop()}#${p.number}`;
   if (p.error) {
     return {
-      raycast: true, blank: "", trouble: p.error, empty: null, inChat: !!st.reviewChat,
+      raycast: true, blank: "", trouble: cellOn() ? "" : p.error, empty: null, inChat: !!st.reviewChat,
       head: {
-        title: where, where,
-        link: null, chip: p.state === "?" ? "unreadable" : p.state,
+        title: where, where: cellOn() ? "" : where,
+        link: null, chip: cellOn() ? "" : p.state === "?" ? "unreadable" : p.state,
         notes: p.session ? [{ key: "seat", say: itemOf(p.session)?.title || p.session }] : [],
         conflict: "", branches: "", branch: "", branchSay: "", ciDetail: "", when: "", copySay: ""
       }
@@ -916,6 +944,7 @@ solidMounts.push((hive) => {
       openFile: (path) => { st.openFile = path; paintPrs(); },
       copy: (button, text) => copyWithWord(button, text),
       paste: (link) => registerPr(link),
+      again: readPrsAgain,
       resolveConflict: () => {
         const p = st.prs.find((x) => x.key === st.openPr);
         if (p) resolveConflict(p, !p.error && chatOfPr(p) ? p.session : "");
@@ -926,31 +955,61 @@ solidMounts.push((hive) => {
 
 let prHive = null;
 
+const inPage = (text) => (cellOn() ? sentence(text) : text);
+
 function prKvHtml(p) {
   const seat = p.session ? itemOf(p.session) : null;
   const live = seat && st.data.sessions?.find((one) => one.name === p.session);
   const state = live?.state || "";
   const seatSay = seat
-    ? `<span class="rc-dot ${esc(state || "idle")}" aria-hidden="true"></span><span>${esc(seat.title || p.session)}</span><span class="mono">${esc(state ? phrase(LABEL[state] || state) : phrase("closed"))}</span>`
-    : `<span class="mono">${esc(phrase("no chat"))}</span>`;
+    ? `<span class="rc-dot ${esc(state || "idle")}" aria-hidden="true"></span><span>${esc(seat.title || p.session)}</span><span class="mono">${esc(inPage(state ? phrase(LABEL[state] || state) : phrase("closed")))}</span>`
+    : `<span class="mono">${esc(inPage(phrase("no chat")))}</span>`;
   const m = mergeState(p);
-  const mergeSay = merging.has(p.key) ? phrase(MERGE_BUSY[merging.get(p.key)].says) : m ? m.label : phrase(p.state);
+  const mergeSay = merging.has(p.key) ? phrase(MERGE_BUSY[merging.get(p.key)].says) : m ? (m.ready && cellOn() ? phrase("Ready to merge") : m.label) : phrase(p.state);
   const trouble = headMoved(p) ? phrase(MOVED_BEFORE_MERGE) : mergeTrouble.get(p.key);
   return `<dl class="pw-kv pr-kv">
-      <dt>${esc(phrase("Seat"))}</dt><dd>${seatSay}</dd>
-      <dt>${esc(phrase("Review status"))}</dt><dd>${esc(p.review ? phrase(REVIEW_LABEL[p.review] || p.review) : phrase("no review"))}${p.mine ? `<span class="mono">${esc(phrase("your PR: GitHub will not let you approve your own"))}</span>` : ""}</dd>
-      <dt>${esc(phrase("Merge"))}</dt><dd><span>${esc(mergeSay)}</span>${m && !m.locked && !merging.has(p.key) ? keysHtml(MERGE_KEY) : ""}${trouble ? `<span class="pw-st warn">${svgIcon("i-warn")}${esc(trouble)}</span>` : ""}</dd>
+      <dt>${esc(phrase(cellOn() ? "Chat" : "Seat"))}</dt><dd>${seatSay}</dd>
+      <dt>${esc(phrase("Review status"))}</dt><dd>${esc(inPage(p.review ? phrase(REVIEW_LABEL[p.review] || p.review) : phrase("no review")))}${p.mine ? `<span class="mono">${esc(inPage(phrase("your PR: GitHub will not let you approve your own")))}</span>` : ""}</dd>
+      <dt>${esc(phrase("Merge"))}</dt><dd><span>${esc(inPage(mergeSay))}</span>${m && !m.locked && !merging.has(p.key) ? keysHtml(MERGE_KEY) : ""}${trouble ? `<span class="pw-st warn">${svgIcon("i-warn")}${esc(trouble)}</span>` : ""}</dd>
     </dl>`;
+}
+
+function codeFootHtml(p) {
+  const files = filesOfPr();
+  if (!files?.length) return "";
+  const gauge = prGaugeModel();
+  const isSeen = wasSeen(p.key, st.openFile);
+  return `<footer class="pr-code-foot">
+      <span class="pr-code-read">${esc(phrase("{n} of {total} files read", { n: seenTally(p.key, files), total: files.length }))}${gauge.lines ? ` · ${esc(gauge.minutes ? phrase("{n} lines in {m} min", { n: gauge.lines, m: gauge.minutes }) : phrase("{n} lines", { n: gauge.lines }))}` : ""}</span>
+      <button type="button" class="cell-bt txt" id="pr-seen" title="V">${esc(phrase(isSeen ? "Mark file as not read" : "Mark file as read"))}</button>
+      <button type="button" class="cell-bt" id="pr-next" ${files.at(-1)?.path === st.openFile ? "disabled" : ""}>${esc(phrase("Next file"))}</button>
+    </footer>`;
+}
+
+function paintCode(p) {
+  const host = $("pr-code");
+  if (!host) return;
+  const beside = codeBeside() && (p ? !p.error : prsWaiting());
+  $("prs").classList.toggle("beside", beside);
+  if (!beside) return host.replaceChildren();
+  if (!p) { host.innerHTML = waitHtml("code", phrase("reading the diff…")); return; }
+  const held = host.contains(document.activeElement) ? document.activeElement.id : "";
+  host.innerHTML = diffHtml(p) + codeFootHtml(p);
+  if (!filesOfPr()?.length) return;
+  wireDiff(p);
+  $("pr-next").addEventListener("click", () => stepThroughFiles(1));
+  if (held) ($(held)?.disabled ? $("pr-seen") : $(held))?.focus();
 }
 
 function paintFile() {
   const p = st.prs.find((x) => x.key === st.openPr);
+  paintCode(p);
   if (!p || p.error) releaseHead("window");
   if (!p && raycastOn()) { $("pr-detail").innerHTML = st.reviewChat ? `<div class="pr-blank">${phrase("Pick a PR.")}</div>` : ""; return; }
   if (!p) { $("pr-detail").innerHTML = `<div class="pr-blank">${phrase("Pick a PR.")}</div>`; return; }
   if (p.error) return paintPrTrouble(p);
   holdHead("window", p);
-  if (!prTabs().some((t) => t.id === st.prTab)) st.prTab = "diff";
+  if (!prTabs().some((t) => t.id === st.prTab)) st.prTab = codeBeside() ? "about" : "diff";
 
   const body = st.prTab === "about" ? aboutHtml(p)
     : st.prTab === "checks" ? checksHtml(p)
@@ -958,12 +1017,9 @@ function paintFile() {
     : st.prTab === "commits" ? commitsHtml(p)
     : diffHtml(p);
 
-  if (raycastOn()) {
-    const after = st.reviewChat ? reviewHtml(p) : st.prTab === "talk" ? reviewHtml(p, { short: true }) : prKvHtml(p);
-    $("pr-detail").innerHTML = tabsHtml(p) + body + after;
-  } else {
-    $("pr-detail").innerHTML = tabsHtml(p) + body + reviewHtml(p);
-  }
+  const after = !raycastOn() || st.reviewChat ? reviewHtml(p) : st.prTab === "talk" ? reviewHtml(p, { short: true }) : prKvHtml(p);
+  keepReading($("pr-detail"), `${p.key} ${st.prTab}`, () => { $("pr-detail").innerHTML = tabsHtml(p) + body + after; });
+  if (st.prTab === "about" || st.prTab === "talk") enrichMarkdown($("pr-detail"));
   wirePrTabs(p);
   if (!raycastOn() || st.reviewChat || st.prTab === "talk") wireReview(p);
   if (st.prTab === "diff") wireDiff(p);
@@ -973,8 +1029,10 @@ function paintFile() {
   askForTab(p);
 }
 
+const lostPrHtml = (p) => `<div class="pr-lost"><p>${phrase("The Hive could not read this PR.")}</p><p>${esc(sentence(p.error))}</p><button type="button" class="cell-bt" data-action="forget">${phrase("Take off the list")}</button></div>`;
+
 function paintPrTrouble(p) {
-  $("pr-detail").innerHTML = `<div class="pr-blank pr-trouble">
+  $("pr-detail").innerHTML = cellOn() ? lostPrHtml(p) : `<div class="pr-blank pr-trouble">
       <b>${esc(p.repo)}#${p.number}</b>
       <p>${esc(p.error)}</p>
       <p class="hint">${phrase("Nothing can be read or done here — no diff, no checks, no review. A pull request that was deleted, or a url that never was one, drops off the list on the next round.")}</p>
@@ -997,7 +1055,10 @@ const PR_TABS = [
   { id: "commits", label: "commits" }
 ];
 
-const prTabs = () => (raycastOn() ? [ABOUT_TAB, ...PR_TABS] : PR_TABS);
+const prTabs = () => {
+  if (!raycastOn()) return PR_TABS;
+  return [ABOUT_TAB, ...PR_TABS].filter((tab) => tab.id !== "diff" || !codeBeside());
+};
 
 const CI_DOT = { failed: "var(--accent)", running: "var(--yellow)", passed: "var(--green)" };
 
@@ -1049,13 +1110,13 @@ function reviewNotice(p) {
   if (headMoved(p)) return `<span class="notice warn" title="${esc(phrase(STILL_ON, { sha: shortHead(p) }))}">${svgIcon("i-warn")}${esc(phrase(MOVED_BEFORE_REVIEW))}</span><button class="btn" data-action="new-commits">${esc(phrase("Load new commits"))}</button>`;
   const trouble = reviewTrouble.get(p.key);
   if (trouble) return `<span class="notice warn">${svgIcon("i-warn")}${esc(trouble)}</span>`;
-  return `<span class="notice">${p.mine ? phrase("your PR: GitHub will not let you approve your own") : ""}</span>`;
+  return `<span class="notice">${p.mine ? esc(inPage(phrase("your PR: GitHub will not let you approve your own"))) : ""}</span>`;
 }
 
 function reviewHtml(p, { short = false } = {}) {
   return `<div class="pr-review">
       ${notesBarHtml(p)}
-      <textarea id="pr-text" spellcheck="false" placeholder="${phrase("what you have to say about this PR")}"></textarea>
+      <textarea id="pr-text" spellcheck="false" placeholder="${esc(inPage(phrase("what you have to say about this PR")))}"></textarea>
       <div class="pr-actions">
         <button class="btn" data-action="comment">${phrase("comment")}</button>
         <button class="btn" data-action="changes">${phrase("request changes")}</button>
@@ -1100,7 +1161,7 @@ function shotsHtml(p, f) {
 
 function diffHtml(p) {
   const files = filesOfPr();
-  if (!files) return `<div class="pr-blank">${phrase("reading the diff of {n}#{number}…", { n: esc(p.repo.split("/").pop()), number: p.number })}</div>`;
+  if (!files) return tellOrShape("code", phrase("reading the diff of {n}#{number}…", { n: esc(p.repo.split("/").pop()), number: p.number }));
   if (!files.length) return `<div class="pr-blank">${phrase("This PR has no diff to show.")}</div>`;
 
   if (!st.openFile || !files.some((f) => f.path === st.openFile)) {
@@ -1115,26 +1176,39 @@ function diffHtml(p) {
       <div class="file-head">
         <span class="path" title="${esc(f.path)}">${esc(f.path)}</span>
         <span class="weight">${MODE[f.mode] || ""} ${f.binary ? (f.picture ? phrase("image") : "binary") : `<span style="color:var(--green)">+${f.added}</span> <span style="color:${removedHue()}">-${f.removed}</span>`}${f.noise ? " · noise" : ""}${attributionSay(p.key, f) ? ` · <span class="by-seat">${attributionSay(p.key, f)}</span>` : ""}</span>
-        <button class="btn" id="pr-seen">${isSeen ? "unmark" : "seen, next"} <kbd>v</kbd></button>
+        <button class="btn" id="pr-seen">${phrase(isSeen ? "unmark" : "seen, next")} <kbd>v</kbd></button>
       </div>
     </div>
     <pre class="diff ${whole(f) ? "plain" : ""}" id="pr-diff">${shotsHtml(p, f)}${f.binary ? (f.picture ? "" : `<div class="raw">${phrase("binary file")}</div>`) : paintDiff(f)}</pre>
   </div>`;
 }
 
+const NAME_WHOLE = 18;
+
+const NAME_TAIL = 10;
+
+function fileNameHtml(path) {
+  if (!codeBeside()) return esc(path);
+  const steps = path.split("/");
+  const name = steps.pop();
+  const cut = name.length > NAME_WHOLE ? name.length - NAME_TAIL : name.length;
+  return `<b><span>${esc(name.slice(0, cut))}</span>${esc(name.slice(cut))}</b>${steps.length ? ` <i>${esc(steps.slice(-2).join("/"))}</i>` : ""}`;
+}
+
 function diffWindowHtml(p, f, isSeen) {
   const queue = prQueueModel(p);
+  const cap = codeBeside() ? `<h2>${esc(phrase("Files"))}${queue.files.length > 1 ? `<small>${queue.files.length}</small>` : ""}</h2>` : `<p class="pw-cap">${esc(queue.caption)}</p>`;
   return `<div class="tab-body pr-split">
     <div class="pr-files" aria-label="${esc(phrase("files"))}">
-      <p class="pw-cap">${esc(queue.caption)}</p>
-      ${queue.files.map((one) => `<button type="button" class="file ${one.here ? "here" : ""} ${one.seen ? "seen" : ""} ${one.noise ? "noisy" : ""}" data-path="${esc(one.path)}" title="${esc(one.hint)}"><span class="mk">${one.mark}</span><span class="name">${esc(one.path)}</span><span class="weight">${one.weight}</span></button>`).join("")}
+      ${cap}
+      ${queue.files.map((one) => `<button type="button" class="file ${one.here ? "here" : ""} ${one.seen ? "seen" : ""} ${one.noise ? "noisy" : ""}" data-path="${esc(one.path)}" title="${esc(one.hint)}"><span class="mk">${one.mark}</span><span class="name">${fileNameHtml(one.path)}</span><span class="weight">${one.weight}</span></button>`).join("")}
     </div>
     <div class="tab-body with-head">
     <div class="file-top">
       <div class="file-head">
         <span class="path" title="${esc(f.path)}">${esc(f.path)}</span>
         <span class="weight">${MODE[f.mode] || ""} ${f.binary ? (f.picture ? phrase("image") : "binary") : `<span class="add">+${f.added}</span> <span class="del">-${f.removed}</span>`}${f.noise ? " · noise" : ""}${attributionSay(p.key, f) ? ` · <span class="by-seat">${attributionSay(p.key, f)}</span>` : ""}</span>
-        <button class="btn" id="pr-seen">${isSeen ? "unmark" : "seen, next"} <kbd>v</kbd></button>
+        ${codeBeside() ? "" : `<button class="btn" id="pr-seen">${phrase(isSeen ? "unmark" : "seen, next")} <kbd>v</kbd></button>`}
       </div>
     </div>
     <pre class="diff ${whole(f) ? "plain" : ""}" id="pr-diff">${shotsHtml(p, f)}${f.binary ? (f.picture ? "" : `<div class="raw">${phrase("binary file")}</div>`) : paintDiff(f)}</pre>
@@ -1149,7 +1223,7 @@ function wireDiff(p) {
   lastPainted = f.path;
   $("pr-diff").addEventListener("scroll", () => { st.scrollTop = $("pr-diff").scrollTop; });
   $("pr-seen").addEventListener("click", () => toggleSeen(p, f));
-  const list = raycastOn() ? $("pr-detail").querySelector(".pr-files") : null;
+  const list = raycastOn() ? $("pr-diff").closest(".pr-split")?.querySelector(".pr-files") : null;
   if (list) {
     list.querySelector(".file.here")?.scrollIntoView({ block: "nearest" });
     list.addEventListener("click", (ev) => {
@@ -1191,7 +1265,8 @@ function checksHtml(p) {
   }
   const broken = checks.filter((c) => c.state === "failed").length;
   const running = checks.filter((c) => c.state === "running").length;
-  const said = broken ? phrase("{n} checks · {broken} failed", { n: checks.length, broken: broken })
+  const said = broken === 1 ? phrase("{n} checks · one failed", { n: checks.length })
+    : broken ? phrase("{n} checks · {broken} failed", { n: checks.length, broken: broken })
     : running ? phrase("{n} checks · {running} still running", { n: checks.length, running: running })
     : phrase("{n} checks · all green", { n: checks.length });
   const runs = [...new Set(checks.map((c) => c.run).filter(Boolean))];
@@ -1201,8 +1276,8 @@ function checksHtml(p) {
     <div class="pr-ck ${c.name === chosen?.name ? "here" : ""}" data-state="${esc(c.state)}" data-check="${esc(c.name)}" title="${esc(c.name)}">
       <span class="mk">${(raycastOn() ? CHECK_RC_MARK : CHECK_MARK)[c.state] || "·"}</span>
       <span class="name">${esc(c.name)}</span>
-      <span class="flow">${esc(c.workflow || (c.run ? "" : "external status"))}</span>
-      <span class="took">${c.state === "running" ? "running" : tookSays(c.took)}</span>
+      <span class="flow">${esc(c.workflow || (c.run ? "" : phrase("external status")))}</span>
+      <span class="took">${c.state === "running" ? phrase("running") : tookSays(c.took)}</span>
     </div>`).join("");
 
   return `<div class="tab-body checks">
@@ -1219,14 +1294,14 @@ function checksHtml(p) {
 function logHtml(p, check) {
   if (!check) return `<div class="pr-joblog"></div>`;
   const head = `<div class="file-head">${raycastOn() ? `<span class="path" data-state="${esc(check.state)}">` : `<span class="path" style="${check.state === "failed" ? `color:${failedHue()}` : ""}">`}${esc(check.name)}</span>
-    <span class="weight">${esc(check.workflow ? `workflow ${check.workflow}` : "external status")} · ${check.state === "running" ? "running" : tookSays(check.took)}</span>
+    <span class="weight">${esc(check.workflow ? `workflow ${check.workflow}` : phrase("external status"))} · ${check.state === "running" ? phrase("running") : tookSays(check.took)}</span>
     ${check.url ? `<a class="btn" href="${esc(check.url)}" target="_blank" rel="noreferrer">${phrase("open on GitHub")}</a>` : ""}</div>`;
 
   if (!check.job) {
     return head + `<div class="pr-joblog"><p class="none">${phrase("This one is not a GitHub Actions job — it reports a status and keeps no log here.")}</p></div>`;
   }
   const log = logs.get(logKey(p.key, check.job));
-  if (log === undefined || log === null) return head + `<div class="pr-joblog"><p class="none">${phrase("reading the log…")}</p></div>`;
+  if (log === undefined || log === null) return head + `<div class="pr-joblog">${cellOn() ? waitHtml("code", phrase("reading the log…")) : `<p class="none">${phrase("reading the log…")}</p>`}</div>`;
   if (log.empty) return head + `<div class="pr-joblog"><p class="none">${esc(log.empty)}</p></div>`;
   if (!log.lines.length) return head + `<div class="pr-joblog"><p class="none">${phrase("This job finished without a failing step.")}</p></div>`;
 
@@ -1253,22 +1328,22 @@ function wireChecks(p) {
 const VERDICT_CLASS = { approved: "verdict-approved", "asked for changes": "verdict-changes" };
 
 function aboutHtml(p) {
-  const said = p.body ? markMd(p.body) : `<span class="none">${phrase("PR with no description")}</span>`;
-  return `<div class="tab-body"><div class="pr-about" id="pr-about" tabindex="-1">${said}</div></div>`;
+  const said = p.body ? prMarkdown(p.body) : `<span class="none">${phrase("PR with no description")}</span>`;
+  return `<div class="tab-body"><div class="pr-about" id="pr-about" tabindex="-1"><div class="pr-md md">${said}</div></div></div>`;
 }
 
 function talkHtml(p) {
   const talk = talks.get(p.key);
-  if (!talk) return `<div class="tab-body"><div class="pr-blank">${phrase("reading the conversation…")}</div></div>`;
+  if (!talk) return `<div class="tab-body">${tellOrShape("talk", phrase("reading the conversation…"))}</div>`;
 
-  const said = talk.length ? `${talk.length} ${talk.length === 1 ? "message" : "messages"}` : "";
+  const said = talk.length ? phrase(talk.length === 1 ? "{n} message" : "{n} messages", { n: talk.length }) : "";
   const opened = `<div class="pr-msg">
       <div class="who"><b>${esc(p.author || "the author")}</b><span>${phrase("opened the PR")}</span></div>
-      <div class="said">${p.body ? markMd(p.body) : `<span style='color:var(--txt-3)'>${phrase("PR with no description")}</span>`}</div>
+      <div class="said pr-md md">${p.body ? prMarkdown(p.body) : `<span style='color:var(--txt-3)'>${phrase("PR with no description")}</span>`}</div>
     </div>`;
 
   const rest = talk.map((t) => {
-    const badge = t.kind === "review" ? `<span class="verdict">${esc(t.verdict || phrase("reviewed"))}</span>`
+    const badge = t.kind === "review" ? `<span class="verdict">${esc(phrase(t.verdict || "reviewed"))}</span>`
       : t.kind === "inline" ? `<span>${phrase("commented on the diff")}</span>`
       : `<span>${phrase("commented")}</span>`;
     const at = t.kind === "inline" && t.path
@@ -1277,7 +1352,7 @@ function talkHtml(p) {
     return `<div class="pr-msg ${VERDICT_CLASS[t.verdict] || ""}">
       <div class="who"><b>${esc(t.who)}</b>${badge}<span class="when">${esc(t.when ? phrase("{when} ago", { when: ago(t.when) }) : "")}</span></div>
       ${at}
-      ${t.body ? `<div class="said">${markMd(t.body)}</div>` : ""}
+      ${t.body ? `<div class="said pr-md md">${prMarkdown(t.body)}</div>` : ""}
     </div>`;
   }).join("");
 
@@ -1291,14 +1366,14 @@ function wireTalk(p) {
   wireLinks(st.reviewChat || p?.session, $("pr-detail"));
   $("pr-detail").querySelectorAll("[data-goto-file]").forEach((el) => el.addEventListener("click", () => {
     st.openFile = el.dataset.gotoFile;
-    st.prTab = "diff";
+    if (!codeBeside()) st.prTab = "diff";
     paintPrs();
   }));
 }
 
 function commitsHtml(p) {
   const list = commits.get(p.key);
-  if (!list) return `<div class="tab-body"><div class="pr-blank">${phrase("reading the commits…")}</div></div>`;
+  if (!list) return `<div class="tab-body">${tellOrShape("rows", phrase("reading the commits…"))}</div>`;
   if (!list.length) return `<div class="tab-body"><div class="pr-blank">${phrase("No commit on this PR.")}</div></div>`;
   const rows = list.map((c) => `
     <div class="pr-cm">
@@ -1629,8 +1704,12 @@ async function reviewPr(p, action) {
 }
 
 function stepFile(step) {
-  if (st.prTab === "about") return $("pr-about")?.scrollBy({ top: step * 64 });
+  if (st.prTab === "about" && !codeBeside()) return $("pr-about")?.scrollBy({ top: step * 64 });
   if (st.prTab === "checks") return stepCheck(step);
+  stepThroughFiles(step);
+}
+
+function stepThroughFiles(step) {
   const target = stepThrough(filesOfPr(), st.openFile, step);
   if (target && target !== st.openFile) { st.openFile = target; paintPrs(); }
 }
@@ -1704,6 +1783,7 @@ function forgetPrPanels() {
   if (st.reviewChat) return;
   prMidSolid?.dispose();
   $("pr-detail").replaceChildren();
+  $("pr-code")?.replaceChildren();
 }
 
 function closePrs() {
@@ -1714,6 +1794,10 @@ function closePrs() {
   st.prBeat = PR_BEAT_AWAY;
   every("prs", PR_BEAT_AWAY, pullPrs);
 }
+
+document.addEventListener("hive:look", () => { if (threadVisible()) paintThread(); });
+
+document.addEventListener("hive:beside", () => { if (prsOnScreen()) paintPrs(); });
 
 $("th-shut").addEventListener("click", (ev) => { ev.stopPropagation(); closeThreadPanel(); });
 
@@ -1784,6 +1868,13 @@ async function registerPr(link) {
   st.openPr = d.key;
   await pullPrs();
   $("pr-url").focus();
+}
+
+function readPrsAgain() {
+  st.prsRead = false;
+  st.prsTrouble = "";
+  paintPrs();
+  refreshPrs();
 }
 
 function refreshPrs() {
@@ -1902,6 +1993,7 @@ function dressPrs() {
     <div class="pw-body">
       <div data-pw-keep="pr-items" class="pw-list" role="listbox" aria-label="${say("Hive pull requests")}"></div>
       <div class="pr-side"></div>
+      <section class="pr-code" id="pr-code" aria-label="${say("What changed")}" data-no-t></section>
     </div>
     <footer class="pw-foot" id="pr-foot" data-no-t></footer>`, {
     on: (dressed) => {
@@ -1934,6 +2026,7 @@ function undressPrs() {
   prFootSolid?.dispose();
   prFootSolid = null;
   undressHost(host);
+  host.classList.remove("beside");
   if (homed) host.append(prMidPanel, prDetailPanel);
   prDetailPanel?.removeAttribute("tabindex");
 }
@@ -1942,19 +2035,20 @@ function paintPrChrome() {
   if (!prsOnScreen() || !$("pr-count")) return;
   const p = st.prs.find((x) => x.key === st.openPr);
   const open = st.prs.filter(prOpen).length;
-  $("pr-count").textContent = open === 1 ? phrase("1 open") : phrase("{n} open", { n: open });
-  $("prs").dataset.blank = st.prs.length ? "no" : "yes";
+  $("pr-url").placeholder = phrase(cellOn() ? "Search or paste a PR link" : "Search by title, repo or author — or paste a PR url");
+  $("pr-count").textContent = prsUncounted() ? "" : open === 1 ? phrase("1 open") : phrase("{n} open", { n: open });
+  $("prs").dataset.blank = st.prs.length || prsWaiting() ? "no" : "yes";
   $("pr-filter").innerHTML = PR_FILTERS.map(([key, say]) => {
     const n = key === "all" ? st.prs.length : key === "failing" ? st.prs.filter((one) => one.ci === "failed").length : st.prs.filter((one) => prSection(one) === key).length;
-    return `<option value="${key}" ${key === (st.prFilter || "all") ? "selected" : ""}>${esc(phrase(say))} · ${n}</option>`;
+    return `<option value="${key}" ${key === (st.prFilter || "all") ? "selected" : ""}>${esc(phrase(say))}${prsUncounted() ? "" : ` · ${n}`}</option>`;
   }).join("");
   $("pr-filter").value = st.prFilter || "all";
   paintPrViewsTrigger($("pr-views"));
   const gauge = prGaugeModel();
   prFootSolid?.show(footModel(panelOf("prs"), {
     icon: "i-pr", title: phrase("PRs"),
-    trail: [p ? `${p.repo.split("/").pop()}#${p.number}` : st.prs.length ? "" : phrase("nothing on the list")],
-    gauge: p && !p.error ? { read: phrase("read"), slice: gauge.slice, full: gauge.full, message: gauge.message, say: `${gauge.lines}/${LINE_CAP} ${phrase("lines")} · ${gauge.minutes} min` } : null
+    trail: [p ? `${p.repo.split("/").pop()}#${p.number}` : st.prs.length || prsUncounted() ? "" : phrase("nothing on the list")],
+    gauge: p && !p.error && !codeBeside() ? { read: phrase("read"), slice: gauge.slice, full: gauge.full, message: gauge.message, say: `${gauge.lines}/${LINE_CAP} ${phrase("lines")} · ${gauge.minutes} min` } : null
   }));
 }
 
@@ -1974,4 +2068,4 @@ followRaycast((on) => {
   if (prListSolid && prsOnScreen()) paintPrs();
 });
 
-export { applyPrView, deleteBranch, loadNewCommits, MERGE_KEY, PR_FILTERS, prFilterSay, PR_SECTIONS, mergeAsk, paintPrChrome, pickPr, prEmptyModel, prKvHtml, prLinkOf, prListWindowModel, prMidWindowModel, prPanelActions, prQueueModel, prSection, prStatus, prsShown, refreshPrs, registerPr, CHECK_MARK, CI_DOT, CLOCK, DAY_NAME, HANDY, MODE, PR_BEAT_AWAY, PR_BEAT_OPEN, PR_BEAT_RUNNING, PR_TABS, SHOT_SIDES, VERDICT_CLASS, askForTab, checksHtml, chosenCheck, closePrs, closeThreadPanel, commits, commitsHtml, diffHtml, diffs, exitReview, faceOf, filesHtml, filesOfPr, forceButton, forgetPrPanels, forgetWhatMoved, hidePr, keepPrBeat, lastPainted, linesThisSession, logHtml, logKey, logs, markCurrent, markMd, mergeButton, mergePr, mergeState, messageRow, movePrPanel, moveThreadPanel, openPrs, openShell, openThreadOf, paintDiff, paintFile, paintMerging, paintPrList, paintPrMid, paintPrTrouble, paintPrs, paintThread, paintThreadActions, passToChat, pickPrTab, pickerHtml, pinToEnd, prDetailPanel, prFileModel, prGaugeModel, prListSolid, prListViewModel, prMidPanel, prMidSolid, prMidViewModel, prMoved, prRowModel, prSeatModel, prVisible, prsOnScreen, pullCommits, pullDiff, pullLog, pullPrs, pullTalk, react, reactionsHtml, readSeen, rerunChecks, reviewHtml, reviewInChat, reviewPr, saveSeen, seen, seenOf, sendToThread, shotSrc, shotsHtml, stepCheck, stepFile, stepPr, tabCount, tabsHtml, talkHtml, talks, tellHive, threadDrafts, threadPanel, threadVisible, toggleSeen, tookSays, toolsHtml, unmarkLast, waitForLanding, wasSeen, whole, wireChecks, wireDiff, wirePrTabs, wireReview, wireTalk, notes, notesOf, pullNotes, noteTargets, notesBarHtml, noteRowHtml, sendNotes, attribution, attributionSay, pullAttribution };
+export { applyPrView, deleteBranch, loadNewCommits, MERGE_KEY, PR_FILTERS, prFilterSay, PR_SECTIONS, mergeAsk, paintPrChrome, pickPr, prEmptyModel, prKvHtml, prLinkOf, prListWindowModel, prMidWindowModel, prPanelActions, prQueueModel, prSection, prStatus, prsShown, refreshPrs, registerPr, CHECK_MARK, CI_DOT, CLOCK, DAY_NAME, HANDY, MODE, PR_BEAT_AWAY, PR_BEAT_OPEN, PR_BEAT_RUNNING, PR_TABS, SHOT_SIDES, VERDICT_CLASS, askForTab, checksHtml, chosenCheck, closePrs, closeThreadPanel, commits, commitsHtml, diffHtml, diffs, exitReview, faceOf, filesHtml, filesOfPr, forceButton, forgetPrPanels, forgetWhatMoved, hidePr, keepPrBeat, lastPainted, linesThisSession, logHtml, logKey, logs, markCurrent, mergeButton, mergePr, mergeState, messageRow, movePrPanel, moveThreadPanel, openPrs, openShell, openThreadOf, paintDiff, paintFile, paintMerging, paintPrList, paintPrMid, paintPrTrouble, paintPrs, paintThread, paintThreadActions, passToChat, pickPrTab, pickerHtml, pinToEnd, prDetailPanel, prFileModel, prGaugeModel, prListSolid, prListViewModel, prMidPanel, prMidSolid, prMidViewModel, prMoved, prRowModel, prSeatModel, prVisible, prsOnScreen, pullCommits, pullDiff, pullLog, pullPrs, pullTalk, react, reactionsHtml, readSeen, rerunChecks, reviewHtml, reviewInChat, reviewPr, saveSeen, seen, seenOf, sendToThread, shotSrc, shotsHtml, stepCheck, stepFile, stepPr, tabCount, tabsHtml, talkHtml, talks, tellHive, threadDrafts, threadPanel, threadVisible, toggleSeen, tookSays, toolsHtml, unmarkLast, waitForLanding, wasSeen, whole, wireChecks, wireDiff, wirePrTabs, wireReview, wireTalk, notes, notesOf, pullNotes, noteTargets, notesBarHtml, noteRowHtml, sendNotes, attribution, attributionSay, pullAttribution };

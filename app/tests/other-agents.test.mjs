@@ -4,7 +4,6 @@ import { readFileSync } from "node:fs";
 
 const server = readFileSync(new URL("../server.mjs", import.meta.url), "utf8");
 const panes = readFileSync(new URL("../src/app/chat-and-panes.js", import.meta.url), "utf8");
-const hubPath = readFileSync(new URL("../lib/hub-path.mjs", import.meta.url), "utf8");
 const cut = (text, from, to) => {
   const a = text.indexOf(from);
   assert.ok(a >= 0, `${from} is not in the source`);
@@ -13,12 +12,12 @@ const cut = (text, from, to) => {
   return text.slice(a, b);
 };
 
-test("the doctor calls a machine ready with any agent signed in, codex, kimi, kiro, cursor or opencode as much as claude", () => {
+test("the doctor calls a machine ready with codex, kimi, kiro, cursor or opencode on it, even with no Claude login", () => {
   const look = cut(server, "async function machineLook()", "function serverAddressOf");
-  assert.match(look, /const \[agents, providers\] = await Promise\.all\(\[otherAgentsOnThisMachine\(\), readProviders\(true\)/);
+  assert.match(look, /const agents = await otherAgentsOnThisMachine\(\);/);
   assert.match(look, /needed: machineNeeds\(d, \{ wantsCluster, anotherAgentHere, agentSignedIn \}\)/, "the claude binary is still demanded of a machine that only runs other agents");
   assert.match(look, /const agentSignedIn = claude\.loggedIn;/);
-  assert.match(look, /machine\.providers\.some\(\(one\) => one\.ready\)/, "a machine with an agent installed but nobody signed in is called ready");
+  assert.match(look, /\(agentSignedIn \|\| anotherAgentHere\)/);
   const deps = cut(server, "const DEPS = [", "];");
   assert.match(deps, /name: "claude".*forSeats: true/);
   const binaries = cut(server, "const SEAT_AGENT_BINARIES = ", ";");
@@ -28,12 +27,12 @@ test("the doctor calls a machine ready with any agent signed in, codex, kimi, ki
 });
 
 test("a hub is recognised by its AGENTS.md as much as by its CLAUDE.md, and a plain folder of repositories is accepted too", () => {
-  assert.match(hubPath, /export const HUB_MARKERS = \["hub\.yaml", "CLAUDE\.md", "AGENTS\.md"\];/);
-  const looks = cut(hubPath, "export function hubLookOf(", "export function makeHub(");
+  assert.match(server, /const HUB_MARKERS = \["hub\.yaml", "CLAUDE\.md", "AGENTS\.md"\];/);
+  const looks = cut(server, "function hubLooks(path)", "async function localClaude");
   assert.match(looks, /instructions: HUB_MARKERS\.some/);
-  assert.equal((looks.match(/ok: false/g) || []).length, 3, "only an empty field, a bad path or a missing folder may refuse the workspace");
-  assert.match(server, /function hubLooks\(path\) \{\n  return hubLookOf\(path, homedir\(\)\);/);
-  const guess = cut(server, "function guessHub()", "function hubLooks(path)");
+  assert.doesNotMatch(looks, /no hub\.yaml, CLAUDE\.md or AGENTS\.md there/, "a folder without instructions is still refused");
+  assert.equal((looks.match(/ok: false/g) || []).length, 2, "only a bad path or a missing folder may refuse the workspace");
+  const guess = cut(server, "function guessHub()", "const HUB_MARKERS");
   assert.match(guess, /HUB_MARKERS\.some/);
 });
 
@@ -41,5 +40,5 @@ test("/config and /agents on a seat of another agent answer with a line, instead
   assert.match(panes, /const CLAUDE_ONLY_COMMANDS = new Set\(\["config", "agents"\]\);/);
   const run = cut(panes, "async function runNativeCommand(e, cmd, arg) {", 'if (cmd === "model" && arg) {');
   assert.match(run, /CLAUDE_ONLY_COMMANDS\.has\(cmd\) && seatAgent\(e\) !== "claude"/);
-  assert.match(run, /is Claude Code's own/);
+  assert.match(run, /only works in chats with Claude/);
 });

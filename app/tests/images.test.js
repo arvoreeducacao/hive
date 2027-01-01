@@ -154,7 +154,7 @@ test("a result that is plain text is left alone", () => {
 const { shotsOfSaid } = await app("session-images");
 
 test("a file:// address in what the model said is the same picture as its path", () => {
-  assert.deepStrictEqual(shotsOfSaid("o print ficou em file:///Users/mateus/.hive/shots/x/card.png"), ["/Users/mateus/.hive/shots/x/card.png"]);
+  assert.deepStrictEqual(shotsOfSaid("o print ficou em file:///Users/milo/.hive/shots/x/card.png"), ["/Users/milo/.hive/shots/x/card.png"]);
 });
 
 test("a file:// address with escaped spaces is unescaped before it is read", () => {
