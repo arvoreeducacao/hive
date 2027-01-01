@@ -2,6 +2,7 @@ import { linkApp } from "/phone/app-link.mjs";
 import { OLD_FOR_FILES, filesOf, leftFilesBehind, splitAttached } from "/phone/attached.mjs";
 import { receiveShared } from "/phone/shared.mjs";
 import { createRecents, recentChats } from "/phone/recents.mjs";
+import { catalogIn, isAsleep, modelRow } from "/phone/models.mjs";
 import { fromStdB64, toB64 } from "/phone/crypto.mjs";
 import { Device } from "/phone/device.mjs";
 import { avatarFor, avatarSvg, parseAvatar } from "/phone/avatar.mjs";
@@ -472,6 +473,7 @@ const PT_BR = {
   "which login": "qual conta",
   "which repository": "qual repositório",
   "this model has no levels": "este modelo não tem níveis",
+  "this chat did not say what it can run": "este chat não disse o que consegue rodar",
   "no login on the computer for this agent": "nenhuma conta no computador pra este agente",
   "the chat did not answer in time": "o chat não respondeu a tempo",
   "changed: {v}": "trocado: {v}",
@@ -991,7 +993,7 @@ function paintPills() {
   $("pills").hidden = false;
   $("pillModel").textContent = on.model ? shortModel(on.model) : t("default");
   $("pillModel").title = t("model");
-  $("pillEffort").textContent = sentence(on.effort || t("auto"));
+  $("pillEffort").textContent = sentence(on.effort || known?.current?.effort || t("auto"));
   $("pillEffort").title = t("effort");
   $("pillAccount").hidden = seat.runnerKind !== "mac" || !account;
   $("pillAccount").textContent = account;
@@ -1024,9 +1026,19 @@ async function catalogOf(seatId, refresh = false) {
   const known = catalogs.get(seatId);
   if (known && !refresh && Date.now() - known.at < 5 * 60 * 1000) return known;
   const reply = await control(seatId, { op: "catalog", ...(refresh ? { refresh: true } : {}) }, 30000);
-  const held = { at: Date.now(), models: reply.models || [], current: reply.current || {}, agent: reply.agent || "" };
+  const held = { at: Date.now(), ...catalogIn(reply) };
   catalogs.set(seatId, held);
   return held;
+}
+
+async function modelsOf(seatId, on) {
+  try { return await catalogOf(seatId); }
+  catch (wrong) {
+    if (!isAsleep(wrong) || device.seats.get(seatId)?.runnerKind !== "mac") throw wrong;
+    const said = await providerList();
+    const agent = on.agent || said.defaultAgent || "claude";
+    return { models: said.models?.[agent] || [], current: {}, agent };
+  }
 }
 
 async function providerList() {
@@ -1117,7 +1129,7 @@ function paintAbout() {
   $("aboutMeta").textContent = whereRuns(seat);
   const rows = [
     sheetRow({ label: t("model"), value: on.model ? shortModel(on.model) : t("default"), next: true, onPick: into("model") }),
-    sheetRow({ label: t("effort"), value: sentence(on.effort || t("auto")), next: true, onPick: into("effort") })
+    sheetRow({ label: t("effort"), value: sentence(on.effort || catalogs.get(shown)?.current?.effort || t("auto")), next: true, onPick: into("effort") })
   ];
   if (seat.runnerKind === "mac") rows.push(sheetRow({ label: t("account"), value: account, next: true, onPick: into("account") }));
   const kids = kidsOf(shown);
@@ -1191,16 +1203,17 @@ async function pickForSeat(kind) {
       openPicker({ title: titles.account, meta: found?.label || agent, items: accounts, current: on.account || known?.current?.account || "", none: t("no login on the computer for this agent"), onPick: (account) => switchSeat(seatId, { op: "setAccount", account }, account) });
       return;
     }
-    const known = await catalogOf(seatId);
+    const known = await modelsOf(seatId, on);
     if (shown !== seatId) return;
+    const model = on.model || known.current?.model || "";
+    const row = modelRow(known.models, model);
     if (kind === "model") {
-      const items = known.models.map((one) => ({ value: one.value, label: one.label || one.value, group: one.group || "", hint: "" }));
-      openPicker({ title: titles.model, meta: sentence(known.agent || on.agent || ""), items, current: on.model || known.current?.model || "", none: t("asking the chat what it can run…"), onPick: (model) => switchSeat(seatId, { op: "setModel", model }, shortModel(model)) });
+      const items = known.models.map((one) => ({ value: one.value, label: one.value === "default" ? t("the account default") : one.label || one.value, group: one.group || "", hint: "" }));
+      openPicker({ title: titles.model, meta: sentence(known.agent || on.agent || ""), items, current: row?.value || "", none: t("this chat did not say what it can run"), onPick: (picked) => switchSeat(seatId, { op: "setModel", model: picked }, items.find((one) => one.value === picked)?.label || shortModel(picked)) });
       return;
     }
-    const model = on.model || known.current?.model || "";
-    const row = known.models.find((one) => one.value === model) || known.models.find((one) => one.isDefault);
-    const levels = (row?.efforts || []).map((one) => ({ value: one, label: sentence(one), hint: one === row?.defaultEffort ? t("default") : "" }));
+    const thinks = row || modelRow(known.models, "");
+    const levels = (thinks?.efforts || []).map((one) => ({ value: one, label: sentence(one), hint: one === thinks?.defaultEffort ? t("default") : "" }));
     openPicker({ title: titles.effort, meta: shortModel(model), items: levels, current: on.effort || known.current?.effort || "", none: t("this model has no levels"), onPick: (level) => switchSeat(seatId, { op: "setEffort", level }, level) });
   } catch (wrong) {
     closePicker();
@@ -1211,6 +1224,7 @@ async function pickForSeat(kind) {
 async function switchSeat(seatId, payload, said) {
   try {
     await control(seatId, payload);
+    catalogs.delete(seatId);
     toast(t("changed: {v}", { v: said }));
     paintPills();
   } catch (wrong) { toast(wrong.message); }

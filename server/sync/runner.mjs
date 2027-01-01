@@ -772,9 +772,10 @@ export function createRunner({ device, base, seats, parents = async () => [], sa
   }
 
   function replyOf(reply) {
-    const { ok, error, ...rest } = reply || {};
+    const { ok, error, data, ...flat } = reply || {};
+    const rest = Array.isArray(data) ? { ...flat, data } : { ...flat, ...data };
     if (Array.isArray(rest.models)) {
-      rest.models = rest.models.slice(0, 80).map((one) => ({ value: cut(one.value, 120), label: cut(one.label, 80), group: cut(one.group || "", 40), efforts: (Array.isArray(one.efforts) ? one.efforts : []).map((e) => cut(typeof e === "string" ? e : e?.value, 24)).filter(Boolean), defaultEffort: cut(one.defaultEffort || "", 24), isDefault: !!one.isDefault }));
+      rest.models = rest.models.filter((one) => !one.needsVersion).slice(0, 80).map((one) => ({ value: cut(one.value, 120), label: cut(one.label, 80), group: cut(one.group || "", 40), resolved: cut(one.resolved || "", 120), efforts: (Array.isArray(one.efforts) ? one.efforts : []).map((e) => cut(typeof e === "string" ? e : e?.value, 24)).filter(Boolean), defaultEffort: cut(one.defaultEffort || "", 24), isDefault: !!one.isDefault }));
     }
     let text = JSON.stringify(rest);
     if (text.length > REPLY_CEILING && Array.isArray(rest.models)) { rest.models = rest.models.slice(0, 30); text = JSON.stringify(rest); }

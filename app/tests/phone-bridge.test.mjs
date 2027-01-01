@@ -58,7 +58,7 @@ async function stage() {
     connection.on("data", (chunk) => {
       const said = JSON.parse(String(chunk).trim());
       typed.push(said);
-      const reply = said.type === "control" ? (said.op === "catalog" ? { ok: true, models: [{ value: "opus-5", label: "Opus 5", efforts: ["low", "high"] }], current: { model: "opus-5", effort: "high", account: "acme" } } : { ok: true, model: said.model, level: said.level }) : { ok: true };
+      const reply = said.type === "control" ? (said.op === "catalog" ? { ok: true, data: { agent: "claude", models: [{ value: "opus-5", label: "Opus 5", resolved: "claude-opus-5", efforts: [{ value: "low", label: "low" }, { value: "high", label: "high" }] }], current: { model: "opus-5", effort: "high", account: "acme" } } } : { ok: true, data: { model: said.model, level: said.level } }) : { ok: true };
       connection.write(`${JSON.stringify(reply)}\n`);
     });
   });
@@ -144,7 +144,8 @@ test("with the switch on, the bridge enrolls this machine, mints a code, hands t
     await phone.intend(chat, { type: "control", op: "catalog" });
     await waitFor(() => phone.replica.get(chat).events.some((one) => one.value?.type === "intent-done" && one.value.reply?.models));
     const catalog = phone.replica.get(chat).events.find((one) => one.value?.type === "intent-done" && one.value.reply?.models).value.reply;
-    assert.equal(catalog.models[0].label, "Opus 5");
+    assert.deepEqual(catalog.models, [{ value: "opus-5", label: "Opus 5", group: "", resolved: "claude-opus-5", efforts: ["low", "high"], defaultEffort: "", isDefault: false }], "the phone reads the list at the top of the answer, with the levels as words");
+    assert.equal(catalog.agent, "claude");
     assert.deepEqual(catalog.current, { model: "opus-5", effort: "high", account: "acme" });
     await phone.intend(chat, { type: "control", op: "setModel", model: "opus-5" });
     await waitFor(() => it.typed.some((one) => one.type === "control" && one.op === "setModel"));
