@@ -15,8 +15,8 @@ export function createUnsent(store) {
     trying: (id) => trying.has(id),
     async load() { held = (await store.get(KEY)) || {}; },
     waiting: () => Object.entries(held).flatMap(([seat, list]) => list.filter((one) => one.waits).map((one) => ({ seat, one }))).sort((a, b) => a.one.at - b.one.at),
-    add(seat, { id, text, pictures = [], error = "", at = Date.now(), waits = false }) {
-      held[seat] = [...of(seat), { id, text, pictures: pictures.map(pictureKept), error, at, ...(waits ? { waits } : {}) }].slice(-KEPT);
+    add(seat, { id, text, pictures = [], files = [], error = "", at = Date.now(), waits = false }) {
+      held[seat] = [...of(seat), { id, text, pictures: pictures.map(pictureKept), files: [...files], error, at, ...(waits ? { waits } : {}) }].slice(-KEPT);
       return save();
     },
     take(seat, id) {

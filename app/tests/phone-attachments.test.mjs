@@ -4,7 +4,8 @@ import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync } from "node
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { withoutAttached } from "../lib/attached-words.mjs";
-import { keepPhoneAttachment, phoneAttachmentPaths, withAttachments } from "../lib/phone-attachments.mjs";
+import { keepPhoneAttachment, phoneAttachmentPaths } from "../lib/phone-attachments.mjs";
+import { withAttachments } from "../../server/sync/attachments.mjs";
 
 const inFolder = async (run) => {
   const root = mkdtempSync(join(tmpdir(), "hive-phone-attachments-"));

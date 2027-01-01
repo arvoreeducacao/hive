@@ -327,6 +327,7 @@ test("a chat asked for from the phone is opened by the bridge with the desktop's
     assert.deepEqual(opened.at(-1).images, sent.map((one) => join(pictureDir, one)), "a chat may open from pictures alone");
     assert.equal(opened[0].images, undefined);
 
+    assert.deepEqual(await phone.ask(it.mac.fingerprint, "attachment", { check: true }), { chats: true }, "the phone cannot tell that an open chat takes files");
     const { attachment } = await phone.ask(it.mac.fingerprint, "attachment", { name: "plan.pdf", data: "AQID" });
     const read = await phone.askBirth(it.mac.fingerprint, { prompt: "read this", where: "local", attachments: [attachment] });
     await waitFor(() => heard.some((one) => one.kind === "birth-done" && one.id === read.id));
