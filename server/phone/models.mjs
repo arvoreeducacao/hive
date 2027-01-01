@@ -27,3 +27,9 @@ export function catalogIn(reply) {
     agent: said.agent || ""
   };
 }
+
+export function modelsFrom(said, agent = "") {
+  const wanted = agent || said?.defaultAgent || "claude";
+  const known = catalogIn({ models: said?.models?.[wanted], agent: wanted });
+  return known.models.length ? known : null;
+}

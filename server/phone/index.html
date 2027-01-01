@@ -18,7 +18,7 @@
   * { box-sizing: border-box; }
   [hidden] { display: none !important; }
   html { height: 100%; overflow: hidden; background: var(--bg); }
-  body { margin: 0; position: fixed; left: 0; right: 0; top: var(--view-top, 0px); height: var(--view-h, 100%); overflow: hidden; background: var(--bg); color: var(--txt); font-family: var(--ui); font-size: 16px; line-height: 1.45; -webkit-font-smoothing: antialiased; -webkit-text-size-adjust: 100%; display: flex; flex-direction: column; overscroll-behavior: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; touch-action: manipulation; }
+  body { margin: 0; position: fixed; left: 0; right: 0; top: var(--view-top, 0px); height: var(--view-h, 100%); transition: height .3s cubic-bezier(.38, .7, .125, 1); overflow: hidden; background: var(--bg); color: var(--txt); font-family: var(--ui); font-size: 16px; line-height: 1.45; -webkit-font-smoothing: antialiased; -webkit-text-size-adjust: 100%; display: flex; flex-direction: column; overscroll-behavior: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; touch-action: manipulation; }
   html.typing { --foot: 8px; }
   button, input, textarea { font: inherit; color: inherit; }
   button { -webkit-tap-highlight-color: transparent; background: none; border: 0; padding: 0; margin: 0; cursor: pointer; text-align: inherit; }
@@ -27,7 +27,7 @@
   .up::first-letter, .note.bad::first-letter { text-transform: uppercase; }
   main { flex: 1; position: relative; min-height: 0; overflow: hidden; overflow: clip; }
   .edge { display: none; }
-  html.in-app .edge { display: block; position: absolute; inset: 0 0 auto; height: max(0px, 4px - var(--head)); z-index: 4; background: var(--void, var(--bg)); }
+  html.in-app .edge { display: block; position: absolute; inset: 0 0 auto; height: 4px; z-index: 4; opacity: 0; background: var(--void, var(--bg)); }
   .screen { position: absolute; inset: 0; display: flex; flex-direction: column; background: var(--bg); visibility: hidden; }
   .screen.on { visibility: visible; }
   .screen.pushed { z-index: 2; transform: translateX(calc(100% + 40px)); box-shadow: 0 0 40px rgba(0, 0, 0, .6); transition: transform .42s var(--ease), visibility 0s linear .42s; touch-action: pan-y; }
@@ -507,7 +507,7 @@
   .card code { font-family: var(--mono); font-size: 13px; color: var(--txt3); overflow-wrap: anywhere; -webkit-user-select: text; user-select: text; }
   .card :is(.btn, .seg) { margin-top: 8px; }
 
-  .sheetWrap { position: absolute; inset: 0; z-index: 6; visibility: hidden; transition: visibility 0s linear .36s; }
+  .sheetWrap { position: fixed; inset: 0; z-index: 6; visibility: hidden; transition: visibility 0s linear .36s; }
   .sheetWrap.on { visibility: visible; transition: none; }
   .backdrop { position: absolute; inset: 0; background: rgba(0, 0, 0, .55); opacity: 0; transition: opacity .3s; }
   .sheetWrap.on .backdrop { opacity: 1; }

@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-import { catalogIn, isAsleep, modelRow } from "../phone/models.mjs";
+import { catalogIn, isAsleep, modelRow, modelsFrom } from "../phone/models.mjs";
 import { answerWhileAsleep } from "../engine/seat-memory.mjs";
 
 const MODELS = [
@@ -37,4 +37,12 @@ test("the list opens whether the computer already takes the answer of the chat o
   assert.deepEqual(catalogIn(fresh), fresh);
   assert.deepEqual(catalogIn(wrapped), fresh);
   assert.deepEqual(catalogIn({ error: "the reply was too big to carry" }), { models: [], current: {}, agent: "" });
+});
+
+test("the list of the computer serves the chat, by the agent the chat runs", () => {
+  const said = { defaultAgent: "claude", models: { claude: MODELS, codex: [{ value: "gpt-6", efforts: [{ value: "low" }] }], grok: [] } };
+  assert.deepEqual(modelsFrom(said).models.map((one) => one.value), ["default", "opus", "haiku"]);
+  assert.deepEqual(modelsFrom(said, "codex"), { models: [{ value: "gpt-6", efforts: ["low"] }], current: {}, agent: "codex" });
+  assert.equal(modelsFrom(said, "grok"), null, "with nothing to show, the chat is asked");
+  assert.equal(modelsFrom(null), null);
 });
