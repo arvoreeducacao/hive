@@ -16,10 +16,6 @@ const SHOWN_KINDS = [
   ["audio", /\.(?:mp3|m4a|aac|wav|ogg|oga|opus|flac)$/i],
   ["pdf", /\.pdf$/i]
 ];
-const SHELF_LINK = /hive:\/\/shelf\/([a-z0-9][a-z0-9-]{0,59})((?:\?[\w=&;-]*)?(?:#[\w-]+)?)/g;
-const SHELF_ALONE = /^hive:\/\/shelf\/([a-z0-9][a-z0-9-]{0,59})((?:\?[\w=&;-]*)?(?:#[\w-]+)?)$/;
-const SHELF_TABS = ["documento", "telas", "plano", "lente"];
-const SHELF_TRAIL = /(?:&(?:quot|#39|gt|lt|amp);|[.,;:!?)\]…*~])+$/;
 const SEAT_LINK = /hive:\/\/seat\/([A-Za-z0-9._-]{1,80})/g;
 const SEAT_ALONE = /^hive:\/\/seat\/([A-Za-z0-9._-]{1,80})\/?$/;
 
@@ -115,16 +111,6 @@ function languageIcon(lang, title) {
   return `<svg class="md-i md-lang md-lang-badge" data-badge="${escapeHtml(look.badge)}"${tone} viewBox="0 0 16 16" aria-hidden="true"><rect width="16" height="16" rx="3.5"/><text x="8" y="${look.badge.length > 2 ? 10.4 : 10.9}" text-anchor="middle" font-size="${size}" font-weight="700">${escapeHtml(look.badge)}</text></svg>`;
 }
 
-const shelfAnchor = (slug, tail, shown) => {
-  const raw = String(tail || "");
-  const cut = raw.indexOf("#");
-  const at = cut < 0 ? "" : raw.slice(cut + 1).replace(/[^\w-]/g, "");
-  const asked = new URLSearchParams((cut < 0 ? raw : raw.slice(0, cut)).replace(/^\?/, "").replaceAll("&amp;", "&"));
-  const tab = SHELF_TABS.includes(asked.get("tab")) ? asked.get("tab") : "";
-  const version = Number(asked.get("v")) > 0 ? String(Number(asked.get("v"))) : "";
-  return `<a href="#" class="md-shelf" data-slug="${slug}" data-tab="${tab}" data-v="${version}" data-at="${at}" title="${phrase("opens the page in a seat of its own")}">${shown}</a>`;
-};
-
 const seatAnchor = (name, shown) => `<a href="#" class="md-seat" data-seat="${name}">${shown}</a>`;
 
 const fileAnchor = (target, shown) => `<a href="#" class="md-file" data-path="${target}">${shown}</a>`;
@@ -178,8 +164,6 @@ const emphasis = (s) => s
 
 function codeSpan(text) {
   const chip = `<code>${text}</code>`;
-  const alone = SHELF_ALONE.exec(String(text).trim());
-  if (alone) return shelfAnchor(alone[1], alone[2], chip);
   const seat = SEAT_ALONE.exec(String(text).trim());
   if (seat) return seatAnchor(seat[1], chip);
   const path = filePathCandidate(decodeHtml(text));
@@ -215,9 +199,8 @@ function inline(text) {
       const file = filePathCandidate(path, true);
       return file ? keep(fileAnchor(escapeDecoded(file), alt || escapeDecoded(file.split("/").pop()))) : m;
     })
-    .replace(/\[([^\]\n]+)\]\(hive:\/\/shelf\/([a-z0-9][a-z0-9-]{0,59})((?:\?[\w=&;-]*)?(?:#[\w-]+)?)\)/g, (m, label, slug, tail) =>
-      keep(shelfAnchor(slug, tail, emphasis(label))))
     .replace(/\[([^\]\n]+)\]\(hive:\/\/seat\/([A-Za-z0-9._-]{1,80})\/?\)/g, (m, label, name) => keep(seatAnchor(name, emphasis(label))))
+    .replace(/\[([^\]\n]+)\]\(hive:\/\/shelf\/[^)\s]*\)/g, (m, label) => label)
     .replace(/\[([^\]\n]+)\]\((https?:\/\/[^)\s]+)\)/g, (m, label, url) =>
       keep(`<a href="${url}" target="_blank" rel="noreferrer">${emphasis(label)}</a>`))
     .replace(/(^|[^!])\[([^\]\n]+)\]\((?:&lt;([^)\n]+?)&gt;|([^)\s]+))\)/g, (m, lead, label, angled, target) => {
@@ -226,11 +209,6 @@ function inline(text) {
       try { path = decodeURIComponent(wanted); } catch {}
       const file = filePathCandidate(path, true);
       return file ? lead + keep(fileAnchor(escapeDecoded(file), emphasis(label))) : m;
-    })
-    .replace(SHELF_LINK, (whole, slug) => {
-      const clean = whole.replace(SHELF_TRAIL, "");
-      const trimmed = clean.slice(`hive://shelf/${slug}`.length);
-      return keep(shelfAnchor(slug, trimmed, clean)) + whole.slice(clean.length);
     })
     .replace(SEAT_LINK, (whole, name) => {
       const clean = name.replace(/[.]+$/, "");

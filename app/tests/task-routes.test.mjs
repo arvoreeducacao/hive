@@ -254,8 +254,8 @@ test("opening answers at once saying the team's fetch is running, and the next l
   assert.deepEqual(next.tasks.map((one) => one.text), ["veio do time"]);
 });
 
-test("with a company Drive tasks are personal: the list says there is no shelf and a team task is refused, while a private one still saves", async () => {
-  const personal = "no shelf repo for tasks: with a company Drive tasks are personal";
+test("without a shelf repo tasks are personal: the list says there is none and a team task is refused, while a private one still saves", async () => {
+  const personal = "no shelf repo yet: write the address of a private repo under 'shelf' in ~/.hive/config.jsonc";
   const h = harness({ pull: async () => ({ error: personal }) });
   const listed = await h.call("GET", "/api/tasks");
   assert.equal(listed.value.shelf, "none");

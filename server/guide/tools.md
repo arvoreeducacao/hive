@@ -8,7 +8,7 @@ Every tool in this topic is a tool of the `hive` MCP server that each seat gets.
 
 - `read`: `browser_screenshot`, `browser_snapshot`, `browser_cookies`, `browser_console`, `browser_network`, `device_screenshot`, `device_tree`, `device_logs`, `html_preview`, `html_render`, `pull_request_read`, `pull_request_list`, `ci_logs`.
 - `operate`: everything that acts: `browser_navigate`, `browser_profile`, `browser_resize`, `browser_eval`, `browser_click`, `browser_hover`, `browser_type`, `browser_select_option`, `browser_press_key`, `browser_wait_for`, `browser_tabs`, `browser_back`, `browser_forward`, `browser_reload`, `browser_upload`, `browser_downloads`, `browser_dialog`, `browser_fill_form`, `browser_drag`, `browser_pdf`, all other `device_*` tools, `park`, `task`, `buzz`, `reply_on_slack`, `ask_person`, `connect_person`, `request_secret`, `browser_fill_secret`, `pull_request_create`, `pull_request_update`, `pull_request_respond`, `ci_rerun`.
-- `full`: `browser_set_cookie`, `pull_request_merge` and `theme_set` (plus `spawn` and `publish`). `theme_read` needs only `read`.
+- `full`: `browser_set_cookie`, `pull_request_merge` and `theme_set` (plus `spawn`). `theme_read` needs only `read`.
 
 A call above the ceiling fails with "this chat runs with a "<ceiling>" ceiling". The browser, device, task, secret, buzz, Slack and pull request tools also need a chat with a seat name; an agent outside the Hive (a plain terminal) gets an error that it has no seat. They talk to the Hive app on the same machine, so the app must be open there: otherwise the error is "no hive answering on this machine".
 
@@ -19,7 +19,7 @@ Each seat has its own browser inside the Hive app, shown in the browser pane of 
 - The seat drives its own tab. `browser_navigate` loads the page whether or not the pane is open, and never takes over the tab the person is reading. Navigating again reuses the same tab.
 - A page the seat opens has its sound off, so a page nobody is looking at does not play anything on the computer of the person. The sound comes on when the person clicks in the page or types an address in that tab, and goes off again when the seat opens another address.
 - A seat has at most 5 web tabs. `browser_tabs` lists, opens, selects and closes them.
-- An address like `localhost:3000` becomes `http://localhost:3000`; a bare host becomes `https://`. A shelf address opens the shelf page itself, with its tab rail; when the Hive knows a company Drive, it opens the page on the Drive instead (see the "team-and-cloud" topic).
+- An address like `localhost:3000` becomes `http://localhost:3000`; a bare host becomes `https://`.
 - The pages live in the Hive desktop window. The pane does not have to be open, but the app must run. A Hive opened outside the desktop app has no browser pane ("driving a page needs the desktop app").
 - A page that is off screen and untouched for 30 minutes is unloaded, and the card chip says "asleep". The next browser tool loads it again (a reload).
 
@@ -91,7 +91,6 @@ Timeouts: a screenshot, eval, cookie, profile, viewport or console call gives up
 - Selecting text on the page shows a "quote" button that adds the quote to the message box.
 - The first "browser" button opens the page in the person's default browser.
 - The close button only hides the pane: "the pages stay open and the seat keeps using them".
-- On a shelf page, the pane adds "copy link" and "ask for a change" (see the "team-and-cloud" topic). With a company Drive set there is no shelf page in the pane, only the Drive page.
 
 ## Canopy: browser tabs driven outside the Hive
 
@@ -176,7 +175,7 @@ The `task(text)` tool writes one line into it, private to the person and marked 
 
 - The person's name in the Hive must be set (`HIVE_DEV`). Without it: "this hive has no name for you yet — set HIVE_DEV before writing tasks".
 - A task is one line of up to 300 characters; a comment is up to 2000 characters.
-- "Who sees it": "just me" ("stays on this machine", in `~/.hive/tasks.json`), "team" ("everyone who uses the hive"), "people" ("only the people you pick") or "a group" ("everyone in the group"). Shared tasks and groups live in the team's shelf repo (see the "team-and-cloud" topic); if it is unreachable, sharing fails. Once the hive knows a company Drive, tasks are personal: "Who sees it" offers only "just me", and the tasks the team used to share on the shelf are kept as one page in the team's Drive folder.
+- "Who sees it": "just me" ("stays on this machine", in `~/.hive/tasks.json`), "team" ("everyone who uses the hive"), "people" ("only the people you pick") or "a group" ("everyone in the group"). Shared tasks and groups live in the team's shelf repo (see the "team-and-cloud" topic); if it is unreachable, sharing fails. With no `shelf` repo set, tasks are personal and "Who sees it" offers only "just me".
 - Only the author edits, marks done or removes a task; others can comment.
 - "Start a chat" opens a new chat whose mission is the task, with its last six comments; the task's text is the chat's errand. "or hand it to an open chat…" sends the task to a chat that is already open.
 - In a comment on your own task, `@<chat name>` sends that comment to the open chat with that name.

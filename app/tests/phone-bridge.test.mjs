@@ -401,7 +401,7 @@ test("the bridge answers the phone's asks with what the desktop knows, and says 
     assert.deepEqual(people.people.map((one) => one.name), ["milo", "luis"]);
     const files = await phone.ask(it.mac.fingerprint, "files", { seat: "cadencia", where: "local", q: "broker" });
     assert.deepEqual(files.files, ["src/broker.ts", "docs/broker.md"]);
-    await assert.rejects(() => phone.ask(it.mac.fingerprint, "shelf", { slug: "x" }), /does not answer that/);
+    await assert.rejects(() => phone.ask(it.mac.fingerprint, "providers", {}), /does not answer that/);
     phone.stream?.stop();
   } finally {
     bridge.stop();

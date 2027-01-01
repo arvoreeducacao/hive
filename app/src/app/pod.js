@@ -5,7 +5,6 @@ import { releaseKeyboard } from "./focus-navigation.js";
 import { readInvite } from "./invite-scene.js";
 import { closeMore } from "./new-chat.js";
 import { closeMacForm, forgetMac, openMac, pullMacs, sendMacForm, setMacForm } from "./other-macs.js";
-import { closeShelf, shelfOnScreen } from "./shelf.js";
 import { toClipboard } from "./terminal-history.js";
 import { closePrs, exitReview, prsOnScreen } from "./thread.js";
 import { closeUsage, usageOnScreen } from "./usage.js";
@@ -895,7 +894,6 @@ function openPortaria() {
   if (prsOnScreen()) closePrs();
   if (usageOnScreen()) closeUsage();
   if (wsOnScreen()) closeWorkspace();
-  if (shelfOnScreen()) closeShelf();
   $("portaria").hidden = false;
   paintPortaria();
   pullPortaria();

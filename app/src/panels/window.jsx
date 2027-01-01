@@ -41,7 +41,7 @@ export function Head(props) {
   );
 }
 
-export function FootParts(props) {
+function FootParts(props) {
   const f = () => props.model;
   return (
     <>

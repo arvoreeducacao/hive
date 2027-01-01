@@ -9,7 +9,7 @@ import { join, basename, dirname } from "node:path";
 import { request } from "node:http";
 import { birthsLeft, seatTitle } from "../engine/protocol.mjs";
 import { PROVIDER_IDS } from "../engine/providers.mjs";
-import { socketPathFor, canonicalLabel, shelfPageUrl, shelfDeepLink } from "../door.mjs";
+import { socketPathFor } from "../door.mjs";
 
 import { stateDir, sideOf, tmuxSession, seatSockPath, isSeatNamedPipe } from "../engine/paths.mjs";
 import { transcriptEntry } from "../provider-transfer.mjs";
@@ -889,108 +889,6 @@ export async function watchPrs({ on, env = process.env, ask = askTheApp } = {}) 
   const done = await ask(door, "POST", "/api/pr-watch", { name: self.name, on: on === true });
   if (!done.ok) return { error: done.error || "the hive would not change the watch" };
   return on === true ? { watch: done.said?.watch || { keys: [], wakes: 0, cap: 0 } } : { stopped: true };
-}
-
-function drivePublished(said, fallbackTitle) {
-  const drive = said?.drive || {};
-  return {
-    on: "drive",
-    title: drive.title || fallbackTitle,
-    label: drive.label || "",
-    status: drive.status || "",
-    tab: drive.tab || "",
-    version: Number(drive.version) || 0,
-    created: drive.created === true,
-    unchanged: drive.unchanged === true,
-    moved: drive.moved === true,
-    url: drive.url || "",
-    ...(drive.document ? { document: drive.document } : {})
-  };
-}
-
-export async function publishProposal({ proposal, page, label = "", reopen = false, env = process.env, ask = askTheApp } = {}) {
-  const self = await me(env);
-  if (!self.name) return { error: "this session has no seat — publish from a chat in the hive" };
-  const title = String(page || "").trim();
-  if (!title) return { error: "which page does this proposal belong to? give the page's title, the same <title> as its RFC and plan" };
-  const door = hiveDoor(self.base);
-  if (!existsSync(door)) return { error: "no hive answering on this machine — the app has to be open to publish" };
-
-  const named = canonicalLabel(label);
-  const sent = await ask(door, "POST", "/api/shelf/publish", { name: self.name, where: self.side, proposal: String(proposal || ""), title, label: named, tab: "telas", reopen: Boolean(reopen), at: Date.now() });
-  if (!sent.ok) return { error: `the proposal did not go up: ${sent.error || "no reason given"}` };
-  if (!sent.said?.meta) return { ...drivePublished(sent.said, title), proposal: String(proposal || "") };
-  const meta = sent.said.meta;
-  const listed = meta.tabs?.telas?.proposals || [];
-  const added = sent.said.proposal || listed[listed.length - 1] || {};
-  return {
-    on: "shelf",
-    title: meta.title || title,
-    label: meta.label || "",
-    slug: meta.slug || "",
-    tab: "telas",
-    proposal: added,
-    proposals: listed.length,
-    pushed: Boolean(sent.said.pushed),
-    url: shelfDeepLink(meta.slug, "telas", listed.length),
-    held: sent.said.held || ""
-  };
-}
-
-export async function publishPage({ path, page = "", label = "", tab = "", reopen = false, model = "", documentVersion = 0, env = process.env, ask = askTheApp } = {}) {
-  const self = await me(env);
-  if (!self.name) return { error: "this session has no seat — publish from a chat in the hive" };
-  const markdown = /\.md$/i.test(String(path || ""));
-  if (!markdown && !/\.html?$/i.test(String(path || ""))) return { error: "a page is an html file, or a Markdown file given with the page's title" };
-  const title = String(page || "").trim();
-  if (markdown && !title) return { error: "which page is this Markdown for? give the page's title, the same <title> as its RFC and plan" };
-  const version = Number(documentVersion ?? 0);
-  if (markdown && (!Number.isInteger(version) || version < 0)) return { error: "document_version is the whole number the Drive named when it said the document changed" };
-  const door = hiveDoor(self.base);
-  if (!existsSync(door)) return { error: "no hive answering on this machine — the app has to be open where the page is" };
-
-  const at = Date.now();
-  const named = canonicalLabel(label);
-  const body = { name: self.name, where: self.side, path, label: named, tab, url: "", reopen: Boolean(reopen), model: String(model || ""), at };
-  const sent = await ask(door, "POST", "/api/shelf/publish", markdown ? { ...body, title, ...(version ? { documentVersion: version } : {}) } : body);
-  if (!sent.ok && markdown) return { error: sent.error || "the Markdown did not go up: no reason given" };
-  if (!sent.ok) return { error: `the page is kept on this machine, but it did not go up: ${sent.error || "no reason given"}` };
-  if (!sent.said?.meta) return drivePublished(sent.said, "");
-  const shelf = await ask(door, "GET", "/api/shelf");
-  const meta = sent.said.meta;
-  const kind = sent.said.tab || "";
-  const versions = meta.tabs?.[kind]?.versions || [];
-  const head = versions[versions.length - 1];
-  return {
-    on: "shelf",
-    title: meta.title || "",
-    label: meta.label || named,
-    slug: meta.slug || "",
-    tab: kind,
-    version: head?.n || 0,
-    pushed: Boolean(sent.said.pushed),
-    url: shelfDeepLink(meta.slug, kind, head?.n || 0),
-    source: shelfPageUrl(shelf.said?.repo || "", meta.slug, kind, head?.n || 0),
-    held: sent.said.held || ""
-  };
-}
-
-export async function answerOnPage({ slug, thread, text, env = process.env, ask = askTheApp } = {}) {
-  const self = await me(env);
-  if (!self.name) return { error: "this session has no seat — answer from a chat in the hive" };
-  const page = String(slug || "").trim();
-  if (!page) return { error: "which page? give the slug the question came from" };
-  const id = String(thread || "").trim();
-  if (!id) return { error: "which conversation? give the thread the question came from" };
-  const said = String(text || "").trim();
-  if (!said) return { error: "an answer needs some words" };
-  const door = hiveDoor(self.base);
-  if (!existsSync(door)) return { error: "no hive answering on this machine — the app has to be open where the page is" };
-  const sent = await ask(door, "POST", "/api/shelf/comment", {
-    slug: page, text: said, re: id, seat: self.name, agent: true
-  });
-  if (!sent.ok) return { error: sent.error || "the hive would not take the answer" };
-  return { ok: true, id: sent.said?.comment?.id || "", pushed: Boolean(sent.said?.pushed) };
 }
 
 export async function closeSeat({ seat = null, env = process.env, ask = askTheApp } = {}) {

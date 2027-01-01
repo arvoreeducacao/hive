@@ -61,30 +61,6 @@ test("a picture that fails to load leaves the strip, and the strip goes with its
   shut(e);
 });
 
-test("each picture under the words offers to be kept on the page, asks for a caption, and says when it is there", async () => {
-  const e = pane();
-  svConvSaid(e, "veja /tmp/card.png");
-  const actions = svConvActions(e);
-  const shot = e.conv.blocks[0].shots[0];
-  const button = (svConvFlushAll(), e.scroll).querySelector(".mshot .mk");
-  assert.ok(button, "no keep button");
-  assert.equal(button.textContent, "keep on the page");
-  actions.keepAsk(shot);
-  const input = (svConvFlushAll(), e.scroll).querySelector(".mshot .mk-cap");
-  assert.ok(input, "no caption field after asking");
-  shot.kept = "hive://shelf/card-do-livro?tab=prints#p1";
-  shot.keeping = "";
-  e.convView.show({ key: e.name, rows: e.conv.blocks.map((one) => ({ kind: "block", key: one.key, block: { ...one, shots: one.shots.map((t) => ({ ...t })) } })) });
-  const done = (svConvFlushAll(), e.scroll).querySelector(".mshot .mk-done");
-  assert.ok(done, "no link once kept");
-  assert.equal(done.getAttribute("href"), "hive://shelf/card-do-livro?tab=prints#p1");
-  let opened = null;
-  window.hiveOpenPage = (asked) => { opened = asked; };
-  actions.openKept(shot);
-  assert.deepEqual(opened, { slug: "card-do-livro", tab: "prints", version: 0, at: "", from: e.name });
-  shut(e);
-});
-
 test("a picture shown in the words does not hang again under them", () => {
   document.body.classList.add("look-cell");
   const e = pane();

@@ -23,7 +23,6 @@ import { closePortaria, closeWorkspace, openPortaria, portariaOnScreen } from ".
 import { closeProviders, openProviders, providersOnScreen } from "./providers.js";
 import { closeWorktrees, openWorktrees, worktreesOnScreen } from "./worktrees.js";
 import { closeRoutines } from "./routines.js";
-import { closeShelf } from "./shelf.js";
 import { closeTasks } from "./tasks.js";
 import { limitsThatCount } from "./limit-chip.js";
 import { svLoadEarlier } from "./chat-stretches.js";
@@ -73,7 +72,7 @@ const settingsHold = (id) => id === "help" || SETTINGS_PLACES.includes(id);
 
 const placeShown = () => Object.keys(PLACES).find((id) => PLACES[id].shown()) || "";
 
-const OUTSIDE_THE_RAIL = { routines: closeRoutines, workspace: closeWorkspace, archived: closeArchived, tasks: closeTasks, shelf: closeShelf, arrange: closeArrange };
+const OUTSIDE_THE_RAIL = { routines: closeRoutines, workspace: closeWorkspace, archived: closeArchived, tasks: closeTasks, arrange: closeArrange };
 
 const pageUp = (id) => {
   const el = $(id);

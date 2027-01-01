@@ -41,22 +41,6 @@ const cleanPeople = (people, owner) =>
     .filter((one) => DEV.test(one) && one !== owner)
     .slice(0, 20);
 
-export function tasksShelfUnlessDrive({ shelf, hasDrive, refusal }) {
-  let personal = false;
-  const check = async () => {
-    personal = await Promise.resolve().then(hasDrive).then(Boolean, () => false);
-    return personal;
-  };
-  const ready = check();
-  return {
-    ready,
-    home: () => (personal ? "" : shelf.home()),
-    turn: (work) => shelf.turn(work),
-    pull: async () => ((await check()) ? { error: refusal } : shelf.pull()),
-    push: async (...args) => ((await check()) ? { error: refusal } : shelf.push(...args))
-  };
-}
-
 export function readLocalTasks(home) {
   try {
     const kept = JSON.parse(readFileSync(tasksFile(home), "utf8"));

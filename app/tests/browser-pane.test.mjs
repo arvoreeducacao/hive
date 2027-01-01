@@ -72,7 +72,7 @@ test("opening the browser closes every sibling pane first", () => {
 
 test("the pane is a window onto the pages, never their home", () => {
   assert.equal("paintArtOfChat" in panes, false, "the artifact pane is gone — the artifact is a tab now");
-  const paintWeb = cut(source, "function paintWebOfChat(el, s) {", "\nfunction paintArtifactChrome", "chat-and-panes.js");
+  const paintWeb = cut(source, "function paintWebOfChat(el, s) {", "\nconst PAGE_BEAT = ", "chat-and-panes.js");
   assert.match(paintWeb, /el\.querySelector\("\.art\.web"\)/);
   assert.ok(!paintWeb.includes('createElement("webview")'), "the pane must not build webviews — closing it would kill them");
 
@@ -101,7 +101,6 @@ test("tabs stop at the cap, and the cap is five", () => {
   assert.equal(panes.addWebTab("capped"), null, "the person may not take the slot kept for the seat");
   assert.ok(panes.addWebTab("capped", "web", { forTheSeat: true }));
   assert.equal(panes.addWebTab("capped", "web", { forTheSeat: true }), null);
-  assert.ok(panes.addWebTab("capped", "artifact"), "an artifact tab is not one of the five");
 });
 
 test("browser tabs live in their own partition, never the personal session", () => {
@@ -138,6 +137,19 @@ test("the seat browser session denies every permission prompt but the clipboard 
   assert.match(wired, /guest\.on\("context-menu", \(_event, params\) => \{ if \(!seatHands\.menuStaysQuiet\(guestId\)\) popEditMenu\(guest, params\); \}\)/, "a right click of the seat never pops a menu in front of the person");
   assert.match(wired, /guest\.debugger\.attach\("1\.3"\)/);
   assert.match(wired, /if \(guest\.session !== seatBrowser\)/);
+  assert.ok(!wired.includes("serveOverSocket"), "the seat browser must never be handed hive://");
+});
+
+test("a link to a page of a company site opens in the seat browser like any other link", () => {
+  hive();
+  st.open = "oi";
+  const web = panes.webStateOf("oi");
+  web.tabs.length = 0;
+  panes.gotoWeb("oi", "https://desk.example.dev/drive/i/item_page_01?tab=document");
+  const tab = web.tabs[web.active];
+  assert.equal(tab.kind, "web");
+  assert.equal(tab.url, "https://desk.example.dev/drive/i/item_page_01?tab=document");
+  web.tabs.length = 0;
 });
 
 test("in the side panel the pages are the panel's own tabs, and the inner row of tabs is gone", async () => {

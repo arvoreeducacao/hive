@@ -120,11 +120,8 @@ test("a seat that blows up does not hold the queue shut", async () => {
   assert.equal(await turn(async () => "still publishing"), "still publishing");
 });
 
-test("pages stage only the pages folder, and the team's tasks stage only theirs", async () => {
-  const pages = fakeGit({ "diff --cached": { ok: false } });
-  await sendToShelf({ git: pages.git, message: "estante: uma-pagina" });
-  assert.equal(pages.seen[0], "add -A a");
+test("the team's tasks stage only their own folder", async () => {
   const tasks = fakeGit({ "diff --cached": { ok: false } });
-  await sendToShelf({ git: tasks.git, message: "tarefas: t-0123456789 · nova", paths: ["t"] });
+  await sendToShelf({ git: tasks.git, message: "tarefas: t-0123456789 · nova" });
   assert.equal(tasks.seen[0], "add -A t");
 });

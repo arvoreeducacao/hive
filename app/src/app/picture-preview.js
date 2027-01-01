@@ -228,20 +228,6 @@ function wireMdShots(e, root) {
       openShotFrom(a, a.dataset.path, e.where, e.name);
     });
   }
-  wireShelfLinks(e.name, root);
-}
-
-function wireShelfLinks(name, root) {
-  if (!root) return;
-  for (const a of root.querySelectorAll("a.md-shelf")) {
-    if (a.dataset.here) continue;
-    a.dataset.here = "1";
-    a.addEventListener("click", (ev) => {
-      ev.preventDefault();
-      ev.stopPropagation();
-      window.hiveOpenPage?.({ slug: a.dataset.slug, tab: a.dataset.tab || "", version: Number(a.dataset.v) || 0, at: a.dataset.at || "", from: name || "" });
-    });
-  }
 }
 
 $("shot-close").addEventListener("click", closeShot);
@@ -271,4 +257,4 @@ $("shot").addEventListener("mousedown", (ev) => {
 
 $("shot-img").addEventListener("click", toggleShotZoom);
 
-export { arrowShot, closeShot, hidePeek, onPictureBeside, openDiagram, openShot, openShotFrom, picturesAround, stepShot, toggleShotZoom, peekCache, peekSeq, peekSrc, placePeek, shotOnScreen, shotUrl, showPeek, wireMdShots, wireShelfLinks };
+export { arrowShot, closeShot, hidePeek, onPictureBeside, openDiagram, openShot, openShotFrom, picturesAround, stepShot, toggleShotZoom, peekCache, peekSeq, peekSrc, placePeek, shotOnScreen, shotUrl, showPeek, wireMdShots };

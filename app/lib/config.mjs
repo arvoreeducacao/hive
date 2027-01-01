@@ -13,7 +13,6 @@ import { START_OVER_ENV, START_OVER_RANGE_K } from "../../server/engine/start-ov
 import { readSky } from "../assets/sky.mjs";
 import { themeCssProblem } from "../assets/theme-css.mjs";
 import { cleanMultiplexer } from "./multiplexer.mjs";
-import { driveOriginOf } from "./drive.mjs";
 
 export const isPlainObject = (v) => !!v && typeof v === "object" && !Array.isArray(v);
 
@@ -484,30 +483,6 @@ export function cleanShelf(raw, where, problems) {
   return "";
 }
 
-const DRIVE_FOLDER_ID = /^[A-Za-z0-9_-]{8,64}$/;
-const DRIVE_HELP_CEILING = 300;
-
-export function cleanDrive(raw, where, problems) {
-  if (raw === undefined || raw === "" || raw === null) return null;
-  const given = typeof raw === "string" ? { url: raw } : raw;
-  if (!isPlainObject(given)) {
-    problems.push(`${where}: drive should be { "url": "https://…", "folder": "<folder id>" }`);
-    return null;
-  }
-  const url = driveOriginOf(given.url);
-  if (!url) {
-    problems.push(`${where}: drive.url should be the https address of the company Drive`);
-    return null;
-  }
-  const folder = given.folder === undefined || given.folder === "" ? "" : String(given.folder).trim();
-  const help = typeof given.help === "string" ? given.help.replace(/[\u0000-\u001f]/g, " ").trim().slice(0, DRIVE_HELP_CEILING) : "";
-  if (folder && !DRIVE_FOLDER_ID.test(folder)) {
-    problems.push(`${where}: drive.folder should be the id of a Drive folder`);
-    return { url, folder: "", help };
-  }
-  return { url, folder, help };
-}
-
 export function cleanThemeName(raw, where, problems) {
   if (raw === undefined) return "";
   if (typeof raw === "string" && raw.trim().length <= THEME_NAME_MAX) return raw.trim();
@@ -814,7 +789,6 @@ export function cleanPatch(patch) {
   if (patch.machines !== undefined) clean.machines = cleanFlag(patch.machines, "machines", "patch", problems, false);
   if (patch.machine !== undefined) clean.machine = cleanMachine(patch.machine, "patch", problems);
   if (patch.shelf !== undefined) clean.shelf = cleanShelf(patch.shelf, "patch", problems);
-  if (patch.drive !== undefined) clean.drive = cleanDrive(patch.drive, "patch", problems);
   if (patch.avatar !== undefined) clean.avatar = cleanAvatar(patch.avatar, "patch", problems);
   if (patch.wear !== undefined) clean.wear = cleanWear(patch.wear, "patch", problems);
   if (patch.keys !== undefined) clean.keys = cleanKeys(patch.keys, "patch", problems);

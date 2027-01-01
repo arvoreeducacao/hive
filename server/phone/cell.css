@@ -416,7 +416,6 @@ body.look-cell .sealed button { color: var(--txt); font-weight: 500; text-decora
 
 body.look-cell #pageScreen .head > div::first-letter { text-transform: uppercase; }
 body.look-cell .pagebox iframe { background: var(--void); }
-body.look-cell .pagenote { color: var(--txt2); line-height: 1.5; }
 
 body.look-cell .viewer .round { background: rgba(255, 255, 255, .16); border: 0; color: #fff; }
 

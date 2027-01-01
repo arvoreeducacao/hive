@@ -21,7 +21,6 @@ export { mountRelnotes } from "./settings/notes.jsx";
 export { mountEntrance } from "./entrance.jsx";
 export { mountTourPop } from "./settings/tour.jsx";
 export { mountConversation } from "./conversation.jsx";
-export { mountPageChrome, mountShelf } from "./panels/shelf.jsx";
 export { mountPrList, mountPrMid } from "./panels/prs.jsx";
 export { mountFoot } from "./panels/window.jsx";
 export { mountWorktrees } from "./panels/worktrees.jsx";

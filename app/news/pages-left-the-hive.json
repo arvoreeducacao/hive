@@ -1,0 +1,10 @@
+{
+  "order": 6,
+  "title": { "en": "Publishing pages left the Hive", "pt-BR": "Publicar páginas saiu do Hive" },
+  "text": { "en": "Publish pages with your team's own tool. Shared tasks and groups still work.", "pt-BR": "Publique páginas com a ferramenta do seu time. Tarefas e grupos compartilhados continuam funcionando." },
+  "words": {
+    "page": { "en": "Plan of the week", "pt-BR": "Plano da semana" },
+    "tool": { "en": "Your team's tool", "pt-BR": "A ferramenta do time" },
+    "stays": { "en": "Shared tasks stay", "pt-BR": "Tarefas do time ficam" }
+  }
+}

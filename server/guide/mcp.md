@@ -266,7 +266,6 @@ Each tool and its ceiling (the "tools" topic describes each one):
 - **Other chats:** `peers`, `peek` and `read_chat` (read); `message` and `ask` (operate).
 - **Opening and closing chats:** `spawn` (full), `close` (operate; only chats you opened, or this chat), `rename` (operate), `park` (operate; this chat only).
 - **This chat's pull request:** `link_pr` and `unlink_pr` (operate).
-- **Pages:** `publish` (full) writes to the company Drive, or to the shelf when the hive has no Drive; `reply_on_page` (operate) answers a comment on a shelf page, in a Hive with no company Drive.
 - **Browser pane:** `browser_screenshot`, `browser_snapshot`, `browser_cookies`, `browser_console`, `browser_network` (read); `browser_navigate`, `browser_profile`, `browser_resize`, `browser_eval`, `browser_click`, `browser_hover`, `browser_type`, `browser_select_option`, `browser_press_key`, `browser_wait_for`, `browser_tabs`, `browser_back`, `browser_forward`, `browser_reload`, `browser_upload`, `browser_downloads`, `browser_dialog`, `browser_fill_form`, `browser_drag`, `browser_pdf` (operate); `browser_set_cookie` (full).
 - **Device pane:** `device_screenshot`, `device_tree`, `device_logs` (read); `device_open`, `device_tap`, `device_swipe`, `device_type`, `device_key`, `device_close` (operate).
 - **The person:** `task`, `buzz`, `phone_call`, `reply_on_slack`, `request_secret`, `browser_fill_secret`, `ask_person`, `connect_person` (operate).
@@ -280,8 +279,8 @@ The browser, device, secret, task and pull request tools work only in a chat of 
 A ceiling limits which `hive` tools a chat may use. Each level includes the ones below it.
 
 - **read:** look only. `peers`, `peek`, `read_chat`, `guide`, `browser_screenshot`, `browser_snapshot`, `browser_cookies`, `browser_console`, `browser_network`, `device_screenshot`, `device_tree`, `device_logs`, `pull_request_read`, `pull_request_list`, `ci_logs`.
-- **operate:** also talk, browse and act. `message`, `ask`, `close`, `rename`, `link_pr`, `unlink_pr`, `park`, `task`, `buzz`, `phone_call`, `reply_on_slack`, `ask_person`, `connect_person`, `request_secret`, `reply_on_page`, the other `browser_*` tools except `browser_set_cookie`, the other `device_*` tools, `pull_request_create`, `pull_request_update`, `pull_request_respond` and `ci_rerun`.
-- **full:** also `spawn`, `publish`, `browser_set_cookie` and `pull_request_merge`.
+- **operate:** also talk, browse and act. `message`, `ask`, `close`, `rename`, `link_pr`, `unlink_pr`, `park`, `task`, `buzz`, `phone_call`, `reply_on_slack`, `ask_person`, `connect_person`, `request_secret`, the other `browser_*` tools except `browser_set_cookie`, the other `device_*` tools, `pull_request_create`, `pull_request_update`, `pull_request_respond` and `ci_rerun`.
+- **full:** also `spawn`, `browser_set_cookie` and `pull_request_merge`.
 
 How a chat gets its ceiling:
 

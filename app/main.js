@@ -1008,10 +1008,6 @@ function createWindow() {
     const { fresh, wcId } = seatDownloads.take(item, contents);
     if (fresh && pageWindows.has(wcId)) setImmediate(() => pageWindows.close(wcId));
   });
-  relay.serveShelfPages(seatBrowser, SOCK);
-  const shelfThumbs = session.fromPartition("shelf-thumbs");
-  shelfThumbs.setPermissionRequestHandler((_wc, _permission, grant) => grant(false));
-  relay.serveShelfPages(shelfThumbs, SOCK);
   const pagesSession = session.fromPartition(pageGuard.PAGES_PARTITION);
   pageGuard.guardPagesSession(pagesSession);
   pageGuard.guardDefaultSession(window_.webContents.session);
@@ -1520,7 +1516,7 @@ function buildMenu() {
   ]));
 }
 
-const OPENER = { shelf: "hiveOpenPage", join: "hiveOpenJoin", seat: "hiveGoTo", prompt: "hiveOpenPromptLink", quick: "hiveTakeQuickChat" };
+const OPENER = { join: "hiveOpenJoin", seat: "hiveGoTo", prompt: "hiveOpenPromptLink", quick: "hiveTakeQuickChat" };
 
 let linkWaiting = null;
 

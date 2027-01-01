@@ -8,19 +8,9 @@ window.hiveLink = window.hiveLink || { open: () => ({ send() {}, close() {} }) }
 const st = await state();
 const { bootSolid } = await app("shared");
 const { render } = await app("arrange");
-const { paintYards, webOfSeat } = await app("chat-and-panes");
-const { openPageInASeat } = await app("page-in-a-seat");
-const { discardDraft, drafts } = await app("draft-seat");
+const { openWebPage, paintYards, webOfSeat, webTouch } = await app("chat-and-panes");
+const { discardDraft, drafts, openDraft } = await app("draft-seat");
 const { movePanel, openPrTab, sidePanelOpenFor } = await app("side-panel");
-
-const SHELF = {
-  repo: "https://github.com/acme/artifacts",
-  me: "ari",
-  pages: [{
-    slug: "guarda-roupa-do-avatar-do-hive", title: "Guarda-roupa do avatar do Hive", label: "in-review", owner: "ari", at: 20,
-    tabs: { documento: { versions: [{ n: 1, label: "in-review", at: 20 }] } }
-  }]
-};
 
 const seat = (name) => ({ name, title: name, where: "local", state: "idle", kind: "chat", raw: "idle" });
 const answered = (body) => ({ ok: true, status: 200, json: async () => body, text: async () => JSON.stringify(body) });
@@ -28,11 +18,9 @@ const realFetch = globalThis.fetch;
 globalThis.fetch = (where) => {
   const path = String(where);
   if (path.startsWith("/api/hive")) return Promise.resolve(answered({ sessions: [seat("atendimento-leitura")], spawning: [], archived: [], pod: { up: false, name: "" } }));
-  if (path.startsWith("/api/shelf")) return Promise.resolve(answered(SHELF));
   return Promise.resolve(answered({}));
 };
 after(() => { globalThis.fetch = realFetch; });
-window.hiveOpenShelf = () => {};
 
 if (!document.getElementById("webyard")) {
   const yard = document.createElement("div");
@@ -42,6 +30,8 @@ if (!document.getElementById("webyard")) {
 
 bootSolid();
 
+const pageInANewChat = () => openWebPage(openDraft().key, "https://example.com/guarda-roupa-do-avatar-do-hive");
+
 function hive() {
   st.LIMIT = 6;
   st.data = { sessions: [seat("atendimento-leitura")], spawning: [], archived: [], pod: { up: false, name: "" } };
@@ -50,9 +40,7 @@ function hive() {
   st.focus = 0;
   st.open = null;
   st.seatsKnown = true;
-  st.shelf = SHELF;
   st.published = [];
-  st.shelfOpen = null;
   st.webChat = null;
   for (const name of [...webOfSeat.keys()]) webOfSeat.delete(name);
   localStorage.removeItem("hive.web.tabs");
@@ -61,9 +49,9 @@ function hive() {
   render();
 }
 
-test("the empty chat a page opens in is dressed like an open seat, so the pane has a place on the grid", async () => {
+test("a new chat with a page open is dressed like an open seat, so the pane has a place on the grid", () => {
   hive();
-  await openPageInASeat({ slug: "guarda-roupa-do-avatar-do-hive", tab: "documento", version: 0 });
+  pageInANewChat();
   const key = st.webChat;
   assert.ok(String(key).startsWith("draft:"));
   assert.equal(st.open, key, "the chat did not take the screen, so nothing would show the pane");
@@ -76,9 +64,9 @@ test("the empty chat a page opens in is dressed like an open seat, so the pane h
   assert.ok(tile.querySelector('.sp-tab[data-tab="browser"]'), "the page has its tab in the panel's bar");
 });
 
-test("the panel of a new chat offers only the browser, and is never written down", async () => {
+test("the panel of a new chat offers only the browser, and is never written down", () => {
   hive();
-  await openPageInASeat({ slug: "guarda-roupa-do-avatar-do-hive", tab: "documento", version: 0 });
+  pageInANewChat();
   const key = st.webChat;
   const tile = () => document.querySelector(`.tile.draft[data-name="${key}"]`);
   tile().querySelector('[data-act="sp-new"]').click();
@@ -87,9 +75,9 @@ test("the panel of a new chat offers only the browser, and is never written down
   assert.equal(openPrTab(key, "org/repo#1"), false, "a chat that does not exist yet has no pull request to show");
 });
 
-test("a new chat hands its panel to the chat it becomes, and a discarded one leaves nothing behind", async () => {
+test("a new chat hands its panel to the chat it becomes, and a discarded one leaves nothing behind", () => {
   hive();
-  await openPageInASeat({ slug: "guarda-roupa-do-avatar-do-hive", tab: "documento", version: 0 });
+  pageInANewChat();
   const key = st.webChat;
   movePanel(key, "atendimento-leitura");
   assert.equal(sidePanelOpenFor(key), false);
@@ -97,7 +85,7 @@ test("a new chat hands its panel to the chat it becomes, and a discarded one lea
   assert.match(localStorage.getItem("hive.sidePanel"), /atendimento-leitura/);
 
   hive();
-  await openPageInASeat({ slug: "guarda-roupa-do-avatar-do-hive", tab: "documento", version: 0 });
+  pageInANewChat();
   const gone = st.webChat;
   discardDraft(drafts.get(gone.slice(6)));
   assert.equal(st.webChat, null);
@@ -105,10 +93,11 @@ test("a new chat hands its panel to the chat it becomes, and a discarded one lea
   assert.equal(document.querySelector(`.art.sp[data-name="${gone}"]`), null);
 });
 
-test("the page gets a frame of its own even though the chat is not a seat yet", async () => {
+test("the page gets a frame of its own even though the chat is not a seat yet", () => {
   hive();
-  await openPageInASeat({ slug: "guarda-roupa-do-avatar-do-hive", tab: "documento", version: 0 });
+  pageInANewChat();
   const key = st.webChat;
+  webTouch.set(key, Date.now());
   paintYards();
   const yard = document.querySelector(`#webyard .yard[data-name="${key}"]`);
   assert.ok(yard, "the yard only knows seats the server lists, and an empty chat is not one of them yet");
@@ -118,9 +107,9 @@ test("the page gets a frame of its own even though the chat is not a seat yet", 
   assert.ok(webOfSeat.has(key), "the tab was swept away as belonging to a dead seat");
 });
 
-test("a chat that was discarded loses its frame like any seat that left", async () => {
+test("a chat that was discarded loses its frame like any seat that left", () => {
   hive();
-  await openPageInASeat({ slug: "guarda-roupa-do-avatar-do-hive", tab: "documento", version: 0 });
+  pageInANewChat();
   const key = st.webChat;
   paintYards();
   assert.ok(document.querySelector(`#webyard .yard[data-name="${key}"]`));

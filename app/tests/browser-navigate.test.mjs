@@ -15,7 +15,7 @@ const peer = readFileSync(join(here, "..", "..", "server", "peer", "peer.mjs"), 
 Object.defineProperty(navigator, "userAgent", { value: "Mozilla/5.0 Hive/1.0 Electron/38.0.0", configurable: true });
 
 const st = await state();
-const { driveBrowsers, drivenTab, tabOfSeatDriving, webStateOf, webTabsIn, addWebTab, WEB_TAB_CAP } = await app("chat-and-panes");
+const { driveBrowsers, drivenTab, tabOfSeatDriving, webStateOf, addWebTab, WEB_TAB_CAP } = await app("chat-and-panes");
 
 const cut = (text, from, to, what) => {
   const a = text.indexOf(from);
@@ -75,35 +75,21 @@ test("a tab the person opened is never the one the seat drives over", () => {
   assert.equal(tabOfSeatDriving("beside"), drove, "the tools act on the tab the seat just drove");
 });
 
-test("a seat sent to a shelf address lands on the artifact tab, with its rail", () => {
-  st.webChat = "";
-  const web = webStateOf("shelved");
-  web.tabs.length = 0;
-  drivenTab.delete("shelved");
-  st.data = { sessions: [{ name: "shelved", browser: { want: { url: "shelf://a-page/?tab=telas", seq: 31 } } }] };
-  driveBrowsers();
-  const tab = web.tabs[web.active];
-  assert.equal(tab.kind, "artifact", "a shelf address opened a plain web tab, so the page lost its rail");
-  assert.equal(tab.slug, "a-page");
-  assert.equal(tab.tab, "telas");
-  assert.equal(st.webChat, "", "landing on the shelf never steals the screen from the person");
-});
-
 test("the reconcile respects the tab cap, and the seat still has a slot of its own", () => {
   st.webChat = "";
   const web = webStateOf("capped");
   web.tabs.length = 0;
   drivenTab.delete("capped");
-  while (webTabsIn(web).length < WEB_TAB_CAP - 1) addWebTab("capped");
+  while (web.tabs.length < WEB_TAB_CAP - 1) addWebTab("capped");
   assert.equal(addWebTab("capped"), null, "the person may not fill the seat's slot");
   st.data = { sessions: [{ name: "capped", browser: { want: { url: "https://late.example", seq: 9 } } }] };
   driveBrowsers();
-  assert.equal(webTabsIn(web).length, WEB_TAB_CAP, "the seat did not get the slot kept for it");
+  assert.equal(web.tabs.length, WEB_TAB_CAP, "the seat did not get the slot kept for it");
   const drove = tabOfSeatDriving("capped");
   assert.equal(drove.url, "https://late.example");
   st.data.sessions[0].browser.want = { url: "https://later.example", seq: 10 };
   driveBrowsers();
-  assert.equal(webTabsIn(web).length, WEB_TAB_CAP, "a full seat opens no sixth tab");
+  assert.equal(web.tabs.length, WEB_TAB_CAP, "a full seat opens no sixth tab");
   assert.equal(drove.url, "https://later.example", "it lands on the tab it already drives");
 });
 
@@ -119,7 +105,7 @@ test("the hive MCP exposes browser_navigate with a url argument", () => {
 });
 
 test("browser_navigate dispatches to the peer function and reports the url", () => {
-  const call = cut(mcp, "async browser_navigate(args) {", "async publish(args)", "dispatch");
+  const call = cut(mcp, "async browser_navigate(args) {", "async browser_screenshot(", "dispatch");
   assert.match(call, /browserNavigate\(\{ url: args\.url, env \}\)/);
   assert.match(call, /if \(done\.error\) return failure/);
 });

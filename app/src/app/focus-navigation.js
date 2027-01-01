@@ -20,7 +20,6 @@ import { inARow, inAStrip, inFocusMode } from "./seat-layout.js";
 import { isShelved, seenSeat } from "./seat-marks.js";
 import { markSeatLandedSeen, threadsOfChat } from "./seat-menu.js";
 import { takeSecretAsks } from "./secret-asks.js";
-import { takeShelfThumbs } from "./shelf-thumbs.js";
 import { stepAcrossLanes } from "./strip.js";
 import { structPool } from "./structured-seats.js";
 import { keepTerminalsUp } from "./terminal-history.js";
@@ -379,7 +378,6 @@ async function pull() {
     if (prsMoved(raw.prsAt) || linksMoved) pullPrs();
     takeSecretAsks(raw.secretAsks);
     takeSeatMoves(raw.seatMoves);
-    takeShelfThumbs(raw.thumbs);
     takePagePreviews(raw.renderShots);
     if (raw.configAt !== undefined && raw.configAt !== st.cfgStamp && !st.capturing) {
       const first = st.cfgStamp === "";

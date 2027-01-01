@@ -98,7 +98,7 @@ body.look-cell .sv .tl-sub-shot { border: 0; border-radius: 8px; box-shadow: 0 0
 
 body.look-cell .sv .sv-art { display: grid; grid-template-columns: 34px minmax(0, max-content) minmax(0, 1fr) auto; gap: 0; align-content: center; align-items: center; min-height: 56px; box-sizing: border-box; padding: 10px 14px 10px 10px; border: 1px solid var(--k-line-2); border-radius: 16px; background: none; box-shadow: none; font: 400 14px/1.45 var(--sans); color: var(--k-ink); transition: background var(--k-fast); }
 body.look-cell .sv .sv-art.still { cursor: default; }
-body.look-cell .sv .sv-art:is(:hover:not(.still), .here) { border-color: var(--k-line-2); background: var(--k-soft); }
+body.look-cell .sv .sv-art:hover:not(.still) { border-color: var(--k-line-2); background: var(--k-soft); }
 body.look-cell .sv .sv-art .aface { box-sizing: border-box; grid-row: 1 / span 2; width: 34px; height: 34px; padding: 9px; border-radius: 10px; background: var(--k-soft-2); color: var(--k-ink); }
 body.look-cell .sv .sv-art .aname { min-width: 0; margin-left: 12px; font-weight: 500; color: var(--k-ink); }
 body.look-cell .sv .sv-art .aver { margin-left: 6px; color: var(--k-ink-2); }

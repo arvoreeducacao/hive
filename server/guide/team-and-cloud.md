@@ -1,6 +1,6 @@
 # Team and cloud
 
-Your own Hive server, trust and invites, the phone, encrypted sync, the team's pages (on the company Drive, or on the shelf without one), the Slack bridge and team deployment files.
+Your own Hive server, trust and invites, the phone, encrypted sync, shared tasks and groups, the Slack bridge and team deployment files.
 
 ## The pieces beyond one laptop
 
@@ -8,8 +8,7 @@ Your own Hive server, trust and invites, the phone, encrypted sync, the team's p
 - **A Hive server** is one node process. It runs cloud seats, keeps the list of trusted keys (the roster), relays the team's panels and stores the sealed sync logs. It needs no Kubernetes and no cloud account; a container on any machine is enough.
 - **The phone** is a web page the server itself serves at `/phone/`. The list opens with the chats the Hive window on the computer has on its screen, in the same order; with the window closed, the last ones it had. A chat off the screen comes up only while it waits on you. The button with the crossed eye, beside **+**, opens the chats that are off the screen on the computer and says how many they are; the ones you archived come after them, on the same page. A chat you closed is only in the search. The search still looks in all of them. A subchat never has a row of its own in the list: its sign is on the row of the chat that opened it, and a line at the top of that chat opens the list of its subchats. When a subchat asks something, the row of the chat that opened it goes to the top with the question, and a tap goes straight to it. Its end does not buzz the phone. The subchats of a chat that closed wait on that page too. When the conversation look is on at the computer, the page wears it too, with the colors of the theme: a decision comes as a card on top of the list, a swipe to the right takes the answer the chat advised (when it advised none, the card comes back) and a swipe to the left opens the chat. Inside a chat it shows what was said, by you and by the chat, each message with its hour, and what the chat asks. The steps, the messages from other chats and the pictures the tools took stay behind one line of work, and a tap opens it; a tap on a message shows its copy button. When the chat keeps a list of steps, its top says which step it is on, and the button at the top right opens three lists: the plan, what is open (pages and pictures) and the work (its subchats and its own turns). A file the chat names opens on the phone with a tap: video, sound, picture, PDF, HTML page, Markdown, table, text and code. A picture shows where the message puts it, or right under the words that name it; a video, a sound and a PDF stay as a link to tap. The file comes from the computer that runs the chat, sealed, in pieces, and the server drops each piece once the phone has read it, so that computer has to be on with the Hive open. It follows the same limits as on the computer (the chat's folder, its attachments and the temporary folder) and goes up to 100 MB; of a text it brings the start. What the phone does not show, such as a spreadsheet, goes to another app with the button at the top right. Only a device of the same person can ask for a file. The Hive on the computer tells the phone who opened each chat, also for a chat that runs on the server and for one that was already there. Nothing is installed from a store. A new chat opens with your message already in it, and you can go on typing while the computer opens it; if it does not open, the message stays there, with "Try again", "Edit" and the error behind "See the error", also after the page closes. When a plan limit ends and another account takes over, the phone says nothing. With no account left, the chat ends with one card that says when it comes back, how long that takes and a bar that fills until then. Its switch "Go on by itself" does the same as the one on the computer. The list marks the chat with a clock and the hour, and the phone rings once. An answer that stopped in the middle says why, with "Continue", which asks the chat to go on from where it stopped. A message that did not arrive stays under the conversation, on the phone, until you send it again or take it back to the box. Someone who prefers a native app can use T3 Code from the App Store, which connects to the same server (see "Use the T3 Code app").
 - **A team** is a set of servers that know each other, normally one per person. They meet through a one-time invite link.
-- **The company Drive**, once the team sets one, is where the `publish` tool writes the team's pages, in the folder the team set. The Hive then hides the shelf and leaves its repository alone, and a link to a shelf page opens that page on the Drive, under its old address.
-- **The shelf** is a private GitHub repository every member clones. In a Hive with no company Drive it is the team's gallery of pages, comments, shared tasks and groups, and `publish` writes to it as it always did.
+- **The shelf repository** is a private GitHub repository every member clones. It holds the team's shared tasks and groups (see "The shelf repository").
 
 Everything team-related goes through a server: the "Who gets in" screen, invites, the team panel, the phone and cloud seats all need `HIVE_SERVER_URL` (see "Point the app at a server"). Cloud seats alone also work with a machine reached over SSH (see "Reach a machine over SSH").
 
@@ -265,7 +264,7 @@ Each app publishes a **panel** to its server, and servers push panels to their p
 
 - Settings → **Notices** → **show my chats to the team** (config key `share`, default on): "The team sees the cards of your chats: titles and state, never the conversation." It also needs your Hive name (`HIVE_DEV`, set during the welcome).
 - A seat card carries: name, title, local or cloud, state (needs, working, done, idle and so on), model, summary, short description, what it does now and up to six live tasks. Anonymous seats and plain shells are never published. Up to 40 seats.
-- The panel also carries your face, the machine name and which shelf pages your seats have open.
+- The panel also carries your face and the machine name.
 - A panel not refreshed for about two and a half minutes shows as stale ("has the server up and nothing running — or the panel is closed, and the cards went stale.").
 - **ask for the keyboard** on a teammate's card sends a keyboard request. The owner sees "keyboard request" with **lend it** or **not now**; **give it back** returns it.
 - A poke plays a sound and says on their screen who it was: "{who} poked you". There is nothing to answer. Only people listed in `HIVE_POKERS` may poke.
@@ -327,7 +326,6 @@ The phone needs a server that the phone can reach over `https`.
 - Tap a picture to see it on the whole screen, and tap it again to zoom. A picture keeps its place while it loads. If the network fails, it says so, tries again when the network is back, and a tap tries at once. If the file is no longer on the computer, the chat says that.
 - A picture an answer names by its full path shows under the answer.
 - **+** opens a new chat: the first message is the mission, with up to six pictures, and the switch above the box picks computer or cloud (a cloud chat asks for the repo). This needs the Hive open on the computer. A Hive older than the page takes the text and refuses the pictures; update it.
-- Open a shelf page inside the app. When the computer knows a company Drive, the phone shows a link that opens the page on the Drive instead.
 
 The desktop has more; the phone has what a pocket needs.
 
@@ -384,7 +382,7 @@ The phone, your other machines and services read chats through the server's sync
 - The devices known at that update stay allowed. Open **who gets in** once and revoke what you do not recognise.
 - A device that was offline resumes from the last number it read. Two phones read the same log.
 - The computer that runs a chat also keeps there, sealed with the chat's key, what it is doing: working (with its last step and how much of its plan is done), waiting on a question (with its choices), done (with how it ended, and whether you already saw it on the computer or on the phone) or stopped, and since when. A new step travels at most once a minute; a change of state travels at once. `GET /sync/board` gives a paired device of that person all of them in one answer, for a widget that has seconds to draw. It also keeps where each chat stands on the screen of the Hive window, sealed the same way. The server sees which computers are on, never what a chat is doing.
-- New chats asked for from the phone, and questions to the computer (a shelf page, files, people, providers), travel the same way in sealed envelopes. A new-chat ask waits half an hour, a service's a day. The pictures of a new chat and what is said into the microphone go in envelopes of their own, up to 7 MB each: the server takes one only while the computer is online and drops it once the computer answers.
+- New chats asked for from the phone, and questions to the computer (files, people, providers), travel the same way in sealed envelopes. A new-chat ask waits half an hour, a service's a day. The pictures of a new chat and what is said into the microphone go in envelopes of their own, up to 7 MB each: the server takes one only while the computer is online and drops it once the computer answers.
 - Only your own machines and the server itself enroll in the sync; peers never do.
 - Revoking a phone removes it from every chat's readers, closes its stream at once, and gives every chat of the computer a new key.
 - The app logs `phone: this machine is enrolled at <server>/sync as <fingerprint>` when it works, or `phone: no server to hand the chats to yet` without a server. **who gets in** shows "the phones could not be listed: …" when the sync does not answer.
@@ -398,48 +396,14 @@ The history screen (⌥H) can keep Claude transcripts in a private GitHub reposi
 - The sync runs `scripts/cloud-sessions/cloud-sessions.mjs` from your hub. Without it, the app says "has no scripts/cloud-sessions/cloud-sessions.mjs — pull the hub first". Its settings are in `~/.claude/cloud-sessions.json`.
 - On the server it is set up by the deployment's `pod-cloud-sessions.sh` (see "Deployment scripts").
 
-## The shelf
+## The shelf repository
 
-The shelf (⋯ menu → **shelf**, ⌥E) is the team's gallery of pages, kept in one private GitHub repository that everyone clones. It is there only while the Hive knows no company Drive (see "Publish a page" for where the Drive is set).
-
-- With a company Drive set, the Hive hides the shelf: no **shelf** in the ⋯ menu, no ⌥E, no shelf row in the palette or the shortcut list, and no **keep on the page** under a screenshot. It never clones, pulls or pushes the shelf repository, even when `shelf` is still in the config. A `hive://shelf/<slug>?tab=<tab>` link, from a chat, a seat, the phone or outside the app, opens the page on the Drive at `<drive>/drive/a/shelf:<slug>`, on the same tab.
-- Without a company Drive, everything below works as before.
+Shared tasks and groups live in one private GitHub repository that everyone on the team clones. Without it, tasks are personal.
 
 - Set it in `~/.hive/config.jsonc`: `"shelf": "https://github.com/<owner>/<repo>"` (`git@github.com:<owner>/<repo>` also works). Everyone on the team sets the same repository.
 - On first use the app checks the repository with `gh`: it refuses a public one, creates it private if it is missing, and clones it to `~/.hive/shelf`. Pointing at another repository replaces that clone.
-- Each page lives in `a/<slug>/`: `<tab>.v<n>.html` per version, `meta.json`, `comments.json`, thumbnails and `prints/`. The slug comes from the page's `<title>`, so one title is one page.
-- Tabs: `documento`, `telas`, `plano`, `lente`, `prints`. Each tab keeps its last 12 versions; publishing identical content only updates the label.
-- Status labels: `draft`, `in-review`, `decided`, `delivered`, `closed` (a suffix is fine). A page moves only forward unless `reopen` is passed.
-- The shelf filters by **mine** and **the team's**, and by label. A page has **Open in a seat**, **Copy link**, **See on GitHub** and **Full screen**.
-- Every write is a commit pushed to the repository, retried up to three times after pulling.
-- A page's link inside the Hive is `hive://shelf/<slug>?tab=<tab>`.
-- With no repository set, the shelf says "The shelf has no repo yet."
-
-## Publish a page
-
-A seat publishes with the `publish` tool: `path` (an `.html` file, or a `.md` file with `page`), an optional `label`, `tab`, `reopen`, `model` and `document_version`. The page goes to the company Drive, or to the shelf when the hive has no Drive (HTML only).
-
-- The team sets the Drive once, in the hub's `hive.json`: `"drive": { "url": "https://<the company's address>", "folder": "<folder id>", "help": "…" }`. Every Hive on that hub reads it, so nobody edits their own config. Without `folder`, pages go to your own files in the Drive. The optional `"help"` (up to 300 characters) is what the Hive tells someone who cannot open the folder yet, after asking them to sign in to the Drive once, for example where to ask to be added.
-- A `"drive"` with the same keys in `~/.hive/config.jsonc` overrides the hub's for this computer only. Without either, `publish` writes the page to the shelf as before: a new version on the page's tab, pushed to the team's repository, with `hive://shelf/<slug>?tab=<tab>` as the link to announce.
-- The first publish on a machine opens the browser to sign in to the Drive with the company account and allow the Hive to read and write. The Hive listens on a loopback port only while that sign-in is open. The sign-in is kept in `~/.hive/drive/grant.json`, readable only by you, and renews itself for 30 days of use. When the company asks people to approve what other tools save, a publish opens the approval page in the browser and goes through once you allow it; **Always allow** there stops the question for this Hive.
-- The page's `<title>` is its address in the folder: the same title is the same page. Tabs: `documento`, `plano` and `lente` take HTML; `telas` takes the link of a design or a Screens proposal in the company Drive, `https://<the company's address>/drive/i/<id>` (`proposal` plus the page's title in `page`); the link on the tab carries its own title, and a linked design shows right in the page's Screens tab. Each tab keeps its last 12 versions, and publishing identical content adds no version.
-- A Markdown page is a `.md` file in `path` with the page's title in `page`, the same title as the page's RFC and plan, and goes only to the company Drive: a hive with no Drive refuses it. `tab` is `documento` (the default) or `contexto`, and the Markdown goes up inline, up to 200,000 characters. On `documento` it becomes the page's native document, which people edit and comment on in the Drive; the first publish creates it, and each later publish saves a new version of the same document. If someone edited the document after the AI's last publish, the Drive refuses and names the document's current version: the seat reads the document with `drive_read`, folds the changes in and publishes again with `document_version` set to that version. On `contexto` it is the page's hidden Context tab, the notes the AI keeps to resume the work. The answer adds the document's link next to the tab's.
-- Status labels work as on the shelf: `draft`, `in-review`, `decided`, `delivered`, `closed`, with an optional suffix, moving only forward unless `reopen` is passed.
-- The Drive shows the page in a sandbox with no network: fonts, scripts and images from other sites do not load, so the page must carry what it needs. A page over 900,000 characters goes up as a file first, up to 25 MB.
-- The answer gives the Drive link to announce, `https://<the company's address>/drive/i/<id>?tab=<tab>`, which always opens the latest version; it opens for anyone the folder is shared with.
-- Publishing goes through the Hive app on that machine. With the app closed, it fails with "no hive answering on this machine — the app has to be open where the page is". Details of the tool: see the "tools" topic.
-
-## Comments and pins on shelf pages
-
-Comments and pins live on the shelf, so they exist only in a Hive with no company Drive. With a Drive set, `reply_on_page` answers that the shelf is hidden.
-
-1. Open a page on the shelf and press **comments**.
-2. Press **mark on the page**, then click a spot ("click on the page where you want to comment"), or write without a pin.
-3. Write in "write the comment" and press **send**.
-
-- Comments are saved in the page's `comments.json` on the shelf repository, up to 2000 characters each. A pin shows on the page; **go to the pin** and **remove the pin** act on it. A thread can be **settled** and reopened.
-- The seat that published the page receives a line: `asked on "<title>" (…): <text> · hive://shelf/<slug>… · answer in the page with reply_on_page: slug "<slug>", thread "<id>"`.
-- The seat answers with `reply_on_page` (`slug`, `thread`, `text`). The answer lands in the same thread, on the page, for everyone who opens it later.
+- Shared tasks are in `t/`, groups in `t/grupos/`. Every write is a commit pushed to the repository, retried up to three times after pulling.
+- The repository holds nothing else that the Hive reads. The Hive has no page gallery and no publishing tool: publish pages with the tool or MCP server your team uses, and their links open like any other link.
 
 ## Slack bridge
 
@@ -659,7 +623,6 @@ The welcome runs the same script when you choose your project, on a computer tha
 - `app/lib/phone-bridge.mjs`
 - `app/lib/team.mjs`
 - `app/lib/shelf.mjs`
-- `app/lib/shelf-pins.mjs`
 - `app/lib/slack.mjs`
 - `server/slack/slack-bridge.mjs`
 - `server/slack/slack-hive.mjs`
@@ -674,10 +637,8 @@ The welcome runs the same script when you choose your project, on a computer tha
 - `app/routes/portaria.mjs`
 - `app/routes/team.mjs`
 - `app/routes/slack.mjs`
-- `app/routes/artifacts.mjs`
 - `app/doctor/doctor-readings.mjs`
 - `app/src/app/pod.js`
 - `app/src/app/team.js`
-- `app/src/app/shelf.js`
 - `app/src/app/slack-prefs.js`
 - `app/app.html`

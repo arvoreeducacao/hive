@@ -4,7 +4,7 @@ import { render } from "./arrange.js";
 import { lentFace } from "./avatars.js";
 import { blockNumber, canGiveBack, giveSeatBack, hideSeat, itemOf, labelOf, moveSeatToBlock, moveToNewBlock, ofBlock, subchatOf } from "./blocks.js";
 import { keyLabel } from "./brand-face.js";
-import { artifactTabOf, canopy, drivingNow, markArtRows, openBrowser, openCockpit, openKeptPage, pagesOfChat, paintCanopyOfChat, paintCockpitOfChat, paintDeviceChipOfChat, paintDeviceOfChat, paintFrontsOfChat, paintWebChipOfChat, paintWebOfChat, showingArtifact, startDevice, wireLinks } from "./chat-and-panes.js";
+import { canopy, drivingNow, openBrowser, openCockpit, openKeptPage, pagesOfChat, paintCanopyOfChat, paintCockpitOfChat, paintDeviceChipOfChat, paintDeviceOfChat, paintFrontsOfChat, paintWebChipOfChat, paintWebOfChat, showingPage, startDevice, wireLinks } from "./chat-and-panes.js";
 import { paintName, retitle, retitlingNow, startRename } from "./chat-name.js";
 import { branchPlaceOf } from "./draft-place.js";
 import { openDraftOnBranchOf } from "./draft-seat.js";
@@ -19,7 +19,6 @@ import { paintDiffOfChat, paintInfoOfChat } from "./seat-changes.js";
 import { appendLeftovers, leftoversOf, worktreesThatStayed, worktreesToDrop } from "./seat-leftovers.js";
 import { WHERE_ICON, knock, shortBranch } from "./seat-layout.js";
 import { eraseRow, marksMenuRows } from "./seat-marks-menu.js";
-import { SHELF_TABS } from "./shelf.js";
 import { paintSubchatHead } from "./subchat-head.js";
 import { paintChatBarOfChat } from "./chat-bar.js";
 import { copyRowsOf } from "./chat-details.js";
@@ -869,7 +868,6 @@ function update(el, s, pos) {
   paintPrOfChat(el, s);
   paintInfoOfChat(el, s, tileActions);
   paintDiffOfChat(el, s);
-  markArtRows(s.name);
   askBeside(el);
   paintSidePanelOfChat(el, s);
   paintCockpitOfChat(el, s);
@@ -1021,36 +1019,24 @@ function tileThreadsModel(s) {
   };
 }
 
-const TAB_FILE = [["telas", /canvas|telas|mockup|screens/], ["lente", /lente/]];
-
-const pageTabOf = (one) => one.tab || (TAB_FILE.find(([, pattern]) => pattern.test(artFileOf(one).toLowerCase()))?.[0] || "documento");
-
-const tabRank = (one) => {
-  const at = SHELF_TABS.indexOf(pageTabOf(one));
-  return at < 0 ? SHELF_TABS.length : at;
-};
-
 function onePerPage(name) {
-  const bySlug = new Map();
+  const byUrl = new Map();
   for (const one of pagesOfChat(name)) {
-    const key = one.slug || one.key;
-    const kept = bySlug.get(key);
-    if (!kept || tabRank(one) < tabRank(kept)) bySlug.set(key, one);
+    if (one.url && !byUrl.has(one.url)) byUrl.set(one.url, one);
   }
-  return [...bySlug.values()];
+  return [...byUrl.values()];
 }
 
 function tilePagesModel(s) {
   const list = onePerPage(s.name);
   const full = st.open === s.name;
-  const here = showingArtifact(s.name) ? artifactTabOf(s.name)?.slug || "" : "";
   return {
     cards: (full ? list : list.slice(0, 1)).map((one) => ({
-      key: one.key, here: !!here && one.slug === here,
+      key: one.key, here: showingPage(s.name, one.url),
       name: artFileOf(one),
       version: `v${one.n}${one.label ? ` · ${one.label}` : ""}`,
       open: phrase("open"),
-      subject: one.title || one.slug || one.path
+      subject: one.title || one.path
     })),
     more: !full && list.length > 1
       ? phrase("{n} more page{n2} — open the seat to see them", { n: list.length - 1, n2: list.length > 2 ? "s" : "" })

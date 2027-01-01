@@ -11,7 +11,7 @@ const STORAGE_ROWS = {
   scratch: { title: "temporary files of closed chats", says: "The folder a chat uses for drafts. It goes a day after the chat went quiet." },
   worktrees: { title: "repository copies nobody uses", says: "Copies untouched for 3 days with everything on GitHub. A copy with work that only this computer has always stays." },
   traces: { title: "records of slow moments", says: "What the Hive writes down to explain a slow or broken moment." },
-  shelf: { title: "old copy of the team pages", says: "The pages live on the company Drive now, and nothing reads this copy." },
+  shelf: { title: "old copy of the team pages", says: "The Hive no longer keeps pages, and nothing reads this copy." },
   stt: { title: "dictation model", says: "Kept: the dictation needs it." }
 };
 
@@ -93,7 +93,7 @@ async function flipStorageFolder(key) {
 async function dropShelfCopy(button) {
   const yes = await ask(
     phrase("Delete the old copy of the team pages?"),
-    phrase("{size} is freed. The pages stay on the company Drive; only the old copy on this computer goes.", { size: bytes(storage?.shelf?.bytes || 0) }),
+    phrase("{size} is freed. The repository on GitHub stays; only the copy on this computer goes.", { size: bytes(storage?.shelf?.bytes || 0) }),
     phrase("delete the copy"),
     { at: button.getBoundingClientRect() }
   );

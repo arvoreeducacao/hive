@@ -6,7 +6,6 @@ const KEPT = 200;
 const AT_ONCE = 3;
 
 const GITHUB = /^https:\/\/(?:www\.)?github\.com\/([\w.-]+)\/([\w.-]+)(?:\/(pull|issues|commit)\/([0-9a-f]{1,40})(?:[/?#]|$)|\/?(?:[?#]|$))/i;
-const DRIVE_ITEM = /^\/drive\/i\/([\w-]{4,64})(?:\/|$)/;
 
 const oneLine = (text) => String(text || "").replace(/[\p{C}\s]+/gu, " ").trim().slice(0, 240);
 
@@ -25,27 +24,15 @@ export function aboutGithub(url) {
   };
 }
 
-export function driveItemOf(url, origin) {
-  try {
-    const at = new URL(url);
-    return origin && at.origin === new URL(origin).origin ? DRIVE_ITEM.exec(at.pathname)?.[1] || "" : "";
-  } catch {
-    return "";
-  }
-}
-
-export function createLinkFacts({ github, drive, driveTitle, now = Date.now }) {
+export function createLinkFacts({ github, now = Date.now }) {
   const held = new Map();
   const turn = fewAtOnce(AT_ONCE);
 
   async function read(url) {
     const hub = aboutGithub(url);
-    if (hub) {
-      const said = await github(hub.path);
-      return said ? hub.read(said) : {};
-    }
-    const item = driveItemOf(url, (await drive())?.url);
-    return item ? { title: await driveTitle(item) } : {};
+    if (!hub) return {};
+    const said = await github(hub.path);
+    return said ? hub.read(said) : {};
   }
 
   return async function about(url) {

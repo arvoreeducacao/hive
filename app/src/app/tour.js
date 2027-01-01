@@ -1,8 +1,7 @@
 import { configSeen, saveConfig } from "./brand-face.js";
 import { cellOn } from "./cell-on.js";
 import { askForNotices, ensureAudio } from "./chimes-and-notices.js";
-import { $, apiGet, apiPost, esc, every, phrase, raycastOn, shelfHidden, solidMounts, st, stopBeat } from "./core.js";
-import { driveLearned } from "./chat-and-panes.js";
+import { $, apiGet, apiPost, esc, every, phrase, raycastOn, solidMounts, st, stopBeat } from "./core.js";
 import { closeWelcome, openWelcome } from "./entrance.js";
 import { keyHint } from "./leader-key.js";
 import { newsCloses, newsHoldsOpen, newsOpens, paintNews } from "./news-card.js";
@@ -10,7 +9,6 @@ import { takeInviteLink } from "./people-place.js";
 import { setLanguage, setLook } from "./preferences.js";
 import { openPortaria, paintPortaria, portariaOnScreen } from "./pod.js";
 import { sentence } from "./sentence.js";
-import { openShelf, openShelfPage, paintShelf, pullShelf, shelfVersionsOf } from "./shelf.js";
 import { wAllEssential, welcomeOn } from "./welcome.js";
 import { DEFAULT_LANGUAGE } from "/assets/i18n.mjs";
 
@@ -188,28 +186,6 @@ async function bootWelcome() {
     arrived();
   }
 }
-
-window.hiveOpenShelf = async (asked) => {
-  const slug = String(asked?.slug || "");
-  if (!slug) return;
-  await driveLearned;
-  if (shelfHidden()) return window.hiveOpenPage?.(asked);
-  st.shelfAt = String(asked?.at || "");
-  openShelf();
-  await pullShelf(true);
-  const page = (st.shelf?.pages || []).find((one) => one.slug === slug);
-  if (!page) {
-    st.shelfQuery = slug;
-    $("sh-search").value = slug;
-    return paintShelf();
-  }
-  openShelfPage(page, String(asked?.tab || ""));
-  const wanted = Number(asked?.version) || 0;
-  if (wanted && shelfVersionsOf(page, st.shelfTab).some((v) => v.n === wanted)) {
-    st.shelfVersion = wanted;
-    paintShelf();
-  }
-};
 
 window.hiveOpenJoin = (asked) => {
   const link = String(asked?.link || "");

@@ -87,32 +87,13 @@ test("emoji names resolve, with skin tone only where a hand can carry it", () =>
   assert.strictEqual(emojiOf("a_name_slack_invented"), "");
 });
 
-test("the address of a published page becomes a link, and carries the tab and the version", () => {
-  const html = mrkdwnHtml(":point_right: <hive://shelf/guarda-roupa-do-avatar-do-hive?tab=documento&amp;v=2|*RFC*> para o guarda-roupa", who);
-  assert.match(html, /class="md-shelf"/);
-  assert.match(html, /data-slug="guarda-roupa-do-avatar-do-hive"/);
-  assert.match(html, /data-tab="documento"/);
-  assert.match(html, /data-v="2"/);
-  assert.doesNotMatch(html, /target="_blank"/, "a page of this team's does not leave for the browser");
+test("an address only the app understands is shown as its words, never as a link to the browser", () => {
+  const html = mrkdwnHtml(":point_right: <hive://app/guarda-roupa|*RFC*> para o guarda-roupa", who);
+  assert.doesNotMatch(html, /href/);
+  assert.match(html, /RFC/);
 });
 
-test("a page link in rich text keeps its bold and still opens here", () => {
-  const blocks = [{
-    type: "rich_text",
-    elements: [{
-      type: "rich_text_section",
-      elements: [{ type: "link", url: "hive://shelf/estante?tab=telas#d3", text: "Telas", style: { bold: true } }]
-    }]
-  }];
-  const html = messageHtml({ blocks }, who);
-  assert.match(html, /<b><a href="#" class="md-shelf"/);
-  assert.match(html, /data-tab="telas"/);
-  assert.match(html, /data-at="d3"/);
-});
-
-test("what is not a page of this team's keeps leaving for the browser", () => {
+test("a web address leaves for the browser, and a script address is not a link", () => {
   assert.match(mrkdwnHtml("<https://github.com/acme/x/pull/9|PR>", who), /target="_blank"/);
-  assert.doesNotMatch(mrkdwnHtml("<hive://app/whatever|nope>", who), /md-shelf/);
-  assert.doesNotMatch(mrkdwnHtml("<hive://shelf/|nada>", who), /md-shelf/);
   assert.doesNotMatch(mrkdwnHtml("<javascript:alert(1)|x>", who), /href/);
 });

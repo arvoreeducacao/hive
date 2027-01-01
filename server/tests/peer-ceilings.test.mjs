@@ -42,7 +42,7 @@ test("a chat under a read ceiling sees only the reading tools, and a call above 
   assert.ok(!names.includes("message"));
   assert.ok(!names.includes("spawn"));
   assert.ok(toolsFor("operate").some((tool) => tool.name === "message"));
-  assert.ok(!toolsFor("operate").some((tool) => tool.name === "publish"));
+  assert.ok(!toolsFor("operate").some((tool) => tool.name === "spawn"));
   const calls = peerCalls({ HIVE_STATE_DIR: base, HIVE_SEAT: "olhador", PATH: "" });
   const said = await calls.spawn({ mission: "abre outro" });
   assert.equal(said.isError, true);

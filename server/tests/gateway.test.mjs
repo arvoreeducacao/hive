@@ -651,10 +651,10 @@ test("the peer route serves whichever seat the header names, in process, with no
   const names = tools.map((f) => f.name);
   const deferred = tools.find((f) => f.name === "call_tool")?.inputSchema?.properties?.name?.enum || [];
   assert.ok(names.includes("peers") && names.includes("message") && names.includes("describe_tools") && names.includes("call_tool"), names.join(","));
-  assert.ok(deferred.includes("publish") && !names.includes("publish"), names.join(","));
-  const described = await rpcAs(base, "token-de-teste", "asker", { jsonrpc: "2.0", id: 11, method: "tools/call", params: { name: "describe_tools", arguments: { names: ["publish"] } } });
+  assert.ok(deferred.includes("html_preview") && !names.includes("html_preview"), names.join(","));
+  const described = await rpcAs(base, "token-de-teste", "asker", { jsonrpc: "2.0", id: 11, method: "tools/call", params: { name: "describe_tools", arguments: { names: ["html_preview"] } } });
   assert.equal(described.status, 200);
-  assert.match(described.payload.result.content[0].text, /publish: Publish a page/);
+  assert.match(described.payload.result.content[0].text, /html_preview: /);
 
   const asAsker = await rpcAs(base, "token-de-teste", "asker", { jsonrpc: "2.0", id: 2, method: "tools/call", params: { name: "peers", arguments: {} } });
   assert.equal(asAsker.status, 200);
