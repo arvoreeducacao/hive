@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { splitAttached } from "../phone/attached.mjs";
+import { OLD_FOR_FILES, leftFilesBehind, splitAttached } from "../phone/attached.mjs";
 import { SHARED_EVENT, SHARE_READY_MESSAGE, receiveShared } from "../phone/shared.mjs";
 
 function windowWith(shell) {
@@ -41,4 +41,13 @@ test("the files at the end of a message become names, and a path in the middle s
   assert.deepEqual(splitAttached("@/hub/plan.pdf"), { text: "", names: ["plan.pdf"] });
   assert.deepEqual(splitAttached("look at @/hub/app.js and fix it"), { text: "look at @/hub/app.js and fix it", names: [] });
   assert.deepEqual(splitAttached("mail ana@example.com"), { text: "mail ana@example.com", names: [] });
+});
+
+test("a computer that took the words and left the files is told apart from one that took both", () => {
+  const intent = { type: "say", text: "read this", files: [{ name: "plan.pdf", pieces: ["a1"] }] };
+  const done = { type: "intent-done", n: 4, ok: true, error: "" };
+  assert.deepEqual(leftFilesBehind(done, intent), { ...done, ok: false, error: OLD_FOR_FILES });
+  assert.equal(leftFilesBehind({ ...done, files: 1 }, intent).ok, true);
+  assert.equal(leftFilesBehind(done, { type: "say", text: "read this" }), done);
+  assert.equal(leftFilesBehind(undefined, intent), undefined);
 });

@@ -751,6 +751,8 @@ export class Device {
     return id;
   }
 
+  dropBlob(seatId, id) { return this.call("DELETE", `/seats/${seatId}/blobs/${id}`); }
+
   async getBlob(seatId, id) {
     const box = await this.call("GET", `/seats/${seatId}/blobs/${id}`);
     const raw = this.keyFor(seatId, box.keyId);

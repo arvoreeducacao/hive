@@ -65,5 +65,5 @@ export function stuckWithoutComputer({ seat, midway, at, now = Date.now() }) {
 }
 
 export function alreadyArrived(held, one) {
-  return (held?.intents || []).some((each) => each.mine && each.intent?.type === "say" && each.intent.text === one.text && (each.at || 0) >= one.at - SAME_WORDS_MS);
+  return (held?.intents || []).some((each) => each.mine && each.intent?.type === "say" && each.intent.text === one.text && (each.intent.files?.length || 0) === (one.files?.length || 0) && (each.at || 0) >= one.at - SAME_WORDS_MS);
 }

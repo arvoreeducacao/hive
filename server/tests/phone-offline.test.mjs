@@ -84,6 +84,7 @@ test("a message that reached the chat before the line fell is not sent twice", (
   assert.equal(alreadyArrived(held({ at: 1000 }), one), false);
   assert.equal(alreadyArrived(held({ mine: false }), one), false);
   assert.equal(alreadyArrived(held({ intent: { type: "say", text: "another" } }), one), false);
+  assert.equal(alreadyArrived(held(), { ...one, files: [{ name: "plan.pdf" }] }), false, "the same words with no file are another message");
   assert.equal(alreadyArrived(null, one), false);
 });
 
