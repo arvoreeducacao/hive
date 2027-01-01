@@ -1,0 +1,13 @@
+{
+  "order": 0,
+  "title": { "en": "Share into a chat that is already going", "pt-BR": "Compartilhe num chat que já está andando" },
+  "text": { "en": "On your phone, share a photo, a link or a file, tap the chat, and it opens with everything attached.", "pt-BR": "No celular, compartilhe uma foto, um link ou um arquivo, toque no chat e ele abre com tudo anexado." },
+  "words": {
+    "send": { "en": "Send 1 photo", "pt-BR": "Mandar 1 foto" },
+    "first": { "en": "Trip budget", "pt-BR": "Viagem de março" },
+    "second": { "en": "Campaign page", "pt-BR": "Página da campanha" },
+    "third": { "en": "Welcome email", "pt-BR": "Boas-vindas" },
+    "ready": { "en": "The page is up. Any other photo?", "pt-BR": "A página está pronta. Tem outra foto?" },
+    "write": { "en": "Message", "pt-BR": "Mensagem" }
+  }
+}
