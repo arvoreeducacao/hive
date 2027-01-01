@@ -43,6 +43,8 @@ const PHONE_FILES = {
   "/index.html": join(phoneDir, "index.html"),
   "/app.js": join(phoneDir, "app.js"),
   "/app-link.mjs": join(phoneDir, "app-link.mjs"),
+  "/attached.mjs": join(phoneDir, "attached.mjs"),
+  "/shared.mjs": join(phoneDir, "shared.mjs"),
   "/first.js": join(phoneDir, "first.js"),
   "/cell.css": join(phoneDir, "cell.css"),
   "/deck.mjs": join(phoneDir, "deck.mjs"),

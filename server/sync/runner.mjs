@@ -54,6 +54,7 @@ export const ORDER_FRESH_MS = 60 * 1000;
 export const SERVICE_BIRTH_FRESH_MS = 24 * 60 * 60 * 1000;
 export const MISSION_CEILING = 20000;
 export const MISSION_PICTURES = 6;
+export const MISSION_ATTACHMENTS = 10;
 export const SHOT_TYPES = { ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp", ".gif": "image/gif" };
 const ASIDE_CEILING = 1200;
 export const NOTE_SUBTYPES = new Set(["todo", "interrupted", "exit", "error", "warning", "started", "slept", "woke", "model_changed", "effort_changed", "account_changed", "windowed", "rewound"]);
@@ -685,7 +686,9 @@ export function createRunner({ device, base, seats, parents = async () => [], sa
     const mission = { prompt: cut(asked.prompt, MISSION_CEILING), where: asked.where === "cloud" ? "cloud" : "local", name: cut(asked.name, 80), model: cut(asked.model, 120), account: cut(asked.account, 80), repo: cut(asked.repo, 160), branch: cut(asked.branch, 120), agent: cut(asked.agent, 24), title: cut(asked.title, 60), errand: cut(asked.errand, 60) };
     const pictures = (Array.isArray(asked.pictures) ? asked.pictures : []).slice(0, MISSION_PICTURES).map((one) => cut(one, 80));
     if (pictures.length) mission.pictures = pictures;
-    if (!mission.prompt.trim() && !mission.name.trim() && !pictures.length) return answer({ error: "write what the chat should do" });
+    const attachments = (Array.isArray(asked.attachments) ? asked.attachments : []).slice(0, MISSION_ATTACHMENTS).map((one) => cut(one, 120));
+    if (attachments.length) mission.attachments = attachments;
+    if (!mission.prompt.trim() && !mission.name.trim() && !pictures.length && !attachments.length) return answer({ error: "write what the chat should do" });
     const early = { name: "", told: null };
     const said = (id, name, where) => answer({ id, name, chat: idOf(name), where });
     const named = ({ name, title = "" }) => {

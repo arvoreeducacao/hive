@@ -1,4 +1,6 @@
 import { linkApp } from "/phone/app-link.mjs";
+import { splitAttached } from "/phone/attached.mjs";
+import { receiveShared } from "/phone/shared.mjs";
 import { fromStdB64, toB64 } from "/phone/crypto.mjs";
 import { Device } from "/phone/device.mjs";
 import { avatarFor, avatarSvg, parseAvatar } from "/phone/avatar.mjs";
@@ -42,6 +44,7 @@ const IC_NEXT = drawn('<path d="M9.5 6l6 6-6 6"/>', 16);
 const IC_CHECK = drawn('<path d="M5 12.5l4.5 4.5L19 7.5"/>', 16);
 const IC_COPY = drawn('<rect x="8.5" y="8.5" width="11" height="11" rx="2.5"/><path d="M15.5 8.5V7A2.5 2.5 0 0 0 13 4.5H7A2.5 2.5 0 0 0 4.5 7v6A2.5 2.5 0 0 0 7 15.5h1.5"/>', 17);
 const IC_PICTURE = drawn('<rect x="4" y="5" width="16" height="14" rx="3"/><path d="M4.5 16l4.5-4.5 4 4 2.5-2.5 4 4"/><circle cx="15" cy="9.5" r="1.2"/>', 20);
+const IC_PAPER = drawn('<path d="M13.5 4H8a2.5 2.5 0 0 0-2.5 2.5v11A2.5 2.5 0 0 0 8 20h8a2.5 2.5 0 0 0 2.5-2.5V9Z"/><path d="M13.5 4v3A2 2 0 0 0 15.5 9h3"/>', 20);
 const IC_CLOUD = drawn('<path d="M7.5 18.5h9.5a4 4 0 0 0 .6-7.95A6 6 0 0 0 6.2 9.7a4.4 4.4 0 0 0 1.3 8.8Z"/>', 16);
 const IC_REPLY = drawn('<path d="M9.5 7 4.5 12l5 5"/><path d="M4.5 12H14a5.5 5.5 0 0 1 5.5 5.5V19"/>', 20);
 const IC_SOUND = drawn('<path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5Z"/><path d="M15.5 9a4.2 4.2 0 0 1 0 6"/><path d="M18 6.5a7.8 7.8 0 0 1 0 11"/>', 20);
@@ -95,6 +98,8 @@ const OVER_SEAT = ["boardScreen", "fileScreen"];
 const PICTURES_CEILING = 6;
 const BIRTH_WAIT_MS = 60000;
 const PICTURE_WAIT_MS = 30000;
+const FILES_CEILING = 10;
+const FILE_PIECE_BYTES = 3 << 20;
 const VOICE_READY_MS = 15000;
 const VOICE_WAIT_MS = 180000;
 const WAVE_BARS = 40;
@@ -427,6 +432,9 @@ const PT_BR = {
   "dictation is not set up on the computer yet: finish it in the preferences there, under Dictation": "o ditado ainda não está pronto no computador: termine nas preferências de lá, em Ditado",
   "the computer did not answer in time": "o computador não respondeu a tempo",
   "a picture did not reach the computer: add it again": "uma imagem não chegou ao computador: junte de novo",
+  "a file did not reach the computer: add it again": "um arquivo não chegou ao computador: junte de novo",
+  "the Hive on the computer is older than this page: update it there to send files with a new chat": "o Hive do computador é mais antigo que esta página: atualize lá para mandar arquivos num chat novo",
+  "up to {n} files in one message": "no máximo {n} arquivos por mensagem",
   "your computer is not listening right now: open the Hive there first": "seu computador não está ouvindo agora: abra o Hive lá primeiro",
   "the chat did not open": "o chat não abriu",
   "the computer could not start it. Your message is kept": "o computador não conseguiu começar. Sua mensagem está guardada",
@@ -597,8 +605,8 @@ const unsent = createUnsent(store);
 await unsent.load();
 let shown = "";
 let streamUp = false;
-const SEAT_BOX = { screen: "seatScreen", form: "compose", typed: "typed", tray: "tray", talk: "talk", voice: "voice", pictures: [] };
-const DRAFT_BOX = { screen: "draftScreen", form: "draftCompose", typed: "draftTyped", tray: "draftTray", talk: "draftTalk", voice: "draftVoice", pictures: [] };
+const SEAT_BOX = { screen: "seatScreen", form: "compose", typed: "typed", tray: "tray", talk: "talk", voice: "voice", pictures: [], files: [] };
+const DRAFT_BOX = { screen: "draftScreen", form: "draftCompose", typed: "draftTyped", tray: "draftTray", talk: "draftTalk", voice: "draftVoice", pictures: [], files: [] };
 let whereWanted = "local";
 let pendingBirth = null;
 let born = null;
@@ -2265,21 +2273,37 @@ function picturesInto(div, seatId, list) {
   div.appendChild(pics);
 }
 
-function myBubble(text, { seat, list = [], from = "", at }) {
+function papersInto(div, names) {
+  if (!names.length) return;
+  const papers = document.createElement("div");
+  papers.className = "papers";
+  papers.append(...names.map((name) => {
+    const paper = document.createElement("span");
+    paper.className = "paper";
+    paper.innerHTML = IC_PAPER;
+    paper.append(Object.assign(document.createElement("b"), { textContent: name }));
+    return paper;
+  }));
+  div.appendChild(papers);
+}
+
+function myBubble(text, { seat, list = [], from = "", at, names = [] }) {
   const div = document.createElement("div");
   div.className = "mine";
   const bubble = document.createElement("div");
   bubble.className = "bub me";
-  const { quote, text: said } = splitQuote(text);
+  const { quote, text: written } = splitQuote(text);
+  const { text: said, names: attached } = splitAttached(written);
   if (quote) bubble.append(Object.assign(document.createElement("blockquote"), { textContent: quote }));
   bubble.append(said);
+  papersInto(bubble, [...attached, ...names]);
   picturesInto(bubble, seat, list);
   div.append(bubble, footLine([from, clock(at)].filter(Boolean).join(" · "), said || quote));
   return div;
 }
 
 function bornBubble({ at }) {
-  const div = myBubble(born.text, { at });
+  const div = myBubble(born.text, { at, names: born.files.map((one) => one.name) });
   thumbsInto(div.querySelector(".bub"), born.pictures);
   return div;
 }
@@ -3115,7 +3139,7 @@ function paintSeat(id) {
 
 function paintBox() {
   $("box").classList.toggle("blank", !$("typed").value.trim() && !SEAT_BOX.pictures.length);
-  $("draftBox").classList.toggle("blank", !$("draftTyped").value.trim() && !DRAFT_BOX.pictures.length);
+  $("draftBox").classList.toggle("blank", !$("draftTyped").value.trim() && !DRAFT_BOX.pictures.length && !DRAFT_BOX.files.length);
 }
 
 function openSeat(id, { replace = false } = {}) {
@@ -3156,7 +3180,7 @@ function newChat() {
 }
 
 function dropVoice() {
-  const leaves = bornTalking && whereAmI().screen === "draft" && !$("draftTyped").value.trim() && !DRAFT_BOX.pictures.length;
+  const leaves = bornTalking && whereAmI().screen === "draft" && !$("draftTyped").value.trim() && !DRAFT_BOX.pictures.length && !DRAFT_BOX.files.length;
   if (leaves) goBack();
   voicing.close({ stay: leaves });
   dictation.cancel();
@@ -3229,9 +3253,9 @@ function coolTheMac() {
   if (!pendingBirth) askTheMacToWarm({ drop: true });
 }
 
-function showBeingBorn(text, sending) {
+function showBeingBorn(text, sending, files = []) {
   const again = shown === BEING_BORN && !!born?.failed;
-  born = { text, pictures: [...sending], title: titleOfMission(text), where: whereWanted, at: Date.now(), seat: "", slow: false, next: again && born.next, failed: null, coming: !again };
+  born = { text, pictures: [...sending], files: [...files], title: titleOfMission(text), where: whereWanted, at: Date.now(), seat: "", slow: false, next: again && born.next, failed: null, coming: !again };
   if (again) return paintBirth();
   morph("send", {
     before: () => ({ home: $("draftScreen"), ask: text ? $("draftTyped") : null }),
@@ -3259,6 +3283,7 @@ function giveUpBirth(wrong) {
   restDraft();
   if (lost && !$("draftTyped").value) $("draftTyped").value = lost.text;
   if (lost && !DRAFT_BOX.pictures.length) DRAFT_BOX.pictures = lost.pictures;
+  if (lost && !DRAFT_BOX.files.length) DRAFT_BOX.files = lost.files;
   keepMission($("draftTyped").value);
   paintTray(DRAFT_BOX);
   if (lost && (lost.coming || shown === BEING_BORN)) {
@@ -3701,7 +3726,7 @@ async function shrink(file) {
 
 function paintTray(box) {
   const tray = $(box.tray);
-  tray.hidden = !box.pictures.length;
+  tray.hidden = !box.pictures.length && !box.files.length;
   tray.innerHTML = "";
   box.pictures.forEach((one, at) => {
     const th = document.createElement("div");
@@ -3715,6 +3740,18 @@ function paintTray(box) {
     th.append(img, drop);
     tray.appendChild(th);
   });
+  for (const file of box.files) {
+    const th = document.createElement("div");
+    th.className = "th paper";
+    th.innerHTML = `${IC_PAPER}<b></b>`;
+    th.querySelector("b").textContent = file.name;
+    const drop = document.createElement("button");
+    drop.type = "button";
+    drop.setAttribute("aria-label", `${t("remove")} ${file.name}`);
+    drop.onclick = () => { box.files = box.files.filter((one) => one !== file); paintTray(box); };
+    th.append(drop);
+    tray.appendChild(th);
+  }
   fitCompose();
   paintBox();
 }
@@ -3734,6 +3771,25 @@ async function addPictures(box, files) {
   paintTray(box);
 }
 
+function addFiles(box, files) {
+  const list = files.filter((one) => one.size);
+  const room = FILES_CEILING - box.files.length;
+  if (list.length > room) toast(t("up to {n} files in one message", { n: FILES_CEILING }));
+  box.files.push(...list.slice(0, room));
+  paintTray(box);
+}
+
+async function takeShared({ text, files }) {
+  if (text) {
+    $("draftTyped").value = [$("draftTyped").value.trim(), text].filter(Boolean).join("\n\n");
+    keepMission($("draftTyped").value);
+    fitMission();
+  }
+  const images = files.filter((one) => one.type.startsWith("image/")).slice(0, PICTURES_CEILING - DRAFT_BOX.pictures.length);
+  if (images.length) await addPictures(DRAFT_BOX, images);
+  addFiles(DRAFT_BOX, files.filter((one) => !images.includes(one)));
+}
+
 function picturesPasted(box) {
   return (event) => {
     const files = [...(event.clipboardData?.files || [])].filter((one) => one.type.startsWith("image/"));
@@ -3750,6 +3806,26 @@ async function sendAhead(mac, one) {
   } catch (wrong) {
     throw /does not answer that/.test(wrong.message) ? new Error("the Hive on the computer is older than this page: update it there to send pictures with a new chat") : wrong;
   }
+}
+
+async function sendFileAhead(mac, file) {
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  let attachment = "";
+  try {
+    for (let from = 0; from < bytes.length; from += FILE_PIECE_BYTES) {
+      const said = await device.ask(mac.fingerprint, "attachment", { name: file.name, attachment, from, data: toB64(bytes.subarray(from, from + FILE_PIECE_BYTES)) }, { timeoutMs: PICTURE_WAIT_MS });
+      attachment = said.attachment;
+    }
+  } catch (wrong) {
+    throw /does not answer that/.test(wrong.message) ? new Error("the Hive on the computer is older than this page: update it there to send files with a new chat") : wrong;
+  }
+  return attachment;
+}
+
+async function sendFilesAhead(mac, files) {
+  const sent = [];
+  for (const file of files) sent.push(await sendFileAhead(mac, file));
+  return sent;
 }
 
 function thumbsInto(div, list) {
@@ -4215,6 +4291,7 @@ async function boot() {
   if (params.has("new")) {
     openDraft();
     if (params.get("new") === "voice" && canListen()) $(DRAFT_BOX.talk).click();
+    if (params.get("new") === "share") receiveShared(takeShared);
   }
   if (wanted && !device.seats.has(wanted)) {
     const once = device.listen((note) => { if ((note.kind === "seat" || note.kind === "caught-up") && device.seats.has(wanted) && !shown) { openSeat(wanted); once(); } });
@@ -4315,12 +4392,13 @@ $("draftCompose").onsubmit = async (event) => {
   event.preventDefault();
   const prompt = $("draftTyped").value.trim();
   const sending = [...DRAFT_BOX.pictures];
-  if ((!prompt && !sending.length) || pendingBirth) return;
+  const files = [...DRAFT_BOX.files];
+  if ((!prompt && !sending.length && !files.length) || pendingBirth) return;
   pendingBirth = { asking: true };
   $("draftSend").disabled = true;
   $("draftTyped").disabled = true;
   tap();
-  showBeingBorn(prompt, sending);
+  showBeingBorn(prompt, sending, files);
   keepMission(prompt);
   try {
     await lookForTheMac();
@@ -4331,6 +4409,7 @@ $("draftCompose").onsubmit = async (event) => {
     if (whereWanted === "local" && draftPick.account) mission.account = draftPick.account;
     if (whereWanted === "cloud" && draftPick.repo) mission.repo = draftPick.repo;
     if (sending.length) mission.pictures = await Promise.all(sending.map((one) => sendAhead(mac, one)));
+    if (files.length) mission.attachments = await sendFilesAhead(mac, files);
     const asked = await device.askBirth(mac.fingerprint, mission);
     warmed = "";
     pendingBirth = { id: asked.id, at: Date.now() };
@@ -4338,6 +4417,7 @@ $("draftCompose").onsubmit = async (event) => {
     $("draftTyped").value = "";
     $("draftTyped").style.height = "auto";
     DRAFT_BOX.pictures = DRAFT_BOX.pictures.filter((one) => !sending.includes(one));
+    DRAFT_BOX.files = DRAFT_BOX.files.filter((one) => !files.includes(one));
     paintTray(DRAFT_BOX);
     pendingBirth.timer = setTimeout(() => {
       if (!pendingBirth || pendingBirth.id !== asked.id) return;

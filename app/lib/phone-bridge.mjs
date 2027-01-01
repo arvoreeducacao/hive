@@ -6,6 +6,7 @@ import { createRunner } from "../../server/sync/runner.mjs";
 import { fileStore } from "../../server/sync/store.mjs";
 import { createTrust } from "../../server/sync/trust.mjs";
 import { oneshot } from "../../server/bridge.mjs";
+import { keepPhoneAttachment, phoneAttachmentPaths, withAttachments } from "./phone-attachments.mjs";
 import { keepPhonePicture, phonePicturePaths } from "./phone-pictures.mjs";
 import { keysOfPhone, onePerPhone } from "./phone-rows.mjs";
 
@@ -76,13 +77,19 @@ export function createPhoneBridge({
     if (why) log(why);
   };
 
-  const openChat = spawn && (async ({ pictures = [], ...mission }, told) => {
-    if (!pictures.length) return spawn(mission, told);
-    const found = phonePicturePaths(pictureDir, pictures);
-    return found.error ? found : spawn({ ...mission, images: found.paths }, told);
+  const openChat = spawn && (async ({ pictures = [], attachments = [], ...mission }, told) => {
+    const shots = phonePicturePaths(pictureDir, pictures);
+    if (shots.error) return shots;
+    const files = phoneAttachmentPaths(pictureDir, attachments);
+    if (files.error) return files;
+    return spawn({ ...mission, prompt: withAttachments(mission.prompt, files.paths), ...(shots.paths.length ? { images: shots.paths } : {}) }, told);
   });
 
-  const reply = answer && (async (kind, payload) => (kind === "picture" && pictureDir ? keepPhonePicture(pictureDir, payload) : answer(kind, payload)));
+  const reply = answer && (async (kind, payload) => {
+    if (kind === "picture" && pictureDir) return keepPhonePicture(pictureDir, payload);
+    if (kind === "attachment" && pictureDir) return keepPhoneAttachment(pictureDir, payload);
+    return answer(kind, payload);
+  });
 
   async function ensureDevice() {
     const found = await door();
