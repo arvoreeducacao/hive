@@ -64,6 +64,8 @@ export function stuckWithoutComputer({ seat, midway, at, now = Date.now() }) {
   return !!seat && !seat.closedAt && !seat.online && seat.runnerKind !== "pod" && now - at < STUCK_FOR_MS && midway();
 }
 
+const filesNamed = (files) => JSON.stringify((files || []).map(({ name, size }) => [name, size]));
+
 export function alreadyArrived(held, one) {
-  return (held?.intents || []).some((each) => each.mine && each.intent?.type === "say" && each.intent.text === one.text && (each.intent.files?.length || 0) === (one.files?.length || 0) && (each.at || 0) >= one.at - SAME_WORDS_MS);
+  return (held?.intents || []).some((each) => each.mine && each.intent?.type === "say" && each.intent.text === one.text && filesNamed(each.intent.files) === filesNamed(one.files) && (each.at || 0) >= one.at - SAME_WORDS_MS);
 }

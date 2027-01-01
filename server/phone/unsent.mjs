@@ -4,7 +4,6 @@ const KEY = "unsent";
 const KEPT = 20;
 
 const pictureKept = ({ bytes, w, h }) => ({ bytes, w, h });
-const fileKept = ({ name, type, bytes }) => ({ name, type, bytes });
 
 export function createUnsent(store) {
   let held = {};
@@ -17,7 +16,7 @@ export function createUnsent(store) {
     async load() { held = (await store.get(KEY)) || {}; },
     waiting: () => Object.entries(held).flatMap(([seat, list]) => list.filter((one) => one.waits).map((one) => ({ seat, one }))).sort((a, b) => a.one.at - b.one.at),
     add(seat, { id, text, pictures = [], files = [], error = "", at = Date.now(), waits = false }) {
-      held[seat] = [...of(seat), { id, text, pictures: pictures.map(pictureKept), files: files.map(fileKept), error, at, ...(waits ? { waits } : {}) }].slice(-KEPT);
+      held[seat] = [...of(seat), { id, text, pictures: pictures.map(pictureKept), files: [...files], error, at, ...(waits ? { waits } : {}) }].slice(-KEPT);
       return save();
     },
     take(seat, id) {

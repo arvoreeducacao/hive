@@ -4676,17 +4676,14 @@ async function checkFilesArrive(seat) {
   if (!said?.chats) throw new Error(OLD_FOR_FILES);
 }
 
-const inBytes = async (file) => ({ name: file.name, type: file.type, bytes: file.bytes || new Uint8Array(await file.arrayBuffer()) });
-
 async function putFiles(seat, files) {
   if (!files.length) return [];
   await checkFilesArrive(device.seats.get(seat));
   const sent = [];
   for (const file of files) {
-    const { name, bytes } = await inBytes(file);
     const pieces = [];
-    for (let from = 0; from < bytes.length; from += FILE_PIECE_BYTES) pieces.push(await device.putBlob(seat, bytes.subarray(from, from + FILE_PIECE_BYTES)));
-    sent.push({ name, pieces });
+    for (let from = 0; from < file.size; from += FILE_PIECE_BYTES) pieces.push(await device.putBlob(seat, new Uint8Array(await file.slice(from, from + FILE_PIECE_BYTES).arrayBuffer())));
+    sent.push({ name: file.name, size: file.size, pieces });
   }
   return sent;
 }
@@ -4741,7 +4738,7 @@ async function sayTo(seat, text, sending = [], files = []) {
   } catch (wrong) {
     const waits = cellOn() && lostNetwork(wrong.message);
     if (!waits) feel("wrong");
-    unsent.add(seat, { id: pageId(), text, pictures: sending, files: await Promise.all(files.map(inBytes)), error: wrong.message, waits });
+    unsent.add(seat, { id: pageId(), text, pictures: sending, files, error: wrong.message, waits });
     for (const one of sending) URL.revokeObjectURL(one.preview);
   } finally {
     goingOut.set(seat, (goingOut.get(seat) || []).filter((one) => one !== going));
@@ -4777,7 +4774,7 @@ function backToTheBox(id) {
   $("typed").value = [one.text, $("typed").value.trim()].filter(Boolean).join("\n\n");
   const room = PICTURES_CEILING - SEAT_BOX.pictures.length;
   SEAT_BOX.pictures.push(...one.pictures.slice(0, room).map((kept) => ({ ...kept, preview: previewOf(kept) })));
-  SEAT_BOX.files.push(...filesOf(one).slice(0, FILES_CEILING - SEAT_BOX.files.length).map((kept) => new File([kept.bytes], kept.name, { type: kept.type })));
+  SEAT_BOX.files.push(...filesOf(one).slice(0, FILES_CEILING - SEAT_BOX.files.length));
   paintTray(SEAT_BOX);
   growTyped();
   keepShownDraft({ now: true });
