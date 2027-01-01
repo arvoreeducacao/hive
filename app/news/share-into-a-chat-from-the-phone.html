@@ -1,0 +1,27 @@
+<style>
+.phone{position:relative;width:154px;height:270px;margin-top:22px;border-radius:25px;border:4px solid #2E2F31;background:#141516;box-shadow:0 18px 40px rgba(0,0,0,.45);overflow:hidden;animation:up 6s infinite both var(--out)}
+.phone::before{content:"";position:absolute;z-index:6;top:6px;left:50%;width:34px;height:8px;margin-left:-17px;border-radius:4px;background:#000}
+.photo{position:absolute;inset:0;background:radial-gradient(circle at 70% 22%,#FFE7B0 0 8%,transparent 24%),linear-gradient(166deg,transparent 0 62%,#2F4A3C 62.5%),linear-gradient(195deg,transparent 0 55%,#4D6F57 55.5%),linear-gradient(var(--mist),#F0D9BE 66%)}
+.drawer{position:absolute;z-index:2;left:4px;right:4px;top:68px;bottom:0;padding:10px 8px 0;border-radius:17px 17px 0 0;background:#1F2022;color:#fff;animation:drawer 6s infinite both var(--spring)}
+.drawer b{display:block;margin:0 3px 7px;font-size:10px;font-weight:700}
+.row{display:flex;align-items:center;gap:7px;padding:5px;border-radius:9px;font-size:9px;font-weight:550;white-space:nowrap}
+.row i{flex:none;width:17px;height:17px;border-radius:6px;background:rgba(255,255,255,.13);position:relative}
+.row i::after{content:"";position:absolute;inset:5px;border-radius:50%;background:#8B8D90}
+.row.it i::after{background:var(--dot)}
+.row.it{animation:row 6s infinite both}
+.touch{position:absolute;z-index:4;left:66px;top:122px;width:26px;height:26px;border-radius:50%;background:rgba(255,255,255,.5);animation:touch 6s infinite both}
+.chat{position:absolute;z-index:3;inset:0;padding:22px 8px 0;background:#141516;color:#fff;animation:chat 6s infinite both}
+.chat b{display:block;text-align:center;font-size:9.5px;font-weight:650}
+.said{margin:8px 20px 0 0;padding:7px 8px;border-radius:11px 11px 11px 4px;background:#2A2B2D;font-size:9px;line-height:1.4}
+.box{position:absolute;left:7px;right:7px;top:92px;padding:7px;border-radius:14px;background:#242527;animation:box 6s infinite both var(--spring)}
+.box span{display:block;width:38px;height:38px;border-radius:9px;overflow:hidden;position:relative}
+.box em{display:flex;align-items:center;justify-content:space-between;margin-top:6px;font-size:9px;font-style:normal;color:#9A9B9D}
+.box em::after{content:"";width:17px;height:17px;border-radius:50%;background:#fff}
+@keyframes up{0%{transform:translateY(90px) rotate(5deg);opacity:0}10%,95%{transform:rotate(-3deg);opacity:1}100%{transform:rotate(-3deg);opacity:0}}
+@keyframes drawer{0%,12%{transform:translateY(100%)}24%,46%{transform:none}54%,100%{transform:translateY(100%)}}
+@keyframes touch{0%,32%{opacity:0;transform:scale(1.8)}38%{opacity:1;transform:scale(1)}42%{transform:scale(.75);opacity:.9}49%,100%{opacity:0;transform:scale(1.7)}}
+@keyframes row{0%,39%{background:transparent}42%,100%{background:rgba(255,255,255,.12)}}
+@keyframes chat{0%,46%{opacity:0;transform:scale(.94)}54%,100%{opacity:1;transform:none}}
+@keyframes box{0%,54%{transform:translateY(40px) scale(.9);opacity:0}68%,100%{transform:none;opacity:1}}
+</style>
+<div class="phone"><div class="photo"></div><div class="drawer"><b>{{send}}</b><div class="row"><i></i>{{first}}</div><div class="row it"><i></i>{{second}}</div><div class="row"><i></i>{{third}}</div></div><span class="touch"></span><div class="chat"><b>{{second}}</b><div class="said">{{ready}}</div><div class="box"><span><div class="photo"></div></span><em>{{write}}</em></div></div></div>
