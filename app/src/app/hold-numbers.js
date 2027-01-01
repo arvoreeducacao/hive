@@ -30,7 +30,6 @@ import { roomTakesKey } from "./pure-helpers.js";
 import { answerWithDigit, stepQuestionCard } from "./seat-layout.js";
 import { closeFinish, closePrPop, closeSeatMenu, finishOn, prPopOpen, seatMenuBack, seatMenuOn } from "./seat-menu.js";
 import { aloneOn, setAlone } from "./canvas-alone.js";
-import { closeShelf, shelfBack, shelfKeys, shelfOnScreen, shelfWideOn, toggleShelfWide } from "./shelf.js";
 import { structPool } from "./structured-seats.js";
 import { TALK_TAP_MS, startTalking, stopTalking, talking } from "./stt.js";
 import { answerNudge } from "./team.js";
@@ -390,18 +389,6 @@ document.addEventListener("keydown", (e) => {
     if (e.key === "Escape" && memoryEscape()) { e.preventDefault(); return; }
     if (e.key === "Escape" || m?.action === "memories") { e.preventDefault(); return closeMemories(); }
     if ((e.key === "ArrowDown" || e.key === "ArrowUp") && !(e.altKey || e.ctrlKey || e.metaKey) && !inMemoryEditor(e.target)) { e.preventDefault(); return stepMemory(e.key === "ArrowDown" ? 1 : -1); }
-    if (!(e.altKey || e.ctrlKey || e.metaKey)) return;
-  }
-
-  if (shelfOnScreen()) {
-    if (cellOn() ? shelfKeys(e) : raycastOn() && panelKeys(e, "shelf")) return;
-    const m = whichAction(e);
-    if (e.key === "Escape") {
-      e.preventDefault();
-      if (shelfWideOn()) return toggleShelfWide();
-      return st.shelfOpen ? shelfBack() : closeShelf();
-    }
-    if (m?.action === "fullscreen" && st.shelfOpen) { e.preventDefault(); e.stopPropagation(); return toggleShelfWide(); }
     if (!(e.altKey || e.ctrlKey || e.metaKey)) return;
   }
 

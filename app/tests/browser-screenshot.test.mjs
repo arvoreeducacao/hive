@@ -47,7 +47,7 @@ test("the renderer captures the pane and posts the image back, once per job", ()
 });
 
 test("browser_screenshot returns an image content block", () => {
-  const call = cut(mcp, "async browser_screenshot(args = {})", "async publish(args)", "peer-tools.mjs");
+  const call = cut(mcp, "async browser_screenshot(args = {})", "async browser_profile(args)", "peer-tools.mjs");
   assert.match(call, /browserShoot\(\{ full: args\.full === true, ref: args\.ref \|\| "", env \}\)/);
   assert.match(call, /return image\(done\.image/);
   const helper = cut(mcp, "function image(dataUrl", "\nfunction ", "peer-tools.mjs");

@@ -78,7 +78,7 @@ test("the stamp survives a restart and a missing stamp reads as never cleaned", 
   assert.deepEqual(await readCleanupStamp(file), { at: 123, freed: 456 });
 });
 
-test("the report lists the cleaned folders, then what stays, with sizes from du and the shelf marked unused on the Drive", () => {
+test("the report lists the cleaned folders, then what stays, with sizes from du and the old shelf copy marked unused", () => {
   const home = "/h/.hive";
   const sizes = readDuSizes(["100\t/h/.hive", "40\t/h/.hive/events", "10\t/h/.hive/videos", "30\t/h/.hive/shelf"].join("\n"));
   const report = storageReport({ home, sizes, days: 7, folders: { events: true, videos: false, shots: true, scratch: true, worktrees: false, traces: true }, outside: { scratch: 7, worktrees: 9 }, stamp: { at: 1000, freed: 5 }, shelfUnused: true, now: 2000 });

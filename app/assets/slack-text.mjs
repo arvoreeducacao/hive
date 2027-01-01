@@ -177,22 +177,7 @@ const emojiHtml = (name, tone) => {
 
 const safeHref = (url) => (/^(https?:|mailto:|tel:)/i.test(String(url || "")) ? esc(url) : "");
 
-const SHELF_TABS = ["documento", "telas", "plano"];
-const SHELF_ADDRESS = /^hive:\/\/shelf\/([a-z0-9][a-z0-9-]{0,59})(\?[\w=&;%-]*)?(#[\w-]+)?$/i;
-
-const shelfAnchor = (url, label) => {
-  const found = SHELF_ADDRESS.exec(String(url || "").replaceAll("&amp;", "&").trim());
-  if (!found) return "";
-  const asked = new URLSearchParams((found[2] || "").replace(/^\?/, ""));
-  const tab = SHELF_TABS.includes(asked.get("tab")) ? asked.get("tab") : "";
-  const version = Number(asked.get("v")) > 0 ? String(Number(asked.get("v"))) : "";
-  const at = (found[3] || "").replace(/^#/, "").replace(/[^\w-]/g, "");
-  return `<a href="#" class="md-shelf" data-slug="${found[1].toLowerCase()}" data-tab="${tab}" data-v="${version}" data-at="${at}">${esc(label || url)}</a>`;
-};
-
 const linkHtml = (url, label) => {
-  const shelf = shelfAnchor(url, label);
-  if (shelf) return shelf;
   const href = safeHref(url);
   const text = esc(label || url || "");
   return href ? `<a href="${href}" target="_blank" rel="noopener noreferrer">${text}</a>` : text;

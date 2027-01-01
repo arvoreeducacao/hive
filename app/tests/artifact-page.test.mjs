@@ -10,14 +10,12 @@ import { app, dom, state, views } from "./dom.mjs";
 const st = await state();
 await views();
 const { ARTIFACT_TOOL, artifactFace, artifactPublish, artifactSaid, artifactTag, svToolCard, svToolResult } = await app("subagents-dock");
-const { markArtRows, webOfSeat } = await app("chat-and-panes");
 const { getStructured } = await app("chat-stretches");
-const { svConvActions, svConvSeed } = await app("conversation-model");
+const { svConvSeed } = await app("conversation-model");
 await app("hold-numbers");
 
 const HERE = fileURLToPath(new URL("..", import.meta.url));
 const server = readFileSync(join(HERE, "server.mjs"), "utf8");
-const seatMenu = readFileSync(join(HERE, "src/app/seat-menu.js"), "utf8");
 
 function cut(text, from, to, what) {
   const a = text.indexOf(from);
@@ -54,10 +52,7 @@ test("a link that ends a sentence does not carry the punctuation into the url", 
 });
 
 test("an answer that published nothing gives back nothing", () => {
-  assert.deepEqual(artifactSaid("in the company Drive as \"Rollout\" · document v3\nhttps://drive.northwind.example.com/drive/i/item_page_01?tab=document&v=3 — this is the link to announce"), {
-    path: "",
-    url: "https://drive.northwind.example.com/drive/i/item_page_01?tab=document&v=3"
-  });
+  assert.deepEqual(artifactSaid("saved at https://pages.northwind.example.com/p/rollout"), { path: "", url: "" });
   assert.deepEqual(artifactSaid("could not write that file"), { path: "", url: "" });
   assert.deepEqual(artifactSaid(undefined), { path: "", url: "" });
 });
@@ -187,9 +182,7 @@ test("the route that serves a page only answers to a key it could have written",
     artifactKey: (name, path) => `${name}:${path}`,
     ARTIFACT_HOME: "/hive/artifacts",
     readFileSync: (path) => { read.push(path); return Buffer.from("<title>Kept</title>"); },
-    join,
-    TABS: ["documento", "telas", "plano", "lente"],
-    getDev: () => "rita"
+    join
   });
   const ask = async (key) => {
     const answers = [];
@@ -242,39 +235,21 @@ async function clicked(row, answer = {}) {
   return went;
 }
 
-test("a page published to the Drive opens at its address there", async () => {
-  const e = seatOf("art-drive");
-  const row = svToolCard(e, { id: "t1", name: "mcp__hive__publish", input: { path: "/tmp/s/documento.md", page: "The plan", tab: "documento" } }, false);
-  svToolResult(e, { tool_use_id: "t1", content: 'in the company Drive as "The plan" · documento v2\nhttps://drive.northwind.example.com/drive/i/item_page_01?tab=documento — the link to announce' }, false);
-  assert.deepEqual(await clicked(row), ["https://drive.northwind.example.com/drive/i/item_page_01?tab=documento"]);
+test("a published page opens at the address the tool gave", async () => {
+  const e = seatOf("art-open");
+  const row = svToolCard(e, { id: "t1", name: "Artifact", input: { file_path: "/tmp/s/rfc.html" } }, false);
+  svToolResult(e, { tool_use_id: "t1", content: PUBLISHED }, false);
+  assert.deepEqual(await clicked(row), ["https://claude.ai/code/artifact/cc6ad9fa-a642"]);
 });
 
-test("a page that reached the Drive is called by its title, without the version and the draft mark", () => {
-  const e = seatOf("art-title");
-  const row = svToolCard(e, { id: "t1", name: "mcp__hive__publish", input: { path: "/tmp/s/quadro.html", label: "draft", tab: "documento" } }, false);
-  assert.equal(row.querySelector(".aname").textContent, "quadro.html");
-  svToolResult(e, { tool_use_id: "t1", content: 'in the company Drive as "The board in motion" · document v1 · status draft · a new page\nhttps://drive.northwind.example.com/drive/i/item_page_02?tab=document — this is the link to announce' }, false);
-  assert.equal(row.querySelector(".aname").textContent, "The board in motion");
-  assert.equal(row.querySelector(".aver").textContent, "");
-  assert.equal(row.querySelector(".ago").textContent, "open");
-});
-
-test("in the conversation look a published page is a step of the work, and the message with its link carries its title", () => {
+test("in the conversation look a published page is a step of the work", () => {
   document.body.classList.add("look-cell");
   try {
-    const url = "https://drive.northwind.example.com/drive/i/item_page_03?tab=document";
     const e = seatOf("art-step");
-    svToolCard(e, { id: "t1", name: "mcp__hive__publish", input: { path: "/tmp/s/map.html", tab: "documento" } }, true);
+    svToolCard(e, { id: "t1", name: "Artifact", input: { file_path: "/tmp/s/map.html" } }, true);
     assert.deepEqual(e.conv.blocks.map((one) => [one.kind, one.running]), [["tool", true]]);
-    svToolResult(e, { tool_use_id: "t1", content: `in the company Drive as "Map of the tools" · document v1\n${url} — this is the link to announce` }, false);
+    svToolResult(e, { tool_use_id: "t1", content: PUBLISHED }, false);
     assert.equal(e.conv.blocks[0].stat, "ok");
-    const said = document.createElement("div");
-    said.innerHTML = `<p>The map is ready: <a href="${url}">${url}</a>, and <a href="${url}">the old one</a></p>`;
-    svConvActions(e).wire(said);
-    const [pill, named] = said.querySelectorAll("a");
-    assert.equal(pill.querySelector(".cl").textContent, "Map of the tools");
-    assert.equal(pill.getAttribute("href"), url);
-    assert.equal(named.textContent, "the old one");
   } finally {
     document.body.classList.remove("look-cell");
   }
@@ -282,76 +257,39 @@ test("in the conversation look a published page is a step of the work, and the m
 
 test("a page with nowhere to open stops offering it", async () => {
   const e = seatOf("art-nowhere");
-  const row = svToolCard(e, { id: "t1", name: "mcp__hive__publish", input: { path: "/tmp/s/documento.md", tab: "documento" } }, false);
-  svToolResult(e, { tool_use_id: "t1", content: "the page is kept on this machine, but the shelf refused it: no reason given" }, false);
-  assert.deepEqual(await clicked(row, { error: "no such page" }), []);
+  const row = svToolCard(e, { id: "t1", name: "Artifact", input: { file_path: "/tmp/s/rfc.html" } }, false);
+  svToolResult(e, { tool_use_id: "t1", content: "the page was written, but no address came back" }, false);
+  assert.deepEqual(await clicked(row), []);
   assert.equal(row.querySelector(".ago").textContent, "published");
   assert.equal(row.hasAttribute("role"), false);
 });
 
-const ON_THE_SHELF = `on the shelf as "Plano da missão" · plano v4 · draft · pushed to the team's repo
-hive://shelf/plano-da-missao?tab=plano&v=4 — this is the link to announce`;
-
-async function keptBy(name, input, said) {
-  const e = seatOf(`art-keep-${name}`);
+test("a published page is kept with the address it was published at", async () => {
+  const e = seatOf("art-keep");
   const asked = [];
   const fetched = globalThis.fetch;
   globalThis.fetch = async (url, options) => {
     asked.push({ url: String(url), body: JSON.parse(options?.body || "{}") });
-    return { json: async () => ({ key: "aaaaaaaaaaaa", slug: "plano-da-missao", versions: [{ n: 4, label: "draft" }] }) };
+    return { json: async () => ({ key: "aaaaaaaaaaaa", versions: [{ n: 4, label: "draft" }] }) };
   };
   try {
-    svToolCard(e, { id: "t1", name, input }, true);
-    svToolResult(e, { tool_use_id: "t1", content: said }, true);
+    svToolCard(e, { id: "t1", name: "Artifact", input: { file_path: "/tmp/s/rfc.html", label: "draft" } }, true);
+    svToolResult(e, { tool_use_id: "t1", content: PUBLISHED }, true);
     await new Promise((go) => setTimeout(go, 0));
   } finally {
     globalThis.fetch = fetched;
   }
-  return asked.find((call) => call.url.includes("/api/artifact/keep"))?.body || null;
-}
-
-test("a page published to the shelf is kept under the tab it was published to, and is not shelved twice", async () => {
-  const keep = await keptBy("mcp__hive__publish", { path: "/tmp/s/plano.html", label: "draft", tab: "plano" }, ON_THE_SHELF);
+  const keep = asked.find((call) => call.url.includes("/api/artifact/keep"))?.body;
   assert.ok(keep, "the row never asked the hive to keep the page");
-  assert.equal(keep.tab, "plano", "without the tab the shelf guesses documento from the filename, and the plan lands on top of the rfc");
-  assert.equal(keep.shelve, false, "the publish already put it on the shelf — keeping it must not shelve it a second time");
-});
-
-test("the artifact tool has no publish behind it, so keeping it still reaches the shelf", async () => {
-  const keep = await keptBy("Artifact", { file_path: "/tmp/s/rfc.html", label: "draft" }, PUBLISHED);
-  assert.ok(keep);
-  assert.equal(keep.tab, "");
-  assert.equal(keep.shelve, true);
-});
-
-test("every repaint of a seat marks which of its rows is the page on screen", () => {
-  const e = seatOf("art-marks");
-  const rowOf = (slug) => {
-    const row = document.createElement("div");
-    row.className = "sv-art";
-    row.dataset.slug = slug;
-    e.scroll.appendChild(row);
-    return row;
-  };
-  const mine = rowOf("rfc-etapas");
-  const other = rowOf("outra-pagina");
-  st.open = "art-marks";
-  st.webChat = "art-marks";
-  webOfSeat.set("art-marks", { tabs: [{ kind: "artifact", slug: "rfc-etapas" }], active: 0 });
-  markArtRows("art-marks");
-  assert.equal(mine.classList.contains("here"), true);
-  assert.equal(other.classList.contains("here"), false);
-  st.webChat = null;
-  markArtRows("art-marks");
-  assert.equal(mine.classList.contains("here"), false, "the row stayed lit after the page left the screen");
-  const paint = cut(seatMenu, "  paintPrOfChat(el, s);", "  const well = el.querySelector", "src/app/seat-menu.js");
-  assert.match(paint, /markArtRows\(s\.name\);/, "a repaint of the tile stopped marking its rows");
-  assert.ok(!paint.includes("paintArtOfChat"), "there is no artifact pane to paint any more");
+  assert.equal(keep.path, "/tmp/s/scratchpad/rfc.html");
+  assert.equal(keep.label, "draft");
+  assert.equal(keep.url, "https://claude.ai/code/artifact/cc6ad9fa-a642");
 });
 
 test("escape closes the browser, which is where the page lives now", () => {
   st.cockChat = null;
   st.deviceChat = null;
+  st.open = "art-escape";
   st.webChat = "art-escape";
   document.dispatchEvent(new dom.KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
   assert.equal(st.webChat, null, "escape left the browser open, and with it the page");

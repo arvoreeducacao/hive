@@ -1,0 +1,22 @@
+<style>
+.hex{position:absolute;left:34px;top:40px;width:110px;height:110px;overflow:visible;color:#fff}
+.way{position:absolute;left:146px;top:94px;width:56px;height:2px;background:repeating-linear-gradient(90deg,#C9CACB 0 6px,transparent 6px 11px);animation:way 6s infinite both}
+.page{position:absolute;left:214px;top:34px;width:112px;height:128px;box-sizing:border-box;padding:14px 12px;border-radius:12px;background:var(--paper);color:var(--pen);box-shadow:0 16px 34px rgba(0,0,0,.36);animation:page 6s infinite both var(--spring)}
+.page b{display:block;font-size:11px;font-weight:650;line-height:1.3;margin-bottom:10px}
+.page i{display:block;height:6px;border-radius:3px;background:currentColor;opacity:.16;margin-bottom:8px}
+.page i:nth-of-type(2){width:80%}
+.page i:nth-of-type(3){width:92%}
+.page i:nth-of-type(4){width:56%}
+.tool{position:absolute;left:200px;top:174px;width:140px;text-align:center;color:#C9CACB;font-size:10.5px;animation:tool 6s infinite both}
+.stays{position:absolute;left:30px;top:168px;display:flex;align-items:center;gap:7px;color:#fff;font-size:11px;font-weight:550;white-space:nowrap;animation:stays 6s infinite both var(--spring)}
+.stays svg{width:14px;height:14px;fill:none;stroke:var(--dot);stroke-width:13;stroke-linecap:round;stroke-linejoin:round}
+@keyframes way{0%,26%{opacity:0;clip-path:inset(0 100% 0 0)}30%{opacity:.8;clip-path:inset(0 100% 0 0)}46%,94%{opacity:.8;clip-path:inset(0 0 0 0)}99%,100%{opacity:0;clip-path:inset(0 0 0 0)}}
+@keyframes page{0%,10%{opacity:0;transform:translate(-181px,-4px) scale(.3)}20%,27%{opacity:1;transform:translate(-181px,-4px) scale(.42)}52%,94%{opacity:1;transform:none}99%,100%{opacity:0;transform:none}}
+@keyframes tool{0%,50%{opacity:0;transform:translateY(6px)}58%,94%{opacity:1;transform:none}99%,100%{opacity:0;transform:none}}
+@keyframes stays{0%,62%{opacity:0;transform:translateY(8px)}74%,94%{opacity:1;transform:none}99%,100%{opacity:0;transform:none}}
+</style>
+<svg class="hex" viewBox="0 0 100 100"><path d="M83.8 40.5V59.5Q83.8 69.5 75.1 74.5L58.7 84Q50 89 41.3 84L24.9 74.5Q16.2 69.5 16.2 59.5V40.5Q16.2 30.5 24.9 25.5L41.3 16Q50 11 58.7 16L75.1 25.5Q83.8 30.5 83.8 40.5Z" fill="none" stroke="currentColor" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+<div class="way"></div>
+<div class="page"><b>{{page}}</b><i></i><i></i><i></i><i></i></div>
+<div class="tool">{{tool}}</div>
+<div class="stays"><svg viewBox="0 0 100 100"><path d="M18 52 42 74 82 30"/></svg>{{stays}}</div>

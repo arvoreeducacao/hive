@@ -1,11 +1,8 @@
-const SHELF_HOST = "shelf";
 const JOIN_HOST = "join";
 const SEAT_HOST = "seat";
 const NEW_HOST = "new";
 const PROMPT_KIND = "prompt";
 const SEAT_NAME = /^[A-Za-z0-9._-]{1,80}$/;
-const SLUG = /^[a-z0-9][a-z0-9-]{0,59}$/;
-const TABS = ["documento", "telas", "plano", "lente"];
 const KEY = /^SHA256:[A-Za-z0-9+/]{43}$/;
 
 function hostAndPath(raw, host) {
@@ -13,20 +10,6 @@ function hostAndPath(raw, host) {
   try { url = new URL(String(raw || "")); } catch { return null; }
   if (url.protocol !== "hive:" || url.hostname !== host) return null;
   return { url, path: decodeURIComponent(url.pathname.replace(/^\/+|\/+$/g, "")) };
-}
-
-function shelfLinkOf(raw) {
-  const asked = hostAndPath(raw, SHELF_HOST);
-  if (!asked || !SLUG.test(asked.path)) return null;
-  const tab = asked.url.searchParams.get("tab") || "";
-  const at = String(asked.url.hash || "").replace(/^#/, "").replace(/[^\w-]/g, "");
-  const version = Number(asked.url.searchParams.get("v"));
-  return {
-    slug: asked.path,
-    tab: TABS.includes(tab) ? tab : "",
-    at,
-    version: Number.isInteger(version) && version > 0 ? version : 0
-  };
 }
 
 function joinLinkOf(raw) {
@@ -60,8 +43,6 @@ function promptLinkOf(raw) {
 function linkOf(raw) {
   const prompt = promptLinkOf(raw);
   if (prompt) return { kind: PROMPT_KIND, asked: prompt };
-  const shelf = shelfLinkOf(raw);
-  if (shelf) return { kind: SHELF_HOST, asked: shelf };
   const join = joinLinkOf(raw);
   if (join) return { kind: JOIN_HOST, asked: join };
   const seat = seatLinkOf(raw);
@@ -81,4 +62,4 @@ async function deliverLink({ asked, offer, again, tries = 0, max = LINK_TRIES })
   });
 }
 
-module.exports = { SHELF_HOST, JOIN_HOST, SEAT_HOST, NEW_HOST, PROMPT_KIND, LINK_TRIES, LINK_WAIT, shelfLinkOf, joinLinkOf, seatLinkOf, promptLinkOf, linkOf, deliverLink };
+module.exports = { JOIN_HOST, SEAT_HOST, NEW_HOST, PROMPT_KIND, LINK_TRIES, LINK_WAIT, joinLinkOf, seatLinkOf, promptLinkOf, linkOf, deliverLink };

@@ -19,7 +19,6 @@ import { paintPlaneMap } from "./plane.js";
 import { paintPortaria, paintWorkspace } from "./pod.js";
 import { paintChoices } from "./preferences.js";
 import { paintPrButton, paintPrPop } from "./seat-menu.js";
-import { paintShelf } from "./shelf.js";
 import { structPool } from "./structured-seats.js";
 import { paintKnocks, renderMirror } from "./team.js";
 import { refit } from "./terminal-history.js";
@@ -43,7 +42,7 @@ const REACTIVE_PAINTERS = () => [
   paintGate, paintKeys, paintChoices, paintThemes, paintSettingsFace, paintFaceSheet, paintTour, paintRelnotes,
   paintRail, paintTeamRail, paintWorktreeRail, paintRailToggle, paintKnocks, paintBlocks, paintHold,
   paintPrButton, paintPrPop, paintLimitChip, paintLimPop, paintPlaneMap, paintPalPreview,
-  renderMirror, paintWorktrees, paintWorkspace, paintPortaria, renderHistory, paintPrList, paintPrMid, paintProviders, paintShelf
+  renderMirror, paintWorktrees, paintWorkspace, paintPortaria, renderHistory, paintPrList, paintPrMid, paintProviders
 ];
 
 let renderQueued = 0;

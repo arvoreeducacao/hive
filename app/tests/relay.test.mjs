@@ -79,7 +79,7 @@ test("the window is loaded from the scheme, never from a port", () => {
 
 test("the window keeps the code it compiled, so the next launch does not parse the bundle again", () => {
   const source = readFileSync(join(HERE, "main", "relay.js"), "utf8");
-  const hive = source.slice(source.indexOf("scheme: SCHEME,"), source.indexOf("scheme: SHELF_SCHEME"));
+  const hive = source.slice(source.indexOf("scheme: SCHEME,"), source.indexOf("]);", source.indexOf("scheme: SCHEME,")));
   assert.match(hive, /codeCache: true/, "a custom scheme only gets V8's code cache when it asks for it");
   assert.match(hive, /standard: true/, "Electron ignores codeCache on a scheme that is not standard");
 });

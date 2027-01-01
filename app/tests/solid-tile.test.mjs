@@ -43,8 +43,7 @@ function tile(world = {}) {
     const threadsOfChat = () => world.threads || [];
     const threadOfChat = () => (world.threads || [])[0] || null;
     const pagesOfChat = () => world.pages || [];
-    const showingArtifact = () => !!world.showing;
-    const artifactTabOf = () => ({ slug: world.showing || "" });
+    const showingPage = (name, url) => world.showing === url;
     const artFileOf = (one) => one.path;
     const liveOf = (s) => s.live || [];
     const liveBadge = (s) => String((s.live || []).length || "");
@@ -199,8 +198,8 @@ test("a private channel wears the lock, a quiet thread says nothing new, and a b
 
 test("a page card carries the file, the version with its label and what the page is called", () => {
   const card = tile({
-    pages: [{ key: "p1", slug: "rfc-solid", n: 3, label: "draft", path: "a/rfc-solid/documento", title: "O hive em Solid" }],
-    showing: "rfc-solid"
+    pages: [{ key: "p1", url: "https://claude.ai/code/artifact/solid", n: 3, label: "draft", path: "a/rfc-solid/documento", title: "O hive em Solid" }],
+    showing: "https://claude.ai/code/artifact/solid"
   }).pages.cards[0];
   assert.equal(card.name, "a/rfc-solid/documento");
   assert.equal(card.version, "v3 · draft");
@@ -210,7 +209,7 @@ test("a page card carries the file, the version with its label and what the page
 });
 
 test("a shut seat holds one page back and counts the rest", () => {
-  const pages = [1, 2].map((n) => ({ key: `p${n}`, slug: `s${n}`, n, path: `p${n}`, title: `page ${n}` }));
+  const pages = [1, 2].map((n) => ({ key: `p${n}`, url: `https://claude.ai/code/artifact/s${n}`, n, path: `p${n}`, title: `page ${n}` }));
   assert.equal(tile({ pages }).pages.more, "1 more page — open the seat to see them");
   assert.equal(tile({ pages, open: "ana" }).pages.more, "");
 });
@@ -309,13 +308,13 @@ test("what the solid side does not draw stays drawn by hand — the name, the fo
   for (const painter of [
     "paintFold(s.name, el)", "paintName(el, s)",
     "paintCanopyOfChat(el, s)", "paintDeviceChipOfChat(el, s)", "paintWebChipOfChat(el, s)",
-    "paintPrOfChat(el, s)", "markArtRows(s.name)", "paintCockpitOfChat(el, s)",
+    "paintPrOfChat(el, s)", "paintDiffOfChat(el, s)", "paintCockpitOfChat(el, s)",
     "paintWebOfChat(el, s)", "paintDeviceOfChat(el, s)", "paintSlim(s.name, el)"
   ]) {
     assert.ok(solid.includes(painter), `the solid path stopped calling ${painter}`);
   }
   assert.match(solid, /if \(s\.structured\) mountStructured\(s, well\);\s*else mount\(getTerminal\(s\), well\);/);
-  assert.ok(solid.indexOf("markArtRows") < solid.indexOf("askBeside(el)"), "the panes are asked who stands beside after the rows are marked");
+  assert.ok(solid.indexOf("paintDiffOfChat") < solid.indexOf("askBeside(el)"), "the panes are asked who stands beside after the diff is painted");
   assert.ok(solid.indexOf("askBeside(el)") < solid.indexOf("paintSidePanelOfChat") && solid.indexOf("paintDeviceOfChat") < solid.indexOf("settleBeside(el)"), "the mark is only settled after every pane had its say");
 });
 

@@ -34,7 +34,6 @@ import { openQuickChat } from "./quick-chat.js";
 import { setBlockSize, setFocusMode, setLayout } from "./seat-layout.js";
 import { closePrPop, placePrPop, prOfChat, prPopOpen, togglePrPop } from "./seat-menu.js";
 import { applyFonts, applyTheme } from "./shared.js";
-import { closeShelf, openShelf, shelfOnScreen } from "./shelf.js";
 import { closeMemories, memoriesOnScreen, openMemories } from "./memories.js";
 import { toggleTalking } from "./stt.js";
 import { chatAction, stepVisit } from "./chat-bar.js";
@@ -958,7 +957,6 @@ function run(action, digit) {
     case "usage": return usageOnScreen() ? closeUsage() : openUsage();
     case "routines": if (cellOn()) return;
       return routinesOnScreen() ? closeRoutines() : openRoutines();
-    case "shelf": return shelfOnScreen() ? closeShelf() : openShelf();
     case "memories": return memoriesOnScreen() ? closeMemories() : openMemories();
     case "tasks": if (cellOn()) return;
       return tasksOn() ? closeTasks() : openTasks();

@@ -54,7 +54,7 @@ test("the pages live outside the tiles, in a yard the repaint never touches", ()
   const yard = web.yardOf("ada");
   assert.equal(yard.parentElement, host);
   assert.equal(web.yardOf("ada"), yard, "a second look hands back the same yard");
-  const paintWeb = cut(source, "function paintWebOfChat(el, s) {", "\nfunction paintArtifactChrome", "chat-and-panes.js");
+  const paintWeb = cut(source, "function paintWebOfChat(el, s) {", "\nconst PAGE_BEAT = ", "chat-and-panes.js");
   assert.ok(!paintWeb.includes("appendChild(frame)"), "no page is ever parented to the pane stage");
   clear();
 });
@@ -245,10 +245,5 @@ test("the address bar follows the page, even when the page navigates itself", ()
   frame.dispatchEvent(went);
   assert.equal(tab.url, "https://example.com/two");
   assert.equal(frame.dataset.here, "https://example.com/two", "or the next paint would drag the page back");
-  tab.kind = "artifact";
-  const again = new dom.Event("did-navigate");
-  again.url = "https://example.com/three";
-  frame.dispatchEvent(again);
-  assert.equal(tab.url, "https://example.com/two", "an artifact tab is addressed by slug, not by url");
   clear();
 });

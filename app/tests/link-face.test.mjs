@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { app, state } from "./dom.mjs";
 
 const st = await state();
-const { faceIcon, faceOfLink, linksIn, stateOfPr, titlePage } = await app("link-face");
+const { faceIcon, faceOfLink, linksIn, stateOfPr } = await app("link-face");
 const { cardHtml } = await app("link-card");
 
 const services = [
@@ -65,15 +65,6 @@ test("a service of the deployment wears its own mark, and what it says is escape
   assert.match(icon, /<path d="M1 1L9 9"/);
   assert.match(icon, /<circle cx="5" cy="5" r="2" fill="#123456"/);
   assert.match(faceIcon(faceOfLink("https://github.com/acme/shop", services)), /#i-github/);
-});
-
-test("a page of the Drive the hive knows goes by its title, whatever tab the link opens", () => {
-  titlePage("https://drive.acme.example/drive/i/page_9?tab=plan", "Plan of the new reader");
-  const face = faceOfLink("https://drive.acme.example/drive/i/page_9?tab=notes", services);
-  assert.deepEqual([face.service, face.name, face.label], ["page", "Acme", "Plan of the new reader"]);
-  assert.match(faceIcon(face), /#i-doc/);
-  assert.equal(faceOfLink("https://drive.acme.example/drive/i/page_10", services).label, "Acme");
-  assert.notEqual(faceOfLink("https://files.other.example/drive/i/page_9", services).label, "Plan of the new reader", "the same id in another drive is another page");
 });
 
 test("the state of a PR is the first one the hive knows, and never a made up one", () => {

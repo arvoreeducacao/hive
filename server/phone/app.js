@@ -107,7 +107,6 @@ const FILES_CHECK_MS = 8000;
 const VOICE_READY_MS = 15000;
 const VOICE_WAIT_MS = 180000;
 const WAVE_BARS = 40;
-const PAGE_WAIT_MS = 25000;
 const FILE_WAIT_MS = 45000;
 const FILE_ROWS = 500;
 const SLIDE_MS = 450;
@@ -460,9 +459,6 @@ const PT_BR = {
   "that is not a picture": "isso não é uma imagem",
   "page": "página",
   "fetching from the computer…": "buscando no computador…",
-  "the page did not come: {e}": "a página não veio: {e}",
-  "this page lives on the company Drive": "esta página fica no Drive da empresa",
-  "open it on the company Drive": "abrir no Drive da empresa",
   "this browser cannot show pages; open it on the computer": "este navegador não mostra páginas; abra no computador",
   "model": "modelo",
   "effort": "esforço",
@@ -714,7 +710,6 @@ function arrive(state) {
   if (state.screen !== "draft") coolTheMac();
   if (state.screen === "settings") { paintSettings(); show("settingsScreen"); return; }
   if (state.screen === "draft") { shown = ""; paintDraft(); show("draftScreen"); return; }
-  if (state.screen === "page" && state.slug) { shown = ""; openPage(state.slug, state.tab, state.v, { push: false }); return; }
   if (state.screen === "render" && state.seat && state.blob && device?.seats.has(state.seat)) { openRenderedPage(state, { push: false }); return; }
   if (state.screen === "file" && state.path && device?.seats.has(state.seat)) { openFile(state, { push: false }); return; }
   dropRenderedPage();
@@ -2390,8 +2385,7 @@ function dressMarkdown(div, { file = null } = {}) {
     }
     if (!link) return;
     event.preventDefault();
-    if (link.matches(".md-shelf")) openPage(link.dataset.slug, link.dataset.tab, Number(link.dataset.v) || 0);
-    else if (link.matches(".md-seat") && seatNamed(link.dataset.seat)) openSeat(seatNamed(link.dataset.seat));
+    if (link.matches(".md-seat") && seatNamed(link.dataset.seat)) openSeat(seatNamed(link.dataset.seat));
     else if (link.matches(".md-shot") && link.closest(".said")?.pictures?.has(link.dataset.path)) openNamedPicture(shown, link.closest(".said").pictures.get(link.dataset.path), link.textContent);
     else if (link.matches(".md-file, .md-shot")) {
       const asked = fileAsked(link.dataset.path);
@@ -3408,22 +3402,8 @@ function landBirth(note) {
 
 const pageId = () => (crypto.randomUUID ? crypto.randomUUID() : String(Date.now())).replace(/[^a-z0-9-]/gi, "");
 
-function holdPage(id, html) {
-  return new Promise((done) => {
-    const worker = navigator.serviceWorker?.controller;
-    if (!worker) return done(false);
-    const channel = new MessageChannel();
-    const timer = setTimeout(() => done(false), 1500);
-    channel.port1.onmessage = () => { clearTimeout(timer); done(true); };
-    const onSaid = (event) => { if (event.data?.kept === id) { clearTimeout(timer); navigator.serviceWorker.removeEventListener("message", onSaid); done(true); } };
-    navigator.serviceWorker.addEventListener("message", onSaid);
-    worker.postMessage({ page: { id, html } });
-  });
-}
-
 function dropRenderedPage() {
   for (const box of document.querySelectorAll(".pagebox .pagefull")) box.remove();
-  $("pageFrame").hidden = false;
 }
 
 async function openRenderedPage(state, { push = true } = {}) {
@@ -3434,63 +3414,12 @@ async function openRenderedPage(state, { push = true } = {}) {
   shown = "";
   $("pageTitle").textContent = wanted.title;
   $("pageMeta").textContent = t("page");
-  $("pageNote").hidden = true;
-  const frame = $("pageFrame");
-  frame.removeAttribute("src");
-  frame.removeAttribute("srcdoc");
   dropRenderedPage();
-  frame.hidden = true;
   const box = document.createElement("div");
   box.className = "pagefull";
-  frame.parentElement.appendChild(box);
+  $("pageBox").appendChild(box);
   show("pageScreen");
   await pageInto(box, { seat: wanted.seat, blob: wanted.blob, title: wanted.title, fit: false, still: () => pageShown === wanted && box.isConnected });
-}
-
-function pageOnTheDrive(note, url) {
-  note.className = "pagenote drive";
-  note.textContent = "";
-  const link = document.createElement("a");
-  link.href = url;
-  link.target = "_blank";
-  link.rel = "noopener noreferrer";
-  link.textContent = t("open it on the company Drive");
-  note.append(t("this page lives on the company Drive"), document.createElement("br"), link);
-}
-
-async function openPage(slug, tab, v, { push = true } = {}) {
-  const wanted = { screen: "page", slug: String(slug || ""), tab: String(tab || "documento"), v: Number(v) || 0 };
-  if (push) land(wanted);
-  pageShown = wanted;
-  shown = "";
-  dropRenderedPage();
-  $("pageTitle").textContent = wanted.slug.replace(/-/g, " ");
-  $("pageMeta").textContent = `${t("page")} · ${wanted.tab}${wanted.v ? ` · v${wanted.v}` : ""}`;
-  const note = $("pageNote");
-  const frame = $("pageFrame");
-  frame.removeAttribute("src");
-  frame.removeAttribute("srcdoc");
-  note.hidden = false;
-  note.className = "pagenote";
-  note.textContent = t("fetching from the computer…");
-  show("pageScreen");
-  const mac = macOnline();
-  if (!mac) { note.className = "pagenote bad"; note.textContent = t("your computer is not listening right now: open the Hive there first"); return; }
-  try {
-    const page = await device.ask(mac.fingerprint, "shelf", { slug: wanted.slug, tab: wanted.tab, v: wanted.v }, { timeoutMs: PAGE_WAIT_MS });
-    if (pageShown !== wanted) return;
-    if (typeof page.drive === "string" && /^https?:\/\//.test(page.drive)) return pageOnTheDrive(note, page.drive);
-    const id = pageId();
-    const held = await holdPage(id, page.html);
-    if (pageShown !== wanted) return;
-    if (held) { frame.setAttribute("sandbox", "allow-scripts allow-forms"); frame.removeAttribute("sandbox"); frame.src = `/phone/page/${id}`; }
-    else { frame.setAttribute("sandbox", "allow-scripts"); frame.srcdoc = page.html; }
-    note.hidden = true;
-  } catch (wrong) {
-    if (pageShown !== wanted) return;
-    note.className = "pagenote bad";
-    note.textContent = t("the page did not come: {e}", { e: wrong.message });
-  }
 }
 
 const FILE_GONE = {

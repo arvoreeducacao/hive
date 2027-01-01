@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert";
-import { hubAutocompactOf, hubDriveOf, hubRouterOf, linePlanOf, mcpsOf, readManifest, reposOf, skillDescriptionOf, skillsOf, workspaceOf } from "../lib/hub-workspace.mjs";
+import { hubAutocompactOf, hubRouterOf, linePlanOf, mcpsOf, readManifest, reposOf, skillDescriptionOf, skillsOf, workspaceOf } from "../lib/hub-workspace.mjs";
 
 const manifest = {
   repos: ["acme/api", "acme/acme", "acme/offboarding"],
@@ -419,20 +419,10 @@ test("the description of a skill comes from its front matter, then from the firs
   assert.equal(skillDescriptionOf(null), "");
 });
 
-test("the hub's hive.json can name the company Drive for every hive on it, and a wrong one is listed", () => {
-  const team = { repos: ["northwind/api"], drive: { url: "https://drive.northwind.example.com/", folder: "folder_team01", help: "Ask in the team channel." } };
-  assert.deepEqual(readManifest(JSON.stringify(team)).issues, []);
-  assert.deepEqual(hubDriveOf(JSON.stringify(team)), { url: "https://drive.northwind.example.com", folder: "folder_team01", help: "Ask in the team channel." });
-  assert.equal(hubDriveOf(JSON.stringify({ repos: ["northwind/api"] })), null);
-  assert.equal(hubDriveOf(null), null);
-  assert.equal(hubDriveOf("{not json"), null);
-  const wrong = { repos: ["northwind/api"], drive: { url: "http://drive.northwind.example.com", folder: "../x" } };
-  assert.deepEqual(readManifest(JSON.stringify(wrong)).issues, [{ path: "/drive", message: "drive.url should be the https address of the company Drive" }]);
-  assert.equal(hubDriveOf(JSON.stringify(wrong)), null);
-  const badFolder = { repos: ["northwind/api"], drive: { url: "https://drive.northwind.example.com", folder: "../x" } };
-  assert.deepEqual(readManifest(JSON.stringify(badFolder)).issues, [{ path: "/drive", message: "drive.folder should be the id of a Drive folder" }]);
-  assert.equal(hubDriveOf(JSON.stringify(badFolder)), null, "a wrong folder never sends the team's pages to someone's own files");
-  assert.deepEqual(readManifest(JSON.stringify({ repos: ["northwind/api"], drive: 7 })).issues.map((one) => one.path), ["/drive"]);
+test("a hive.json that still names a company Drive is accepted, and the key is ignored", () => {
+  for (const drive of [{ url: "https://drive.northwind.example.com/", folder: "folder_team01" }, { url: "http://drive.northwind.example.com", folder: "../x" }, 7]) {
+    assert.deepEqual(readManifest(JSON.stringify({ repos: ["northwind/api"], drive })).issues, []);
+  }
 });
 
 test("the hub can carry the team's compaction ceiling, checked like the person's", () => {

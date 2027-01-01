@@ -54,8 +54,7 @@ function model(world = {}, look = { pos: world.pos ?? -1 }) {
     const threadsOfChat = () => [];
     const threadOfChat = () => null;
     const pagesOfChat = () => [];
-    const showingArtifact = () => false;
-    const artifactTabOf = () => ({ slug: "" });
+    const showingPage = () => false;
     const artFileOf = (one) => one.path;
     const liveOf = (s) => s.live || [];
     const liveBadge = (s) => (s.live || []).length ? (s.live || []).length + " · 2m" : "";

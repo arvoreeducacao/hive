@@ -21,7 +21,7 @@ test("a subagent tool wears the name the pane already draws", () => {
   assert.equal(subagentToolName("Read"), "read");
   assert.equal(subagentToolName("Write"), "edit");
   assert.equal(subagentToolName("Grep"), "search");
-  assert.equal(subagentToolName("mcp__hive__publish"), "mcp__hive__publish");
+  assert.equal(subagentToolName("mcp__hive__html_preview"), "mcp__hive__html_preview");
   assert.equal(subagentToolName("SomethingNew"), "somethingnew");
   assert.deepEqual(subagentToolInput("shell", { command: "ls -la", cwd: "/tmp" }), { command: "ls -la" });
   assert.deepEqual(subagentToolInput("read", { path: "alpha.js" }), { file_path: "alpha.js" });
@@ -288,7 +288,7 @@ test("a subagent launch wears the name the dock opens for", () => {
   assert.equal(toolName("launching agents"), "agent");
   assert.equal(toolName("Reading media: /tmp/shot.png"), "reading_media:_/tmp/shot.png");
   assert.equal(toolName("Launching the rocket"), "launching_the_rocket");
-  assert.equal(toolName("mcp__hive__publish"), "mcp__hive__publish");
+  assert.equal(toolName("mcp__hive__html_preview"), "mcp__hive__html_preview");
   assert.equal(toolName("Anything", "execute"), "shell");
 });
 

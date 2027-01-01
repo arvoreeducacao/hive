@@ -1,4 +1,4 @@
-import { ASK_WAIT_MAX_SECONDS, callPhone, listSeats, me, spendBirths, seatRoster, resolveSeat, sendSay, peekSeat, readChat, socketCommand, awaitReply, askPerson, bondCall, bondsOf, isPersonChat, personRoster, buzzPhone, noteTask, publishPage, publishProposal, answerOnPage, browserNavigate, browserShoot, pagePreview, browserEval, browserConsole, browserResize, browserProfile, browserCookies, browserSetCookie, browserMap, browserClick, browserHover, browserType, browserKey, browserWait, browserChoose, browserTabs, browserStep, browserUpload, browserNetwork, browserAct, deviceCall, DEVICE_OPEN_WAIT, openSeat, closeSeat, renameSeat, linkPr, unlinkPr, parkSeat, watchPrs, sayOnSlack, requestSecret, fillSecret, SECRET_WAIT_MAX_SECONDS, prTool, readAppThemes, setAppTheme } from "./peer.mjs";
+import { ASK_WAIT_MAX_SECONDS, callPhone, listSeats, me, spendBirths, seatRoster, resolveSeat, sendSay, peekSeat, readChat, socketCommand, awaitReply, askPerson, bondCall, bondsOf, isPersonChat, personRoster, buzzPhone, noteTask, browserNavigate, browserShoot, pagePreview, browserEval, browserConsole, browserResize, browserProfile, browserCookies, browserSetCookie, browserMap, browserClick, browserHover, browserType, browserKey, browserWait, browserChoose, browserTabs, browserStep, browserUpload, browserNetwork, browserAct, deviceCall, DEVICE_OPEN_WAIT, openSeat, closeSeat, renameSeat, linkPr, unlinkPr, parkSeat, watchPrs, sayOnSlack, requestSecret, fillSecret, SECRET_WAIT_MAX_SECONDS, prTool, readAppThemes, setAppTheme } from "./peer.mjs";
 import { BIRTHS_MAX } from "../engine/protocol.mjs";
 import { BOARD_STATES } from "../engine/board.mjs";
 import { allows, readCeiling } from "./ceilings.mjs";
@@ -285,38 +285,6 @@ export const PEER_TOOLS = [
     },
   },
   {
-    name: "publish",
-    description: "Publish a page to the company Drive, in the folder set for the team. This is how a page reaches the team; nothing else publishes. The page's <title> is its address in that folder: the same title is the same page, and each publish adds a version to one tab (each tab keeps its last 12). Three kinds of publication: an HTML page you wrote (path), a design or Screens proposal from the company Drive for the telas tab of a page (proposal and page), or a Markdown file (a .md path, with page, the page's title). A design linked on telas is what the page's Screens tab shows. A Markdown file on documento becomes the page's native document, which people edit and comment on in the Drive, and publishing it again updates that same document; on contexto it is the hidden notes the AI keeps to resume the work. When the Drive answers that the document changed, read it with drive_read, fold the changes in and publish again with document_version, the version the Drive named. An HTML page must stand alone: the Drive shows it in a sandbox with no network, so fonts, scripts and images from other sites do not load. Every label goes up, draft included, so the team can read the page from v1 on. The page has one status: a label moves it forward, a label behind the current one is ignored unless you pass reopen, and leaving the label out keeps the status as it is. The first publish on a machine opens the browser once to sign in to the Drive. A hive with no company Drive set publishes HTML to the team's shelf instead, as before the Drive, and says so in its answer; a Markdown file needs the company Drive.",
-    inputSchema: {
-      type: "object",
-      properties: {
-        path: { type: "string", description: "absolute path of the .html file you wrote — for documento, plano or lente — or of a .md file, with page, for documento or contexto (up to 200,000 characters)" },
-        proposal: { type: "string", description: "the link of a design or a Screens proposal in the company Drive, https://<drive>/drive/i/<id> — it lands on the telas tab under its own title, and a design shows right in the page's Screens tab. The telas tab takes only Drive links, never html" },
-        page: { type: "string", description: "with proposal or a .md path: the title of the page it belongs to, the same <title> as the mission's RFC and plan" },
-        label: { type: "string", description: "where the page is in its life: draft, in-review, decided, delivered, closed — a suffix is fine, as in in-review-after-the-team-read-it. Anything else is refused. Leave it out to keep the status, as the lente of a PR does." },
-        tab: { type: "string", description: "documento, plano or lente — lente is the interactive map of a PR. Leave it out and the filename decides: lente lands on lente, everything else on documento. A .md file takes documento (the default) or contexto" },
-        document_version: { type: "integer", minimum: 1, description: "with a .md file on documento: the document version the Drive named when it refused because someone edited the document after your last publish — read the document, fold their changes in, then publish again with this number" },
-        reopen: { type: "boolean", description: "move the page back to an earlier status on purpose, as when a discarded idea comes back" },
-        model: { type: "string", description: "the model that wrote the page, as in claude-opus-5-5 — the Drive shows the version as written by AI" },
-      },
-      additionalProperties: false,
-    },
-  },
-  {
-    name: "reply_on_page",
-    description: "Answer, inside the page itself, a question someone asked on a piece of a screen. The answer lands in that same conversation, pinned to that same element, and whoever opens the page later reads it there — it does not live only in this chat. Use it whenever a line arrives here saying someone asked on a page: answer there first, and only then talk here.",
-    inputSchema: {
-      type: "object",
-      properties: {
-        slug: { type: "string", description: "the page on the shelf, as the line that reached you names it" },
-        thread: { type: "string", description: "the conversation to answer, as the line that reached you names it" },
-        text: { type: "string", description: "the answer, in the words the person would use" },
-      },
-      required: ["slug", "thread", "text"],
-      additionalProperties: false,
-    },
-  },
-  {
     name: "html_preview",
     description: `Check an HTML page before html_render. The Hive app renders it off screen and returns a PNG, contentHeight and the console output. ${PAGE_RULES} Theme and layout rules are in html_render. It needs the Hive app open on the machine where this chat runs, so a cloud chat cannot preview.`,
     inputSchema: {
@@ -347,7 +315,7 @@ export const PEER_TOOLS = [
   },
   {
     name: "browser_navigate",
-    description: "Open a URL in this seat's browser inside the hive — localhost, staging, or a page to inspect. The page loads whether or not the person has the browser pane open: it lands in your own tab, which is yours to drive and never steals the tab the person is reading, the card names it, and opening the pane shows what you are doing live. Sending the seat somewhere again drives that same tab, so checking a page you keep rewriting leaves one tab, not a pile — browser_tabs open is how you get a second page beside it. An address on the shelf lands on the page itself, with its documento/telas/plano rail. The page stays loaded when the pane is closed, when the person opens another chat, and while other seats browse their own pages. Dev pages use the seat's dev profile; the browser never carries the person's personal login. The answer says where it landed, or that the address turned into a download.",
+    description: "Open a URL in this seat's browser inside the hive — localhost, staging, or a page to inspect. The page loads whether or not the person has the browser pane open: it lands in your own tab, which is yours to drive and never steals the tab the person is reading, the card names it, and opening the pane shows what you are doing live. Sending the seat somewhere again drives that same tab, so checking a page you keep rewriting leaves one tab, not a pile — browser_tabs open is how you get a second page beside it. The page stays loaded when the pane is closed, when the person opens another chat, and while other seats browse their own pages. Dev pages use the seat's dev profile; the browser never carries the person's personal login. The answer says where it landed, or that the address turned into a download.",
     inputSchema: {
       type: "object",
       properties: {
@@ -552,7 +520,7 @@ export const PEER_TOOLS = [
         agent: { type: "string", description: "which chat program runs it — claude, codex, kimi, kiro, cursor, gemini, antigravity or opencode. Leave it out to open it on the same one you are on. Only what the person has a login for opens; anything else comes back refused" },
         effort: { type: "string", description: "how hard it thinks — a level the model offers, like low, medium, high, xhigh or max. Claude, Codex and Kimi take it at birth and the others ignore it (on Antigravity the level is part of the model id). Leave it out for the provider's own default" },
         account: { type: "string", description: "which login of that program to use, when the person has more than one. Only for a seat on this machine: on the server the account is the server's" },
-        ceiling: { type: "string", enum: ["read", "operate", "full"], description: "how much the new chat may do through these tools: read only looks, operate also messages, browses and asks, full also opens chats and publishes. It can only be the same as yours or narrower — leave it out to give it yours" },
+        ceiling: { type: "string", enum: ["read", "operate", "full"], description: "how much the new chat may do through these tools: read only looks, operate also messages, browses and asks, full also opens chats. It can only be the same as yours or narrower — leave it out to give it yours" },
         count: { type: "integer", minimum: 1, maximum: 3, description: "open the SAME mission in 2 to 3 chats at once — a race: each works in its own worktree, the person compares the results and keeps one. Only when the person asked for a race, or when the task is small and the approaches genuinely differ; each extra chat costs a model. Default 1" },
       },
       required: ["mission"],
@@ -825,14 +793,14 @@ export const TOOL_ACCESS = {
   say: READ, peers: READ, peek: READ, read_chat: READ, guide: READ, ask_user_question: READ, html_preview: READ, html_render: READ, theme_read: READ,
   browser_screenshot: READ, browser_snapshot: READ, browser_cookies: READ, browser_console: READ, browser_network: READ,
   device_screenshot: READ, device_tree: READ, device_logs: READ,
-  message: OPERATE, ask: OPERATE, reply_on_page: OPERATE, rename: OPERATE, board: OPERATE, link_pr: OPERATE, unlink_pr: OPERATE, park: OPERATE, task: OPERATE, buzz: OPERATE, phone_call: OPERATE,
+  message: OPERATE, ask: OPERATE, rename: OPERATE, board: OPERATE, link_pr: OPERATE, unlink_pr: OPERATE, park: OPERATE, task: OPERATE, buzz: OPERATE, phone_call: OPERATE,
   reply_on_slack: OPERATE, ask_person: OPERATE, connect_person: OPERATE, request_secret: OPERATE, browser_fill_secret: OPERATE,
   browser_navigate: OPERATE, browser_profile: OPERATE, browser_resize: OPERATE, browser_eval: OPERATE, browser_click: OPERATE, browser_hover: OPERATE,
   browser_type: OPERATE, browser_select_option: OPERATE, browser_press_key: OPERATE, browser_wait_for: OPERATE, browser_tabs: OPERATE,
   browser_back: OPERATE, browser_forward: OPERATE, browser_reload: OPERATE, browser_upload: OPERATE,
   browser_downloads: OPERATE, browser_dialog: OPERATE, browser_fill_form: OPERATE, browser_drag: OPERATE, browser_pdf: OPERATE,
   device_open: OPERATE, device_tap: OPERATE, device_swipe: OPERATE, device_type: OPERATE, device_key: OPERATE, device_close: OPERATE,
-  close: OPERATE, spawn: FULL, publish: FULL, browser_set_cookie: FULL, theme_set: FULL,
+  close: OPERATE, spawn: FULL, browser_set_cookie: FULL, theme_set: FULL,
   pull_request_read: READ, pull_request_list: READ, ci_logs: READ,
   pull_request_create: OPERATE, pull_request_update: OPERATE, pull_request_respond: OPERATE, ci_rerun: OPERATE,
   pull_request_merge: FULL
@@ -1265,53 +1233,6 @@ function rawCalls(env) {
       if (done.error) return failure(done.error);
       return text(`${done.said?.avd} (${done.said?.serial}) is shutting down — the device pane is empty now`);
     },
-    async publish(args) {
-      const pushedLine = (done) => (done.pushed ? "pushed to the team's repo" : "written to your clone, but the push did not land — say so instead of announcing it");
-      const shelfProposalLines = (done) => [
-        `on the shelf as "${done.title}" · telas · the proposal ${done.proposal.id} (${done.proposals} on the page) · ${done.label || "no status yet"} · ${pushedLine(done)}`,
-        done.held ? `the status did not move: ${done.held}` : "",
-        done.url ? `${done.url} — the page on the shelf; the proposal itself is ${done.proposal.url}` : ""
-      ].filter(Boolean);
-      const shelfPageLines = (done) => [
-        `on the shelf as "${done.title}" · ${done.tab} v${done.version} · ${done.label} · ${pushedLine(done)}`,
-        done.held ? `the status did not move: ${done.held}` : "",
-        done.url ? `${done.url} — this is the link to announce: it opens the page inside the hive, for anyone on the team` : "",
-        done.source ? `${done.source} — the file in the repo, source only; post it to no one` : ""
-      ].filter(Boolean);
-      const statusLine = (done) => [
-        done.unchanged ? "the same as the version before, so no new version" : `${done.tab} v${done.version}`,
-        done.status ? `status ${done.label || done.status}${done.moved ? "" : " (did not move)"}` : "",
-        done.created ? "a new page" : ""
-      ].filter(Boolean).join(" · ");
-      if (args.proposal) {
-        const done = await publishProposal({ proposal: args.proposal, page: args.page || "", label: args.label || "", reopen: Boolean(args.reopen), env });
-        if (done.error) return failure(done.error);
-        if (done.on === "shelf") return text(shelfProposalLines(done).join("\n"));
-        const lines = [
-          `in the company Drive as "${done.title}" · ${statusLine(done)} · the proposal ${done.proposal}`,
-          done.url ? `${done.url} — this is the link to announce: it opens the page in the Drive for anyone the folder is shared with` : ""
-        ].filter(Boolean);
-        return text(lines.join("\n"));
-      }
-      if (!args.path) return failure("give the path of the html page or the Markdown file, or the Drive link of a design or Screens proposal with the page it belongs to");
-      const done = await publishPage({ path: args.path, page: args.page || "", label: args.label || "", tab: args.tab || "", reopen: Boolean(args.reopen), model: args.model || "", documentVersion: args.document_version, env });
-      if (done.error) return failure(done.error);
-      if (done.on === "shelf") return text(shelfPageLines(done).join("\n"));
-      const lines = [
-        `in the company Drive as "${done.title}" · ${statusLine(done)}`,
-        done.url ? `${done.url} — ${done.tab === "context" ? "the hidden Context tab: notes to resume the work, not a link to announce" : "this is the link to announce: it opens the page in the Drive for anyone the folder is shared with"}` : "",
-        done.document?.link ? `${done.document.link} — the page's document${done.document.version ? ` (v${done.document.version})` : ""}: people edit and comment on it in the Drive, and the next publish updates it` : ""
-      ].filter(Boolean);
-      return text(lines.join("\n"));
-    },
-
-    async reply_on_page(args) {
-      const done = await answerOnPage({ slug: args.slug, thread: args.thread, text: args.text, env });
-      if (done.error) return failure(done.error);
-      const sent = done.pushed ? "the team has it" : "kept on this machine — the push to the team's repo did not land";
-      return text(`answered inside the page, in the conversation pinned to that element · ${sent}`);
-    },
-
     async html_preview(args) {
       const source = await pageSource(args);
       if (source.error) return failure(source.error);

@@ -53,7 +53,7 @@ test("every call the tools make carries the seat's environment, never the proces
   const body = src.slice(src.indexOf("export function peerCalls(env = process.env) {"));
   assert.doesNotMatch(body, /\b(me|listSeats)\(\)/, "identity read from the process would make every chat the same seat");
   for (const line of body.split("\n")) {
-    const call = /await (browser\w+|deviceCall|publishPage|answerOnPage|noteTask|renameSeat|linkPr|unlinkPr|openSeat)\(\{([^}]*)\}\)/.exec(line);
+    const call = /await (browser\w+|deviceCall|noteTask|renameSeat|linkPr|unlinkPr|openSeat)\(\{([^}]*)\}\)/.exec(line);
     if (call) assert.match(call[2], /\benv\b/, `${call[1]} is called without the seat's env`);
   }
   assert.doesNotMatch(body, /sendSay\([^)]*\{ from: self\.name \}\)/, "sendSay without env speaks from the process, not the seat");
@@ -71,7 +71,7 @@ test("the stdio server and the gateway route hand out the same tool list, cut to
   assert.match(stdio, /if \(method === "tools\/list"\) return \{ tools: toolsFor\(ceilingOf\(process\.env\)\) \};/);
   const gateway = readFileSync(join(HERE, "gateway", "gateway.mjs"), "utf8");
   assert.match(gateway, /server\.setRequestHandler\(ListToolsRequestSchema, async \(\) => \(\{ tools: toolsFor\(ceilingOf\(seatEnv\), seatEnv\) \}\)\);/);
-  assert.ok(PEER_TOOLS.some((tool) => tool.name === "peers") && PEER_TOOLS.some((tool) => tool.name === "publish"));
+  assert.ok(PEER_TOOLS.some((tool) => tool.name === "peers") && PEER_TOOLS.some((tool) => tool.name === "html_preview"));
 });
 
 test("request_secret waits on the hive and hands the seat only the path", async () => {

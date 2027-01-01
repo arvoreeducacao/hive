@@ -21,7 +21,7 @@ The Hive has one look, the default look (`"experience": "raycast"`). It has the 
 - A message can change after it is sent. A Claude chat gives each message a number, and it can rewrite any of them where it stands or take it back. The message then says "edited" beside the time, and a click shows what it said before. The other agents have no `say` tool: there, a short line written between steps gives its place to the next text of the turn, and a chat can rewrite its last message (its text starts with `[edit]`) or take it back (`[delete]` alone) while you have not written since.
 - Quote: select words of a message and press "Quote", or right-click a message and pick "Reply". The same menu copies the message, and forks the chat from an answer. On your own message it copies, copies the prompt link, and edits. In the classic looks these are the buttons that show beside the message. The quote sits in the message field and goes with what you send.
 - Links, in the Conversation look: a link you paste becomes a pill with the icon of its service and a short name, in the field, in the queue and in the sent message. The chat still receives the whole address, and copy gives it back. A click opens it, the pointer shows a card with the title and the address, one Backspace removes it, and undo brings the raw address back. With the caret beside a pill, ⌥↓ (Alt+↓ outside macOS) opens it. Links inside code, and in a shell line that starts with `!`, stay as text. A team names its own services in `links.json`: see team-and-cloud.
-- Links in what a chat writes, in the Conversation look: a bare address becomes the same pill. A page of the company Drive that a chat of this Hive published goes by its title. Publishing a page leaves no card in the conversation: it is a step in "Work", and the page shows where the message links it.
+- Links in what a chat writes, in the Conversation look: a bare address becomes the same pill.
 - Files, in the Conversation look: a video, picture, sound, PDF or any file you attach shows as a card in the field, in the queue and in the sent message. A video shows a frame and how long it is; a PDF and an Office file show their first page (on macOS); the rest show name, kind and size. A click opens the file beside the chat: a video plays there, and a picture opens large (click it for its actual size). When a message has more than one file, the arrows of the panel, or ← and →, go to the next. In an answer, a path or a link is a name to click. A picture, video, sound or PDF shows inside the message when the agent writes it as `![what it is](/full/path)`: a video and a sound play there, and a click on a picture or on the first page of a PDF opens it beside the chat. In a chat that runs on a server, a video or a sound opens beside the chat to play. A file that is gone, or that cannot be drawn, stays as the link. A click on the name of a file in an answer opens it beside the chat when there is something to see: video, sound, picture, PDF, Office file, page, Markdown, table or ZIP. Code, and a name with a line number, open in the editor. ⌘+click (Ctrl+click outside macOS) opens any of them in the editor of the machine. A video or a sound of any size plays from this machine without being loaded whole. Before a new chat exists, a click opens the file over the page.
 
 `experienceOff` turns off single behaviors: `resizeInfo` (the drag handles of an open chat). It has no UI. The retired names `imageZoom` and `titleClick` are ignored.
@@ -29,7 +29,7 @@ The Hive has one look, the default look (`"experience": "raycast"`). It has the 
 ## The screen at a glance
 
 - **Top bar**: your face (click it to change it), the leader/hold indicator, the block chips, "waiting on you" (seats that need you; click goes to one), tasks, "plane", pull requests, the environment warning, "update ready", the plan, memory and disk icons (plain at ease, yellow or red when one runs short), the search button (opens the palette), a clock and `⋯` ("everything else").
-- **The `⋯` menu**: "shelf" (hidden when the Hive knows a company Drive), "memories", "tasks", "history", "usage", "routines", "who gets in", "workspace", "new terminal", "new terminal on the server", "providers and accounts", "themes" and "shortcuts and settings".
+- **The `⋯` menu**: "memories", "tasks", "history", "usage", "routines", "who gets in", "workspace", "new terminal", "new terminal on the server", "providers and accounts", "themes" and "shortcuts and settings".
 - **The status strip**: one environment line under the top bar. Toggle it with the `alerts` key or the palette row "hide the environment line".
 - **The strip**: the block number, the block label ("what this block is about", click to rewrite), the seats, "plane", and the full-screen button. In the default look the strip sits inside the top bar.
 - **The canvas**: the seats of the block you are on.
@@ -140,7 +140,6 @@ On macOS ⌘ is Command, ⌥ Option, ⌃ Control. "Leader" is the key after the 
 | providers and accounts (`accounts`) | ⌥A | Ctrl+Shift+A | a |
 | usage (`usage`) | ⌘U | Ctrl+U | u |
 | routines (`routines`) | ⌥I | Alt+I | i |
-| shelf (`shelf`, not offered with a company Drive) | ⌥E | Ctrl+Shift+E | e |
 | memories (`memories`) | ⌥⇧M | Ctrl+Alt+M | shift+m |
 | tasks (`tasks`) | ⌥F | Ctrl+Alt+F | shift+f |
 | past sessions (`history`) | ⌥H | Ctrl+H | h |
@@ -359,8 +358,7 @@ All settings live in `~/.hive/config.jsonc` (`$HIVE_HOME/config.jsonc` when `HIV
 | `phone` | true/false (false) | This computer, "my phone" | "team-and-cloud" |
 | `machines` | true/false (false) | This computer, "my other computers" | "team-and-cloud" |
 | `machine` | up to 32 characters (`""` = the computer's name) | This computer, "name of this computer" | "team-and-cloud" |
-| `shelf` | https URL of a private GitHub repo (`""`), left alone while a company Drive is set | none | "team-and-cloud" |
-| `drive` | `{ "url": "https://…", "folder": "<folder id>" }`, where pages are published (none) | none | "team-and-cloud" |
+| `shelf` | https URL of a private GitHub repo for shared tasks and groups (`""`) | none | "team-and-cloud" |
 | `providers` | agent → `{ enabled, name, color, binary, args, env }` | providers and accounts | "providers" |
 | `extensions` | name → `{ enabled, settings }` | extensions | "extensions" |
 | `prViews` | list of `{ id, name, filter, query }` (`[]`) | PR panel, "Views" | "tools" |

@@ -16,7 +16,6 @@ await views();
 const { $, stateColor } = await app("core");
 const { diffs, markCurrent, prListViewModel, prMidViewModel, seen, toggleSeen, unmarkLast } = await app("thread");
 const { CI_LABEL } = await app("prs");
-const { shelfFiltersViewModel, shelfGalleryViewModel } = await app("shelf");
 const { worktreesViewModel } = await app("worktrees");
 const { portariaViewModel, ptLeft, workspaceViewModel } = await app("pod");
 const { historyViewModel, shortDir, syncAgo, syncStripViewModel } = await app("history");
@@ -208,95 +207,6 @@ test("the gauge fills with what you read and speaks up once the sitting is long 
   assert.match(spent.gauge.message, /Past 400 lines/);
   forgetSeen();
 });
-
-/* ── the shelf ─────────────────────────────────────── */
-
-const PAGE = {
-  slug: "publicar-sem-claude-ai", title: "Publicar sem claude.ai", label: "in-review",
-  owner: "jonas", at: 1787428353481, description: "como a estante publica",
-  tabs: { documento: { versions: [{ n: 1, label: "draft" }, { n: 2, label: "in-review" }] } }
-};
-
-const shelfWorld = (over = {}) => {
-  st.shelf = over.shelf || { me: "jonas", repo: "https://github.com/acme/artifacts", pages: [PAGE] };
-  st.shelfWho = over.shelfWho ?? "team";
-  st.shelfState = over.shelfState ?? "";
-  st.shelfShut = over.shelfShut || new Set();
-};
-
-const filters = (over) => { shelfWorld(over); return shelfFiltersViewModel(st.shelf.pages || []); };
-const gallery = (over) => { shelfWorld(over); return shelfGalleryViewModel(); };
-
-test("the filter chips count what is mine, what is the team's and how many wear each state", () => {
-  const model = filters();
-  assert.deepEqual(model.chips.map((c) => c.key), ["who:mine", "who:team", "state:draft", "state:in-review", "state:decided", "state:delivered", "state:closed"]);
-  assert.equal(model.chips[0].n, 1);
-  assert.equal(model.chips[1].on, true);
-  assert.equal(model.chips.find((c) => c.key === "state:in-review").n, 1);
-});
-
-test("a shelf with no repo explains how to point it at one, in html so the code tag survives", () => {
-  const model = gallery({ shelf: { pages: [] } });
-  assert.match(model.blank.html, /<code>shelf<\/code>/);
-  assert.deepEqual(model.bands, []);
-});
-
-test("the shelf paints through its solid view: the screen, the filters and the gallery", async () => {
-  const { closeShelf, paintShelf } = await app("shelf");
-  shelfWorld();
-  st.shelfShown = true;
-  paintShelf();
-  try {
-    assert.equal($("shelf-screen").dataset.view, "solid");
-    assert.equal($("shelf").hidden, false);
-    assert.ok($("sh-filters").querySelectorAll(".sh-f").length > 0, "the filters were not drawn");
-    assert.equal($("sh-gal").querySelectorAll(".sh-card").length, 1, "the gallery was not drawn");
-  } finally {
-    closeShelf();
-  }
-  assert.equal($("shelf").hidden, true);
-});
-
-test("filters that match nothing are told apart from a shelf nobody has published to", () => {
-  const filtered = gallery({ shelfState: "decided" });
-  assert.match(filtered.blank.say, /Nothing here with those filters/);
-  const fresh = gallery({ shelf: { me: "jonas", repo: "https://github.com/x/y", pages: [] } });
-  assert.match(fresh.blank.say, /the first page you publish lands here/);
-});
-
-test("a card points at the newest version of the tab it opens, and says which state it is in", () => {
-  const [band] = gallery().bands;
-  assert.equal(band.key, "waiting");
-  assert.equal(band.open, true);
-  assert.equal(band.caret, "▾");
-  const [card] = band.cards;
-  assert.equal(card.slug, "publicar-sem-claude-ai");
-  assert.equal(card.tab, "documento");
-  assert.equal(card.thumb.src, "/api/shelf/page?slug=publicar-sem-claude-ai&tab=documento&v=2");
-  assert.equal(card.thumb.say, "v2");
-  assert.equal(card.thumb.img, "", "no picture yet: the card shows the empty well");
-  assert.equal(card.shut, "no");
-  assert.equal(card.hint, `Publicar sem claude.ai · ${artClock(PAGE.at)}`);
-  assert.equal(card.sub, "como a estante publica");
-  assert.deepEqual(card.chips.map((c) => c.state), ["in-review"]);
-});
-
-test("a band that is folded shut keeps its count and paints no card", () => {
-  const model = gallery({ shelfShut: new Set(["waiting"]) });
-  const [band] = model.bands;
-  assert.equal(band.key, "waiting");
-  assert.equal(band.open, false);
-  assert.equal(band.caret, "▸");
-  assert.equal(band.count, 1);
-  assert.deepEqual(band.cards, []);
-});
-
-test("a page that was closed is marked shut so the card can grey itself out", () => {
-  const model = gallery({ shelf: { me: "jonas", repo: "https://github.com/x/y", pages: [{ ...PAGE, label: "closed" }] } });
-  assert.equal(model.bands[0].cards[0].shut, "yes");
-});
-
-/* ── the worktrees ─────────────────────────────────── */
 
 const worktrees = (over = {}) => {
   st.wt = over.wt ?? null;
@@ -1005,8 +915,6 @@ test("each panel is mounted on the host the manual painter wrote into, and that 
 });
 
 const KEPT_BY_SOLID = {
-  "sh-gal": "shelf",
-  "sh-filters": "shelf",
   "pr-items": "thread",
   "pr-mid": "thread",
   worktrees: "worktrees",
@@ -1020,7 +928,7 @@ const KEPT_BY_SOLID = {
   "pal-prev": "palette"
 };
 
-const PANEL_MODULES = ["shelf", "thread", "worktrees", "pod", "usage", "new-chat", "providers", "history", "palette"];
+const PANEL_MODULES = ["thread", "worktrees", "pod", "usage", "new-chat", "providers", "history", "palette"];
 
 test("nothing writes straight into a host solid owns — solid would lose the page there", () => {
   for (const host of Object.keys(KEPT_BY_SOLID)) {
@@ -1047,7 +955,6 @@ test("the panels build into the one bundle, keeping the markup the css and the h
       assert.ok(built.includes(mount), `the bundle does not carry ${mount}`);
     }
     for (const piece of [
-      "sh-card", "sh-band", "sh-f", "sh-lab", "sh-th",
       "pr-item", "pr-head", "pr-queue", "gauge", "pr-blank",
       "wt-group", "wt-del", "ws-repo", "ws-chip", "pt-row", "pt-code", "pt-join",
       "hist-row", "hist-sync", "sync-repo", "tile-n", "limit-account", "insights-box", "pv-line", "acc-row"

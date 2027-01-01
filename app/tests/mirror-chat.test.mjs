@@ -142,7 +142,6 @@ test("a picture in a mirrored turn leads nowhere instead of taking the panel wit
   const wire = cut(teamSource, "function wireMirrorTalk(", "const mirrorCards", "team.js");
   assert.match(wire, /a\.md-shot/);
   assert.match(wire, /ev\.preventDefault\(\)/);
-  assert.match(wire, /wireShelfLinks\(name, talk\)/, "a page on the shelf is the team's and should open");
 });
 
 test("closing the chat stops the reading and keeps what was read", () => {

@@ -81,7 +81,7 @@ test("links outside the chat, and links that are not web addresses, keep the bro
   const outside = document.createElement("a");
   outside.href = "https://example.com";
   document.body.append(outside);
-  const host = chat("api", '<p><a href="#" class="md-shelf">page</a></p>');
+  const host = chat("api", '<p><a href="#">page</a></p>');
   try {
     assert.equal(rightClick(outside).defaultPrevented, false);
     assert.equal(rightClick(host.querySelector("a")).defaultPrevented, false);
