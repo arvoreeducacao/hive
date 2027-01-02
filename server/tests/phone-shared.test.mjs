@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { OLD_FOR_FILES, leftFilesBehind, splitAttached } from "../phone/attached.mjs";
+import { OLD_FOR_FILES, cutName, leftFilesBehind, papersOf, splitAttached } from "../phone/attached.mjs";
 import { SHARED_EVENT, SHARE_READY_MESSAGE, filesOnTheWay, receiveShared } from "../phone/shared.mjs";
 
 function windowWith(shell) {
@@ -71,11 +71,30 @@ test("the address tells how many files come, before the app gives the first one"
   assert.equal(places("open=plan&share=1", windowWith(undefined)), 0);
 });
 
-test("the files at the end of a message become names, and a path in the middle stays", () => {
-  assert.deepEqual(splitAttached('read this\n\n@/hub/.hive/assets/phone-0123456789abcdef-plan.pdf @"/my hub/b c.csv"'), { text: "read this", names: ["plan.pdf", "b c.csv"] });
-  assert.deepEqual(splitAttached("@/hub/plan.pdf"), { text: "", names: ["plan.pdf"] });
-  assert.deepEqual(splitAttached("look at @/hub/app.js and fix it"), { text: "look at @/hub/app.js and fix it", names: [] });
-  assert.deepEqual(splitAttached("mail ana@example.com"), { text: "mail ana@example.com", names: [] });
+test("the files at the start and at the end of a message keep their path and get a plain name, and a path in the middle stays", () => {
+  const phone = "/hub/.hive/assets/phone-0123456789abcdef-plan.pdf";
+  assert.deepEqual(splitAttached(`read this\n\n@${phone} @"/my hub/b c.csv"`), { text: "read this", papers: [{ path: phone, name: "plan.pdf" }, { path: "/my hub/b c.csv", name: "b c.csv" }] });
+  assert.deepEqual(splitAttached("@/hub/plan.pdf"), { text: "", papers: [{ path: "/hub/plan.pdf", name: "plan.pdf" }] });
+  assert.deepEqual(splitAttached(`@/shots/a.mp4 @"/my hub/b c.csv"\nlook at @/hub/app.js and then\n@/hub/plan.pdf`), { text: "look at @/hub/app.js and then", papers: [{ path: "/shots/a.mp4", name: "a.mp4" }, { path: "/my hub/b c.csv", name: "b c.csv" }, { path: "/hub/plan.pdf", name: "plan.pdf" }] });
+  assert.deepEqual(splitAttached("@/hub/server is the folder"), { text: "@/hub/server is the folder", papers: [] });
+  assert.deepEqual(splitAttached("look at @/hub/app.js and fix it"), { text: "look at @/hub/app.js and fix it", papers: [] });
+  assert.deepEqual(splitAttached("mail ana@example.com"), { text: "mail ana@example.com", papers: [] });
+});
+
+test("a file sent from the phone keeps its name and its picture when the computer says where it put it", () => {
+  const poster = { id: "ab12", w: 331, h: 720 };
+  const sent = [{ name: "Recording 1.MP4", size: 9, pieces: ["a1", "a2"], poster }];
+  const typed = { path: "/hub/plan.pdf", name: "plan.pdf" };
+  const kept = { path: "/shots/trip/phone-0123456789abcdef-recording-1.mp4", name: "recording-1.mp4" };
+  assert.deepEqual(papersOf([typed], sent), [{ ...typed, key: "plan.pdf" }, { name: "Recording 1.MP4", poster, key: "a1" }], "on its way: no path yet");
+  assert.deepEqual(papersOf([typed, kept], sent, { arrived: true }), [{ ...typed, key: "plan.pdf" }, { path: kept.path, name: "Recording 1.MP4", poster, key: "a1" }]);
+  assert.deepEqual(papersOf([kept], [], { arrived: true }), [{ ...kept, key: "phone-0123456789abcdef-recording-1.mp4" }]);
+});
+
+test("a long name gives way in the middle, and its ending stays", () => {
+  assert.deepEqual(cutName("screenrecording-01-02-2027-01-02-48-1.mp4"), ["screenrecording-01-02-2027-01-02", "-48-1.mp4"]);
+  assert.deepEqual(cutName("plan.pdf"), ["plan.pdf", ""]);
+  assert.deepEqual(cutName(""), ["", ""]);
 });
 
 test("a computer that took the words and left the files is told apart from one that took both", () => {

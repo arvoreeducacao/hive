@@ -211,6 +211,7 @@ function stageNewChat({ pictures = [], files = [], prompt = "fix the login", ask
     withoutMotion: (change) => change(),
     restDraft() { elements.draftSend.disabled = false; elements.draftTyped.disabled = false; },
     PICTURE_WAIT_MS: 1000,
+    rememberFilm() {},
     FILE_PIECE_BYTES: 2,
     URL: { revokeObjectURL: (one) => dropped.push(one) },
     setTimeout, clearTimeout,
