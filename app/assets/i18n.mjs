@@ -5789,7 +5789,7 @@ export const PT_BR = {
   "open code files in the Hive": "abrir arquivos de código no Hive",
   "Two clicks on a code file open a new chat with it attached. Images, PDFs and videos stay with the app they open in today.": "Dois cliques num arquivo de código abrem um chat novo com ele anexado. Imagem, PDF e vídeo continuam no app em que abrem hoje.",
   "new chat on a folder": "chat novo numa pasta",
-  "Right-click a folder in the Finder and pick Open a Hive chat here.": "Clique com o botão direito numa pasta do Finder e escolha Novo chat do Hive aqui.",
+  "Right-click a folder in the Finder and pick Open a Hive chat here. Some Macs keep it under Services.": "Clique com o botão direito numa pasta do Finder e escolha Novo chat do Hive aqui. Em alguns Macs, ele fica dentro de Serviços.",
   "Open a Hive chat here": "Novo chat do Hive aqui",
   "The Finder did not take the change": "O Finder não aceitou a mudança",
   "The chats open in the window and your usage limits at the edge of the screen, over the other apps. Drag it to any of the four edges.": "Os chats abertos na janela e os seus limites de uso na borda da tela, por cima dos outros apps. Arraste para qualquer uma das quatro bordas.",
