@@ -1,0 +1,13 @@
+{
+  "order": 0,
+  "title": { "en": "Open any file with the Hive", "pt-BR": "Abra qualquer arquivo com o Hive" },
+  "text": { "en": "In the Finder, Open With sends the file to a new chat. Settings, This computer, makes the Hive the app of your code files and puts it on the right click of a folder.", "pt-BR": "No Finder, o Abrir Com leva o arquivo para um chat novo. Em Configurações, Este computador, o Hive vira o app dos seus arquivos de código e entra no botão direito das pastas." },
+  "words": {
+    "file": { "en": "orders.py", "pt-BR": "pedidos.py" },
+    "open": { "en": "Open", "pt-BR": "Abrir" },
+    "with": { "en": "Open With", "pt-BR": "Abrir Com" },
+    "rename": { "en": "Rename", "pt-BR": "Renomear" },
+    "editor": { "en": "Editor", "pt-BR": "Editor" },
+    "ask": { "en": "Why does this run twice?", "pt-BR": "Por que isto roda duas vezes?" }
+  }
+}

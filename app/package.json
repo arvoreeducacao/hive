@@ -128,7 +128,21 @@
       "category": "public.app-category.developer-tools",
       "extendInfo": {
         "NSMicrophoneUsageDescription": "Hive uses the microphone only when you press the microphone button in a chat, to turn what is said into text. The sound is transcribed on this machine and never leaves it.",
-        "NSBluetoothAlwaysUsageDescription": "Hive uses Bluetooth only when a page asks for a passkey, to find the phone that scanned the code."
+        "NSBluetoothAlwaysUsageDescription": "Hive uses Bluetooth only when a page asks for a passkey, to find the phone that scanned the code.",
+        "CFBundleDocumentTypes": [
+          {
+            "CFBundleTypeName": "File",
+            "CFBundleTypeRole": "Editor",
+            "LSHandlerRank": "Alternate",
+            "LSItemContentTypes": ["public.data"]
+          },
+          {
+            "CFBundleTypeName": "Folder",
+            "CFBundleTypeRole": "Editor",
+            "LSHandlerRank": "Alternate",
+            "LSItemContentTypes": ["public.folder"]
+          }
+        ]
       },
       "entitlements": "build/entitlements.mac.plist",
       "entitlementsInherit": "build/entitlements.mac.plist",

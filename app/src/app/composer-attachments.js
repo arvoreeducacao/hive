@@ -317,8 +317,8 @@ function composerAttachments({ tray, box, images, target, scope = () => null, bu
     return made;
   }
 
-  function addReady({ path, name, size = 0, type = "", kind = "file" }, { mark = true } = {}) {
-    const rec = { id: ++recordSeq, n: 0, name: String(name || path.split("/").pop() || "file"), size, type, kind, blob: null, state: path ? "ready" : "missing", progress: 1, path: path || "", error: "", convert: false };
+  function addReady({ path, name, size = 0, type = "", kind = "file", blob = null }, { mark = true } = {}) {
+    const rec = { id: ++recordSeq, n: 0, name: String(name || path.split("/").pop() || "file"), size, type, kind, blob, state: path ? "ready" : "missing", progress: 1, path: path || "", error: "", convert: false };
     const list = scope();
     if (list && !mark) list.push(rec);
     else {

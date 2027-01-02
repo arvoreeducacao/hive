@@ -41,6 +41,15 @@ On macOS and Linux a local chat needs tmux. Without it the Hive says "this machi
 
 In a running native chat, click the pills or type `/model <name>`, `/effort <level>` or `/account`. An unknown model name gets "no model here goes by …". A Claude chat refuses an account change mid-turn: "this chat is mid-turn — stop it or let it finish, and the login changes after that". A model of another provider in the picker moves the chat to that provider (see "Moving a chat to another provider").
 
+## Opening a file or a folder from the Finder (macOS)
+
+- **Any file**: in the Finder, right-click it, **Open With**, **Hive**. A new chat on this computer opens with the file in the box and the cursor ready, and nothing is sent until the person sends it. Several files selected together go into the same chat. The chat gets the path of the file itself, so the agent reads and changes that file and not a copy. A picture goes in as an image, the same as one dropped on the box.
+- **A file inside a project of the hub** opens the chat in that project. Anything else opens it in the hub folder, with the path in the message.
+- **Code files on a double click**: Settings, "This computer", "open code files in the Hive". It makes the Hive the default app of 76 code extensions (`.js`, `.ts`, `.py`, `.json`, `.md`, `.yml`, `.sql` and so on). Pictures, PDFs, videos, `.html`, `.svg`, `.csv` and `.txt` keep the app they have. Turning it off gives each type back the app it had, kept in `~/.hive/finder.json`. A type that had no app before stays with the Hive.
+- **Right-click a folder**: Settings, "This computer", "new chat on a folder". It adds "Open a Hive chat here" to the menu of a folder, as the service `~/Library/Services/Hive - new chat.workflow`. The folder of a project opens the chat in that project; any other folder goes into the message, and the chat keeps the rules, the skills and the tools of the hub.
+
+Both switches are off until the person turns them on, and they show only in the installed Mac app. An open box with something written stays as it is: the file goes into another new chat.
+
 ## Which folder a chat opens in
 
 - **Local chat**: the hub folder, `HIVE_HUB` in `~/.hive/config` (see the "hub" topic). The chat can go into worktrees on its own (see "Worktrees per chat").
@@ -370,6 +379,9 @@ To watch a chat's events live, run `tail -f ~/.hive/events/<name>.ndjson`.
 - `app/lib/config.mjs`
 - `app/src/app/draft-seat.js`
 - `app/src/app/new-chat.js`
+- `app/src/app/opened-files.js`
+- `app/main/open-files.js`
+- `app/main/finder.js`
 - `app/src/app/seat-menu.js`
 - `app/src/app/provider-transfer.js`
 - `app/src/app/history.js`

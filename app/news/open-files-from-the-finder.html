@@ -1,0 +1,33 @@
+<style>
+.doc{position:absolute;left:44px;top:34px;width:74px;text-align:center;color:#fff;font-size:10.5px;font-weight:550;white-space:nowrap;animation:doc 6s infinite both var(--out)}
+.doc svg{display:block;width:44px;margin:0 auto 6px;filter:drop-shadow(0 8px 14px rgba(0,0,0,.35))}
+.doc span{display:inline-block;padding:1px 7px;border-radius:5px;background:#2F6BDE}
+.menu{position:absolute;padding:5px;border-radius:12px;background:#232425;color:#fff;font-size:11px;font-weight:500;box-shadow:0 16px 34px rgba(0,0,0,.42);transform-origin:0 0}
+.menu div{display:flex;align-items:center;gap:7px;height:25px;padding:0 9px;border-radius:7px;white-space:nowrap}
+.one{left:104px;top:58px;width:112px;animation:one 6s infinite both var(--spring)}
+.two{left:212px;top:78px;width:104px;animation:two 6s infinite both var(--spring)}
+.one .it{animation:with 6s infinite both}
+.two .it{animation:hive 6s infinite both}
+.two i{flex:none;width:13px;height:13px;border-radius:4px;background:#8B8D90}
+.two svg{flex:none;width:14px}
+.ptr{position:absolute;left:0;top:0;width:20px;filter:drop-shadow(0 2px 3px rgba(0,0,0,.5));animation:ptr 6s infinite both var(--out)}
+.box{position:absolute;left:52px;top:54px;width:260px;padding:12px 13px;border-radius:18px;background:#242527;color:#fff;box-shadow:0 20px 44px rgba(0,0,0,.45);animation:box 6s infinite both var(--spring)}
+.chip{display:inline-flex;align-items:center;gap:7px;height:28px;padding:0 10px 0 7px;border-radius:9px;background:rgba(255,255,255,.1);font-size:11px;font-weight:550}
+.chip svg{width:13px}
+.ask{display:block;width:max-content;max-width:100%;margin-top:11px;overflow:hidden;white-space:nowrap;font-size:13px;animation:ask 6s infinite both steps(24)}
+.send{display:block;width:24px;height:24px;margin:8px 0 0 auto;border-radius:50%;background:#fff}
+.send svg{display:block;width:12px;margin:0 auto;padding-top:6px}
+@keyframes doc{0%{opacity:0;transform:translateY(10px)}7%,50%{opacity:1;transform:none}56%,100%{opacity:0;transform:scale(.94)}}
+@keyframes ptr{0%{transform:translate(150px,150px);opacity:0}11%,14%{transform:translate(94px,56px);opacity:1}25%,28%{transform:translate(172px,98px);opacity:1}40%,44%{transform:translate(272px,98px);opacity:1}46%{transform:translate(272px,98px) scale(.84);opacity:1}50%{transform:translate(272px,98px);opacity:1}56%,100%{transform:translate(290px,120px);opacity:0}}
+@keyframes one{0%,14%{opacity:0;transform:scale(.8)}20%,49%{opacity:1;transform:none}54%,100%{opacity:0;transform:scale(.95)}}
+@keyframes with{0%,25%{background:transparent}27%,100%{background:#2F6BDE}}
+@keyframes two{0%,28%{opacity:0;transform:scale(.85)}34%,49%{opacity:1;transform:none}54%,100%{opacity:0;transform:scale(.95)}}
+@keyframes hive{0%,39%{background:transparent}41%,100%{background:#2F6BDE}}
+@keyframes box{0%,51%{opacity:0;transform:translateY(22px) scale(.94)}60%,96%{opacity:1;transform:none}100%{opacity:0}}
+@keyframes ask{0%,62%{clip-path:inset(0 100% 0 0)}75%,100%{clip-path:inset(0)}}
+</style>
+<div class="doc"><svg viewBox="0 0 44 54"><path d="M4 2h24l12 12v36a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2z" fill="#F4F2EE"/><path d="M28 2v12h12z" fill="#CFCBC3"/><path d="m16 27-6 6 6 6M28 27l6 6-6 6" fill="none" stroke="#1D1A16" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg><span>{{file}}</span></div>
+<div class="menu one"><div>{{open}}</div><div class="it">{{with}}</div><div>{{rename}}</div></div>
+<div class="menu two"><div class="it"><svg viewBox="0 0 24 24"><path d="M12 2 21 7v10l-9 5-9-5V7z" fill="#EBBE80"/></svg>Hive</div><div><i></i>{{editor}}</div></div>
+<div class="box"><span class="chip"><svg viewBox="0 0 24 24"><path d="m8 7-5 5 5 5M16 7l5 5-5 5" fill="none" stroke="#EBBE80" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>{{file}}</span><span class="ask">{{ask}}</span><span class="send"><svg viewBox="0 0 12 18"><path d="M6 11V2M2.5 5.2 6 1.7l3.5 3.5" fill="none" stroke="#141516" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></span></div>
+<svg class="ptr" viewBox="0 0 24 24"><path d="M5 2.5 19.5 12l-6.6 1.3L9.4 19.6z" fill="#fff" stroke="#111" stroke-width="1.6" stroke-linejoin="round"/></svg>
