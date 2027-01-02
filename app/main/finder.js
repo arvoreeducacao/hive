@@ -167,7 +167,7 @@ function createFinder({ bundle, hiveHome, userHome, run = runFile }) {
   }
 
   async function set(what, on, label = "") {
-    const said = String(label).replace(/\s+/g, " ").trim().slice(0, LABEL_MAX) || "New Hive chat here";
+    const said = String(label).replace(/\s+/g, " ").trim().slice(0, LABEL_MAX) || "Open a Hive chat here";
     try {
       if (what === "code") await setCode(!!on);
       else if (what === "folders") await setFolders(!!on, said);

@@ -25,7 +25,7 @@ async function setFinder(what, on) {
   const before = now;
   now = { ...now, [what]: on };
   paintFinderSwitches();
-  const said = await finder.set(what, on, phrase("New Hive chat here")).catch(() => null);
+  const said = await finder.set(what, on, phrase("Open a Hive chat here")).catch(() => null);
   now = said?.now || before;
   paintFinderSwitches();
   if (!said?.ok) hud({ icon: "i-warn", tone: "warn", text: phrase("The Finder did not take the change"), mono: said?.error || "" });

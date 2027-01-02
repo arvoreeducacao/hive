@@ -7,6 +7,7 @@ const PATH_MAX = 4096;
 const TOGETHER_MS = 150;
 const READ_CEILING = 50 * 1024 * 1024;
 const HELD_MAX = 200;
+const TOGETHER_MAX = 100;
 
 const isPath = (path) => typeof path === "string" && path.length <= PATH_MAX && !path.includes("\0") && isAbsolute(path);
 
@@ -31,7 +32,7 @@ function createOpenFiles({ hand, wait = TOGETHER_MS, later = setTimeout, look = 
 
   async function handAll() {
     going = null;
-    const paths = [...new Set(waiting)];
+    const paths = waiting;
     waiting = [];
     const files = (await Promise.all(paths.map(fileAt))).filter(Boolean);
     if (files.length) hand({ kind: FILES_KIND, asked: { files } });
@@ -39,8 +40,8 @@ function createOpenFiles({ hand, wait = TOGETHER_MS, later = setTimeout, look = 
 
   return {
     take(path) {
-      if (!isPath(path)) return false;
-      waiting.push(path);
+      if (!isPath(path) || waiting.length >= TOGETHER_MAX) return false;
+      if (!waiting.includes(path)) waiting.push(path);
       going ??= later(handAll, wait);
       return true;
     },
@@ -52,4 +53,4 @@ function createOpenFiles({ hand, wait = TOGETHER_MS, later = setTimeout, look = 
   };
 }
 
-module.exports = { FILES_KIND, HELD_MAX, READ_CEILING, TOGETHER_MS, createOpenFiles };
+module.exports = { FILES_KIND, HELD_MAX, READ_CEILING, TOGETHER_MAX, TOGETHER_MS, createOpenFiles };

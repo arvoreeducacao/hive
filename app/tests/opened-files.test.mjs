@@ -83,6 +83,6 @@ test("the Finder switches show in This computer and say what they do to the Mac"
   assert.equal($("t-finder-folders").getAttribute("aria-pressed"), "true");
   $("t-finder-code").click();
   await new Promise((later) => setTimeout(later, 5));
-  assert.deepEqual(set, [["code", true, "New Hive chat here"]]);
+  assert.deepEqual(set, [["code", true, "Open a Hive chat here"]]);
   assert.equal($("t-finder-code").getAttribute("aria-pressed"), "true");
 });

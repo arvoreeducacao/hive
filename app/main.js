@@ -1534,7 +1534,7 @@ function buildMenu() {
 
 const OPENER = { join: "hiveOpenJoin", seat: "hiveGoTo", prompt: "hiveOpenPromptLink", quick: "hiveTakeQuickChat", files: "hiveOpenFiles" };
 
-let linkWaiting = null;
+const linksWaiting = [];
 let booted = false;
 
 function offerLink(link) {
@@ -1558,7 +1558,7 @@ function openHiveLink(raw) {
   const link = linkOf(raw);
   if (!link) return false;
   if (!app.isReady()) {
-    linkWaiting = link;
+    linksWaiting.push(link);
     return true;
   }
   const solo = link.kind === "seat" && seatWindows.get(link.asked);
@@ -1574,7 +1574,7 @@ function openHiveLink(raw) {
 const openFiles = createOpenFiles({
   hand: (link) => {
     if (!booted) {
-      linkWaiting = link;
+      linksWaiting.push(link);
       return;
     }
     show();
@@ -1643,11 +1643,7 @@ app.whenReady().then(async () => {
     setBootStep({ type: "ready" });
     if (otherMac.remembered()) otherMac.openAgain().catch(() => false).then((opened) => { if (!opened) show(); });
     booted = true;
-    if (linkWaiting) {
-      const link = linkWaiting;
-      linkWaiting = null;
-      handLink(link);
-    }
+    for (const link of linksWaiting.splice(0)) handLink(link);
     watch();
     clock = setInterval(() => { watch(); keepAServer(); }, 3000);
   } catch (wrong) {

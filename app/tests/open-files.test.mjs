@@ -5,7 +5,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-const { READ_CEILING, createOpenFiles } = createRequire(import.meta.url)("../main/open-files.js");
+const { READ_CEILING, TOGETHER_MAX, createOpenFiles } = createRequire(import.meta.url)("../main/open-files.js");
 const main = readFileSync(new URL("../main.js", import.meta.url), "utf8");
 const built = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")).build;
 
@@ -59,6 +59,20 @@ test("a file over the ceiling keeps its path and its bytes stay out of the page"
   await turns[0]();
   assert.equal(handed[0].asked.files[0].path, "/movies/long.mov");
   assert.equal(await files.bytesOf("id1"), null);
+});
+
+test("a selection of a whole disk stops at the number of files one message takes", async () => {
+  const look = async () => ({ isDirectory: () => false, isFile: () => true, size: 1 });
+  const { files, handed, turns } = opener({ look });
+  const taken = Array.from({ length: TOGETHER_MAX + 40 }, (_, at) => files.take(`/many/${at}.js`)).filter(Boolean);
+  await turns[0]();
+  assert.equal(taken.length, TOGETHER_MAX);
+  assert.equal(handed[0].asked.files.length, TOGETHER_MAX);
+});
+
+test("what arrives while the app is still starting waits in line, and none of it is lost", () => {
+  assert.match(main, /if \(!booted\) \{\s*linksWaiting\.push\(link\);/);
+  assert.match(main, /for \(const link of linksWaiting\.splice\(0\)\) handLink\(link\);/);
 });
 
 test("macOS offers the Hive for any file and folder, and never puts it ahead of the app the person has", () => {
