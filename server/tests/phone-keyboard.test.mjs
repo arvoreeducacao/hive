@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { SETTLES_MS, callKeyboard, createHeights, createKeyboard, createPlace, fieldAt } from "../phone/keyboard.mjs";
+import { SETTLES_MS, createHeights, createKeyboard, createPlace, createTaps, fieldAt } from "../phone/keyboard.mjs";
 
 function desk() {
   const view = { full: 800, height: 800, top: 0, scale: 1 };
@@ -148,22 +148,57 @@ test("a field asks for the keyboard once, and a tap is free again when none come
   assert.equal(keyboard.asks(box, true), false);
 });
 
-test("the keyboard is called from a field beside, because a phone that closed it by itself does not answer the same field again", () => {
+function finger() {
   const steps = [];
-  const heard = {};
-  const without = [];
-  const beside = { style: {}, removeAttribute: (name) => without.push(name), addEventListener: (kind, fn) => { heard[kind] = fn; }, focus: (how) => steps.push(["beside", how]), remove: () => steps.push(["gone"]) };
-  const ownerDocument = { body: { append: (one) => { assert.equal(one, beside); steps.push(["added"]); } } };
-  callKeyboard({ ownerDocument, cloneNode: () => beside, focus: (how) => steps.push(["field", how]) });
-  assert.deepEqual(steps, [["added"], ["beside", { preventScroll: true }], ["field", { preventScroll: true }], ["gone"]]);
-  assert.equal(beside.ariaHidden, "true");
-  assert.equal(beside.tabIndex, -1);
-  assert.ok(without.includes("id"), "the same kind of field, so the same keyboard, but never a second one with its id");
-  for (const kind of ["focusin", "focusout"]) {
-    let told = true;
-    heard[kind]({ stopPropagation: () => { told = false; } });
-    assert.equal(told, false, "the page makes room for the field, never for the one beside it");
-  }
+  let active = null;
+  let at = 0;
+  let free = true;
+  const field = {
+    matches: () => true,
+    closest: (asked) => (asked.includes("textarea") ? field : null),
+    focus: (how) => { active = field; steps.push(["focus", how]); },
+    blur: () => { active = null; steps.push(["blur"]); }
+  };
+  const taps = createTaps({ active: () => active, now: () => at, asks: (on, again) => { steps.push(["asks", on === field, again]); return free; } });
+  const touch = (x) => ({ clientX: x, clientY: 0 });
+  const event = (target, more) => ({ target, held: false, preventDefault() { this.held = true; }, ...more });
+  const tap = ({ target = field, clicked = target, slides = 0, lasts = 60 } = {}) => {
+    taps.starts(event(target, { touches: [touch(0)] }));
+    at += lasts;
+    taps.ends(event(target, { changedTouches: [touch(slides)] }));
+    const press = event(clicked);
+    taps.presses(press);
+    const click = event(clicked);
+    taps.clicks(click);
+    return { press: press.held, click: click.held };
+  };
+  return { steps, field, tap, elsewhere: { closest: () => null }, holds: (on) => { active = on; }, left: () => { free = false; } };
+}
+
+test("a tap on a field focuses it at the click, and keeps the scroll of the browser away", () => {
+  const { steps, tap } = finger();
+  assert.deepEqual(tap(), { press: true, click: true });
+  assert.deepEqual(steps, [["asks", true, false], ["focus", { preventScroll: true }]]);
+});
+
+test("a field still active without its keyboard is left before the click, so the focus is a new one", () => {
+  const { steps, field, tap, holds } = finger();
+  holds(field);
+  tap();
+  assert.deepEqual(steps, [["asks", true, true], ["blur"], ["focus", { preventScroll: true }]]);
+});
+
+test("a slide, a long hold, a tap elsewhere and a field that asks for nothing stay with the browser", () => {
+  const { steps, tap, elsewhere, left } = finger();
+  const untouched = { press: false, click: false };
+  assert.deepEqual(tap({ slides: 40 }), untouched);
+  assert.deepEqual(tap({ lasts: 900 }), untouched);
+  assert.deepEqual(tap({ target: elsewhere }), untouched);
+  assert.deepEqual(steps, []);
+  assert.deepEqual(tap({ clicked: elsewhere }), untouched, "the click fell on something else");
+  left();
+  assert.deepEqual(tap(), untouched, "the keyboard is up, or the device has keys of its own");
+  assert.equal(steps.filter(([kind]) => kind === "focus").length, 0);
 });
 
 test("each field keeps its own height, because only some of them have suggestions over the keys", () => {

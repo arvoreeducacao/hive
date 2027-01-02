@@ -2,7 +2,7 @@ import { linkApp, openHere, ringForTrial, trialCall, TRIAL_CALL_EVENT } from "/p
 import { OLD_FOR_FILES, cutName, filesOf, leftFilesBehind, papersOf, plainNameOf, sentKeyOf, splitAttached } from "/phone/attached.mjs";
 import { filesOnTheWay, receiveShared } from "/phone/shared.mjs";
 import { createRecents, recentChats } from "/phone/recents.mjs";
-import { SETTLES_MS, callKeyboard, createHeights, createKeyboard, createPlace, fieldAt, isField } from "/phone/keyboard.mjs";
+import { SETTLES_MS, createHeights, createKeyboard, createPlace, createTaps, isField } from "/phone/keyboard.mjs";
 import { catalogIn, modelRow, modelsFrom } from "/phone/models.mjs";
 import { createOffers } from "/phone/offers.mjs";
 import { fromStdB64, toB64 } from "/phone/crypto.mjs";
@@ -30,7 +30,7 @@ import { BEING_BORN, BORN_KEY, MAC_FRESH_MS, keyOfTheFirstWords, titleOfMission,
 import { isWakeUp, talkNodes } from "/phone/talk.mjs";
 import { readSlackNote, slackWords } from "/phone/slack-note.mjs";
 import { createVoicing } from "/phone/voicing.mjs";
-import { isTap, systemSwipesBack } from "/phone/swipe.mjs";
+import { systemSwipesBack } from "/phone/swipe.mjs";
 import { whenHeld } from "/phone/hold.mjs";
 import { createLift } from "/phone/lift.mjs";
 import { createCarry } from "/phone/carry.mjs";
@@ -5057,16 +5057,11 @@ if (keyboard) {
 }
 $("typed").addEventListener("focus", readyTheModels);
 if (keyboard && systemSwipesBack(navigator)) {
-  const spot = ({ clientX, clientY }) => ({ x: clientX, y: clientY, at: Date.now() });
-  let down = null;
-  document.addEventListener("touchstart", (event) => { down = event.touches.length === 1 && fieldAt(event.target) ? spot(event.touches[0]) : null; }, { passive: true });
-  document.addEventListener("touchend", (event) => {
-    const field = down && fieldAt(event.target);
-    if (!field || !event.cancelable || !isTap(down, spot(event.changedTouches[0]))) return;
-    if (!keyboard.asks(field, document.activeElement === field)) return;
-    event.preventDefault();
-    callKeyboard(field);
-  }, { passive: false });
+  const taps = createTaps({ active: () => document.activeElement, asks: keyboard.asks });
+  document.addEventListener("touchstart", taps.starts, { passive: true, capture: true });
+  document.addEventListener("touchend", taps.ends, { passive: true, capture: true });
+  document.addEventListener("mousedown", taps.presses, true);
+  document.addEventListener("click", taps.clicks, true);
 }
 new ResizeObserver(fitCompose).observe($("compose"));
 

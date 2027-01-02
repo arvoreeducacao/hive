@@ -1,3 +1,5 @@
+import { isTap } from "./swipe.mjs";
+
 export const KEYBOARD_FLOOR = 80;
 export const SETTLES_MS = 700;
 
@@ -11,17 +13,32 @@ export function fieldAt(target) {
   return isField(field) && !field.disabled && !field.readOnly ? field : null;
 }
 
-export function callKeyboard(field) {
-  const beside = field.cloneNode();
-  for (const name of ["id", "name", "class"]) beside.removeAttribute(name);
-  beside.tabIndex = -1;
-  beside.ariaHidden = "true";
-  Object.assign(beside.style, { position: "fixed", top: "0", left: "0", width: "1px", height: "1px", opacity: "0" });
-  for (const kind of ["focusin", "focusout"]) beside.addEventListener(kind, (event) => event.stopPropagation());
-  field.ownerDocument.body.append(beside);
-  beside.focus({ preventScroll: true });
-  field.focus({ preventScroll: true });
-  beside.remove();
+export function createTaps({ active, now = () => Date.now(), asks }) {
+  const spot = ({ clientX, clientY }) => ({ x: clientX, y: clientY, at: now() });
+  let down = null;
+  let field = null;
+  return {
+    starts(event) {
+      field = null;
+      down = event.touches.length === 1 && fieldAt(event.target) ? spot(event.touches[0]) : null;
+    },
+    ends(event) {
+      const on = down && isTap(down, spot(event.changedTouches[0])) ? fieldAt(event.target) : null;
+      const again = !!on && active() === on;
+      field = on && asks(on, again) ? on : null;
+      if (field && again) field.blur();
+    },
+    presses(event) {
+      if (field && fieldAt(event.target) === field) event.preventDefault();
+    },
+    clicks(event) {
+      const on = field;
+      field = null;
+      if (!on || fieldAt(event.target) !== on) return;
+      event.preventDefault();
+      on.focus({ preventScroll: true });
+    }
+  };
 }
 
 const SHUT = { typing: false, height: 0, top: 0 };
