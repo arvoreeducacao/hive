@@ -1,5 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { app, dom, state, views } from "./dom.mjs";
 
 const st = await state();
@@ -119,6 +120,20 @@ test("each day keeps its numbers, with what a number counts beside it", () => op
   await pick("m:days");
   assert.equal(all(".ug-stats dd").at(-1).textContent, "7 3M tokens");
   assert.equal(all(".ug-day.today, .ug-day").length % 7, 0);
+}));
+
+test("a wide window puts each chart beside what explains it, and nothing on the page stops at the width of a text", () => open({}, async () => {
+  await pick("m:cost");
+  assert.deepEqual(all(".ug-split > *").map((one) => !!one.querySelector(".ug-bars, .ug-table")), [true, true]);
+  await pick("m:atOnce");
+  assert.deepEqual(all(".ug-split > *").map((one) => one.className), ["ug-chart", "kp-part"]);
+  await pick("m:hours");
+  assert.deepEqual(all(".ug-split > *").map((one) => one.className), ["ug-chart"]);
+  await pick("m:days");
+  assert.deepEqual(all(".ug-split > *").map((one) => one.className), ["ug-cal", "ug-stats"]);
+  assert.equal(el(".ug-cal").style.getPropertyValue("--weeks"), String(all(".ug-week").length));
+  const css = readFileSync(new URL("../assets/cell-pages.css", import.meta.url), "utf8");
+  assert.match(css, /#usage \.mm-read > :not\(\.mm-lead, \.kp-empty, \.kp-set\) \{ max-width: none; \}/);
 }));
 
 test("a computer where no chat worked says so instead of drawing an empty chart", () => open({ "/api/usage": usage(0) }, async () => {
