@@ -131,6 +131,23 @@ test("a tap finds the field it lands on, also through the label around it, and n
   assert.equal(fieldAt(null), null);
 });
 
+test("a field asks for the keyboard once, and a tap is free again when none comes or while it is up", () => {
+  const { view, keyboard } = desk();
+  const box = {};
+  const search = {};
+  assert.equal(keyboard.asks(box, false), true);
+  assert.equal(keyboard.asks(box, true), false, "keys of its own, as on a tablet with a keyboard: the tap moves the caret");
+  assert.equal(keyboard.asks(search, false), true);
+  assert.equal(keyboard.asks(box, false), true, "a field that was left asks again");
+  view.height = 468;
+  keyboard.fit();
+  assert.equal(keyboard.asks(box, true), false, "it is up");
+  view.height = 800;
+  keyboard.fit();
+  assert.equal(keyboard.asks(box, true), true, "it went away with the field still active, as when the phone locks");
+  assert.equal(keyboard.asks(box, true), false);
+});
+
 test("each field keeps its own height, because only some of them have suggestions over the keys", () => {
   let at = "typed";
   let kept = null;

@@ -17,10 +17,12 @@ export function createKeyboard({ measure, onRoom, recall = () => 0, remember = (
   let room = SHUT;
   let guessed = "";
   let until = 0;
+  let asked = null;
 
   function take(next) {
     if (next.typing === room.typing && next.height === room.height && next.top === room.top) return;
     room = next;
+    if (room.typing) asked = null;
     onRoom(room);
   }
 
@@ -43,6 +45,11 @@ export function createKeyboard({ measure, onRoom, recall = () => 0, remember = (
   return {
     fit,
     get up() { return room.typing; },
+    asks(field, active) {
+      if (room.typing || (active && asked === field)) return false;
+      asked = field;
+      return true;
+    },
     leaves() {
       if (!room.typing) return false;
       guess("away", SHUT);

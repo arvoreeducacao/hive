@@ -5056,15 +5056,17 @@ if (keyboard) {
   document.addEventListener("focusout", () => queueMicrotask(() => { if (!isField(document.activeElement) && keyboard.leaves()) settle(); }));
 }
 $("typed").addEventListener("focus", readyTheModels);
-if (systemSwipesBack(navigator)) {
+if (keyboard && systemSwipesBack(navigator)) {
   const spot = ({ clientX, clientY }) => ({ x: clientX, y: clientY, at: Date.now() });
   let down = null;
   document.addEventListener("touchstart", (event) => { down = event.touches.length === 1 && fieldAt(event.target) ? spot(event.touches[0]) : null; }, { passive: true });
   document.addEventListener("touchend", (event) => {
     const field = down && fieldAt(event.target);
-    if (!field || keyboard?.up || !event.cancelable || !isTap(down, spot(event.changedTouches[0]))) return;
+    if (!field || !event.cancelable || !isTap(down, spot(event.changedTouches[0]))) return;
+    const active = document.activeElement === field;
+    if (!keyboard.asks(field, active)) return;
     event.preventDefault();
-    if (document.activeElement === field) field.blur();
+    if (active) field.blur();
     field.focus({ preventScroll: true });
   }, { passive: false });
 }
