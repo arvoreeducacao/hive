@@ -192,7 +192,7 @@ function stageNewChat({ pictures = [], files = [], prompt = "fix the login", ask
     device: { ask, askBirth: async (mac, mission) => { asked.push(mission); return { id: `birth-${asked.length}` }; } },
     lookForTheMac: () => new Promise((done) => setTimeout(done, 5)),
     macOnline: () => ({ name: "Mac", fingerprint: "mac" }),
-    providers: { data: null },
+    offers: { data: null },
     draftPick: {},
     whereWanted: "local",
     BIRTH_WAIT_MS: 60000,

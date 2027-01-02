@@ -532,6 +532,14 @@
   .pk .tick svg { color: var(--acch); width: 20px; height: 20px; }
   .pk.on .tick { visibility: visible; }
   .grp2 { padding: 14px 12px 4px; font-size: 14px; color: var(--txt3); }
+  .rowghosts { display: grid; -webkit-mask-image: linear-gradient(#000 20%, rgba(0, 0, 0, .15)); mask-image: linear-gradient(#000 20%, rgba(0, 0, 0, .15)); }
+  .rowghosts i { display: flex; align-items: center; min-height: 52px; padding: 0 12px; }
+  .rowghosts i::before { content: ""; width: 38%; height: 14px; border-radius: 7px; background: var(--line3); animation: ghostbeat 1.6s ease-in-out calc(var(--at) * .12s) infinite backwards; }
+  .rowghosts i:nth-child(3n + 2)::before { width: 30%; }
+  .rowghosts i:nth-child(3n)::before { width: 46%; }
+  @keyframes ghostbeat { 0%, 100% { opacity: .35; } 50% { opacity: 1; } }
+  .list2.landed > * { animation: land .28s var(--ease) backwards; }
+  @keyframes land { from { opacity: 0; transform: translateY(6px); } }
   .none { color: var(--txt3); font-size: 16px; text-align: center; padding: 22px 12px 30px; }
   .sealed { display: flex; gap: 10px; padding: 14px 12px 4px; margin-top: 6px; border-top: 1px solid var(--line); font-size: 14px; color: var(--txt3); }
   .sealed svg { flex: none; margin-top: 2px; color: var(--green); }

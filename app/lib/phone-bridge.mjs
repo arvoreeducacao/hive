@@ -146,6 +146,7 @@ export function createPhoneBridge({
       say: say || ((seat, cmd) => oneshot(join(home, "sock", `${seat}.sock`), cmd)),
       spawn: openChat,
       answer: reply,
+      offerOf: answer && (() => answer("providers", {})),
       draftOf,
       keepDraft,
       log

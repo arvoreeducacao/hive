@@ -409,6 +409,7 @@ body.look-cell .grab { padding: 8px 14px 12px; }
 body.look-cell .grab .t { letter-spacing: -.01em; }
 body.look-cell .grab .s { color: var(--txt2); }
 body.look-cell .pk { min-height: 56px; padding: 8px 14px; border-radius: 18px; font-size: 16px; }
+body.look-cell .rowghosts i { min-height: 56px; padding: 0 14px; }
 body.look-cell .pk .tick svg { color: var(--txt); }
 body.look-cell .grp2 { padding: 14px 14px 4px; font-size: 13px; }
 body.look-cell .sealed { margin: 10px 14px 0; padding: 14px 0 4px; line-height: 1.45; color: var(--txt2); }

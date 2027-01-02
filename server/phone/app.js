@@ -4,6 +4,7 @@ import { receiveShared } from "/phone/shared.mjs";
 import { createRecents, recentChats } from "/phone/recents.mjs";
 import { SETTLES_MS, createKeyboard, createPlace, isField } from "/phone/keyboard.mjs";
 import { catalogIn, modelRow, modelsFrom } from "/phone/models.mjs";
+import { createOffers } from "/phone/offers.mjs";
 import { fromStdB64, toB64 } from "/phone/crypto.mjs";
 import { Device } from "/phone/device.mjs";
 import { avatarFor, avatarSvg, parseAvatar } from "/phone/avatar.mjs";
@@ -469,6 +470,7 @@ const PT_BR = {
   "default": "padrão",
   "asking the chat what it can run…": "perguntando ao chat o que ele roda…",
   "asking the computer what it can run…": "perguntando ao computador o que ele roda…",
+  "the computer did not say what it can run": "o computador não disse o que ele roda",
   "which model": "qual modelo",
   "how hard should it think": "quanto esforço",
   "which login": "qual conta",
@@ -622,7 +624,18 @@ let people = { at: 0, list: [], job: null };
 let fileSearch = { timer: null, q: null };
 let pageShown = null;
 const catalogs = new Map();
-let providers = { at: 0, data: null, job: null };
+const offers = createOffers({
+  store,
+  bring: (since) => device.offers(since),
+  ask: async () => {
+    const mac = macOnline();
+    if (!mac) throw new Error(t("your computer is not listening right now"));
+    return { from: mac.fingerprint, offer: await device.ask(mac.fingerprint, "providers", {}, { timeoutMs: 40000 }) };
+  },
+  computer: () => macOnline()?.fingerprint || "",
+  changed: () => { if ($("draftScreen").classList.contains("on")) paintDraftPills(offers.data); }
+});
+await offers.restore();
 let draftPick = { agent: "", model: "", account: "", repo: "" };
 const scrolled = new Map();
 try { for (const [id, at] of JSON.parse(sessionStorage.getItem(SCROLL_KEY) || "[]")) scrolled.set(id, at); sessionStorage.removeItem(SCROLL_KEY); } catch {}
@@ -1037,28 +1050,16 @@ const runsOnTheMac = (seatId) => device.seats.get(seatId)?.runnerKind === "mac";
 function modelsAtHand(seatId, on) {
   const kept = catalogs.get(seatId);
   if (kept?.models.length) return kept;
-  return runsOnTheMac(seatId) && providers.data ? modelsFrom(providers.data, on.agent) : null;
+  return runsOnTheMac(seatId) && offers.data ? modelsFrom(offers.data, on.agent) : null;
 }
 
 async function modelsOf(seatId, on) {
-  const known = runsOnTheMac(seatId) ? modelsFrom(await providerList().catch(() => null), on.agent) : null;
+  const known = runsOnTheMac(seatId) ? modelsFrom(await offers.list().catch(() => null), on.agent) : null;
   return known || catalogOf(seatId);
 }
 
 function readyTheModels() {
-  if (runsOnTheMac(shown)) providerList().catch(() => {});
-}
-
-async function providerList() {
-  if (providers.data && Date.now() - providers.at < 5 * 60 * 1000) return providers.data;
-  if (providers.job) return providers.job;
-  const mac = macOnline();
-  if (!mac) throw new Error(t("your computer is not listening right now"));
-  providers.job = device.ask(mac.fingerprint, "providers", {}, { timeoutMs: 40000 }).then((said) => {
-    providers = { at: Date.now(), data: said, job: null };
-    return said;
-  }).catch((wrong) => { providers.job = null; throw wrong; });
-  return providers.job;
+  if (runsOnTheMac(shown)) offers.list().catch(() => {});
 }
 
 let typedBefore = null;
@@ -1115,8 +1116,7 @@ function kidRow(one, { hint = "", onPick }) {
 function openKids() {
   const kids = kidsOf(shown);
   if (!kids.length) return;
-  $("pickerTitle").textContent = kidsSaid(kids);
-  $("pickerMeta").textContent = device.replica.get(shown)?.title || shown;
+  headPicker(kidsSaid(kids), device.replica.get(shown)?.title || shown);
   $("pickerList").replaceChildren(...kids.map((one) => kidRow(one, { hint: one.summary.line.text || "", onPick: () => { closeSheets(); openSeat(one.seat.id); } })));
   openSheet("picker");
 }
@@ -1173,10 +1173,17 @@ function openAbout() {
   openSheet("about");
 }
 
-function openPicker({ title, meta = "", items, current, none, onPick }) {
-  const list = $("pickerList");
+function headPicker(title, meta, { waiting = false, landed = false } = {}) {
   $("pickerTitle").textContent = title;
   $("pickerMeta").textContent = meta;
+  for (const look of ["shine", "up"]) $("pickerMeta").classList.toggle(look, waiting);
+  $("pickerList").classList.toggle("landed", landed);
+}
+
+function openPicker({ title, meta = "", items, current, none, onPick }) {
+  const list = $("pickerList");
+  const waited = $("picker").classList.contains("on") && list.querySelector(".rowghosts") ? list.offsetHeight : 0;
+  headPicker(title, meta, { landed: waited > 0 });
   list.innerHTML = "";
   if (!items.length) {
     const empty = document.createElement("div");
@@ -1195,14 +1202,25 @@ function openPicker({ title, meta = "", items, current, none, onPick }) {
     }
     list.appendChild(sheetRow({ label: item.label, hint: item.hint, picked: item.value === current, onPick: () => { closePicker(); onPick(item.value); } }));
   }
-  if (!$("picker").classList.contains("on")) openSheet("picker");
+  if (!$("picker").classList.contains("on")) return openSheet("picker");
+  if (waited && waited !== list.offsetHeight && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    list.animate([{ height: `${waited}px` }, { height: `${list.offsetHeight}px` }], { duration: 280, easing: "cubic-bezier(.17, .84, .44, 1)" });
+  }
 }
 
-const ROWS_EXPECTED = { model: 8, effort: 5, account: 2 };
+const ROWS_EXPECTED = { model: 6, effort: 5, account: 2 };
 
 function pickerWaiting(title, text, kind) {
-  openPicker({ title, items: [], none: text, onPick: () => {} });
-  $("pickerList").firstChild.style.minHeight = `min(${ROWS_EXPECTED[kind] * 56}px, 56vh)`;
+  const ghosts = document.createElement("div");
+  ghosts.className = "rowghosts";
+  for (let at = 0; at < ROWS_EXPECTED[kind]; at += 1) {
+    const row = document.createElement("i");
+    row.style.setProperty("--at", at);
+    ghosts.append(row);
+  }
+  headPicker(title, text, { waiting: true });
+  $("pickerList").replaceChildren(ghosts);
+  openSheet("picker");
 }
 
 async function pickForSeat(kind) {
@@ -1210,11 +1228,11 @@ async function pickForSeat(kind) {
   const seatId = shown;
   const on = runsOn(device.replica.get(seatId));
   const titles = { model: t("which model"), effort: t("how hard should it think"), account: t("which login") };
-  const ready = kind === "account" ? null : modelsAtHand(seatId, on);
+  const ready = kind === "account" ? runsOnTheMac(seatId) && offers.data : modelsAtHand(seatId, on);
   if (!ready) pickerWaiting(titles[kind], kind === "account" || runsOnTheMac(seatId) ? t("asking the computer what it can run…") : t("asking the chat what it can run…"), kind);
   try {
     if (kind === "account") {
-      const [known, said] = await Promise.all([catalogOf(seatId).catch(() => null), providerList()]);
+      const [known, said] = ready ? [catalogs.get(seatId), await offers.list()] : await Promise.all([catalogOf(seatId).catch(() => null), offers.list()]);
       const agent = on.agent || known?.agent || said.defaultAgent || "claude";
       const found = (said.agents || []).find((one) => one.id === agent);
       const accounts = (found?.accounts || []).filter((one) => one.loggedIn !== false).map((one) => ({ value: one.name, label: one.name }));
@@ -1270,17 +1288,19 @@ function paintDraftPills(said) {
 async function pickForDraft(kind) {
   if (kind === "repo") {
     const repo = window.prompt(t("which repository? (as the computer knows it)"), draftPick.repo || "");
-    if (repo !== null) { draftPick.repo = repo.trim(); paintDraftPills(providers.data); }
+    if (repo !== null) { draftPick.repo = repo.trim(); paintDraftPills(offers.data); }
     return;
   }
-  pickerWaiting(kind === "model" ? t("which model") : t("which login"), t("asking the computer what it can run…"), kind);
+  const ready = !!offers.data;
+  if (!ready) pickerWaiting(kind === "model" ? t("which model") : t("which login"), t("asking the computer what it can run…"), kind);
   try {
-    const said = await providerList();
+    const said = await offers.list();
+    if (!ready && !$("picker").classList.contains("on")) return;
     const agent = draftAgent(said);
     const found = (said.agents || []).find((one) => one.id === agent);
     if (kind === "model") {
       const items = (said.models?.[agent] || []).map((one) => ({ value: one.value, label: one.value === "default" ? t("the account default") : one.label || one.value, group: one.group || "", hint: "" }));
-      openPicker({ title: t("which model"), meta: found?.label || agent, items, current: draftPick.model, none: found?.why || t("asking the computer what it can run…"), onPick: (model) => { draftPick.model = model === "default" ? "" : model; draftPick.agent = agent; paintDraftPills(said); warmTheMac(); } });
+      openPicker({ title: t("which model"), meta: found?.label || agent, items, current: draftPick.model, none: found?.why || t("the computer did not say what it can run"), onPick: (model) => { draftPick.model = model === "default" ? "" : model; draftPick.agent = agent; paintDraftPills(said); warmTheMac(); } });
       return;
     }
     const accounts = (found?.accounts || []).filter((one) => one.loggedIn !== false).map((one) => ({ value: one.name, label: one.name }));
@@ -3196,7 +3216,7 @@ function paintDraft() {
   $("draftMeta").textContent = mac ? `${mac.name} · ${t("online")}` : t("nothing online");
   $("whereMac").classList.toggle("on", whereWanted === "local");
   $("whereCloud").classList.toggle("on", whereWanted === "cloud");
-  paintDraftPills(providers.data);
+  paintDraftPills(offers.data);
 }
 
 const NEW_MODE_KEY = "hive-phone-new";
@@ -3243,8 +3263,8 @@ function openDraft({ typing = true } = {}) {
   shown = "";
   cleanDraft();
   paintDraft();
-  paintDraftPills(providers.data);
-  providerList().then((said) => { paintDraftPills(said); if (whereAmI().screen === "draft") warmTheMac(); }).catch(() => {});
+  paintDraftPills(offers.data);
+  offers.list().then((said) => { paintDraftPills(said); if (whereAmI().screen === "draft") warmTheMac(); }).catch(() => {});
   lookForTheMac();
   show("draftScreen");
   if (typing) setTimeout(() => { if (whereAmI().screen === "draft") $("draftTyped").focus({ preventScroll: true }); }, SCREEN_OPENS_MS);
@@ -3282,7 +3302,7 @@ function askTheMacToWarm(payload) {
 
 function warmTheMac() {
   if (whereWanted !== "local") return coolTheMac();
-  const wanted = { agent: draftAgent(providers.data), model: draftPick.model, account: draftPick.account };
+  const wanted = { agent: draftAgent(offers.data), model: draftPick.model, account: draftPick.account };
   if (warmed === JSON.stringify(wanted)) return;
   warmed = JSON.stringify(wanted);
   askTheMacToWarm(wanted);
@@ -3678,6 +3698,7 @@ function attach() {
   device.listen((note) => {
     if (note.kind === "state") { streamUp = note.up; net.stream(note.up); paintHeader(); if (note.up) bringFailedPictures(); }
     if (note.kind === "caught-up") sendWhatWaited();
+    if (note.kind === "caught-up" || note.kind === "offer") offers.bring();
     if (note.kind === "caught-up" || (note.kind === "presence" && note.online)) knock();
     if (note.kind === "revoked") { toast(t("this device was taken out of the Hive on the computer")); }
     if (note.kind === "seat-reborn" && note.seat === shown) { $("thread").innerHTML = ""; }
@@ -4245,6 +4266,7 @@ document.addEventListener("pointerdown", () => renewal.touched(), { passive: tru
 
 async function startOver() {
   await store.clear();
+  offers.forget();
   await unsent.load();
   keepMission("");
   device = null;
@@ -4399,7 +4421,7 @@ $("draftCompose").onsubmit = async (event) => {
     await lookForTheMac();
     const mac = macOnline();
     if (!mac) throw new Error("your computer is not listening right now", { cause: "asleep" });
-    const mission = { prompt, where: whereWanted, agent: draftAgent(providers.data) };
+    const mission = { prompt, where: whereWanted, agent: draftAgent(offers.data) };
     if (draftPick.model) mission.model = draftPick.model;
     if (whereWanted === "local" && draftPick.account) mission.account = draftPick.account;
     if (whereWanted === "cloud" && draftPick.repo) mission.repo = draftPick.repo;
