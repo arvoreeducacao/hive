@@ -1,4 +1,4 @@
-import { linkApp, ringForTrial, trialCall, TRIAL_CALL_EVENT } from "/phone/app-link.mjs";
+import { linkApp, openHere, ringForTrial, trialCall, TRIAL_CALL_EVENT } from "/phone/app-link.mjs";
 import { OLD_FOR_FILES, filesOf, leftFilesBehind, splitAttached } from "/phone/attached.mjs";
 import { receiveShared } from "/phone/shared.mjs";
 import { createRecents, recentChats } from "/phone/recents.mjs";
@@ -619,8 +619,8 @@ const tellRecents = createRecents();
 await unsent.load();
 let shown = "";
 let streamUp = false;
-const SEAT_BOX = { screen: "seatScreen", form: "compose", typed: "typed", tray: "tray", talk: "talk", voice: "voice", pictures: [], files: [] };
-const DRAFT_BOX = { screen: "draftScreen", form: "draftCompose", typed: "draftTyped", tray: "draftTray", talk: "draftTalk", voice: "draftVoice", pictures: [], files: [] };
+const SEAT_BOX = { screen: "seatScreen", form: "compose", typed: "typed", tray: "tray", talk: "talk", voice: "voice", pictures: [], files: [], coming: 0, emptied: 0 };
+const DRAFT_BOX = { screen: "draftScreen", form: "draftCompose", typed: "draftTyped", tray: "draftTray", talk: "draftTalk", voice: "draftVoice", pictures: [], files: [], coming: 0, emptied: 0 };
 let whereWanted = "local";
 let pendingBirth = null;
 let born = null;
@@ -1004,8 +1004,10 @@ const shortModel = (value) => {
 
 const sentence = (text) => `${String(text || "").slice(0, 1).toUpperCase()}${String(text || "").slice(1)}`;
 
+const seatShown = () => device?.seats.get(shown) || (!synced && device?.replica.has(shown) ? { id: shown, online: true } : undefined);
+
 function paintPills() {
-  const seat = device?.seats.get(shown);
+  const seat = seatShown();
   if (!seat) { $("pills").hidden = true; return; }
   const on = runsOn(device.replica.get(shown));
   const known = catalogs.get(shown);
@@ -2094,7 +2096,7 @@ function paintThread() {
   const being = shown === BEING_BORN;
   const held = device.replica.get(shown);
   const whole = device.threadOf(shown);
-  const seat = device.seats.get(shown);
+  const seat = seatShown();
   const thread = $("thread");
   const unborn = being && !!born?.failed;
   const stuck = !being && !!seat && !!summaryOf(seat, held).stuck;
@@ -3204,9 +3206,10 @@ function paintSeat(id) {
   paintPills();
 }
 
+const carries = (box) => box.pictures.length + box.files.length + box.coming > 0;
+
 function paintBox() {
-  $("box").classList.toggle("blank", !$("typed").value.trim() && !SEAT_BOX.pictures.length && !SEAT_BOX.files.length);
-  $("draftBox").classList.toggle("blank", !$("draftTyped").value.trim() && !DRAFT_BOX.pictures.length && !DRAFT_BOX.files.length);
+  for (const [id, box] of [["box", SEAT_BOX], ["draftBox", DRAFT_BOX]]) $(id).classList.toggle("blank", !$(box.typed).value.trim() && !carries(box));
 }
 
 function openSeat(id, { replace = false } = {}) {
@@ -3219,7 +3222,7 @@ function openSeat(id, { replace = false } = {}) {
 
 function paintDraft() {
   const mac = macOnline();
-  $("draftMeta").textContent = mac ? `${mac.name} · ${t("online")}` : t("nothing online");
+  $("draftMeta").textContent = mac ? `${mac.name} · ${t("online")}` : synced ? t("nothing online") : "";
   $("whereMac").classList.toggle("on", whereWanted === "local");
   $("whereCloud").classList.toggle("on", whereWanted === "cloud");
   paintDraftPills(offers.data);
@@ -3264,14 +3267,17 @@ function cleanDraft() {
   $("draftHint").hidden = false;
 }
 
+function bringOffers() {
+  offers.list().then((said) => { paintDraftPills(said); if (whereAmI().screen === "draft") warmTheMac(); }).catch(() => {});
+  lookForTheMac();
+}
+
 function openDraft({ typing = true } = {}) {
   land({ screen: "draft" });
   shown = "";
   cleanDraft();
   paintDraft();
-  paintDraftPills(offers.data);
-  offers.list().then((said) => { paintDraftPills(said); if (whereAmI().screen === "draft") warmTheMac(); }).catch(() => {});
-  lookForTheMac();
+  if (synced) bringOffers();
   show("draftScreen");
   if (typing) setTimeout(() => { if (whereAmI().screen === "draft") $("draftTyped").focus({ preventScroll: true }); }, SCREEN_OPENS_MS);
 }
@@ -3699,8 +3705,26 @@ async function openFile({ seat: id, path, line = 0 }, { push = true } = {}) {
   }
 }
 
+function openAsked(params, { files }) {
+  const chat = params.get("open");
+  if (params.has("code") || params.has("forget") || (chat ? !device.seats.has(chat) : !startsNew(params))) return false;
+  const box = chat ? SEAT_BOX : DRAFT_BOX;
+  if (chat ? shown !== chat : whereAmI().screen !== "draft") emptyBox(box);
+  enter(params, bringsShared(params) ? awaitGift(box, files) : null);
+  return true;
+}
+
+function emptyBox(box) {
+  for (const one of box.pictures) URL.revokeObjectURL(one.preview);
+  box.pictures = [];
+  box.files = [];
+  box.emptied += 1;
+  paintTray(box);
+}
+
 function attach() {
   app.ready();
+  openHere(openAsked);
   device.listen((note) => {
     if (note.kind === "state") { streamUp = note.up; net.stream(note.up); paintHeader(); if (note.up) bringFailedPictures(); }
     if (note.kind === "caught-up") sendWhatWaited();
@@ -3730,7 +3754,7 @@ async function shrink(file) {
 
 function paintTray(box) {
   const tray = $(box.tray);
-  tray.hidden = !box.pictures.length && !box.files.length;
+  tray.hidden = !carries(box);
   tray.innerHTML = "";
   box.pictures.forEach((one, at) => {
     const th = document.createElement("div");
@@ -3756,15 +3780,26 @@ function paintTray(box) {
     th.append(drop);
     tray.appendChild(th);
   }
-  fitCompose();
-  paintBox();
+  for (let left = box.coming; left > 0; left -= 1) tray.appendChild(Object.assign(document.createElement("div"), { className: "th coming" }));
+  growTyped();
+}
+
+function keepPlaceFor(box, files) {
+  if (box.coming === files) return;
+  box.coming = files;
+  paintTray(box);
 }
 
 async function addPictures(box, files) {
   const list = [...(files || [])].filter((one) => one && one.type?.startsWith("image/"));
   if (!list.length) { if (files?.length) toast(t("that is not a picture")); return; }
+  const { emptied } = box;
   for (const file of list) {
     const one = box.pictures.length < PICTURES_CEILING ? await shrink(file).catch(() => null) : null;
+    if (box.emptied !== emptied) {
+      if (one) URL.revokeObjectURL(one.preview);
+      return;
+    }
     if (box.pictures.length >= PICTURES_CEILING) {
       if (one) URL.revokeObjectURL(one.preview);
       toast(t("up to {n} pictures in one message", { n: PICTURES_CEILING }));
@@ -3798,9 +3833,42 @@ function typeShared(box, text) {
 const takeShared = (box) => async ({ text, files }) => {
   if (text) typeShared(box, text);
   const images = files.filter((one) => one.type.startsWith("image/")).slice(0, PICTURES_CEILING - box.pictures.length);
+  const { emptied } = box;
   if (images.length) await addPictures(box, images);
+  if (box.emptied !== emptied) return;
   addFiles(box, files.filter((one) => !images.includes(one)));
+  keepPlaceFor(box, 0);
 };
+
+let gift = null;
+
+function dropGift() {
+  if (!gift) return;
+  gift.stop();
+  keepPlaceFor(gift.box, 0);
+  gift = null;
+}
+
+function awaitGift(box, files = 0) {
+  dropGift();
+  const mine = { box, stop: () => {}, taken: null };
+  gift = mine;
+  mine.taken = new Promise((done) => { mine.stop = receiveShared(done, { coming: (n) => keepPlaceFor(mine.box, n) }); });
+  keepPlaceFor(box, files);
+  return mine;
+}
+
+async function landGift(mine, box) {
+  const files = mine.box.coming;
+  if (mine.box !== box) {
+    keepPlaceFor(mine.box, 0);
+    mine.box = box;
+    keepPlaceFor(box, files);
+  }
+  const shared = await mine.taken;
+  if (gift === mine) gift = null;
+  await takeShared(box)(shared);
+}
 
 function picturesPasted(box) {
   return (event) => {
@@ -4262,7 +4330,7 @@ const renewal = createRenewal({
   own: document.querySelector('meta[name="hive-build"]')?.content || "",
   kept: { getItem: (key) => sessionStorage.getItem(key), setItem: (key, value) => sessionStorage.setItem(key, value) },
   onList: () => !shown && isOn("fleet") && ![...PUSHED].some(isOn),
-  busy: () => dictation.state !== "idle" || !!pendingBirth || !!born?.failed || sendingNow > 0 || (!!shown && $("typed").value !== (device?.replica.get(shown)?.draft || "")) || [SEAT_BOX, DRAFT_BOX].some((box) => box.pictures.length + box.files.length > 0) || !!document.querySelector(".sheetWrap.on, .viewer.on") || (isOn("draftScreen") && !!$("draftTyped").value.trim()) || document.activeElement?.matches?.("input, textarea"),
+  busy: () => dictation.state !== "idle" || !!pendingBirth || !!born?.failed || sendingNow > 0 || (!!shown && $("typed").value !== (device?.replica.get(shown)?.draft || "")) || [SEAT_BOX, DRAFT_BOX].some(carries) || !!document.querySelector(".sheetWrap.on, .viewer.on") || (isOn("draftScreen") && !!$("draftTyped").value.trim()) || document.activeElement?.matches?.("input, textarea"),
   reload: () => {
     rememberScroll();
     keepShownDraft({ now: true });
@@ -4281,6 +4349,44 @@ async function startOver() {
   tellRecents([]);
 }
 
+const bringsShared = (params) => params.has("share") || params.get("new") === "share";
+const startsNew = (params) => params.has("new") || params.has("share");
+const seatInFront = (id) => shown === id && isOn("seatScreen") && !seatCovered();
+
+function catchUpSeat(id) {
+  closeSheets();
+  closeViewer();
+  paintThread();
+  paintKids();
+  if ($("typed").value === draftKept.text) fillDraft(id);
+}
+
+function openWhenItComes(id) {
+  const once = device.listen((note) => { if ((note.kind === "seat" || note.kind === "caught-up") && device.seats.has(id) && !shown) { openSeat(id); once(); } });
+}
+
+function enter(params, shared) {
+  const wanted = params.get("open");
+  const seat = device.seats.get(wanted);
+  if (seat && !(params.has("share") && seat.closedAt)) {
+    if (seatInFront(wanted)) catchUpSeat(wanted);
+    else withoutMotion(() => openSeat(wanted));
+    if (params.get("view") === "board" && cellOn()) openBoard(wanted);
+    if (shared) landGift(shared, SEAT_BOX);
+    return;
+  }
+  if (startsNew(params)) {
+    if (whereAmI().screen === "draft") { paintDraft(); bringOffers(); }
+    else withoutMotion(openDraft);
+    if (params.get("new") === "voice" && canListen()) $(DRAFT_BOX.talk).click();
+    if (shared) landGift(shared, DRAFT_BOX);
+    return;
+  }
+  if (!wanted) return;
+  if (shown === wanted) { shown = ""; history.back(); }
+  openWhenItComes(wanted);
+}
+
 async function boot() {
   const params = new URLSearchParams(location.search);
   if (params.get("forget")) await startOver();
@@ -4294,33 +4400,22 @@ async function boot() {
   $("draftTyped").value = missionKept();
   device.onPageBuild = (build) => renewal.heard(build);
   history.replaceState({ screen: "fleet" }, "", location.pathname);
-  show("fleet");
+  const wanted = params.get("open");
+  const shared = bringsShared(params) ? awaitGift(wanted ? SEAT_BOX : DRAFT_BOX) : null;
+  if (device.replica.get(wanted)?.events.length) withoutMotion(() => openSeat(wanted));
+  else if (!wanted && startsNew(params)) withoutMotion(openDraft);
+  else show("fleet");
   paintFleet();
   try { await device.sync(); }
   catch (wrong) {
     console.log("sync failed:", wrong.message);
-    if (leftOut(wrong)) { $("pairWhy").textContent = t("this device was taken out of the Hive on the computer"); show("pair"); return; }
+    if (leftOut(wrong)) { dropGift(); shown = ""; $("pairWhy").textContent = t("this device was taken out of the Hive on the computer"); show("pair"); return; }
   }
   synced = true;
   paintFleet();
-  const wanted = params.get("open");
-  const shares = params.has("share");
-  const open = wanted && device.seats.has(wanted) && !(shares && device.seats.get(wanted).closedAt);
-  if (open) {
-    openSeat(wanted);
-    if (params.get("view") === "board" && cellOn()) openBoard(wanted);
-  }
+  enter(params, shared);
   attach();
   armNotices();
-  if (shares && open) receiveShared(takeShared(SEAT_BOX));
-  else if (params.has("new") || shares) {
-    openDraft();
-    if (params.get("new") === "voice" && canListen()) $(DRAFT_BOX.talk).click();
-    if (params.get("new") === "share" || shares) receiveShared(takeShared(DRAFT_BOX));
-  }
-  if (wanted && !shares && !device.seats.has(wanted)) {
-    const once = device.listen((note) => { if ((note.kind === "seat" || note.kind === "caught-up") && device.seats.has(wanted) && !shown) { openSeat(wanted); once(); } });
-  }
 }
 
 $("pairForm").onsubmit = async (event) => {

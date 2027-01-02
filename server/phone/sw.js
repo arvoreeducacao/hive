@@ -1,4 +1,4 @@
-const SHELL = "hive-phone-shell-v58";
+const SHELL = "hive-phone-shell-v59";
 const NAMES_CACHE = "hive-phone-names";
 const NAMES_FILE = "/phone/names.json";
 const DB = "hive-phone";
