@@ -1,7 +1,21 @@
 export const APP_READY_MESSAGE = "hive-app-ready";
 export const APP_CODE_MESSAGE = "hive-app-code";
 export const APP_ASKS_EVENT = "hive-app-asks-code";
+export const TRIAL_CALL_EVENT = "toolsapptrialcallready";
 const CODE_LASTS_MS = 60000;
+const TRIAL_CALL_VERSION = 1;
+
+export function trialCall(host = globalThis) {
+  const found = host.toolsAppTrialCall;
+  return found?.version === TRIAL_CALL_VERSION && typeof found.ring === "function" ? found : null;
+}
+
+export async function ringForTrial(host = globalThis) {
+  const call = trialCall(host);
+  if (!call) return "failed";
+  const heard = await call.ring().catch(() => "failed");
+  return heard === "rings" || heard === "deaf" ? heard : "failed";
+}
 
 export function linkApp({ host = globalThis, deviceOf }) {
   let asking = false;

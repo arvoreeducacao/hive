@@ -1,4 +1,4 @@
-import { linkApp } from "/phone/app-link.mjs";
+import { linkApp, ringForTrial, trialCall, TRIAL_CALL_EVENT } from "/phone/app-link.mjs";
 import { OLD_FOR_FILES, filesOf, leftFilesBehind, splitAttached } from "/phone/attached.mjs";
 import { receiveShared } from "/phone/shared.mjs";
 import { createRecents, recentChats } from "/phone/recents.mjs";
@@ -233,6 +233,12 @@ const PT_BR = {
   "and {n} other chats came back": "e outros {n} chats voltaram",
   "it is waiting on you": "está esperando você",
   "it has something to tell you": "tem um aviso para você",
+  "calls": "ligações",
+  "a chat can call you when it needs an answer.": "um chat pode ligar para você quando precisa de uma resposta.",
+  "call me now": "ligar para mim agora",
+  "it rings in a moment. You can lock the screen.": "toca em instantes. Pode bloquear a tela.",
+  "it rings in a moment, but the app cannot hear you. Allow the microphone and speech in the settings of the phone.": "toca em instantes, mas o app não pode ouvir você. Libere o microfone e a fala nos ajustes do celular.",
+  "the call did not go out. Try again.": "a ligação não saiu. Tente de novo.",
   "leave this device": "sair deste aparelho",
   "erases the keys and the copy of the chats from here. To take the device out for good, revoke it on the computer under \"who gets in\".": "apaga as chaves e a cópia dos chats daqui. Para tirar o aparelho de vez, revogue no computador em \"portaria\".",
   "erase everything here": "apagar tudo daqui",
@@ -4236,6 +4242,8 @@ function paintSettings() {
   device.checkCode().then((code) => { $("setCheck").textContent = t("code of this device: {code}", { code }); });
   $("setWhy").hidden = streamUp || !device.lastStreamWhy;
   $("setWhy").textContent = streamUp ? "" : device.lastStreamWhy || "";
+  $("trialCard").hidden = !trialCall(window);
+  $("noticesCard").hidden = inTheApp() && !("Notification" in window);
   $("notify").textContent = !("Notification" in window) ? t("this browser does not give notices") : Notification.permission === "granted" ? t("notices on") : Notification.permission === "denied" ? t("notices blocked by the system") : t("let it tell me");
   $("notify").disabled = !("Notification" in window) || Notification.permission !== "default";
   const on = "Notification" in window && Notification.permission === "granted";
@@ -4344,6 +4352,18 @@ $("draftBack").onclick = goBack;
 $("pageBack").onclick = goBack;
 $("fileBack").onclick = goBack;
 $("fileShare").onclick = handOver;
+const TRIAL_SAID = {
+  rings: "it rings in a moment. You can lock the screen.",
+  deaf: "it rings in a moment, but the app cannot hear you. Allow the microphone and speech in the settings of the phone.",
+  failed: "the call did not go out. Try again."
+};
+$("trialCall").onclick = async () => {
+  $("trialCall").disabled = true;
+  $("trialSaid").textContent = "";
+  $("trialSaid").textContent = t(TRIAL_SAID[await ringForTrial(window)]);
+  $("trialCall").disabled = false;
+};
+addEventListener(TRIAL_CALL_EVENT, () => { if (isOn("settingsScreen")) paintSettings(); });
 $("face").onclick = () => { paintSettings(); land({ screen: "settings" }); show("settingsScreen"); };
 $("notify").onclick = async () => { try { await Notification.requestPermission(); } catch {} paintSettings(); armNotices(); };
 $("notifyBoth").onclick = () => { keepWants({ needs: true, done: true }); paintSettings(); armNotices(); };
