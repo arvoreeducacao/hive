@@ -76,8 +76,6 @@ const NO_OUTPUT = "com.apple.Automator.nothing";
 
 const serviceInfo = (label) => ({
   NSServices: [{
-    NSBackgroundColorName: "background",
-    NSIconName: "NSActionTemplate",
     NSMenuItem: { default: label },
     NSMessage: "runWorkflowAsService",
     NSRequiredContext: { NSApplicationIdentifier: FINDER },

@@ -55,6 +55,7 @@ test("the item of the folder menu is written in the words of the person, opens t
   const info = readFileSync(join(service, "Contents", "Info.plist"), "utf8");
   assert.match(info, /<string>Novo chat do Hive &lt;aqui&gt;<\/string>/);
   assert.match(info, /<string>public\.folder<\/string>/);
+  assert.doesNotMatch(info, /NSIconName/, "with an icon it is a Quick Action, and macOS 26 hides a new one until the person turns it on");
   assert.match(readFileSync(join(service, "Contents", "document.wflow"), "utf8"), /\/usr\/bin\/open -b dev\.example\.hive "\$@"/);
   await finder.set("folders", false);
   assert.equal(existsSync(service), false);
