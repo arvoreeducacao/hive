@@ -1,8 +1,9 @@
-import { attachmentKind } from "/assets/drops.mjs";
+import { ATTACHMENT_LIMIT, attachmentKind } from "/assets/drops.mjs";
 import { soloSeat } from "./blocks.js";
 import { svTypePath } from "./chat-stretches.js";
 import { takeAttachments } from "./composer-attachments.js";
-import { st } from "./core.js";
+import { toast } from "./composer-toast.js";
+import { phrase, st } from "./core.js";
 import { NO_PROJECT, projectNamed, pullProjects } from "./draft-place.js";
 import { openLocalDraft } from "./draft-seat.js";
 import { addFolders } from "./folder-drop.js";
@@ -45,7 +46,7 @@ async function attachOpened(d, file) {
   d.e.files.addReady({ path: file.path, name: file.name, size: file.size, blob });
 }
 
-async function openFilesInChat({ files = [] } = {}) {
+async function openFilesInChat({ files = [], tooMany = false } = {}) {
   if (!files.length || soloSeat) return null;
   await Promise.all([seatsKnown(), pullProjects()]);
   const project = projectOfFiles(files);
@@ -54,6 +55,7 @@ async function openFilesInChat({ files = [] } = {}) {
   for (const file of files) if (!file.folder) await attachOpened(d, file);
   const folders = files.filter((file) => file.folder && !isChatRoot(file.path, project));
   addFolders(box, folders, { pathOf: (folder) => folder.path });
+  if (tooMany) toast({ title: phrase("You can attach up to {max} files per message.", { max: ATTACHMENT_LIMIT }) });
   box.focus();
   box.setSelectionRange(box.value.length, box.value.length);
   return d;

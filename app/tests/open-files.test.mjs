@@ -68,6 +68,7 @@ test("a selection of a whole disk stops at the number of files one message takes
   await turns[0]();
   assert.equal(taken.length, TOGETHER_MAX);
   assert.equal(handed[0].asked.files.length, TOGETHER_MAX);
+  assert.equal(handed[0].asked.tooMany, true, "the page says that some stayed out");
 });
 
 test("what arrives while the app is still starting waits in line, and none of it is lost", () => {

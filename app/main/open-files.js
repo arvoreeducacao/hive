@@ -14,6 +14,7 @@ const isPath = (path) => typeof path === "string" && path.length <= PATH_MAX && 
 function createOpenFiles({ hand, wait = TOGETHER_MS, later = setTimeout, look = stat, read = readFile, mint = randomUUID }) {
   const held = new Map();
   let waiting = [];
+  let left = 0;
   let going = null;
 
   async function fileAt(path) {
@@ -33,15 +34,22 @@ function createOpenFiles({ hand, wait = TOGETHER_MS, later = setTimeout, look = 
   async function handAll() {
     going = null;
     const paths = waiting;
+    const tooMany = left > 0;
     waiting = [];
+    left = 0;
     const files = (await Promise.all(paths.map(fileAt))).filter(Boolean);
-    if (files.length) hand({ kind: FILES_KIND, asked: { files } });
+    if (files.length) hand({ kind: FILES_KIND, asked: tooMany ? { files, tooMany } : { files } });
   }
 
   return {
     take(path) {
-      if (!isPath(path) || waiting.length >= TOGETHER_MAX) return false;
-      if (!waiting.includes(path)) waiting.push(path);
+      if (!isPath(path)) return false;
+      if (waiting.includes(path)) return true;
+      if (waiting.length >= TOGETHER_MAX) {
+        left += 1;
+        return false;
+      }
+      waiting.push(path);
       going ??= later(handAll, wait);
       return true;
     },
