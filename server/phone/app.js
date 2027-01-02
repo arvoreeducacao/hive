@@ -3842,11 +3842,15 @@ const takeShared = (box) => async ({ text, files }) => {
 
 let gift = null;
 
+function dropGift() {
+  if (!gift) return;
+  gift.stop();
+  keepPlaceFor(gift.box, 0);
+  gift = null;
+}
+
 function awaitGift(box, files = 0) {
-  if (gift) {
-    gift.stop();
-    keepPlaceFor(gift.box, 0);
-  }
+  dropGift();
   const mine = { box, stop: () => {}, taken: null };
   gift = mine;
   mine.taken = new Promise((done) => { mine.stop = receiveShared(done, { coming: (n) => keepPlaceFor(mine.box, n) }); });
@@ -4405,7 +4409,7 @@ async function boot() {
   try { await device.sync(); }
   catch (wrong) {
     console.log("sync failed:", wrong.message);
-    if (leftOut(wrong)) { shown = ""; $("pairWhy").textContent = t("this device was taken out of the Hive on the computer"); show("pair"); return; }
+    if (leftOut(wrong)) { dropGift(); shown = ""; $("pairWhy").textContent = t("this device was taken out of the Hive on the computer"); show("pair"); return; }
   }
   synced = true;
   paintFleet();
