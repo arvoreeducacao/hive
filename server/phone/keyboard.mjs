@@ -11,13 +11,14 @@ export function fieldAt(target) {
   return isField(field) && !field.disabled && !field.readOnly ? field : null;
 }
 
-export function callKeyboard(field, page = document) {
-  const beside = page.createElement("input");
+export function callKeyboard(field) {
+  const beside = field.cloneNode();
+  for (const name of ["id", "name", "class"]) beside.removeAttribute(name);
   beside.tabIndex = -1;
   beside.ariaHidden = "true";
   Object.assign(beside.style, { position: "fixed", top: "0", left: "0", width: "1px", height: "1px", opacity: "0" });
   for (const kind of ["focusin", "focusout"]) beside.addEventListener(kind, (event) => event.stopPropagation());
-  page.body.append(beside);
+  field.ownerDocument.body.append(beside);
   beside.focus({ preventScroll: true });
   field.focus({ preventScroll: true });
   beside.remove();

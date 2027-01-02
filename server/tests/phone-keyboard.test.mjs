@@ -151,12 +151,14 @@ test("a field asks for the keyboard once, and a tap is free again when none come
 test("the keyboard is called from a field beside, because a phone that closed it by itself does not answer the same field again", () => {
   const steps = [];
   const heard = {};
-  const beside = { style: {}, addEventListener: (kind, fn) => { heard[kind] = fn; }, focus: (how) => steps.push(["beside", how]), remove: () => steps.push(["gone"]) };
-  const page = { createElement: (tag) => { assert.equal(tag, "input"); return beside; }, body: { append: (one) => { assert.equal(one, beside); steps.push(["added"]); } } };
-  callKeyboard({ focus: (how) => steps.push(["field", how]) }, page);
+  const without = [];
+  const beside = { style: {}, removeAttribute: (name) => without.push(name), addEventListener: (kind, fn) => { heard[kind] = fn; }, focus: (how) => steps.push(["beside", how]), remove: () => steps.push(["gone"]) };
+  const ownerDocument = { body: { append: (one) => { assert.equal(one, beside); steps.push(["added"]); } } };
+  callKeyboard({ ownerDocument, cloneNode: () => beside, focus: (how) => steps.push(["field", how]) });
   assert.deepEqual(steps, [["added"], ["beside", { preventScroll: true }], ["field", { preventScroll: true }], ["gone"]]);
   assert.equal(beside.ariaHidden, "true");
   assert.equal(beside.tabIndex, -1);
+  assert.ok(without.includes("id"), "the same kind of field, so the same keyboard, but never a second one with its id");
   for (const kind of ["focusin", "focusout"]) {
     let told = true;
     heard[kind]({ stopPropagation: () => { told = false; } });
