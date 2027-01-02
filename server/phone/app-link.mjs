@@ -2,6 +2,9 @@ export const APP_READY_MESSAGE = "hive-app-ready";
 export const APP_CODE_MESSAGE = "hive-app-code";
 export const APP_ASKS_EVENT = "hive-app-asks-code";
 export const TRIAL_CALL_EVENT = "toolsapptrialcallready";
+export const OPENS_MESSAGE = "tools-app-opens";
+export const OPENED_MESSAGE = "tools-app-opened";
+export const OPEN_EVENT = "toolsappopen";
 const CODE_LASTS_MS = 60000;
 const TRIAL_CALL_VERSION = 1;
 
@@ -17,6 +20,25 @@ export async function ringForTrial(host = globalThis) {
   } catch {
     return "failed";
   }
+}
+
+function askedOf(address, here) {
+  try {
+    const url = new URL(address);
+    return url.origin === here.origin && url.pathname === here.pathname ? url.searchParams : null;
+  } catch {
+    return null;
+  }
+}
+
+export function openHere(open, host = globalThis) {
+  if (typeof host.ReactNativeWebView?.postMessage !== "function") return;
+  const tell = (message) => host.ReactNativeWebView.postMessage(JSON.stringify(message));
+  host.addEventListener(OPEN_EVENT, ({ detail }) => {
+    const asked = askedOf(detail?.url, host.location);
+    if (asked && open(asked, { files: Number(detail.files) || 0 })) tell({ type: OPENED_MESSAGE, url: detail.url });
+  });
+  tell({ type: OPENS_MESSAGE });
 }
 
 export function linkApp({ host = globalThis, deviceOf }) {

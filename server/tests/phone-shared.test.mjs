@@ -18,7 +18,7 @@ test("the page says it is ready, and gets the text and the files that came in pi
   const said = [];
   const host = windowWith({ postMessage: (text) => said.push(JSON.parse(text)) });
   const got = [];
-  receiveShared((shared) => got.push(shared), host);
+  receiveShared((shared) => got.push(shared), { host });
   assert.deepEqual(said, [{ type: SHARE_READY_MESSAGE }]);
   host.give({ kind: "text", text: " https://example.com " }, { kind: "file", name: "plan.pdf", mime: "application/pdf" }, { kind: "chunk", base64: btoa("one ") }, { kind: "chunk", base64: btoa("two") }, { kind: "file", name: "board.png", mime: "image/png" }, { kind: "chunk", base64: btoa("x") });
   assert.equal(got.length, 0, "it was handed over before the end");
@@ -30,9 +30,31 @@ test("the page says it is ready, and gets the text and the files that came in pi
   assert.equal(host.ears.size, 0);
 });
 
+test("the place of a file is kept from its name on, before its pieces are here", () => {
+  const host = windowWith({ postMessage: () => {} });
+  const places = [];
+  receiveShared(() => {}, { host, coming: (files) => places.push(files) });
+  host.give({ kind: "text", text: "look" });
+  assert.deepEqual(places, []);
+  host.give({ kind: "file", name: "a.png", mime: "image/png" });
+  assert.deepEqual(places, [1]);
+  host.give({ kind: "chunk", base64: btoa("x") }, { kind: "file", name: "b.png", mime: "image/png" }, { kind: "end" });
+  assert.deepEqual(places, [1, 2]);
+});
+
+test("a second share takes the place of the one that was still coming", () => {
+  const host = windowWith({ postMessage: () => {} });
+  const got = [];
+  const stop = receiveShared(() => assert.fail("the first share landed"), { host });
+  stop();
+  receiveShared((shared) => got.push(shared.text), { host });
+  host.give({ kind: "text", text: "second" }, { kind: "end" });
+  assert.deepEqual(got, ["second"]);
+});
+
 test("a plain browser waits for nothing", () => {
   const host = windowWith(undefined);
-  receiveShared(() => assert.fail("something was shared"), host);
+  receiveShared(() => assert.fail("something was shared"), { host });
   assert.equal(host.ears.size, 0);
 });
 

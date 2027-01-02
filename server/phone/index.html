@@ -439,6 +439,8 @@
   .tray { grid-area: tray; display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; padding: 7px 7px 2px; }
   .tray::-webkit-scrollbar { display: none; }
   .tray .th { position: relative; width: 72px; height: 72px; flex: none; border-radius: 16px; overflow: hidden; background: var(--panel3); }
+  .tray .coming { animation: coming 1.2s ease-in-out infinite alternate; }
+  @keyframes coming { to { opacity: .5; } }
   .tray .paper { display: flex; flex-direction: column; justify-content: space-between; width: 132px; padding: 10px 12px; color: var(--txt2); }
   .tray .paper b, .papers .paper b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
   .tray .paper b { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; overflow-wrap: anywhere; color: var(--txt); font-size: 13px; line-height: 16px; }

@@ -1,13 +1,15 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { APP_ASKS_EVENT, APP_CODE_MESSAGE, APP_READY_MESSAGE, linkApp, ringForTrial, trialCall } from "../phone/app-link.mjs";
+import { APP_ASKS_EVENT, APP_CODE_MESSAGE, APP_READY_MESSAGE, OPENED_MESSAGE, OPENS_MESSAGE, OPEN_EVENT, linkApp, openHere, ringForTrial, trialCall } from "../phone/app-link.mjs";
 
 function windowWith(shell) {
   const ears = new Map();
   return {
     ReactNativeWebView: shell,
     addEventListener: (name, ear) => ears.set(name, ear),
-    asks: () => ears.get(APP_ASKS_EVENT)()
+    asks: () => ears.get(APP_ASKS_EVENT)(),
+    location: new URL("https://hive.example.com/phone/?open=old"),
+    open: (detail) => ears.get(OPEN_EVENT)?.({ detail })
   };
 }
 
@@ -71,4 +73,27 @@ test("a trial call exists only in an app that can ring, and its answer is one of
   assert.equal(await ringForTrial(appThat(async () => { throw new Error("no call screen"); })), "failed");
   assert.equal(await ringForTrial(appThat(() => { throw new Error("no call screen"); })), "failed");
   assert.equal(await ringForTrial(appThat(() => "rings")), "rings");
+});
+
+test("an address of this page opens without loading it again, and the app hears that it did", () => {
+  const shell = shellOf();
+  const host = windowWith(shell);
+  const opened = [];
+  openHere((params, more) => { opened.push([params.get("open"), params.has("share"), more.files]); return params.get("open") !== "gone"; }, host);
+  assert.deepEqual(shell.said, [{ type: OPENS_MESSAGE }]);
+  const url = "https://hive.example.com/phone/?open=plan&share=1";
+  host.open({ url, files: 2 });
+  assert.deepEqual(opened, [["plan", true, 2]]);
+  assert.deepEqual(shell.said[1], { type: OPENED_MESSAGE, url });
+  host.open({ url: "https://hive.example.com/phone/?open=gone" });
+  assert.deepEqual(opened[1], ["gone", false, 0]);
+  for (const other of ["https://other.example.com/phone/?open=plan", "https://hive.example.com/pair?open=plan", "no address", undefined]) host.open({ url: other });
+  assert.equal(opened.length, 2, "only an address of this page is its to open");
+  assert.equal(shell.said.length, 2, "what the page cannot open is left for the app to load");
+});
+
+test("a plain browser is never told that the page opens addresses", () => {
+  const host = windowWith(undefined);
+  openHere(() => assert.fail("nobody asked"), host);
+  host.open({ url: "https://hive.example.com/phone/?open=plan" });
 });

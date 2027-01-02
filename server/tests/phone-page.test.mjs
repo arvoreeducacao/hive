@@ -285,6 +285,77 @@ test("two handfuls of pictures added at once never pass the limit of one message
   assert.equal(dropped.length, made - 6, "a picture left out kept its preview in memory");
 });
 
+test("a picture still being made when another chat opens in its place does not land in that chat", async () => {
+  const app = readFileSync(join(HERE, "phone", "app.js"), "utf8");
+  const dropped = [];
+  const sandbox = {
+    PICTURES_CEILING: 6,
+    shrink: () => new Promise((done) => setTimeout(done, 5, { preview: "blob:late" })),
+    URL: { revokeObjectURL: (one) => dropped.push(one) },
+    toast() {}, paintTray() {}, t: (text) => text
+  };
+  createContext(sandbox);
+  runInContext(["async function addPictures", "function emptyBox"].map((head) => app.slice(app.indexOf(`${head}(`)).match(/^[\s\S]*?\n\}\n/)[0]).join("\n"), sandbox);
+  const box = { pictures: [{ preview: "blob:first" }], files: [{ name: "plan.pdf" }], emptied: 0 };
+  const late = sandbox.addPictures(box, [{ type: "image/png" }]);
+  sandbox.emptyBox(box);
+  await late;
+  assert.deepEqual([box.pictures.length, box.files.length], [0, 0]);
+  assert.deepEqual(dropped, ["blob:first", "blob:late"]);
+});
+
+function stageOpening({ seats = {}, shown = "" } = {}) {
+  const app = readFileSync(join(HERE, "phone", "app.js"), "utf8");
+  const functions = ["function openAsked", "function emptyBox", "function enter"].map((head) => app.slice(app.indexOf(`${head}(`)).match(/^[\s\S]*?\n\}\n/)[0]).join("\n");
+  const rules = app.match(/const bringsShared = [\s\S]*?const startsNew = [^\n]*\n/)[0];
+  const did = [];
+  const say = (name) => (...rest) => { did.push([name, ...rest]); };
+  const sandbox = {
+    did, shown, screen: shown ? "seat" : "fleet",
+    device: { seats: new Map(Object.entries(seats)) },
+    SEAT_BOX: { name: "chat", pictures: [{ preview: "blob:old" }], files: [], emptied: 0 },
+    DRAFT_BOX: { name: "new", talk: "draftTalk", pictures: [], files: [], emptied: 0 },
+    URL: { revokeObjectURL() {} },
+    history: { back: say("back") },
+    $: () => ({ click: say("talk") }),
+    cellOn: () => true, canListen: () => true, paintTray() {}, paintDraft() {}, bringOffers() {},
+    withoutMotion: (change) => { did.push(["still"]); change(); },
+    openSeat: say("seat"), openDraft: say("draft"), openBoard: say("board"), catchUpSeat: say("caught up"), openWhenItComes: say("waits for"),
+    awaitGift: (box, files) => ({ box: box.name, files }),
+    landGift: (gift, box) => did.push(["gift", box.name, gift.files])
+  };
+  sandbox.seatInFront = (id) => sandbox.shown === id;
+  sandbox.whereAmI = () => ({ screen: sandbox.screen });
+  createContext(sandbox);
+  runInContext(`${rules}\n${functions}`, sandbox);
+  return { did, sandbox, ask: (query, files = 0) => sandbox.openAsked(new URLSearchParams(query), { files }) };
+}
+
+test("what is shared into the chat on the screen only adds to it: nothing opens, slides or empties", () => {
+  const it = stageOpening({ seats: { plan: {} }, shown: "plan" });
+  assert.equal(it.ask("open=plan&share=1", 1), true);
+  assert.deepEqual(it.did, [["caught up", "plan"], ["gift", "chat", 1]]);
+  assert.equal(it.sandbox.SEAT_BOX.pictures.length, 1);
+});
+
+test("what is shared into another chat opens it without a slide, and what waited in the box of the old one stays out", () => {
+  const it = stageOpening({ seats: { plan: {}, trip: {} }, shown: "plan" });
+  assert.equal(it.ask("open=trip&share=1", 2), true);
+  assert.deepEqual(it.did, [["still"], ["seat", "trip"], ["gift", "chat", 2]]);
+  assert.equal(it.sandbox.SEAT_BOX.pictures.length, 0);
+});
+
+test("a share into a closed chat starts a new one, and an address this page cannot open is left to the app", () => {
+  const closed = stageOpening({ seats: { plan: { closedAt: 5 } } });
+  assert.equal(closed.ask("open=plan&share=1", 1), true);
+  assert.deepEqual(closed.did, [["still"], ["draft"], ["gift", "new", 1]]);
+  const it = stageOpening({ seats: { plan: {} } });
+  for (const query of ["open=gone", "open=gone&share=1", "code=ABCD2345", "forget=1&open=plan", ""]) assert.equal(it.ask(query), false, query);
+  assert.deepEqual(it.did, []);
+  assert.equal(it.ask("new=voice"), true);
+  assert.deepEqual(it.did, [["still"], ["draft"], ["talk"]]);
+});
+
 test("a computer too old to take a picture ahead of the chat opens nothing, and the message stays in the box", async () => {
   const it = stageNewChat({ pictures: [{ bytes: new Uint8Array([1]), preview: "blob:1" }], ask: async () => { throw new Error("this computer does not answer that"); } });
   await it.tap();
