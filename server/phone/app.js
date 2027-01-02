@@ -1,6 +1,6 @@
 import { linkApp, openHere, ringForTrial, trialCall, TRIAL_CALL_EVENT } from "/phone/app-link.mjs";
 import { OLD_FOR_FILES, filesOf, leftFilesBehind, splitAttached } from "/phone/attached.mjs";
-import { receiveShared } from "/phone/shared.mjs";
+import { filesOnTheWay, receiveShared } from "/phone/shared.mjs";
 import { createRecents, recentChats } from "/phone/recents.mjs";
 import { SETTLES_MS, createKeyboard, createPlace, isField } from "/phone/keyboard.mjs";
 import { catalogIn, modelRow, modelsFrom } from "/phone/models.mjs";
@@ -4401,7 +4401,7 @@ async function boot() {
   device.onPageBuild = (build) => renewal.heard(build);
   history.replaceState({ screen: "fleet" }, "", location.pathname);
   const wanted = params.get("open");
-  const shared = bringsShared(params) ? awaitGift(wanted ? SEAT_BOX : DRAFT_BOX) : null;
+  const shared = bringsShared(params) ? awaitGift(wanted ? SEAT_BOX : DRAFT_BOX, filesOnTheWay(params)) : null;
   if (device.replica.get(wanted)?.events.length) withoutMotion(() => openSeat(wanted));
   else if (!wanted && startsNew(params)) withoutMotion(openDraft);
   else show("fleet");
