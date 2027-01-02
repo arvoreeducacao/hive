@@ -120,10 +120,11 @@ test("a chat at its end stays at its end, and another chat does not inherit the 
 test("a tap finds the field it lands on, also through the label around it, and nothing else", () => {
   const made = (kind, more = {}) => ({ matches: () => kind === "text", ...more });
   const field = made("text");
-  const inside = (found) => ({ closest: (asked) => (asked === "label" ? found.label : found.field) || null });
+  const inside = (found) => ({ closest: (asked) => ({ label: found.label, "button, a": found.button })[asked] || (asked.includes("textarea") && found.field) || null });
   assert.equal(fieldAt(inside({ field })), field);
   assert.equal(fieldAt(inside({ label: { control: field } })), field, "the glass of the search is part of it");
   assert.equal(fieldAt(inside({ label: { control: made("file") } })), null, "a picker of files brings no keyboard");
+  assert.equal(fieldAt(inside({ label: { control: field }, button: {} })), null, "the button that clears the search keeps its own tap");
   assert.equal(fieldAt(inside({ field: made("text", { readOnly: true }) })), null);
   assert.equal(fieldAt(inside({ field: made("text", { disabled: true }) })), null);
   assert.equal(fieldAt(inside({})), null);

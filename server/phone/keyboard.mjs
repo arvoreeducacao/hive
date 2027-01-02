@@ -6,7 +6,8 @@ const FIELD = 'textarea, [contenteditable="true"], input:not([type]), input:is([
 export const isField = (el) => !!el?.matches?.(FIELD);
 
 export function fieldAt(target) {
-  const field = target?.closest?.(FIELD) || target?.closest?.("label")?.control;
+  const around = target?.closest?.("button, a") ? null : target?.closest?.("label");
+  const field = target?.closest?.(FIELD) || around?.control;
   return isField(field) && !field.disabled && !field.readOnly ? field : null;
 }
 
