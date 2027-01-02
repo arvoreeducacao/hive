@@ -1,5 +1,5 @@
 import { linkApp, openHere, ringForTrial, trialCall, TRIAL_CALL_EVENT } from "/phone/app-link.mjs";
-import { OLD_FOR_FILES, filesOf, leftFilesBehind, splitAttached } from "/phone/attached.mjs";
+import { OLD_FOR_FILES, cutName, filesOf, leftFilesBehind, papersOf, plainNameOf, sentKeyOf, splitAttached } from "/phone/attached.mjs";
 import { filesOnTheWay, receiveShared } from "/phone/shared.mjs";
 import { createRecents, recentChats } from "/phone/recents.mjs";
 import { SETTLES_MS, createKeyboard, createPlace, isField } from "/phone/keyboard.mjs";
@@ -17,6 +17,7 @@ import { renderMarkdown } from "/phone/markdown.mjs";
 import { callFace, spokenFor } from "/phone/calls.mjs";
 import { pdfInto } from "/phone/pdf-pages.mjs";
 import { createPictures } from "/phone/pictures.mjs";
+import { createFilms, posterOf } from "/phone/films.mjs";
 import { createRenewal } from "/phone/renew.mjs";
 import { ARCHIVED, byPlace, placeOf, roomOf, screenTold } from "/phone/rooms.mjs";
 import { asksOf, groupsOf, itemsOf, kindOf, lineOf, linkOf, marksFor, nameOf } from "/phone/board.mjs";
@@ -48,6 +49,7 @@ const IC_NEXT = drawn('<path d="M9.5 6l6 6-6 6"/>', 16);
 const IC_CHECK = drawn('<path d="M5 12.5l4.5 4.5L19 7.5"/>', 16);
 const IC_COPY = drawn('<rect x="8.5" y="8.5" width="11" height="11" rx="2.5"/><path d="M15.5 8.5V7A2.5 2.5 0 0 0 13 4.5H7A2.5 2.5 0 0 0 4.5 7v6A2.5 2.5 0 0 0 7 15.5h1.5"/>', 17);
 const IC_PICTURE = drawn('<rect x="4" y="5" width="16" height="14" rx="3"/><path d="M4.5 16l4.5-4.5 4 4 2.5-2.5 4 4"/><circle cx="15" cy="9.5" r="1.2"/>', 20);
+const IC_PLAY = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5.6v12.8a1 1 0 0 0 1.5.86l10.6-6.4a1 1 0 0 0 0-1.72L9.5 4.74A1 1 0 0 0 8 5.6Z"/></svg>';
 const IC_PAPER = drawn('<path d="M13.5 4H8a2.5 2.5 0 0 0-2.5 2.5v11A2.5 2.5 0 0 0 8 20h8a2.5 2.5 0 0 0 2.5-2.5V9Z"/><path d="M13.5 4v3A2 2 0 0 0 15.5 9h3"/>', 20);
 const IC_CLOUD = drawn('<path d="M7.5 18.5h9.5a4 4 0 0 0 .6-7.95A6 6 0 0 0 6.2 9.7a4.4 4.4 0 0 0 1.3 8.8Z"/>', 16);
 const IC_REPLY = drawn('<path d="M9.5 7 4.5 12l5 5"/><path d="M4.5 12H14a5.5 5.5 0 0 1 5.5 5.5V19"/>', 20);
@@ -167,6 +169,9 @@ const PT_BR = {
   "show {n} more": "mostrar mais {n}",
   "{chats} · one is waiting on you": "{chats} · um espera você",
   "picture": "imagem",
+  "play {name}": "tocar {name}",
+  "open {name}": "abrir {name}",
+  "the file is still on its way to the computer": "o arquivo ainda está indo para o computador",
   "ran 1 command": "rodou 1 comando",
   "ran {n} commands": "rodou {n} comandos",
   "read 1 file": "leu 1 arquivo",
@@ -2053,6 +2058,7 @@ function rowsOf(held) {
     echoed.said = intent.mine ? "here" : "other";
     echoed.echoOf = intent.n;
     echoed.pictures = picturesOf(intent.intent);
+    echoed.files = filesOf(intent.intent);
     if (intent.intent.call) echoed.inCall = intent.intent.call;
     landed.add(`${intent.by}:${intent.seq}`);
   }
@@ -2343,37 +2349,136 @@ function picturesInto(div, seatId, list) {
   div.appendChild(pics);
 }
 
-function papersInto(div, names) {
-  if (!names.length) return;
-  const papers = document.createElement("div");
-  papers.className = "papers";
-  papers.append(...names.map((name) => {
-    const paper = document.createElement("span");
-    paper.className = "paper";
-    paper.innerHTML = IC_PAPER;
-    paper.append(Object.assign(document.createElement("b"), { textContent: name }));
-    return paper;
-  }));
-  div.appendChild(papers);
+const sentFilms = new Map();
+const localKeys = new WeakMap();
+let localFiles = 0;
+const localKeyOf = (file) => {
+  if (!localKeys.has(file)) localKeys.set(file, `local-${localFiles += 1}`);
+  return localKeys.get(file);
+};
+const films = createFilms({
+  urlOf: (blob) => URL.createObjectURL(blob),
+  drop: (url) => URL.revokeObjectURL(url),
+  inUse: (url) => [...document.querySelectorAll("#thread video")].some((one) => one.src.startsWith(url))
+});
+
+const posters = new WeakMap();
+
+function readyPoster(file) {
+  if (filePreviewKind(file.name) !== "video") return null;
+  if (!posters.has(file)) {
+    const held = { job: null, size: null };
+    held.job = posterOf(file).then((poster) => (held.size = poster));
+    posters.set(file, held);
+  }
+  return posters.get(file);
 }
 
-function myBubble(text, { seat, list = [], from = "", at, names = [] }) {
+function rememberFilm(key, file) {
+  if (!key || filePreviewKind(file.name) !== "video") return;
+  sentFilms.set(key, file);
+  while (sentFilms.size > FILES_CEILING) sentFilms.delete(sentFilms.keys().next().value);
+}
+
+function filmHere(paper) {
+  const file = paper.file || sentFilms.get(paper.key);
+  return films.urlOf(paper.path) || films.urlOf(paper.key) || (file ? films.keep(paper.key, file) : "");
+}
+
+function filmStill(url) {
+  return Object.assign(document.createElement("video"), { muted: true, playsInline: true, preload: "metadata", src: `${url}#t=0.001` });
+}
+
+function filmFrame(seatId, paper) {
+  const frame = document.createElement("div");
+  const poster = paper.poster?.id ? paper.poster : null;
+  frame.className = "pic film";
+  frame.dataset.state = "here";
+  const size = poster || posters.get(paper.file)?.size;
+  if (size) sizeFrame(frame, size.w, size.h);
+  const button = Object.assign(document.createElement("button"), { type: "button", className: "film-play", innerHTML: `${IC_PLAY}<span></span>` });
+  button.setAttribute("aria-label", t("play {name}", { name: paper.name }));
+  const says = button.querySelector("span");
+  const local = filmHere(paper);
+  if (local) {
+    const still = filmStill(local);
+    still.onloadedmetadata = () => { if (!size) keepPlace(frame, () => sizeFrame(frame, still.videoWidth, still.videoHeight)); };
+    frame.append(still);
+  } else if (poster) {
+    pictures.get(seatId, poster.id, "image/jpeg").then((said) => { if (said.url && !frame.querySelector("video")) frame.prepend(Object.assign(document.createElement("img"), { src: said.url, alt: "" })); });
+  } else says.textContent = paper.name;
+  const play = (url) => {
+    const film = Object.assign(filmStill(url), { muted: false, controls: true, src: url });
+    film.setAttribute("aria-label", paper.name);
+    film.onloadedmetadata = () => { if (!size) keepPlace(frame, () => sizeFrame(frame, film.videoWidth, film.videoHeight)); };
+    film.onerror = () => sayInFrame(frame, "gone", t("this phone does not show this kind of file: open it on the computer"));
+    frame.replaceChildren(film);
+    film.play().catch(() => {});
+  };
+  const bring = async () => {
+    const here = filmHere(paper);
+    if (here) return play(here);
+    if (!paper.path) return toast(raised(t("the file is still on its way to the computer")));
+    frame.setAttribute("aria-busy", "true");
+    button.disabled = true;
+    says.textContent = "0%";
+    const said = await fileFrom(seatId, paper.path, { still: () => frame.isConnected, onShare: (share) => { says.textContent = `${Math.round(share * 100)}%`; } });
+    frame.removeAttribute("aria-busy");
+    button.disabled = false;
+    if (said.file) return play(films.keep(paper.path, new Blob(said.file.parts, { type: said.file.type.split(";")[0] })));
+    const again = () => {
+      const next = filmFrame(seatId, paper);
+      keepPlace(frame, () => frame.replaceWith(next));
+      next.querySelector("button").click();
+    };
+    sayInFrame(frame, said.again ? "failed" : "gone", said.why, said.again ? again : null);
+  };
+  button.onclick = bring;
+  frame.append(button);
+  return frame;
+}
+
+function paperChip(seatId, paper) {
+  const chip = document.createElement(paper.path ? "button" : "span");
+  const [start, end] = cutName(paper.name);
+  chip.className = "paper";
+  chip.innerHTML = `${IC_PAPER}<b></b><i></i>`;
+  chip.querySelector("b").textContent = start;
+  chip.querySelector("i").textContent = end;
+  if (!paper.path) return chip;
+  chip.type = "button";
+  chip.setAttribute("aria-label", t("open {name}", { name: paper.name }));
+  chip.onclick = () => openFile({ seat: seatId, path: paper.path });
+  return chip;
+}
+
+function papersInto(div, seatId, list) {
+  const isFilm = (paper) => filePreviewKind(paper.name) === "video";
+  for (const [className, face, some] of [["pics", filmFrame, list.filter(isFilm)], ["papers", paperChip, list.filter((one) => !isFilm(one))]]) {
+    if (!some.length) continue;
+    const box = Object.assign(document.createElement("div"), { className });
+    box.append(...some.map((one) => face(seatId, one)));
+    div.appendChild(box);
+  }
+}
+
+function myBubble(text, { seat, list = [], from = "", at, files = [], sent = [], arrived = false }) {
   const div = document.createElement("div");
   div.className = "mine";
   const bubble = document.createElement("div");
   bubble.className = "bub me";
   const { quote, text: written } = splitQuote(text);
-  const { text: said, names: attached } = splitAttached(written);
+  const { text: said, papers } = splitAttached(written);
   if (quote) bubble.append(Object.assign(document.createElement("blockquote"), { textContent: quote }));
   bubble.append(said);
-  papersInto(bubble, [...attached, ...names]);
+  papersInto(bubble, seat, [...papersOf(papers, sent, { arrived }), ...files.map((file) => ({ name: file.name, file, key: localKeyOf(file) }))]);
   picturesInto(bubble, seat, list);
   div.append(bubble, footLine([from, clock(at)].filter(Boolean).join(" · "), said || quote));
   return div;
 }
 
 function bornBubble({ at }) {
-  const div = myBubble(born.text, { at, names: born.files.map((one) => one.name) });
+  const div = myBubble(born.text, { at, files: born.files });
   thumbsInto(div.querySelector(".bub"), born.pictures);
   return div;
 }
@@ -2760,11 +2865,11 @@ function renderNode(node) {
     if (row.born) return bornBubble(row);
     const text = v.text ?? (v.type === "answer" ? Object.values(v.answers || {}).flat().map(withoutAdvice).join(", ") : JSON.stringify(v));
     if (row.unsent) {
-      const div = myBubble(text, { at: row.at, names: filesOf(row.unsent).map((one) => one.name) });
+      const div = myBubble(text, { seat: shown, at: row.at, files: filesOf(row.unsent) });
       thumbsInto(div.querySelector(".bub"), row.unsent.pictures);
       return div;
     }
-    return myBubble(text, { seat: shown, list: picturesOf(v), at: row.at, names: filesOf(v).map((one) => one.name) });
+    return myBubble(text, { seat: shown, list: picturesOf(v), at: row.at, sent: filesOf(v) });
   }
   const v = row.value || {};
   const at = saidAt(row);
@@ -2777,7 +2882,7 @@ function renderNode(node) {
   const slack = slackOf(v);
   if (slack) return slackBubble(slack, at);
   if (betweenChats(v)) return peerLine(v, at);
-  if (v.type === "user") return myBubble(row.said ? withoutShots(v.text) : typedIn(v), { seat: shown, list: row.pictures?.length ? row.pictures : v.pictures || [], from: v.from, at });
+  if (v.type === "user") return myBubble(row.said ? withoutShots(v.text) : typedIn(v), { seat: shown, list: row.pictures?.length ? row.pictures : v.pictures || [], from: v.from, at, sent: row.files, arrived: true });
   if (v.type === "question") return questionCard(v);
   const div = document.createElement("div");
   if (v.type === "shot") {
@@ -3667,6 +3772,19 @@ function showFile(open, file, kind) {
   return open.copy.text().then((html) => { if (fileOpen === open) pageFrameInto(open.stage, { html, title: file.name, fit: false }); });
 }
 
+async function fileFrom(id, path, options) {
+  const seat = device.seats.get(id);
+  const computer = computerOf(seat)?.fingerprint;
+  if (seat.person !== device.person) return { why: t("this chat runs on another person's computer: the file stays there") };
+  if (!computer) return { why: t("your computer is not listening right now: open the Hive there first"), again: true };
+  try {
+    const file = await bringFile({ computer, seat: id, where: seat.runnerKind === "pod" ? "cloud" : "local", path }, options);
+    return file.gone ? { why: t(FILE_GONE[file.gone] || FILE_GONE.failed), again: FILE_AGAIN.has(file.gone) || !FILE_GONE[file.gone] } : { file };
+  } catch (wrong) {
+    return { why: t(FILE_TROUBLE.find(([shape]) => shape.test(wrong.message))?.[1] || FILE_GONE.failed), again: true };
+  }
+}
+
 async function openFile({ seat: id, path, line = 0 }, { push = true } = {}) {
   const seat = device.seats.get(id);
   if (!seat || !path) return;
@@ -3678,7 +3796,7 @@ async function openFile({ seat: id, path, line = 0 }, { push = true } = {}) {
   const still = () => fileOpen === open;
   fileOpen = open;
   const kind = filePreviewKind(fileNameOf(path));
-  $("fileTitle").textContent = fileNameOf(path);
+  $("fileTitle").textContent = plainNameOf(path);
   $("fileMeta").textContent = raised(t(FILE_WORDS[kind]));
   $("fileShare").hidden = true;
   $("fileBox").replaceChildren(open.stage);
@@ -3687,21 +3805,16 @@ async function openFile({ seat: id, path, line = 0 }, { push = true } = {}) {
   show("fileScreen", { over: "seatScreen" });
   const slid = new Promise((done) => { setTimeout(done, SLIDE_MS); });
   const again = { label: t("try again"), onPick: () => openFile(wanted, { push: false }) };
-  const computer = computerOf(seat)?.fingerprint;
-  if (seat.person !== device.person) return fileSays(open, t("this chat runs on another person's computer: the file stays there"));
-  if (!computer) return fileSays(open, t("your computer is not listening right now: open the Hive there first"), again);
-  try {
-    const file = await bringFile({ computer, seat: id, where: seat.runnerKind === "pod" ? "cloud" : "local", path }, { headOnly: HEAD_ONLY.has(kind), onShare, still });
-    await slid;
-    if (!still()) return;
-    if (file.gone) return fileSays(open, t(FILE_GONE[file.gone] || FILE_GONE.failed), FILE_AGAIN.has(file.gone) || !FILE_GONE[file.gone] ? again : null);
-    $("fileMeta").textContent = `${raised(t(FILE_WORDS[kind]))} · ${sizeSaid(file.size)}`;
-    await showFile(open, file, kind);
-  } catch (wrong) {
+  const said = await fileFrom(id, path, { headOnly: HEAD_ONLY.has(kind), onShare, still });
+  await slid;
+  if (!still()) return;
+  if (said.why) return fileSays(open, said.why, said.again ? again : null);
+  $("fileMeta").textContent = `${raised(t(FILE_WORDS[kind]))} · ${sizeSaid(said.file.size)}`;
+  try { await showFile(open, said.file, kind); }
+  catch {
     if (!still()) return;
     if (open.copy) return cannotShow(open);
-    const known = FILE_TROUBLE.find(([shape]) => shape.test(wrong.message))?.[1];
-    fileSays(open, t(known || FILE_GONE.failed), again);
+    fileSays(open, t(FILE_GONE.failed), again);
   }
 }
 
@@ -3816,6 +3929,7 @@ function addFiles(box, files) {
   const room = FILES_CEILING - box.files.length;
   if (list.length > room) toast(t("up to {n} files in one message", { n: FILES_CEILING }));
   box.files.push(...list.slice(0, room));
+  box.files.forEach(readyPoster);
   paintTray(box);
 }
 
@@ -3904,7 +4018,11 @@ async function sendFileAhead(mac, file) {
 
 async function sendFilesAhead(mac, files) {
   const sent = [];
-  for (const file of files) sent.push(await sendFileAhead(mac, file));
+  for (const file of files) {
+    const attachment = await sendFileAhead(mac, file);
+    rememberFilm(attachment, file);
+    sent.push(attachment);
+  }
   return sent;
 }
 
@@ -4784,6 +4902,14 @@ async function checkFilesArrive(seat) {
   if (!said?.chats) throw new Error(OLD_FOR_FILES);
 }
 
+async function posterFor(seat, file) {
+  const poster = await readyPoster(file)?.job;
+  if (!poster) return {};
+  const id = await device.putBlob(seat, poster.bytes);
+  pictures.seed(seat, id, previewOf(poster));
+  return { poster: { id, w: poster.w, h: poster.h } };
+}
+
 async function putFiles(seat, files) {
   if (!files.length) return [];
   await checkFilesArrive(device.seats.get(seat));
@@ -4791,7 +4917,8 @@ async function putFiles(seat, files) {
   for (const file of files) {
     const pieces = [];
     for (let from = 0; from < file.size; from += FILE_PIECE_BYTES) pieces.push(await device.putBlob(seat, new Uint8Array(await file.slice(from, from + FILE_PIECE_BYTES).arrayBuffer())));
-    sent.push({ name: file.name, size: file.size, pieces });
+    rememberFilm(sentKeyOf({ pieces }), file);
+    sent.push({ name: file.name, size: file.size, pieces, ...(await posterFor(seat, file)) });
   }
   return sent;
 }

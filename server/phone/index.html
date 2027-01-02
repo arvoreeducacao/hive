@@ -191,7 +191,7 @@
   .thread > :first-child { margin-top: 0; }
   .thread > .away { display: none; }
   .fresh { animation: rise .36s var(--ease) both; }
-  .mine { align-self: flex-end; max-width: 86%; display: grid; justify-items: end; margin-top: 26px; transition: opacity .2s; }
+  .mine { align-self: flex-end; max-width: 86%; display: grid; grid-template-columns: minmax(0, 1fr); justify-items: end; margin-top: 26px; transition: opacity .2s; }
   .them { align-self: flex-start; max-width: 86%; display: grid; justify-items: start; margin-top: 26px; }
   .them b { margin: 0 0 4px 12px; font-size: 13px; font-weight: 500; color: var(--txt2); }
   .them .bub { background: var(--panel2, var(--panel3)); border: 1px solid var(--line, transparent); border-radius: 6px 22px 22px 22px; padding: 10px 16px; font-size: 16px; white-space: pre-wrap; overflow-wrap: anywhere; -webkit-user-select: text; user-select: text; }
@@ -200,12 +200,16 @@
   .them.slack .bub { white-space: normal; }
   .them.slack .slack-open { display: inline-flex; align-items: center; min-height: 44px; margin: -6px 0 -12px 12px; font-size: 14px; color: var(--txt2); text-decoration: underline; text-underline-offset: 3px; }
   .mine.waiting, .bub.me.waiting { opacity: .55; }
+  .mine > .bub { box-sizing: border-box; max-width: 100%; }
   .bub.me { background: var(--panel3); border-radius: 22px; padding: 10px 16px; font-size: 16px; white-space: pre-wrap; overflow-wrap: anywhere; -webkit-user-select: text; user-select: text; }
   #draftThread .bub.me { align-self: flex-end; max-width: 86%; margin-top: 20px; }
   .bub .papers { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px -4px 2px; }
   .bub .papers:first-child { margin-top: 0; }
-  .papers .paper { display: flex; align-items: center; gap: 6px; max-width: 100%; min-height: 34px; padding: 0 10px 0 8px; border-radius: 12px; background: var(--line); font-size: 14px; }
+  .papers .paper { display: flex; align-items: center; gap: 6px; box-sizing: border-box; min-width: 0; max-width: 100%; min-height: 34px; padding: 0 10px 0 8px; border-radius: 12px; background: var(--line); font-size: 14px; }
   .papers .paper svg { flex: none; }
+  .papers .paper b { min-width: 0; }
+  .papers .paper i { flex: none; margin-left: -6px; font-style: normal; font-weight: 500; }
+  .papers button.paper { min-height: 44px; }
   .bub .pics { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px -6px; }
   .bub .pics:first-child { margin-top: -1px; }
   .pic { --r: 1.333; --w: 100%; position: relative; box-sizing: border-box; aspect-ratio: var(--r); width: min(100%, calc(60vh * var(--r)), var(--w)); border-radius: 18px; border: 1px solid var(--line); overflow: hidden; background: var(--panel2); }
@@ -219,6 +223,13 @@
   .pics .pic { border-radius: 14px; border: 0; }
   .pics .pic:not([data-state="gone"]) { width: min(140px, calc(180px * var(--r))); }
   .bub .pic-said { font-size: 13px; }
+  .pics .pic.film:not([data-state="gone"]) { --r: 1.778; width: min(240px, calc(340px * var(--r))); max-width: 100%; background: var(--line); }
+  .film video { display: block; width: 100%; height: 100%; object-fit: cover; }
+  .film video[controls] { object-fit: contain; background: #000; }
+  .film-play { position: absolute; inset: 0; width: 100%; display: grid; align-content: center; justify-items: center; gap: 8px; padding: 12px; color: #fff; }
+  .film-play svg { box-sizing: border-box; width: 48px; height: 48px; padding: 12px; border-radius: 50%; background: rgba(0, 0, 0, .55); }
+  .film-play span { box-sizing: border-box; max-width: 100%; padding: 2px 9px; border-radius: 12px; background: rgba(0, 0, 0, .55); font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .film-play span:empty { display: none; }
   .pics .pic[data-state="coming"], .pics .pic[data-state="gone"], .pics .pic[data-state="failed"] { background: var(--line); }
   .said .pics { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0; }
   .said > .pics { margin-bottom: 0; }

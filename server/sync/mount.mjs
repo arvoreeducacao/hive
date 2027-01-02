@@ -86,6 +86,7 @@ const PHONE_FILES = {
   "/stt-worklet.mjs": join(phoneDir, "stt-worklet.mjs"),
   "/markdown.mjs": join(phoneDir, "markdown.mjs"),
   "/pictures.mjs": join(phoneDir, "pictures.mjs"),
+  "/films.mjs": join(phoneDir, "films.mjs"),
   "/pages.mjs": join(phoneDir, "pages.mjs"),
   "/files.mjs": join(phoneDir, "files.mjs"),
   "/file-preview.mjs": join(phoneDir, "file-preview.mjs"),
