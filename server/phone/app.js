@@ -2,7 +2,7 @@ import { linkApp, openHere, ringForTrial, trialCall, TRIAL_CALL_EVENT } from "/p
 import { OLD_FOR_FILES, cutName, filesOf, leftFilesBehind, papersOf, plainNameOf, sentKeyOf, splitAttached } from "/phone/attached.mjs";
 import { filesOnTheWay, receiveShared } from "/phone/shared.mjs";
 import { createRecents, recentChats } from "/phone/recents.mjs";
-import { SETTLES_MS, createHeights, createKeyboard, createPlace, fieldAt, isField } from "/phone/keyboard.mjs";
+import { SETTLES_MS, callKeyboard, createHeights, createKeyboard, createPlace, fieldAt, isField } from "/phone/keyboard.mjs";
 import { catalogIn, modelRow, modelsFrom } from "/phone/models.mjs";
 import { createOffers } from "/phone/offers.mjs";
 import { fromStdB64, toB64 } from "/phone/crypto.mjs";
@@ -5063,11 +5063,9 @@ if (keyboard && systemSwipesBack(navigator)) {
   document.addEventListener("touchend", (event) => {
     const field = down && fieldAt(event.target);
     if (!field || !event.cancelable || !isTap(down, spot(event.changedTouches[0]))) return;
-    const active = document.activeElement === field;
-    if (!keyboard.asks(field, active)) return;
+    if (!keyboard.asks(field, document.activeElement === field)) return;
     event.preventDefault();
-    if (active) field.blur();
-    field.focus({ preventScroll: true });
+    callKeyboard(field);
   }, { passive: false });
 }
 new ResizeObserver(fitCompose).observe($("compose"));

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { SETTLES_MS, createHeights, createKeyboard, createPlace, fieldAt } from "../phone/keyboard.mjs";
+import { SETTLES_MS, callKeyboard, createHeights, createKeyboard, createPlace, fieldAt } from "../phone/keyboard.mjs";
 
 function desk() {
   const view = { full: 800, height: 800, top: 0, scale: 1 };
@@ -146,6 +146,22 @@ test("a field asks for the keyboard once, and a tap is free again when none come
   keyboard.fit();
   assert.equal(keyboard.asks(box, true), true, "it went away with the field still active, as when the phone locks");
   assert.equal(keyboard.asks(box, true), false);
+});
+
+test("the keyboard is called from a field beside, because a phone that closed it by itself does not answer the same field again", () => {
+  const steps = [];
+  const heard = {};
+  const beside = { style: {}, addEventListener: (kind, fn) => { heard[kind] = fn; }, focus: (how) => steps.push(["beside", how]), remove: () => steps.push(["gone"]) };
+  const page = { createElement: (tag) => { assert.equal(tag, "input"); return beside; }, body: { append: (one) => { assert.equal(one, beside); steps.push(["added"]); } } };
+  callKeyboard({ focus: (how) => steps.push(["field", how]) }, page);
+  assert.deepEqual(steps, [["added"], ["beside", { preventScroll: true }], ["field", { preventScroll: true }], ["gone"]]);
+  assert.equal(beside.ariaHidden, "true");
+  assert.equal(beside.tabIndex, -1);
+  for (const kind of ["focusin", "focusout"]) {
+    let told = true;
+    heard[kind]({ stopPropagation: () => { told = false; } });
+    assert.equal(told, false, "the page makes room for the field, never for the one beside it");
+  }
 });
 
 test("each field keeps its own height, because only some of them have suggestions over the keys", () => {
