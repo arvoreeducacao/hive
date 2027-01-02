@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 const { READ_CEILING, TOGETHER_MAX, createOpenFiles } = createRequire(import.meta.url)("../main/open-files.js");
+const { CODE_EXTENSIONS } = createRequire(import.meta.url)("../main/finder.js");
 const main = readFileSync(new URL("../main.js", import.meta.url), "utf8");
 const built = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")).build;
 
@@ -78,8 +79,11 @@ test("what arrives while the app is still starting waits in line, and none of it
 
 test("macOS offers the Hive for any file and folder, and never puts it ahead of the app the person has", () => {
   const types = built.mac.extendInfo.CFBundleDocumentTypes;
-  assert.deepEqual(types.flatMap((one) => one.LSItemContentTypes), ["public.data", "public.folder"]);
+  const claimed = types.flatMap((one) => one.LSItemContentTypes || []);
   assert.ok(types.every((one) => one.LSHandlerRank === "Alternate"));
+  assert.ok(claimed.includes("public.folder"));
+  for (const type of ["public.image", "public.content", "public.text", "public.audiovisual-content", "public.archive"]) assert.ok(claimed.includes(type), `public.data alone is a wildcard, and the Finder leaves a wildcard out of Open With: ${type}`);
+  assert.deepEqual(types.find((one) => one.CFBundleTypeExtensions).CFBundleTypeExtensions, CODE_EXTENSIONS, "an extension macOS does not know is offered only by its name");
   assert.match(main, /app\.on\("open-file"/);
   assert.match(main, /files: "hiveOpenFiles"/);
 });

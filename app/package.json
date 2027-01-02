@@ -134,7 +134,13 @@
             "CFBundleTypeName": "File",
             "CFBundleTypeRole": "Editor",
             "LSHandlerRank": "Alternate",
-            "LSItemContentTypes": ["public.data"]
+            "LSItemContentTypes": ["public.data", "public.content", "public.composite-content", "public.text", "public.image", "public.audiovisual-content", "public.archive", "public.executable", "public.font", "public.database"]
+          },
+          {
+            "CFBundleTypeName": "Code",
+            "CFBundleTypeRole": "Editor",
+            "LSHandlerRank": "Alternate",
+            "CFBundleTypeExtensions": ["js", "mjs", "cjs", "jsx", "ts", "tsx", "cts", "json", "jsonc", "json5", "md", "mdx", "markdown", "yaml", "yml", "toml", "ini", "conf", "cfg", "env", "lock", "sh", "bash", "zsh", "fish", "py", "rb", "ex", "exs", "eex", "heex", "erl", "go", "rs", "java", "kt", "kts", "swift", "c", "h", "cc", "cpp", "hpp", "m", "mm", "cs", "php", "pl", "lua", "r", "scala", "clj", "dart", "sql", "graphql", "gql", "prisma", "proto", "css", "scss", "sass", "less", "vue", "svelte", "astro", "xml", "diff", "patch", "tf", "hcl", "ipynb", "gradle", "groovy", "vim", "zig", "nix"]
           },
           {
             "CFBundleTypeName": "Folder",
