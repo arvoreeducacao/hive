@@ -5,6 +5,7 @@ import { cleanDress } from "../phone/dress.mjs";
 import { CALLS_WAITING, callFor, callIn, callsOf, callsWaiting, createCalls } from "./calls.mjs";
 import { createLiveCards, takesChannels } from "./live-cards.mjs";
 import { createLinkRelay } from "./link-relay.mjs";
+import { OFFER_CEILING, createOffers, haveRead } from "./offers.mjs";
 import { replaceFile } from "./replace-file.mjs";
 
 export const MIN_CLIENT = 1;
@@ -108,6 +109,7 @@ export function createSyncBroker({ dataDir, audience, owner = "owner", trusted =
   mkdirSync(join(dataDir, "log"), { recursive: true });
   mkdirSync(join(dataDir, "blobs"), { recursive: true });
   mkdirSync(join(dataDir, "asks"), { recursive: true });
+  const offers = createOffers(join(dataDir, "offers"));
   const stateFile = join(dataDir, "state.json");
   let state = { devices: [], seats: {}, codes: [], births: [], notices: {}, live: {} };
   if (existsSync(stateFile)) {
@@ -187,6 +189,10 @@ export function createSyncBroker({ dataDir, audience, owner = "owner", trusted =
   };
   const broadcast = (kind, body) => { for (const fp of streams.keys()) push(fp, kind, body); };
 
+  const ownPhone = (device, fingerprint) => {
+    const one = onRoster(fingerprint);
+    return one?.kind === "phone" && !one.revokedAt && one.person === device.person;
+  };
   const isHost = (fingerprint) => fingerprint === audience || onRoster(fingerprint)?.kind === "pod";
   const mayHold = (runner, fingerprint) => {
     if (fingerprint === runner) return true;
@@ -387,6 +393,7 @@ export function createSyncBroker({ dataDir, audience, owner = "owner", trusted =
     state.births = state.births.filter((one) => one.from !== target.fingerprint && one.to !== target.fingerprint);
     live?.drop(target.fingerprint);
     links.cut(target.fingerprint);
+    offers.drop(target.fingerprint);
     for (const [id, one] of asks) if (one.from === target.fingerprint || one.to === target.fingerprint) { asks.delete(id); wipeAsk(id); }
     save();
     for (const sink of streams.get(target.fingerprint) || []) { try { sink.write(`event: revoked\ndata: {}\n\n`); sink.end(); } catch {} }
@@ -643,6 +650,20 @@ export function createSyncBroker({ dataDir, audience, owner = "owner", trusted =
       save();
       broadcast("roster", { fingerprint: device.fingerprint, person: device.person, name: device.name, kind: device.kind, profile: held.profile });
       return asJson({ kept: true });
+    }
+
+    if (path === "/offer" && method === "POST") {
+      if (device.kind === "phone") return refuse("a phone has nothing to offer", 403);
+      const boxes = Object.entries(asked.boxes && typeof asked.boxes === "object" ? asked.boxes : {}).filter(([fp]) => ownPhone(device, fp));
+      if (boxes.some(([, box]) => !validBox(box, OFFER_CEILING))) return refuse("an offer comes sealed for each phone", 400);
+      offers.keep({ from: device.fingerprint, at: now(), boxes: Object.fromEntries(boxes.map(([fp, box]) => [fp, boxOf(box)])) });
+      for (const [fp] of boxes) push(fp, "offer", { from: device.fingerprint });
+      return asJson({ kept: boxes.length });
+    }
+
+    if (path === "/offer" && method === "GET") {
+      const mine = (from) => { const one = deviceOf(from); return !!one && !one.revokedAt && one.person === device.person; };
+      return asJson({ offers: offers.readBy(device.fingerprint, { have: haveRead(new URLSearchParams(query).get("have")), from: mine }) });
     }
 
     if (path === "/notices/key" && method === "GET") {

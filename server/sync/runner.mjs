@@ -15,6 +15,7 @@ import { LOST_ATTACHMENT, attachmentIdFor, withAttachments } from "./attachments
 import { LIVE_MS, createLive } from "./live.mjs";
 import { onlyTalk } from "./only-talk.mjs";
 import { NAMELESS_FROM, createNames } from "./names.mjs";
+import { createOffering } from "./offering.mjs";
 import { createReseal } from "./reseal.mjs";
 import { limitSaid } from "./doing-said.mjs";
 import { UNHEARD, hear, heardOfTail, toldOf } from "./status.mjs";
@@ -239,7 +240,7 @@ export function firstWindowOf(file, { bytes = FIRST_BYTES, turns = FIRST_TURNS, 
   return { offset, size, events: rows.filter((row) => row.at >= offset).length, turns: rows.filter((row) => row.at >= offset && row.human).length };
 }
 
-export function createRunner({ device, base, seats, parents = async () => [], say, spawn = null, answer = null, draftOf = () => null, keepDraft = () => {}, profile = () => null, names = createNames(), language = () => "en", seenAt = () => 0, places = async () => null, log = () => {}, pollMs = POLL_MS, fleetMs = FLEET_MS, firstWindow = {}, shrink = shrinkPicture, shotRests = SHOT_RESTS_MS, lineRestMs = LINE_AGAIN_MS, liveMs = LIVE_MS, live = createLive({ device, log }), resealRestMs = undefined, newbornLookMs = NEWBORN_LOOK_MS, rest = (ms) => new Promise((done) => { setTimeout(done, ms); }), now = () => Date.now() } = {}) {
+export function createRunner({ device, base, seats, parents = async () => [], say, spawn = null, answer = null, offerOf = null, draftOf = () => null, keepDraft = () => {}, profile = () => null, names = createNames(), language = () => "en", seenAt = () => 0, places = async () => null, log = () => {}, pollMs = POLL_MS, fleetMs = FLEET_MS, firstWindow = {}, shrink = shrinkPicture, shotRests = SHOT_RESTS_MS, lineRestMs = LINE_AGAIN_MS, liveMs = LIVE_MS, live = createLive({ device, log }), resealRestMs = undefined, newbornLookMs = NEWBORN_LOOK_MS, rest = (ms) => new Promise((done) => { setTimeout(done, ms); }), now = () => Date.now() } = {}) {
   const followed = new Map();
   const birthsTaken = new Set();
   const opening = new Map();
@@ -258,6 +259,7 @@ export function createRunner({ device, base, seats, parents = async () => [], sa
   const placesTold = new Map();
   let placing = Promise.resolve();
   const intentFloor = new Map();
+  const offering = offerOf && createOffering({ device, offerOf, log, now });
   const reseal = createReseal({ device, log, restMs: resealRestMs, going: () => running });
   let sealing = null;
   let resealRest = 0;
@@ -813,6 +815,7 @@ export function createRunner({ device, base, seats, parents = async () => [], sa
     if (Number(note.at) && now() - Number(note.at) > freshFor) return reply({ error: "that ask waited too long; ask again" });
     let said;
     try { said = await answer(String(note.ask || ""), { ...note.payload, ...(note.payload?.seat ? { seat: nameOf(note.payload.seat) } : {}) }); } catch (wrong) { said = { error: String(wrong?.message || wrong) }; }
+    if (note.ask === "providers") offering?.learn(said);
     await reply(said && typeof said === "object" ? said : { error: "nothing to answer" });
   }
 
@@ -837,6 +840,7 @@ export function createRunner({ device, base, seats, parents = async () => [], sa
     if (wanted !== "null" && wanted !== profileSent) {
       await device.setProfile(JSON.parse(wanted)).then(() => { profileSent = wanted; }).catch(() => {});
     }
+    offering?.look();
     sealAgain();
   }
 

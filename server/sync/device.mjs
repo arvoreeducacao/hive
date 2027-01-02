@@ -310,6 +310,25 @@ export class Device {
     return this.people.filter((one) => one.person === this.person && one.agreer && one.fingerprint !== this.fingerprint && one.fingerprint !== this.audience && !NEVER_READS.has(one.kind) && this.trusts(one));
   }
 
+  phones() { return this.mates().filter((one) => one.kind === "phone"); }
+
+  async putOffer(offer) {
+    const plain = bytesOf(JSON.stringify(offer));
+    const boxes = {};
+    for (const phone of this.phones()) boxes[phone.fingerprint] = await seal(fromB64(phone.agreer), plain);
+    return this.call("POST", "/offer", { boxes });
+  }
+
+  async offers(have = {}) {
+    const known = Object.entries(have).map(([from, at]) => `${at}@${from}`).join(",");
+    const said = await this.call("GET", `/offer?have=${encodeURIComponent(known)}`);
+    const opened = [];
+    for (const one of said.offers || []) {
+      try { opened.push({ from: one.from, at: one.at, offer: await this.openBox(one.box) }); } catch {}
+    }
+    return opened;
+  }
+
   async wrapForMates(raw) {
     const wraps = { [this.fingerprint]: await seal(this.rawAgreer, raw) };
     for (const mate of this.mates()) wraps[mate.fingerprint] = await seal(fromB64(mate.agreer), raw);

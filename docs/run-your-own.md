@@ -39,7 +39,7 @@ Everything lives on one volume, mounted at `/workspace`:
 | Path | What |
 |---|---|
 | `/workspace/hive` | sessions, events, sockets, the server's own state and key |
-| `/workspace/hive/server/sync` | the sealed logs the phone reads: one per chat, ciphertext only, plus the phones on the roster and the keys of the chats that run on this server |
+| `/workspace/hive/server/sync` | the sealed logs the phone reads: one per chat, ciphertext only, plus the list of models and logins each computer leaves sealed for the phones of its person, the phones on the roster and the keys of the chats that run on this server |
 | `/workspace/repos` | the repositories you work in |
 | `/workspace/home` | the home directory of the user inside the box |
 
