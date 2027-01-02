@@ -11,10 +11,12 @@ export function trialCall(host = globalThis) {
 }
 
 export async function ringForTrial(host = globalThis) {
-  const call = trialCall(host);
-  if (!call) return "failed";
-  const heard = await call.ring().catch(() => "failed");
-  return heard === "rings" || heard === "deaf" ? heard : "failed";
+  try {
+    const heard = await trialCall(host)?.ring();
+    return heard === "rings" || heard === "deaf" ? heard : "failed";
+  } catch {
+    return "failed";
+  }
 }
 
 export function linkApp({ host = globalThis, deviceOf }) {

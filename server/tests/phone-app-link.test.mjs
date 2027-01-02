@@ -69,4 +69,6 @@ test("a trial call exists only in an app that can ring, and its answer is one of
   assert.equal(await ringForTrial(appThat(async () => "deaf")), "deaf");
   assert.equal(await ringForTrial(appThat(async () => "something new")), "failed");
   assert.equal(await ringForTrial(appThat(async () => { throw new Error("no call screen"); })), "failed");
+  assert.equal(await ringForTrial(appThat(() => { throw new Error("no call screen"); })), "failed");
+  assert.equal(await ringForTrial(appThat(() => "rings")), "rings");
 });
