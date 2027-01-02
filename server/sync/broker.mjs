@@ -5,7 +5,7 @@ import { cleanDress } from "../phone/dress.mjs";
 import { CALLS_WAITING, callFor, callIn, callsOf, callsWaiting, createCalls } from "./calls.mjs";
 import { createLiveCards, takesChannels } from "./live-cards.mjs";
 import { createLinkRelay } from "./link-relay.mjs";
-import { OFFER_CEILING, createOffers } from "./offers.mjs";
+import { OFFER_CEILING, createOffers, haveRead } from "./offers.mjs";
 import { replaceFile } from "./replace-file.mjs";
 
 export const MIN_CLIENT = 1;
@@ -663,7 +663,7 @@ export function createSyncBroker({ dataDir, audience, owner = "owner", trusted =
 
     if (path === "/offer" && method === "GET") {
       const mine = (from) => { const one = deviceOf(from); return !!one && !one.revokedAt && one.person === device.person; };
-      return asJson({ offers: offers.readBy(device.fingerprint, { since: Number(new URLSearchParams(query).get("since")) || 0, from: mine }) });
+      return asJson({ offers: offers.readBy(device.fingerprint, { have: haveRead(new URLSearchParams(query).get("have")), from: mine }) });
     }
 
     if (path === "/notices/key" && method === "GET") {

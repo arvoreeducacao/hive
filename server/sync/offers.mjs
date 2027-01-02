@@ -4,6 +4,8 @@ import { replaceFile } from "./replace-file.mjs";
 
 export const OFFER_CEILING = 256 * 1024;
 
+export const haveRead = (text) => new Map(String(text || "").split(",").filter((one) => one.includes("@")).map((one) => [one.slice(one.indexOf("@") + 1), Number(one.split("@")[0])]));
+
 export function createOffers(dir) {
   mkdirSync(dir, { recursive: true });
   const fileOf = (from) => join(dir, `${Buffer.from(from).toString("base64url")}.json`);
@@ -23,9 +25,9 @@ export function createOffers(dir) {
   return {
     keep,
 
-    readBy(reader, { since = 0, from = () => true } = {}) {
+    readBy(reader, { have = new Map(), from = () => true } = {}) {
       return [...held.values()]
-        .filter((one) => one.boxes[reader] && one.at > since && from(one.from))
+        .filter((one) => one.boxes[reader] && one.at !== have.get(one.from) && from(one.from))
         .map((one) => ({ from: one.from, at: one.at, box: one.boxes[reader] }));
     },
 

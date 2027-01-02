@@ -626,7 +626,7 @@ let pageShown = null;
 const catalogs = new Map();
 const offers = createOffers({
   store,
-  bring: (since) => device.offers(since),
+  bring: (have) => device.offers(have),
   ask: async () => {
     const mac = macOnline();
     if (!mac) throw new Error(t("your computer is not listening right now"));

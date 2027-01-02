@@ -39,7 +39,8 @@ test("the list of what a computer runs waits on the server, sealed for each phon
   assert.deepEqual(await mac.putOffer(LIST), { kept: 1 });
   const [got] = await mine.offers();
   assert.deepEqual({ from: got.from, offer: got.offer }, { from: mac.fingerprint, offer: LIST });
-  assert.deepEqual(await mine.offers(got.at), [], "only a newer one travels");
+  assert.deepEqual(await mine.offers({ [mac.fingerprint]: got.at }), [], "what the phone has does not travel again");
+  assert.equal((await mine.offers({ "SHA256:another+computer/=": got.at + 1000 })).length, 1, "a newer list of another computer hides nothing");
   assert.deepEqual(await other.offers(), []);
   const [file] = readdirSync(join(dataDir, "offers"));
   assert.doesNotMatch(readFileSync(join(dataDir, "offers", file), "utf8"), /conta-da-escola|opus/);

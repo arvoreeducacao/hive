@@ -319,8 +319,9 @@ export class Device {
     return this.call("POST", "/offer", { boxes });
   }
 
-  async offers(since = 0) {
-    const said = await this.call("GET", `/offer?since=${Number(since) || 0}`);
+  async offers(have = {}) {
+    const known = Object.entries(have).map(([from, at]) => `${at}@${from}`).join(",");
+    const said = await this.call("GET", `/offer?have=${encodeURIComponent(known)}`);
     const opened = [];
     for (const one of said.offers || []) {
       try { opened.push({ from: one.from, at: one.at, offer: await this.openBox(one.box) }); } catch {}

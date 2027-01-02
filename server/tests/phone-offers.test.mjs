@@ -6,10 +6,10 @@ import { memoryStore } from "../sync/device.mjs";
 const listOf = (...names) => ({ agents: [{ id: "claude", ready: true }], models: { claude: names.map((value) => ({ value })) }, defaultAgent: "claude" });
 
 function desk({ store = memoryStore(), left = [], computer = "mac" } = {}) {
-  const box = { at: 1000, asks: 0, since: [], computer, answer: listOf("asked") };
+  const box = { at: 1000, asks: 0, had: [], computer, answer: listOf("asked") };
   const offers = createOffers({
     store,
-    bring: async (since) => { box.since.push(since); return left.filter((one) => one.at > since); },
+    bring: async (have) => { box.had.push(have); return left.filter((one) => one.at !== have[one.from]); },
     ask: async () => { box.asks += 1; if (!box.computer) throw new Error("away"); return { from: box.computer, offer: box.answer }; },
     computer: () => box.computer,
     now: () => box.at
@@ -23,7 +23,7 @@ test("the list the computer left on the server opens without asking anybody, and
   assert.deepEqual(await offers.list(), listOf("opus"));
   assert.equal(box.asks, 0);
   await offers.bring();
-  assert.deepEqual(box.since, [0, 50]);
+  assert.deepEqual(box.had, [{}, { mac: 50 }]);
   left.push({ from: "mac", at: 90, offer: listOf("opus", "fable") });
   await offers.bring();
   assert.deepEqual(offers.data, listOf("opus", "fable"));
