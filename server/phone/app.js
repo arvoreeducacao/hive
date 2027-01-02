@@ -970,6 +970,11 @@ function stoppedMidway(held) {
   return last?.value.type === "result" && !!last.value.error && !isSpent(last.value);
 }
 
+function saidShort(written) {
+  const { text, papers } = splitAttached(written);
+  return text.trim() ? text : papers.map((one) => one.name).join(", ");
+}
+
 function lastLine(held) {
   const q = openQuestion(held);
   if (q) return { text: q.questions?.[0]?.question || "", hot: true };
@@ -982,7 +987,7 @@ function lastLine(held) {
   if (last.value.type === "page") return { text: `${t("showed a page")} · ${pageTitleOf(last.value.title)}`, hot: false };
   if (last.value.type === "buzz") return { text: last.value.text, hot: true };
   if (last.value.type === "call") return { text: last.value.text, hot: !last.value.at };
-  const plain = labelsOnly(last.value.type === "user" ? splitQuote(typedIn(last.value)).text : cellOn() ? namesOnly(last.value.text, last.value.pictures) : last.value.text).replace(/```[\s\S]*?```/g, " ").replace(/^\s*(?:[-*+]|\d+\.)\s+/gm, "").replace(/[*`#>]+/g, "").replace(/(^|\s)_+|_+(?=\s|$)/g, "$1").replace(/\s+/g, " ").trim();
+  const plain = labelsOnly(last.value.type === "user" ? saidShort(splitQuote(typedIn(last.value)).text) : cellOn() ? namesOnly(last.value.text, last.value.pictures) : last.value.text).replace(/```[\s\S]*?```/g, " ").replace(/^\s*(?:[-*+]|\d+\.)\s+/gm, "").replace(/[*`#>]+/g, "").replace(/(^|\s)_+|_+(?=\s|$)/g, "$1").replace(/\s+/g, " ").trim();
   const note = slackOf(last.value);
   const speaker = note ? `${note.who || t("Someone")}: ` : last.value.type === "user" ? t("you: ") : "";
   return { text: `${speaker}${plain.slice(0, 200) || (last.value.pictures?.length ? t("picture") : "")}`, hot: false };

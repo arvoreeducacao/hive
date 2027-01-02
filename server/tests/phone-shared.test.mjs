@@ -71,10 +71,12 @@ test("the address tells how many files come, before the app gives the first one"
   assert.equal(places("open=plan&share=1", windowWith(undefined)), 0);
 });
 
-test("the files at the end of a message keep their path and get a plain name, and a path in the middle stays", () => {
+test("the files at the start and at the end of a message keep their path and get a plain name, and a path in the middle stays", () => {
   const phone = "/hub/.hive/assets/phone-0123456789abcdef-plan.pdf";
   assert.deepEqual(splitAttached(`read this\n\n@${phone} @"/my hub/b c.csv"`), { text: "read this", papers: [{ path: phone, name: "plan.pdf" }, { path: "/my hub/b c.csv", name: "b c.csv" }] });
   assert.deepEqual(splitAttached("@/hub/plan.pdf"), { text: "", papers: [{ path: "/hub/plan.pdf", name: "plan.pdf" }] });
+  assert.deepEqual(splitAttached(`@/shots/a.mp4 @"/my hub/b c.csv"\nlook at @/hub/app.js and then\n@/hub/plan.pdf`), { text: "look at @/hub/app.js and then", papers: [{ path: "/shots/a.mp4", name: "a.mp4" }, { path: "/my hub/b c.csv", name: "b c.csv" }, { path: "/hub/plan.pdf", name: "plan.pdf" }] });
+  assert.deepEqual(splitAttached("@/hub/server is the folder"), { text: "@/hub/server is the folder", papers: [] });
   assert.deepEqual(splitAttached("look at @/hub/app.js and fix it"), { text: "look at @/hub/app.js and fix it", papers: [] });
   assert.deepEqual(splitAttached("mail ana@example.com"), { text: "mail ana@example.com", papers: [] });
 });

@@ -1,4 +1,5 @@
 const AT_THE_END = /(?:(?:^|\s+)@(?:"\/[^"\n]+"|\/[\w./~-]+))+\s*$/;
+const AT_THE_START = /^\s*(?:@(?:"\/[^"\n]+\.\w{1,8}"|\/[\w./~-]+\.\w{1,8})\s+)+/;
 const ONE = /@(?:"([^"\n]+)"|(\/[\w./~-]+))/g;
 const FROM_THE_PHONE = /^phone-[0-9a-f]{16}-/;
 
@@ -15,12 +16,14 @@ export function leftFilesBehind(value, intent) {
   return { ...value, ok: false, error: OLD_FOR_FILES };
 }
 
+const papersIn = (run) => [...run.matchAll(ONE)].map(([, quoted, plain]) => ({ path: quoted || plain, name: plainNameOf(quoted || plain) }));
+
 export function splitAttached(text) {
   const whole = String(text || "");
-  const found = AT_THE_END.exec(whole);
-  if (!found) return { text: whole, papers: [] };
-  const papers = [...found[0].matchAll(ONE)].map(([, quoted, plain]) => ({ path: quoted || plain, name: plainNameOf(quoted || plain) }));
-  return { text: whole.slice(0, found.index), papers };
+  const last = AT_THE_END.exec(whole);
+  const before = last ? whole.slice(0, last.index) : whole;
+  const first = AT_THE_START.exec(before)?.[0] || "";
+  return { text: before.slice(first.length), papers: [...papersIn(first), ...papersIn(last?.[0] || "")] };
 }
 
 export const sentKeyOf = (file) => String(file?.pieces?.[0] || "");
