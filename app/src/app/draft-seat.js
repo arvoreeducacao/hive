@@ -1071,10 +1071,25 @@ function newChatPick() {
   return { ...startingPick(carriedProject()), kind: cellOn() ? "structured" : kept.kind, where: kept.where };
 }
 
-async function startChatWith({ text = "", files = [], behind = false, pick = null } = {}) {
+function blankDraftOnScreen() {
   const blank = (it) => it.kind === "draft" && !it.sending && !draftHasContent(drafts.get(it.id), drafts.get(it.id).e.host.querySelector("textarea"));
-  const idle = behind ? null : activeItems().find(blank);
-  const d = idle ? drafts.get(idle.id) : newDraft();
+  const found = activeItems().find(blank);
+  return found ? drafts.get(found.id) : null;
+}
+
+function openLocalDraft(project = NO_PROJECT) {
+  const idle = blankDraftOnScreen();
+  const d = idle || newDraft();
+  d.landed = false;
+  d.where = "local";
+  d.e.where = "local";
+  bringDraft(d, idle, "", (made) => placeDraft(made, { repo: project }), true);
+  return d;
+}
+
+async function startChatWith({ text = "", files = [], behind = false, pick = null } = {}) {
+  const idle = behind ? null : blankDraftOnScreen();
+  const d = idle || newDraft();
   if (!behind) bringDraft(d, idle, "", null, true);
   if (pick) draftWears(d, pick);
   const textarea = d.e.host.querySelector("textarea");
@@ -1257,4 +1272,4 @@ document.addEventListener("hive:experience", (event) => {
   for (const d of drafts.values()) if (d.e?.host) shapeComposer(d.e.host, composerShaped());
 });
 
-export { DRAFT_ANONYMOUS, DRAFT_KEPT, DRAFT_KINDS, DRAFT_WHERES, arriveOnADraft, askNewChat, attachFilesToDraft, createDraftTile, discardDraft, draftChoices, draftFrom, draftInFocus, draftItem, draftKey, draftLoadingChips, draftRefused, drafts, hiveMark, newDraft, nothingInFocus, openDraft, openDraftIn, openDraftOnBranchOf, paintDraftHost, placeDraft, projectInFocus, sendDraft, spawnPayloadOf, startChatWith, updateDraft, draftTakesLink, dropLeftLandings, landOnADraft, newChatPick, startingPick };
+export { DRAFT_ANONYMOUS, DRAFT_KEPT, DRAFT_KINDS, DRAFT_WHERES, arriveOnADraft, askNewChat, attachFilesToDraft, createDraftTile, discardDraft, draftChoices, draftFrom, draftInFocus, draftItem, draftKey, draftLoadingChips, draftRefused, drafts, hiveMark, newDraft, nothingInFocus, openDraft, openDraftIn, openDraftOnBranchOf, openLocalDraft, paintDraftHost, placeDraft, projectInFocus, sendDraft, spawnPayloadOf, startChatWith, updateDraft, draftTakesLink, dropLeftLandings, landOnADraft, newChatPick, startingPick };

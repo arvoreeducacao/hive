@@ -12,6 +12,8 @@ const entry = require("./main/entry.js");
 const pageGuard = require("./main/page-guard.js");
 const { WORD_ENV, mintWord, signalIn } = require("./main/shell-word.js");
 const { linkOf, deliverLink, LINK_WAIT } = require("./main/deeplink.js");
+const { createOpenFiles } = require("./main/open-files.js");
+const { bundleIdIn, createFinder } = require("./main/finder.js");
 const passkey = require("./main/passkey.js");
 const { createSecretFill } = require("./main/secret-fill.js");
 const { createSeatHands } = require("./main/seat-hands.js");
@@ -1321,6 +1323,10 @@ function createWindow() {
     const picked = await dialog.showOpenDialog(window_, { properties: ["openDirectory", "createDirectory"] });
     return { path: picked.canceled ? "" : picked.filePaths[0] || "" };
   });
+  ipcMain.handle("hive:opened-file", (event, id) => (fromMainWindow(event) ? openFiles.bytesOf(id) : null));
+  const finder = finderHere();
+  ipcMain.handle("hive:finder", (event) => (fromMainWindow(event) && finder ? finder.now() : null));
+  ipcMain.handle("hive:finder-set", (event, what, on, label) => (fromMainWindow(event) && finder ? finder.set(String(what), on === true, String(label || "")) : { ok: false, error: "only the Hive app on a Mac can do this" }));
   ipcMain.handle("hive:permissions", (event) => {
     if (!fromMainWindow(event)) return { error: "only the hive window may ask" };
     return IS_MAC ? { mac: true, now: macPermissions.permissionsNow(permissionDeps) } : { mac: false, now: {} };
@@ -1496,6 +1502,16 @@ function zoomTo(step) {
   win.webContents.setZoomLevel(zoom.nextLevel(win.webContents.getZoomLevel(), step));
 }
 
+function finderHere() {
+  if (!IS_MAC || !app.isPackaged) return null;
+  try {
+    const bundle = bundleIdIn(readFileSync(join(bundleOf(process.execPath), "Contents", "Info.plist"), "utf8"));
+    return bundle ? createFinder({ bundle, hiveHome: HIVE_HOME, userHome: HOME }) : null;
+  } catch {
+    return null;
+  }
+}
+
 function buildMenu() {
   const own = hiveAppMenu({ mac: IS_MAC, name: app.getName(), words: menuSaid, settingsKey, act: menuAct });
   const hive = [
@@ -1516,9 +1532,10 @@ function buildMenu() {
   ]));
 }
 
-const OPENER = { join: "hiveOpenJoin", seat: "hiveGoTo", prompt: "hiveOpenPromptLink", quick: "hiveTakeQuickChat" };
+const OPENER = { join: "hiveOpenJoin", seat: "hiveGoTo", prompt: "hiveOpenPromptLink", quick: "hiveTakeQuickChat", files: "hiveOpenFiles" };
 
 let linkWaiting = null;
+let booted = false;
 
 function offerLink(link) {
   if (!window_ || window_.isDestroyed()) return Promise.resolve(false);
@@ -1554,6 +1571,17 @@ function openHiveLink(raw) {
   return true;
 }
 
+const openFiles = createOpenFiles({
+  hand: (link) => {
+    if (!booted) {
+      linkWaiting = link;
+      return;
+    }
+    show();
+    handLink(link);
+  }
+});
+
 function linkAmong(argv) {
   return (argv || []).find((one) => String(one).startsWith("hive://")) || "";
 }
@@ -1567,6 +1595,10 @@ app.on("second-instance", (_event, argv) => {
 app.on("open-url", (event, url) => {
   event.preventDefault();
   openHiveLink(url);
+});
+app.on("open-file", (event, path) => {
+  event.preventDefault();
+  openFiles.take(path);
 });
 
 if (!process.env.HIVE_SANDBOX) app.setAsDefaultProtocolClient(relay.SCHEME);
@@ -1610,6 +1642,7 @@ app.whenReady().then(async () => {
     if (!straightIn || !spawnedHere || pageRoot !== jsRoot) showBase();
     setBootStep({ type: "ready" });
     if (otherMac.remembered()) otherMac.openAgain().catch(() => false).then((opened) => { if (!opened) show(); });
+    booted = true;
     if (linkWaiting) {
       const link = linkWaiting;
       linkWaiting = null;

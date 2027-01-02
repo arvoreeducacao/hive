@@ -35,6 +35,8 @@ const SETTING_DEFAULTS = {
   "t-menu-bar-icon": false,
   "t-side-dock": false,
   "t-side-dock-captures": false,
+  "t-finder-code": false,
+  "t-finder-folders": false,
   "t-agent-updates": true,
   "f-quiet-days": ["2", ""],
   "f-cleanup-days": ["7", ""],

@@ -61,6 +61,10 @@ contextBridge.exposeInMainWorld("hiveDock", {
 });
 
 if (onMac) {
+  contextBridge.exposeInMainWorld("hiveFinder", {
+    now: () => ipcRenderer.invoke("hive:finder"),
+    set: (what, on, label) => ipcRenderer.invoke("hive:finder-set", String(what), on === true, String(label || ""))
+  });
   contextBridge.exposeInMainWorld("hiveDesk", {
     show: (said) => ipcRenderer.send("hive:desk", said),
     does: (heard) => ipcRenderer.on("hive:desk-do", (_event, what) => heard(what))
@@ -88,6 +92,7 @@ contextBridge.exposeInMainWorld("hiveFiles", {
     try { return webUtils.getPathForFile(file) || ""; } catch { return ""; }
   },
   pickFolder: () => ipcRenderer.invoke("hive:pick-folder"),
+  opened: (id) => ipcRenderer.invoke("hive:opened-file", String(id || "")),
   drag: (ask) => ipcRenderer.invoke("hive:file-drag", { name: String(ask?.name || ""), path: String(ask?.path || "") })
 });
 

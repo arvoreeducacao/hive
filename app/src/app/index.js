@@ -83,6 +83,8 @@ import "./font-picker.js";
 import "./hold-numbers.js";
 import "./secret-asks.js";
 import "./drag-files.js";
+import "./opened-files.js";
+import "./finder-settings.js";
 import "./chat-as-context.js";
 import "./welcome.js";
 import "./face-door.js";
