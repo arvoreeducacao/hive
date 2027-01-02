@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { APP_ASKS_EVENT, APP_CODE_MESSAGE, APP_READY_MESSAGE, linkApp } from "../phone/app-link.mjs";
+import { APP_ASKS_EVENT, APP_CODE_MESSAGE, APP_READY_MESSAGE, linkApp, ringForTrial, trialCall } from "../phone/app-link.mjs";
 
 function windowWith(shell) {
   const ears = new Map();
@@ -58,4 +58,17 @@ test("two asks at once open one code, and a refusal reaches the app as words", a
   await first;
   assert.equal(opened, 1);
   assert.deepEqual(shell.said, [{ type: APP_CODE_MESSAGE, error: "no network" }]);
+});
+
+test("a trial call exists only in an app that can ring, and its answer is one of three words", async () => {
+  const appThat = (ring, version = 1) => ({ toolsAppTrialCall: { version, ring } });
+  assert.equal(trialCall({}), null);
+  assert.equal(trialCall(appThat(async () => "rings", 2)), null);
+  assert.equal(await ringForTrial({}), "failed");
+  assert.equal(await ringForTrial(appThat(async () => "rings")), "rings");
+  assert.equal(await ringForTrial(appThat(async () => "deaf")), "deaf");
+  assert.equal(await ringForTrial(appThat(async () => "something new")), "failed");
+  assert.equal(await ringForTrial(appThat(async () => { throw new Error("no call screen"); })), "failed");
+  assert.equal(await ringForTrial(appThat(() => { throw new Error("no call screen"); })), "failed");
+  assert.equal(await ringForTrial(appThat(() => "rings")), "rings");
 });

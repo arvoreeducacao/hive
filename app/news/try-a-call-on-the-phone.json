@@ -1,0 +1,33 @@
+{
+  "order": 1,
+  "title": {
+    "en": "Try a call on your phone",
+    "pt-BR": "Teste uma ligação no celular"
+  },
+  "text": {
+    "en": "In the phone app, open this device and tap Call me now. It rings in a moment, and you know that a chat can reach you.",
+    "pt-BR": "No app do celular, abra Este aparelho e toque em Ligar para mim agora. Ele toca em instantes, e você sabe que um chat consegue falar com você."
+  },
+  "words": {
+    "device": {
+      "en": "This device",
+      "pt-BR": "Este aparelho"
+    },
+    "calls": {
+      "en": "Calls",
+      "pt-BR": "Ligações"
+    },
+    "now": {
+      "en": "Call me now",
+      "pt-BR": "Ligar para mim agora"
+    },
+    "trial": {
+      "en": "Trial call",
+      "pt-BR": "Ligação de teste"
+    },
+    "ringing": {
+      "en": "is calling",
+      "pt-BR": "está ligando"
+    }
+  }
+}
