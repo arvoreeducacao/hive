@@ -27,33 +27,35 @@ const Cost = (props) => {
     <>
       <Stats stats={c().stats} />
       <Show when={!c().empty} fallback={<p class="mm-lead">{c().empty}</p>}>
-        <section class="kp-part"><h2>{c().chart.title}</h2>
-          <figure class="ug-chart">
-            <div class="ug-bars" classList={{ dense: c().chart.dense }} role="img" aria-label={c().chart.title}>
-              <For each={c().chart.cols}>{(col) => (
-                <div class="ug-col" title={col.hint}><Show when={col.top}><b>{col.top}</b></Show>
-                  <span class="ug-stack" style={{ height: `${col.height}%` }}><For each={col.segments}>{(part) => <span class={`us-c${part.slot}`} style={{ flex: `${part.grow} 1 0px` }} />}</For></span></div>
-              )}</For>
-            </div>
-            <Axis cols={c().chart.cols} />
-          </figure>
-        </section>
-        <section class="kp-part"><h2>{c().table.title}</h2>
-          <div class="ug-scroll"><table class="ug-table">
-            <thead><tr><For each={c().table.head}>{(head) => <th scope="col">{head}</th>}</For></tr></thead>
-            <tbody><For each={c().table.rows}>{(row) => (
-              <tr><th scope="row"><Key slot={row.slot} />{row.name}</th><td>{row.tokens}</td><td>{row.usd}</td><td>{row.share}</td><td>{row.cache}</td></tr>
-            )}</For></tbody>
-          </table></div>
-          <Show when={c().note}><p class="mm-facts">{c().note}</p></Show>
-        </section>
+        <div class="ug-split">
+          <section class="kp-part"><h2>{c().chart.title}</h2>
+            <figure class="ug-chart">
+              <div class="ug-bars" classList={{ dense: c().chart.dense }} role="img" aria-label={c().chart.title}>
+                <For each={c().chart.cols}>{(col) => (
+                  <div class="ug-col" title={col.hint}><Show when={col.top}><b>{col.top}</b></Show>
+                    <span class="ug-stack" style={{ height: `${col.height}%` }}><For each={col.segments}>{(part) => <span class={`us-c${part.slot}`} style={{ flex: `${part.grow} 1 0px` }} />}</For></span></div>
+                )}</For>
+              </div>
+              <Axis cols={c().chart.cols} />
+            </figure>
+          </section>
+          <section class="kp-part"><h2>{c().table.title}</h2>
+            <div class="ug-scroll"><table class="ug-table">
+              <thead><tr><For each={c().table.head}>{(head) => <th scope="col">{head}</th>}</For></tr></thead>
+              <tbody><For each={c().table.rows}>{(row) => (
+                <tr><th scope="row"><Key slot={row.slot} />{row.name}</th><td>{row.tokens}</td><td>{row.usd}</td><td>{row.share}</td><td>{row.cache}</td></tr>
+              )}</For></tbody>
+            </table></div>
+            <Show when={c().note}><p class="mm-facts">{c().note}</p></Show>
+          </section>
+        </div>
       </Show>
     </>
   );
 };
 
 const Calendar = (props) => (
-  <figure class="ug-cal" role="img" aria-label={props.say}>
+  <figure class="ug-cal" role="img" aria-label={props.say} style={{ "--weeks": props.calendar.weeks.length }}>
     <div class="ug-days" aria-hidden="true"><For each={props.calendar.weekdays}>{(day) => <span>{day.say}</span>}</For></div>
     <For each={props.calendar.weeks}>{(week) => (
       <div class="ug-week"><For each={week.cells}>{(cell) => <span class="ug-day" classList={{ today: cell.today }} data-n={cell.n} title={cell.hint} />}</For></div>
@@ -86,11 +88,13 @@ function Page(props) {
           <Match when={p().kind === "cost" && p().cost}><Cost cost={p().cost} /></Match>
           <Match when={p().kind === "bars"}>
             <Show when={p().stats.length}><Stats stats={p().stats} /></Show>
-            <Bars bars={p().bars} say={p().title} />
-            <Show when={p().traits}><section class="kp-part"><h2>{p().traits.title}<span>{p().traits.when}</span></h2>
-              <ul class="kp-items"><For each={p().traits.rows}>{(row) => <li class="kp-item"><div class="kp-set-text">{row.say}</div><span class="ug-pct">{row.percent}</span></li>}</For></ul></section></Show>
+            <div class="ug-split">
+              <Bars bars={p().bars} say={p().title} />
+              <Show when={p().traits}><section class="kp-part"><h2>{p().traits.title}<span>{p().traits.when}</span></h2>
+                <ul class="kp-items"><For each={p().traits.rows}>{(row) => <li class="kp-item"><div class="kp-set-text">{row.say}</div><span class="ug-pct">{row.percent}</span></li>}</For></ul></section></Show>
+            </div>
           </Match>
-          <Match when={p().kind === "days"}><Calendar calendar={p().calendar} say={p().title} /><Stats stats={p().stats} /></Match>
+          <Match when={p().kind === "days"}><div class="ug-split ug-dated"><Calendar calendar={p().calendar} say={p().title} /><Stats stats={p().stats} /></div></Match>
         </Switch>
       </div>
     </Show>
