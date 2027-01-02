@@ -5,6 +5,11 @@ const FIELD = 'textarea, [contenteditable="true"], input:not([type]), input:is([
 
 export const isField = (el) => !!el?.matches?.(FIELD);
 
+export function fieldAt(target) {
+  const field = target?.closest?.(FIELD) || target?.closest?.("label")?.control;
+  return isField(field) && !field.disabled && !field.readOnly ? field : null;
+}
+
 const SHUT = { typing: false, height: 0, top: 0 };
 
 export function createKeyboard({ measure, onRoom, recall = () => 0, remember = () => {}, now = () => Date.now() }) {
@@ -51,6 +56,21 @@ export function createKeyboard({ measure, onRoom, recall = () => 0, remember = (
       if (!tall || tall >= full) return false;
       guess("up", { typing: true, height: full - tall, top: 0 });
       return true;
+    }
+  };
+}
+
+export function createHeights({ read, write, field }) {
+  const tall = read();
+  const ofField = (full) => `${full} ${field()}`;
+  return {
+    recall: (full) => tall[ofField(full)] ?? tall[full] ?? 0,
+    remember(full, height) {
+      if (tall[ofField(full)] === height && tall[full] === height) return;
+      tall[ofField(full)] = height;
+      tall[full] = height;
+      if (!height) for (const one of Object.keys(tall)) if (one.startsWith(`${full} `)) tall[one] = 0;
+      write(tall);
     }
   };
 }

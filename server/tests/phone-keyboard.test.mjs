@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { SETTLES_MS, createKeyboard, createPlace } from "../phone/keyboard.mjs";
+import { SETTLES_MS, createHeights, createKeyboard, createPlace, fieldAt } from "../phone/keyboard.mjs";
 
 function desk() {
   const view = { full: 800, height: 800, top: 0, scale: 1 };
@@ -115,4 +115,38 @@ test("a chat at its end stays at its end, and another chat does not inherit the 
   other.thread.scrollTop = 120;
   other.place.resized("b");
   assert.equal(other.thread.scrollTop, 120);
+});
+
+test("a tap finds the field it lands on, also through the label around it, and nothing else", () => {
+  const made = (kind, more = {}) => ({ matches: () => kind === "text", ...more });
+  const field = made("text");
+  const inside = (found) => ({ closest: (asked) => (asked === "label" ? found.label : found.field) || null });
+  assert.equal(fieldAt(inside({ field })), field);
+  assert.equal(fieldAt(inside({ label: { control: field } })), field, "the glass of the search is part of it");
+  assert.equal(fieldAt(inside({ label: { control: made("file") } })), null, "a picker of files brings no keyboard");
+  assert.equal(fieldAt(inside({ field: made("text", { readOnly: true }) })), null);
+  assert.equal(fieldAt(inside({ field: made("text", { disabled: true }) })), null);
+  assert.equal(fieldAt(inside({})), null);
+  assert.equal(fieldAt(null), null);
+});
+
+test("each field keeps its own height, because only some of them have suggestions over the keys", () => {
+  let at = "typed";
+  let kept = null;
+  const heights = (held = {}) => createHeights({ read: () => held, write: (tall) => { kept = { ...tall }; }, field: () => at });
+  const first = heights();
+  assert.equal(first.recall(800), 0, "nothing seen yet");
+  first.remember(800, 335);
+  at = "find";
+  assert.equal(first.recall(800), 335, "the last one seen is the best guess for a new field");
+  first.remember(800, 308);
+  at = "typed";
+  assert.equal(first.recall(800), 335);
+  assert.equal(first.recall(390), 0, "the phone on its side has another one");
+  const next = heights(kept);
+  assert.equal(next.recall(800), 335, "it holds after the page opens again");
+  next.remember(800, 0);
+  at = "find";
+  assert.equal(next.recall(800), 0, "no keyboard for one field is no keyboard for any");
+  assert.equal(heights({ 800: 320 }).recall(800), 320, "what an older page kept still counts");
 });

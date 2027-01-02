@@ -2,7 +2,7 @@ import { linkApp, openHere, ringForTrial, trialCall, TRIAL_CALL_EVENT } from "/p
 import { OLD_FOR_FILES, cutName, filesOf, leftFilesBehind, papersOf, plainNameOf, sentKeyOf, splitAttached } from "/phone/attached.mjs";
 import { filesOnTheWay, receiveShared } from "/phone/shared.mjs";
 import { createRecents, recentChats } from "/phone/recents.mjs";
-import { SETTLES_MS, createKeyboard, createPlace, isField } from "/phone/keyboard.mjs";
+import { SETTLES_MS, createHeights, createKeyboard, createPlace, fieldAt, isField } from "/phone/keyboard.mjs";
 import { catalogIn, modelRow, modelsFrom } from "/phone/models.mjs";
 import { createOffers } from "/phone/offers.mjs";
 import { fromStdB64, toB64 } from "/phone/crypto.mjs";
@@ -5033,16 +5033,12 @@ $("peekBtn").onclick = async () => {
   peek.classList.add("on");
 };
 
-let keyboardTall = {};
-try { keyboardTall = JSON.parse(localStorage.getItem(KEYBOARD_KEY) || "{}"); } catch {}
-
 const keyboard = window.visualViewport ? createKeyboard({
-  recall: (full) => keyboardTall[full] || 0,
-  remember: (full, tall) => {
-    if (keyboardTall[full] === tall) return;
-    keyboardTall[full] = tall;
-    try { localStorage.setItem(KEYBOARD_KEY, JSON.stringify(keyboardTall)); } catch {}
-  },
+  ...createHeights({
+    read: () => { try { return JSON.parse(localStorage.getItem(KEYBOARD_KEY) || "{}"); } catch { return {}; } },
+    write: (tall) => { try { localStorage.setItem(KEYBOARD_KEY, JSON.stringify(tall)); } catch {} },
+    field: () => document.activeElement?.id || ""
+  }),
   measure: () => { const view = window.visualViewport; return { full: document.documentElement.clientHeight, height: view.height, top: view.offsetTop, scale: view.scale }; },
   onRoom: ({ typing, height, top }) => {
     const root = document.documentElement;
@@ -5060,15 +5056,17 @@ if (keyboard) {
   document.addEventListener("focusout", () => queueMicrotask(() => { if (!isField(document.activeElement) && keyboard.leaves()) settle(); }));
 }
 $("typed").addEventListener("focus", readyTheModels);
-for (const field of systemSwipesBack(navigator) ? [$("typed"), $("draftTyped")] : []) {
+if (systemSwipesBack(navigator)) {
   const spot = ({ clientX, clientY }) => ({ x: clientX, y: clientY, at: Date.now() });
   let down = null;
-  field.addEventListener("touchstart", (event) => { down = event.touches.length === 1 ? spot(event.touches[0]) : null; }, { passive: true });
-  field.addEventListener("touchend", (event) => {
-    if (field.value || document.activeElement === field || !event.cancelable || !isTap(down, spot(event.changedTouches[0]))) return;
+  document.addEventListener("touchstart", (event) => { down = event.touches.length === 1 && fieldAt(event.target) ? spot(event.touches[0]) : null; }, { passive: true });
+  document.addEventListener("touchend", (event) => {
+    const field = down && fieldAt(event.target);
+    if (!field || keyboard?.up || !event.cancelable || !isTap(down, spot(event.changedTouches[0]))) return;
     event.preventDefault();
+    if (document.activeElement === field) field.blur();
     field.focus({ preventScroll: true });
-  });
+  }, { passive: false });
 }
 new ResizeObserver(fitCompose).observe($("compose"));
 
